@@ -965,10 +965,10 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     'padding:0 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;' +
     'color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;' +
     'line-height:20px;cursor:pointer;white-space:nowrap}' +
-    '.vr-vision-toggle:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}' +
+    '.vr-vision-toggle:hover:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover)}' +
     '.vr-vision-toggle:focus-visible{outline:var(--dsw-focus-ring-width) solid ' +
     'var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}' +
-    '.vr-vision-toggle:disabled{cursor:default}' +
+    '.vr-vision-toggle:disabled,.vr-vision-toggle[aria-disabled="true"]{cursor:default}' +
     // Dim only the states that read as "cannot be used right now". A disabled chip that is
     // merely waiting for this toggle's own selection keeps full opacity, so the composer does
     // not flash a greyed control while the model swap it owns is still settling.
@@ -976,7 +976,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     '.vr-vision-toggle[data-active="true"]{color:var(--dsw-alias-label-primary);' +
     'background:var(--dsw-alias-button-ghost-active-fill);' +
     'box-shadow:inset 0 0 0 1px var(--dsw-alias-button-ghost-active-border)}' +
-    '.vr-vision-toggle[data-active="true"]:hover:not(:disabled){' +
+    '.vr-vision-toggle[data-active="true"]:hover:not(:disabled):not([aria-disabled="true"]){' +
     'background:var(--dsw-alias-button-ghost-active-hover)}' +
     '.vr-vision-toggle-glyph{display:inline-flex;align-items:center;justify-content:center;' +
     'flex:0 0 auto;width:14px;height:14px;font-size:13px;line-height:1;color:currentColor}' +
@@ -1252,9 +1252,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         var loading = settling;
         // Host's model-catalog refresh retains the last good current/groups,
         // but briefly reports 'loading'. When that *complete* pair is still
-        // present, its selection may be sent to Host for fresh validation;
-        // don't flip the native HTML disabled bit in the middle of a user's
-        // pointer gesture (Chromium drops the click even after re-enabling).
+        // present, its selection may be sent to Host for fresh validation.
         // A cold load, reconnect, unavailable pair, or selection in flight
         // remains blocked. We never infer a new mode or optimistically commit.
         var refreshWithPair = state.status === 'loading' && complete &&
@@ -1264,6 +1262,12 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         var removed = props.session && props.session.removed === true;
         var unavailable = nativeUnavailable || (nativeControl ? (!nativeControl.canEnable || state.routable === false || state.status === 'error') : livePair.mode === 'unavailable');
         var disabled = props.available !== true || removed || busy || blockingLoad || unavailable;
+        // Blocked state must never live in the HTML disabled attribute: the Host
+        // refreshes the model directory mid-gesture, and a button that flips to
+        // disabled between mousedown and mouseup loses the click (Chromium keeps
+        // dropping it even after re-enabling). aria-disabled stays clickable and
+        // focusable, so every press reaches the handler and reports a reason.
+        var ariaDisabled = disabled ? 'true' : 'false';
         var t = typeof props.t === 'function' ? props.t : fallbackTranslate(active);
         var title = busy || ownSettling
           ? t('switching')
@@ -1272,6 +1276,18 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
             : unavailable
               ? t(nativeUnavailable ? 'nativeUnavailable' : 'unavailable')
               : active ? t('disable') : t('enable');
+        // Every press must produce feedback. Because the blocked state no longer
+        // rides on the HTML disabled attribute, a blocked press still reaches
+        // this handler, so it has to explain itself instead of doing nothing.
+        function announceBlocked() {
+          var text = title;
+          setToast(function (previous) {
+            return {
+              seq: previous && Number.isFinite(previous.seq) ? previous.seq + 1 : 1,
+              text: text
+            };
+          });
+        }
         function announceRejectedSelection() {
           var latest;
           try {
@@ -1299,21 +1315,22 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           'aria-label': title,
           'aria-busy': busy || blockingLoad,
           title: title,
-          disabled: disabled,
+          'aria-disabled': ariaDisabled,
           className: 'vr-vision-toggle',
           'data-active': active ? 'true' : 'false',
           'data-dimmed': disabled && !ownSettling && (unavailable || blockingLoad) ? 'true' : 'false',
           onClick: function() {
-            if (disabled || nativeBridge.getSnapshot() !== nativeMount) return;
+            if (disabled) { announceBlocked(); return; }
+            if (nativeBridge.getSnapshot() !== nativeMount) { announceBlocked(); return; }
             if (nativeMount.kind === 'ready' && (!observationCurrent ||
-                nativeObservation.current !== nativeView.ticket)) return;
+                nativeObservation.current !== nativeView.ticket)) { announceBlocked(); return; }
             if (nativeControl) {
-              if (!nativeObservation.current.controller.isCurrent(read)) return;
+              if (!nativeObservation.current.controller.isCurrent(read)) { announceBlocked(); return; }
               var owner = nativeObservation.current;
-              if (!owner || !observationCurrent || owner !== nativeView.ticket) return;
+              if (!owner || !observationCurrent || owner !== nativeView.ticket) { announceBlocked(); return; }
               var current;
               try { current = store && store.getSnapshot().current; } catch (_) {}
-              if (!nativeVisionSameRoute(nativeControl.selection, current)) return;
+              if (!nativeVisionSameRoute(nativeControl.selection, current)) { announceBlocked(); return; }
               setToast(null);
               void owner.controller.set(nativeControl, current).then(function(accepted){
                 if (!accepted && nativeObservation.current === owner && nativeBridge.getSnapshot() === nativeMount) announceRejectedSelection();
@@ -1321,7 +1338,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               return;
             }
             if (!nativeLegacy || !pair.target || typeof props.select !== 'function' ||
-              (selectionTransaction.current && selectionTransaction.current.directory === directory)) return;
+              (selectionTransaction.current && selectionTransaction.current.directory === directory)) { announceBlocked(); return; }
             var target = pair.target;
             var legacyOwner = nativeMount.kind === 'ready' ? nativeObservation.current : null;
             var sourceAtClick = { provider: state.current.provider, model: state.current.model, reasoningEffort: state.current.reasoningEffort };
