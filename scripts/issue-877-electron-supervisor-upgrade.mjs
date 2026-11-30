@@ -1327,7 +1327,7 @@ try {
     const clientSyncBaseline = await page.evaluate(() => ({ trace: window.__dvrClientSyncTrace,
       hrefPath: location.pathname, timeOrigin: performance.timeOrigin,
       compatLoad: !!window.__ModuleLoader__?.load?.__visionRouterSettings017Compat,
-      compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat }))
+      compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat, fiber: window.__dvrClientFiberProbe?.() ?? null }))
     console.log('DVR_CLIENT_SYNC_BASELINE=' + JSON.stringify(clientSyncBaseline))
     target.pathname = '/__dvr_issue_877_electron_upgrade'
     target.searchParams.set('command', 'official-update')
@@ -1366,8 +1366,11 @@ try {
       baselineUid: before.entries.find(entry => /^(?:include:)?vision-router$/.test(entry.id))?.uid,
       finalUid: after?.entries?.find(entry => /^(?:include:)?vision-router$/.test(entry.id))?.uid }
     final.marketCandidateInstalled = readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries')
-    final.candidateFilesMatch = ['session-vision-mode-boundary.js', 'reactive-routing-mounts.js'].every(name => {
-      try { return readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', 'lib', name)).equals(readFileSync(join(dvrRoot, 'lib', name))) }
+    // Compare against the actual npm tarball delivered, not a source rebuild.
+    final.candidateFilesMatch = ['package.json', 'lib/client.js', 'lib/public-entry.js'].every(name => {
+      const extracted = spawnSync('tar', ['-xOf', process.env.DVR_CANDIDATE_SPEC, 'package/' + name], { maxBuffer: 16 * 1024 * 1024 })
+      if (extracted.status !== 0 || !extracted.stdout) return false
+      try { return readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', name)).equals(extracted.stdout) }
       catch { return false }
     })
     final.candidateRegistryRequests = candidateRegistryRequests.slice()
@@ -1377,7 +1380,7 @@ try {
     const readClientSync = () => page.evaluate(() => ({
       trace: window.__dvrClientSyncTrace || null, timeOrigin: performance.timeOrigin,
       compatLoad: !!window.__ModuleLoader__?.load?.__visionRouterSettings017Compat,
-      compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat,
+      compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat, fiber: window.__dvrClientFiberProbe?.() ?? null,
       notice: (document.querySelector('[data-client-sync-failure]')?.innerText || '').slice(0, 1000),
       inventoryVisible: !!document.querySelector('input[placeholder="搜索插件"], input[placeholder="Search plugins"]'),
     }))
@@ -1402,6 +1405,7 @@ try {
         s.trace?.some(row => row.state.waiting) ||
         s.notice.includes('dsh-vision-router is waiting for activation')) }
     console.log('DVR_CLIENT_SYNC_HOT=' + JSON.stringify(final.clientSync))
+    assert.ok(clientBeforeRetry.fiber && clientAfterRetry.fiber, 'client fiber probe not installed: no activation conclusion')
     marketEvidence = final
     console.log('ISSUE_877_DVR_ONLY_MARKET=' + JSON.stringify(final))
     if (diagnosticPath) writeFileSync(diagnosticPath, JSON.stringify(final, null, 2))
