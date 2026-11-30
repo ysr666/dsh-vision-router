@@ -1,5 +1,5 @@
-// The composer Vision toggle must never carry its blocked state in the HTML
-// `disabled` attribute.
+// Transient Host blocks must not set the HTML disabled attribute.
+// Confirmed session-level prohibitions retain native disabled.
 //
 // The Host refreshes the model directory while a pointer gesture is in flight.
 // A button that flips to disabled between mousedown and mouseup loses the click
@@ -35,7 +35,7 @@ test('composer Vision toggle keeps aria-disabled instead of the HTML disabled at
   assert.doesNotMatch(
     source,
     /\n\s*disabled: disabled,/,
-    'the toggle must not set the HTML disabled attribute, which drops in-flight clicks',
+    'the toggle must not set the HTML disabled attribute from transient blocked state',
   )
 })
 
@@ -44,15 +44,15 @@ test('a blocked press reports why instead of doing nothing', () => {
 
   assert.match(
     source,
-    /if \(disabled\) \{ announceBlocked\(\); return; \}/,
+    /if \(disabled\) \{ announceBlocked\(blockedReason\); return; \}/,
     'a blocked press must reach the handler and announce the reason',
   )
   assert.match(
     source,
-    /function announceBlocked\(\)/,
+    /function announceBlocked\(reason\)/,
     'the toggle must define the blocked-press announcer',
   )
-  const blockedBody = source.slice(source.indexOf('function announceBlocked()'))
+  const blockedBody = source.slice(source.indexOf('function announceBlocked(reason)'))
   assert.match(
     blockedBody,
     /setToast\(function \(previous\)/,
@@ -65,12 +65,12 @@ test('stale native observations surface the same explanation instead of a silent
 
   assert.match(
     source,
-    /nativeBridge\.getSnapshot\(\) !== nativeMount\) \{ announceBlocked\(\); return; \}/,
+    /nativeBridge\.getSnapshot\(\) !== nativeMount\) \{ announceBlocked\('loading'\); return; \}/,
     'a bridge swap during the press must be announced',
   )
   assert.match(
     source,
-    /nativeObservation\.current !== nativeView\.ticket\)\) \{ announceBlocked\(\); return; \}/,
+    /nativeObservation\.current !== nativeView\.ticket\)\) \{ announceBlocked\('loading'\); return; \}/,
     'a stale observation during the press must be announced',
   )
 })
@@ -99,5 +99,6 @@ test('the built artifact matches the source contract when lib is present', () =>
   if (!existsSync(BUILD)) return
   const built = readToggleSource(BUILD)
   assert.match(built, /'aria-disabled': ariaDisabled/)
+  assert.match(built, /disabled: !!permanentBlocked/)
   assert.doesNotMatch(built, /\n\s*disabled: disabled,/)
 })

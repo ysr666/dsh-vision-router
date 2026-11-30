@@ -1056,6 +1056,8 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       unavailable: '当前模型没有对应的「+ 自动识图」版本',
       nativeUnavailable: '当前会话视觉权限状态不可用',
       loading: '正在读取模型信息…',
+      sessionBlocked: '当前会话不支持切换识图模式',
+      scopeChanged: '会话或模型已变化，请重新点击识图按钮',
       switching: '正在切换识图模式…',
       failed: '模型操作失败：{message}',
       failedUnknown: '未知错误'
@@ -1067,6 +1069,8 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       unavailable: 'No matching “+ Auto Vision” model is available',
       nativeUnavailable: 'Vision permission state is unavailable for this session',
       loading: 'Loading model information…',
+      sessionBlocked: 'Vision mode cannot be changed for this session',
+      scopeChanged: 'Session or model changed; press Vision again',
       switching: 'Switching Vision mode…',
       failed: 'Model action failed: {message}',
       failedUnknown: 'Unknown error'
@@ -1262,25 +1266,20 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         var removed = props.session && props.session.removed === true;
         var unavailable = nativeUnavailable || (nativeControl ? (!nativeControl.canEnable || state.routable === false || state.status === 'error') : livePair.mode === 'unavailable');
         var disabled = props.available !== true || removed || busy || blockingLoad || unavailable;
-        // Blocked state must never live in the HTML disabled attribute: the Host
-        // refreshes the model directory mid-gesture, and a button that flips to
-        // disabled between mousedown and mouseup loses the click (Chromium keeps
-        // dropping it even after re-enabling). aria-disabled stays clickable and
-        // focusable, so every press reaches the handler and reports a reason.
+        // Only confirmed session-level prohibitions use native disabled.
+        // Uncertain or transient Host states stay focusable and report a reason.
+        var permanentBlocked = removed || (props.available !== true && props.confirmedSubagent === true);
         var ariaDisabled = disabled ? 'true' : 'false';
         var t = typeof props.t === 'function' ? props.t : fallbackTranslate(active);
-        var title = busy || ownSettling
-          ? t('switching')
-          : blockingLoad
-            ? t('loading')
-            : unavailable
-              ? t(nativeUnavailable ? 'nativeUnavailable' : 'unavailable')
-              : active ? t('disable') : t('enable');
-        // Every press must produce feedback. Because the blocked state no longer
-        // rides on the HTML disabled attribute, a blocked press still reaches
-        // this handler, so it has to explain itself instead of doing nothing.
-        function announceBlocked() {
-          var text = title;
+        var blockedReason = permanentBlocked ? 'sessionBlocked'
+          : props.available !== true ? 'nativeUnavailable'
+          : busy || ownSettling ? 'switching'
+          : blockingLoad ? 'loading'
+          : unavailable ? (nativeUnavailable ? 'nativeUnavailable' : 'unavailable')
+          : null;
+        var title = blockedReason ? t(blockedReason) : active ? t('disable') : t('enable');
+        function announceBlocked(reason) {
+          var text = t(reason || 'nativeUnavailable');
           setToast(function (previous) {
             return {
               seq: previous && Number.isFinite(previous.seq) ? previous.seq + 1 : 1,
@@ -1315,30 +1314,38 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           'aria-label': title,
           'aria-busy': busy || blockingLoad,
           title: title,
+          disabled: !!permanentBlocked,
           'aria-disabled': ariaDisabled,
           className: 'vr-vision-toggle',
           'data-active': active ? 'true' : 'false',
           'data-dimmed': disabled && !ownSettling && (unavailable || blockingLoad) ? 'true' : 'false',
           onClick: function() {
-            if (disabled) { announceBlocked(); return; }
-            if (nativeBridge.getSnapshot() !== nativeMount) { announceBlocked(); return; }
+            if (disabled) { announceBlocked(blockedReason); return; }
+            var clickScope = composerScope.current;
+            if (!clickScope || !clickScope.available || clickScope.directory !== directory ||
+                clickScope.sessionId !== props.sessionId) { announceBlocked('scopeChanged'); return; }
+            if (nativeBridge.getSnapshot() !== nativeMount) { announceBlocked('loading'); return; }
             if (nativeMount.kind === 'ready' && (!observationCurrent ||
-                nativeObservation.current !== nativeView.ticket)) { announceBlocked(); return; }
+                nativeObservation.current !== nativeView.ticket)) { announceBlocked('loading'); return; }
             if (nativeControl) {
-              if (!nativeObservation.current.controller.isCurrent(read)) { announceBlocked(); return; }
               var owner = nativeObservation.current;
-              if (!owner || !observationCurrent || owner !== nativeView.ticket) { announceBlocked(); return; }
+              if (!owner || !observationCurrent || owner !== nativeView.ticket ||
+                  !owner.controller.isCurrent(read)) { announceBlocked('scopeChanged'); return; }
               var current;
               try { current = store && store.getSnapshot().current; } catch (_) {}
-              if (!nativeVisionSameRoute(nativeControl.selection, current)) { announceBlocked(); return; }
+              if (!nativeVisionSameRoute(nativeControl.selection, current)) { announceBlocked('scopeChanged'); return; }
               setToast(null);
               void owner.controller.set(nativeControl, current).then(function(accepted){
                 if (!accepted && nativeObservation.current === owner && nativeBridge.getSnapshot() === nativeMount) announceRejectedSelection();
               });
               return;
             }
-            if (!nativeLegacy || !pair.target || typeof props.select !== 'function' ||
-              (selectionTransaction.current && selectionTransaction.current.directory === directory)) { announceBlocked(); return; }
+            if (selectionTransaction.current && selectionTransaction.current.directory === directory) {
+              announceBlocked('switching'); return;
+            }
+            if (!nativeLegacy || !pair.target || typeof props.select !== 'function') {
+              announceBlocked('unavailable'); return;
+            }
             var target = pair.target;
             var legacyOwner = nativeMount.kind === 'ready' ? nativeObservation.current : null;
             var sourceAtClick = { provider: state.current.provider, model: state.current.model, reasoningEffort: state.current.reasoningEffort };
@@ -1444,10 +1451,11 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               var directory = typeof models.rawDirectoryFor === 'function'
                 ? models.rawDirectoryFor(sessionId) : models.directoryFor(sessionId);
               var available = true;
+              var confirmedSubagent = false;
               try {
-                available = !scope.sessions || typeof scope.sessions.subagentAddress !== 'function'
-                  ? true
-                  : scope.sessions.subagentAddress(sessionId) === undefined;
+                confirmedSubagent = !!(scope.sessions && typeof scope.sessions.subagentAddress === 'function' &&
+                  scope.sessions.subagentAddress(sessionId) !== undefined);
+                available = !confirmedSubagent;
               } catch (_) {
                 available = false;
               }
@@ -1455,6 +1463,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
                 directory: directory,
                 sessionId: sessionId,
                 available: available,
+                confirmedSubagent: confirmedSubagent,
                 select: function(selection) {
                   if (!available || !directory || typeof directory.select !== 'function') {
                     return Promise.resolve(false);
