@@ -74,7 +74,7 @@ export function installClientScriptCarriers(ctx, { marker, prelude, label, injec
         appendStructuredClientCarrier(table, marker, prelude)
       })
     }
-    if (typeof webCtx.effect === 'function' && webCtx.webServer?.tapIndex) {
+    if (typeof webCtx.effect === 'function' && typeof webCtx.webServer?.tapIndex === 'function') {
       const baseTransform = typeof injectHtml === 'function'
         ? injectHtml
         : (html) => injectClientCarrierHtml(html, marker, prelude)

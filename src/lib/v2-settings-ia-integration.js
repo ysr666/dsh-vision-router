@@ -266,9 +266,11 @@ ${V2_SETTINGS_IA_STYLE}` })
         }
       })
     }
-    webCtx.effect(
-      () => webCtx.webServer.tapIndex(injectV2SettingsIaIntegration),
-      'vision-router: integrate v2 routing controls into settings IA',
-    )
+    if (typeof webCtx.webServer?.tapIndex === 'function') {
+      webCtx.effect(
+        () => webCtx.webServer.tapIndex(injectV2SettingsIaIntegration),
+        'vision-router: integrate v2 routing controls into settings IA',
+      )
+    }
   })
 }

@@ -231,3 +231,63 @@ test('manifest does not declare DSH ui-attachment as a client value dependency',
   assert.ok(!Array.isArray(pkg.dsh?.client?.inject) || !pkg.dsh.client.inject.includes(LEGACY_ATTACHMENT_VALUE))
   assert.ok(!Array.isArray(pkg.dsh?.client?.external) || !pkg.dsh.client.external.includes(LEGACY_ATTACHMENT_VALUE))
 })
+test('issue #902: optional HTML carrier does not break structured injection or route ownership', async () => {
+  const { installSettings017ClientCompatibility } = await import('../lib/settings-client-017-compat.js')
+  const { installRemoteSettingsRiskConfirmationBridge } = await import('../lib/remote-settings-risk-confirmation.js')
+  const { installSettingsFactoryLifecycle } = await import('../lib/settings-factory-lifecycle.js')
+  const { installV2SettingsIaIntegration } = await import('../lib/v2-settings-ia-integration.js')
+  const { createVisionToggleRootHardening } = await import('../lib/vision-toggle-root-hardening.js')
+  const { installClientScriptCarriers } = await import('../lib/client-script-carrier.js')
+  const installers = [
+    [installSettings017ClientCompatibility, 'data-vision-router-settings-017-compat'],
+    [installRemoteSettingsRiskConfirmationBridge, null],
+    [installSettingsFactoryLifecycle, 'data-vision-router-settings-factory-lifecycle'],
+    [installV2SettingsIaIntegration, 'data-vision-router-v2-settings-ia'],
+    [ctx => createVisionToggleRootHardening(ctx).installClientBoundary(), 'data-vision-router-root-ownership'],
+    [ctx => installClientScriptCarriers(ctx, { marker: 'data-issue-902', prelude: 'void 0', label: 'test carrier' }), 'data-issue-902'],
+  ]
+  for (const capability of ['missing', 'non-callable', 'available']) {
+    for (const [install, marker] of installers) {
+      const transforms = []
+      const listeners = []
+      const disposers = []
+      const routes = []
+      let disposed = 0
+      const webServer = {
+        register(route) {
+          routes.push(route)
+          return () => { disposed += 1 }
+        },
+      }
+      if (capability === 'non-callable') webServer.tapIndex = true
+      if (capability === 'available') webServer.tapIndex = function (transform) {
+        assert.equal(this, webServer)
+        transforms.push(transform)
+        return () => { disposed += 1 }
+      }
+      const webCtx = {
+        webServer,
+        on(event, callback) {
+          assert.equal(event, 'webserver/index-inject')
+          listeners.push(callback)
+        },
+        effect(callback) { disposers.push(callback()) },
+      }
+      install({ inject(_dependencies, callback) { callback(webCtx) } })
+      assert.equal(transforms.length, capability === 'available' ? 1 : 0, install.name)
+      const rows = []
+      for (const listener of listeners) listener(rows)
+      if (marker) assert.ok(rows.some(row => row.kind === 'script' && row.text.includes(marker)), marker)
+      else assert.equal(rows.length, 0)
+      assert.equal(routes.length, marker === 'data-vision-router-root-ownership' ? 1 : 0)
+      if (routes.length) assert.equal(routes[0].path, '/_dsh/vision-router/route-ownership')
+      for (const transform of transforms) {
+        const html = '<html><head></head><body></body></html>'
+        assert.notEqual(transform(html), html, install.name)
+      }
+      assert.equal(disposers.length, transforms.length + routes.length)
+      for (const dispose of disposers) dispose()
+      assert.equal(disposed, disposers.length)
+    }
+  }
+})

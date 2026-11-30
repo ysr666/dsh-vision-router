@@ -147,9 +147,11 @@ export function installSettingsFactoryLifecycle(ctx) {
         }
       })
     }
-    webCtx.effect(
-      () => webCtx.webServer.tapIndex(injectSettingsFactoryLifecycle),
-      'vision-router: converged settings client factory lifecycle',
-    )
+    if (typeof webCtx.webServer?.tapIndex === 'function') {
+      webCtx.effect(
+        () => webCtx.webServer.tapIndex(injectSettingsFactoryLifecycle),
+        'vision-router: converged settings client factory lifecycle',
+      )
+    }
   })
 }
