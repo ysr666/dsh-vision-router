@@ -105,18 +105,21 @@ test('real Chromium: benchmark controls survive shell documentElement replacemen
 
 test('real Chromium: guide completion persists onboardingSeen and clears active guide state', async () => {
   const clientSource = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const activationSource = await readFile(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
 
   await withBrowserPage(async (page) => {
     await page.evaluate(() => {
       window.__dvrSpec = undefined
       window.__ModuleLoader__ = {
         load(spec) {
-          window.__dvrSpec = spec
+          if (spec.chunk) window.__dvrActivationSpec = spec
+          else window.__dvrSpec = spec
           return spec
         },
       }
     })
     await page.addScriptTag({ content: clientSource })
+    await page.addScriptTag({ content: activationSource })
 
     const result = await page.evaluate(async () => {
       const ReactStub = {
@@ -126,36 +129,50 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
         useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
         createElement() { return null },
       }
-      const bundle = window.__dvrSpec.factory((name) => {
+      function require(name) {
         if (name === 'react') return ReactStub
-        if (name === '@deepseek-ai/dsh-client-ui-attachment') return { ImageGallery() { return null } }
         throw new Error(`unexpected require: ${name}`)
-      })
+      }
+      require.async = async (name) => {
+        if (name !== './client.activation.js') throw new Error('unexpected chunk: ' + name)
+        return window.__dvrActivationSpec.factory(require)
+      }
+      const bundle = window.__dvrSpec.factory(require)
 
       const value = {}
       const user = {}
-      const listeners = new Set()
       const writes = []
-      const scope = {
-        getSnapshot() { return { status: 'ready', writable: true, value: { ...value }, user: { ...user } } },
-        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
-        async set(field, next) {
-          writes.push(['set', field, next])
-          value[field] = next
-          user[field] = next
-          listeners.forEach((listener) => listener())
-        },
-        async unset(field) {
-          writes.push(['unset', field])
-          delete value[field]
-          delete user[field]
-          listeners.forEach((listener) => listener())
-        },
-        async load() {},
+      let revision = 1
+      let activeScope
+      window.fetch = async (url, init) => {
+        if (url !== '/_dsh/vision-router/local-settings') throw new Error('unexpected HTTP ' + url)
+        if (init.method === 'POST') {
+          const body = JSON.parse(init.body)
+          if (body.expectedRevision !== revision) throw new Error('unexpected stale revision')
+          for (const op of body.ops) {
+            const field = op.path[0]
+            if (op.op === 'set') {
+              writes.push(['set', field, op.value])
+              value[field] = op.value
+              user[field] = op.value
+            } else {
+              writes.push(['unset', field])
+              delete value[field]
+              delete user[field]
+            }
+          }
+          revision++
+        }
+        return { ok: true, async json() {
+          return { ok: true, value: { value: { ...value }, user: { ...user }, revision, writable: true } }
+        } }
       }
       const noop = () => {}
       const slots = {
-        register() { return noop },
+        register(options) {
+          if (options.name === 'settings.section' && options.id === 'vision-router') activeScope = options.inject().scope
+          return noop
+        },
         inject(_name, factory) {
           const iterator = typeof factory === 'function' ? factory() : undefined
           if (iterator && typeof iterator.next === 'function') {
@@ -165,7 +182,7 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
         },
       }
       const ctx = {
-        settingsScope: { bind() { return scope } },
+        configForms: {},
         slots,
         locale: {
           register() { return noop },
@@ -179,7 +196,8 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
         get() { return undefined },
       }
 
-      bundle.apply(ctx)
+      await bundle.apply(ctx)
+      await activeScope.load()
       window.localStorage.removeItem('dsh-vision-router:onboarding:model-guide-v2')
       bundle.startVisionSettingsGuide()
       const before = bundle.readVisionGuideStep()

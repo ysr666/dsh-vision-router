@@ -1526,3 +1526,35 @@ test('bare client factory does not require removed attachment exports or setting
   assert.deepEqual(Array.from(plugin.inject), ['configForms', 'slots', 'locale', 'sessions', 'remote'])
   assert.equal(typeof plugin.apply, 'function')
 })
+
+test('native activation cancellation prevents a late chunk from mounting an unloaded fiber', async () => {
+  let spec, finish, cleanup
+  const context = { window: { __ModuleLoader__: { load(row) { spec = row } } } }
+  vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), context)
+  function require(name) {
+    if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
+    throw new Error('no legacy module: ' + name)
+  }
+  require.async = () => new Promise(resolve => { finish = resolve })
+  const plugin = spec.factory(require)
+  const pending = plugin.apply({ effect(factory) { cleanup = factory() } })
+  cleanup()
+  finish({
+    createNativeClientActivation() { assert.fail('unloaded client must not mount') },
+    createClientImagePresentation() { assert.fail('unloaded client must not mount') },
+  })
+  await pending
+})
+
+test('native activation remote context never constructs a loopback settings scope', async () => {
+  let spec, calls = 0
+  vm.runInNewContext(readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(row) { spec = row } } },
+  })
+  const { createNativeClientActivation } = spec.factory()
+  const scope = createNativeClientActivation({}, { remote: true, fetchImpl() { calls++; throw new Error('unexpected local fetch') } })
+  assert.equal(scope.localScope, undefined)
+  assert.equal(scope.ctx.settingsScope.bind({ namespace: 'vision-router' }), undefined)
+  await scope.dispose()
+  assert.equal(calls, 0)
+})
