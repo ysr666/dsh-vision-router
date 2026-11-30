@@ -328,8 +328,10 @@ export function apply(ctx) {
           try {
             const shop = await scope.pluginManager.installBundle(process.env.DVR_MARKET_CANDIDATE_SPEC, { enabled: true })
             if (shop?.application !== 'applied') throw Error('Shop seed refused: ' + JSON.stringify(shop))
-            const baseline = await scope.pluginManager.installBundle('dsh-vision-router@3.4.0', { enabled: true })
-            if (baseline?.application !== 'applied') throw Error('DVR seed refused: ' + JSON.stringify(baseline))
+            const fresh = process.env.DVR_NATIVE_FRESH_INSTALL === '1'
+            const baseline = fresh ? { application: 'not-installed', version: null }
+              : await scope.pluginManager.installBundle('dsh-vision-router@3.4.0', { enabled: true })
+            if (!fresh && baseline?.application !== 'applied') throw Error('DVR seed refused: ' + JSON.stringify(baseline))
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ shop: { application: shop.application, version: shop.version },
               baseline: { application: baseline.application, version: baseline.version } }))
@@ -394,7 +396,9 @@ export function apply(ctx) {
               return
             }
             if (command === 'official-update') {
-              const result = await scope.pluginManager.updateBundle('dsh-vision-router', '3.5.0', { registry: process.env.DVR_CANDIDATE_REGISTRY })
+              const result = process.env.DVR_NATIVE_FRESH_INSTALL === '1'
+                ? await scope.pluginManager.installBundle('dsh-vision-router@3.5.0', { registry: process.env.DVR_CANDIDATE_REGISTRY, enabled: true })
+                : await scope.pluginManager.updateBundle('dsh-vision-router', '3.5.0', { registry: process.env.DVR_CANDIDATE_REGISTRY })
               res.writeHead(200, { 'content-type': 'application/json' })
               res.end(JSON.stringify(result))
               return
@@ -1075,7 +1079,7 @@ try {
       const result = JSON.parse(raw)
       if (response.status !== 200 ||
         result.shop?.application !== 'applied' ||
-        result.baseline?.application !== 'applied') {
+        result.baseline?.application !== (process.env.DVR_NATIVE_FRESH_INSTALL === '1' ? 'not-installed' : 'applied')) {
         throw Error('Preboot Host-owned profile setup failed: ' + JSON.stringify(result).slice(0, 3000))
       }
       console.log('ISSUE_877_PREBOOT_PROFILE=' + JSON.stringify({
@@ -1089,15 +1093,15 @@ try {
     }
     const persisted = readJson(manifestPath)
     const marketSpec = String(persisted.dependencies?.['dshmarket'])
-    if (String(persisted.dependencies?.['dsh-vision-router']) !== '3.4.0' ||
+    if ((process.env.DVR_NATIVE_FRESH_INSTALL === '1' ? persisted.dependencies?.['dsh-vision-router'] !== undefined : String(persisted.dependencies?.['dsh-vision-router']) !== '3.4.0') ||
         !marketSpec.startsWith('file:') ||
         resolve(paths.profile, marketSpec.slice(5)).toLowerCase() !== resolve(process.env.DVR_MARKET_CANDIDATE_SPEC).toLowerCase() ||
         readJson(join(paths.profile, 'node_modules', 'dshmarket', 'package.json')).version !== process.env.DVR_MARKET_VERSION ||
         readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries')) {
       throw Error('Preboot Host did not persist the unmodified-loader market fixture and npm DVR baseline: ' + marketSpec)
     }
-    if (!['dsh-vision-router', 'dshmarket'].every(name =>
-      persisted.dsh?.profile?.bundles?.includes(name))) {
+    if (!persisted.dsh?.profile?.bundles?.includes('dshmarket') ||
+        !!persisted.dsh?.profile?.bundles?.includes('dsh-vision-router') !== (process.env.DVR_NATIVE_FRESH_INSTALL !== '1')) {
       throw Error('Preboot Host did not select both bundles in the persisted profile')
     }
   }
@@ -1271,14 +1275,14 @@ try {
     }
     // Separate causal control from natural marketplace evidence.
     let routingControlEvidence
-    try { routingControlEvidence = await readProbe('routing-control') }
+    try { routingControlEvidence = process.env.DVR_NATIVE_FRESH_INSTALL === '1' ? { skipped: 'clean profile' } : await readProbe('routing-control') }
     catch (error) { routingControlEvidence = { fixtureError: String(error) } }
     console.log('ISSUE_877_ROUTING_CONTROL=' + JSON.stringify(routingControlEvidence))
     marketEvidence = { routingControl: routingControlEvidence }
     const before = await readProbe('arm')
     if (!before.armed || installed('dshmarket') !== process.env.DVR_MARKET_VERSION ||
-        installed('dsh-vision-router') !== '3.4.0' ||
-        !before.entries.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE')) {
+        installed('dsh-vision-router') !== (process.env.DVR_NATIVE_FRESH_INSTALL === '1' ? null : '3.4.0') ||
+        before.entries.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE') !== (process.env.DVR_NATIVE_FRESH_INSTALL !== '1')) {
       throw Error('Market/DVR baseline not established: ' + JSON.stringify(before))
     }
     marketEvidence.before = before
@@ -1367,7 +1371,7 @@ try {
       finalUid: after?.entries?.find(entry => /^(?:include:)?vision-router$/.test(entry.id))?.uid }
     final.marketCandidateInstalled = readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries')
     // Compare against the actual npm tarball delivered, not a source rebuild.
-    final.candidateFilesMatch = ['package.json', 'lib/client.js', 'lib/public-entry.js'].every(name => {
+    final.candidateFilesMatch = ['package.json', 'lib/client.js', 'lib/client.activation.js', 'lib/public-entry.js'].every(name => {
       const extracted = spawnSync('tar', ['-xOf', process.env.DVR_CANDIDATE_SPEC, 'package/' + name], { maxBuffer: 16 * 1024 * 1024 })
       if (extracted.status !== 0 || !extracted.stdout) return false
       try { return readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', name)).equals(extracted.stdout) }
@@ -1417,7 +1421,14 @@ try {
         after.firstEffect || after.firstFailure) {
       throw Error('Real market update did not converge cleanly; inspect first-effect and transaction evidence')
     }
-    console.log('DVR_OFFICIAL_UPDATE_OUTCOME=' + JSON.stringify({ dvrActivation: true, http: marketResult.status ?? null, officialApplication: resultBody?.result?.application ?? null }))
+    assert.equal(marketResult.status, 200)
+    assert.equal(resultBody?.result?.application ?? resultBody?.application, 'applied')
+    assert.equal(final.clientSync.sameDocument, true, 'hot path must not reload the page')
+    assert.equal(clientAfterRetry.fiber.state, 2, 'DVR client fiber must be ACTIVE before restart')
+    assert.deepEqual(clientAfterRetry.fiber.missing, [])
+    assert.deepEqual(clientAfterRetry.fiber.failures, [])
+    assert.equal(final.clientSync.exactReporterMessageObserved, false)
+    console.log('DVR_OFFICIAL_UPDATE_OUTCOME=' + JSON.stringify({ dvrActivation: true, http: marketResult.status ?? null, officialApplication: resultBody?.result?.application ?? resultBody?.application ?? null }))
     if (child?.exitCode !== null) throw Error('Electron supervisor exited during DVR upgrade')
     await page.waitForFunction(() => document.querySelector('body') !== null, { timeout: 15000 })
     // The market explicitly reports restart-required. Verify the persisted
@@ -1486,7 +1497,7 @@ try {
     assert.equal(installed('dsh-vision-router'), '3.5.0')
     assert.equal(installed('dshmarket'), process.env.DVR_MARKET_VERSION)
     assert.equal(readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries'), false, 'market loader repair must remain absent after restart')
-    assert.ok(['package.json', 'lib/client.js', 'lib/public-entry.js'].every(name => {
+    assert.ok(['package.json', 'lib/client.js', 'lib/client.activation.js', 'lib/public-entry.js'].every(name => {
       const extracted = spawnSync('tar', ['-xOf', process.env.DVR_CANDIDATE_SPEC, 'package/' + name], { maxBuffer: 16 * 1024 * 1024 })
       return extracted.status === 0 && !!extracted.stdout &&
         readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', name)).equals(extracted.stdout)
