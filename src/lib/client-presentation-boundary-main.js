@@ -965,10 +965,10 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     'padding:0 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;' +
     'color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;' +
     'line-height:20px;cursor:pointer;white-space:nowrap}' +
-    '.vr-vision-toggle:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}' +
+    '.vr-vision-toggle:hover:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover)}' +
     '.vr-vision-toggle:focus-visible{outline:var(--dsw-focus-ring-width) solid ' +
     'var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}' +
-    '.vr-vision-toggle:disabled{cursor:default}' +
+    '.vr-vision-toggle:disabled,.vr-vision-toggle[aria-disabled="true"]{cursor:default}' +
     // Dim only the states that read as "cannot be used right now". A disabled chip that is
     // merely waiting for this toggle's own selection keeps full opacity, so the composer does
     // not flash a greyed control while the model swap it owns is still settling.
@@ -976,7 +976,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     '.vr-vision-toggle[data-active="true"]{color:var(--dsw-alias-label-primary);' +
     'background:var(--dsw-alias-button-ghost-active-fill);' +
     'box-shadow:inset 0 0 0 1px var(--dsw-alias-button-ghost-active-border)}' +
-    '.vr-vision-toggle[data-active="true"]:hover:not(:disabled){' +
+    '.vr-vision-toggle[data-active="true"]:hover:not(:disabled):not([aria-disabled="true"]){' +
     'background:var(--dsw-alias-button-ghost-active-hover)}' +
     '.vr-vision-toggle-glyph{display:inline-flex;align-items:center;justify-content:center;' +
     'flex:0 0 auto;width:14px;height:14px;font-size:13px;line-height:1;color:currentColor}' +
@@ -1056,6 +1056,8 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       unavailable: '当前模型没有对应的「+ 自动识图」版本',
       nativeUnavailable: '当前会话视觉权限状态不可用',
       loading: '正在读取模型信息…',
+      sessionBlocked: '当前会话不支持切换识图模式',
+      scopeChanged: '会话或模型已变化，请重新点击识图按钮',
       switching: '正在切换识图模式…',
       failed: '模型操作失败：{message}',
       failedUnknown: '未知错误'
@@ -1067,6 +1069,8 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       unavailable: 'No matching “+ Auto Vision” model is available',
       nativeUnavailable: 'Vision permission state is unavailable for this session',
       loading: 'Loading model information…',
+      sessionBlocked: 'Vision mode cannot be changed for this session',
+      scopeChanged: 'Session or model changed; press Vision again',
       switching: 'Switching Vision mode…',
       failed: 'Model action failed: {message}',
       failedUnknown: 'Unknown error'
@@ -1252,9 +1256,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         var loading = settling;
         // Host's model-catalog refresh retains the last good current/groups,
         // but briefly reports 'loading'. When that *complete* pair is still
-        // present, its selection may be sent to Host for fresh validation;
-        // don't flip the native HTML disabled bit in the middle of a user's
-        // pointer gesture (Chromium drops the click even after re-enabling).
+        // present, its selection may be sent to Host for fresh validation.
         // A cold load, reconnect, unavailable pair, or selection in flight
         // remains blocked. We never infer a new mode or optimistically commit.
         var refreshWithPair = state.status === 'loading' && complete &&
@@ -1264,14 +1266,27 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         var removed = props.session && props.session.removed === true;
         var unavailable = nativeUnavailable || (nativeControl ? (!nativeControl.canEnable || state.routable === false || state.status === 'error') : livePair.mode === 'unavailable');
         var disabled = props.available !== true || removed || busy || blockingLoad || unavailable;
+        // Only confirmed session-level prohibitions use native disabled.
+        // Uncertain or transient Host states stay focusable and report a reason.
+        var permanentBlocked = removed || (props.available !== true && props.confirmedSubagent === true);
+        var ariaDisabled = disabled ? 'true' : 'false';
         var t = typeof props.t === 'function' ? props.t : fallbackTranslate(active);
-        var title = busy || ownSettling
-          ? t('switching')
-          : blockingLoad
-            ? t('loading')
-            : unavailable
-              ? t(nativeUnavailable ? 'nativeUnavailable' : 'unavailable')
-              : active ? t('disable') : t('enable');
+        var blockedReason = permanentBlocked ? 'sessionBlocked'
+          : props.available !== true ? 'nativeUnavailable'
+          : busy || ownSettling ? 'switching'
+          : blockingLoad ? 'loading'
+          : unavailable ? (nativeUnavailable ? 'nativeUnavailable' : 'unavailable')
+          : null;
+        var title = blockedReason ? t(blockedReason) : active ? t('disable') : t('enable');
+        function announceBlocked(reason) {
+          var text = t(reason || 'nativeUnavailable');
+          setToast(function (previous) {
+            return {
+              seq: previous && Number.isFinite(previous.seq) ? previous.seq + 1 : 1,
+              text: text
+            };
+          });
+        }
         function announceRejectedSelection() {
           var latest;
           try {
@@ -1299,29 +1314,38 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           'aria-label': title,
           'aria-busy': busy || blockingLoad,
           title: title,
-          disabled: disabled,
+          disabled: !!permanentBlocked,
+          'aria-disabled': ariaDisabled,
           className: 'vr-vision-toggle',
           'data-active': active ? 'true' : 'false',
           'data-dimmed': disabled && !ownSettling && (unavailable || blockingLoad) ? 'true' : 'false',
           onClick: function() {
-            if (disabled || nativeBridge.getSnapshot() !== nativeMount) return;
+            if (disabled) { announceBlocked(blockedReason); return; }
+            var clickScope = composerScope.current;
+            if (!clickScope || !clickScope.available || clickScope.directory !== directory ||
+                clickScope.sessionId !== props.sessionId) { announceBlocked('scopeChanged'); return; }
+            if (nativeBridge.getSnapshot() !== nativeMount) { announceBlocked('loading'); return; }
             if (nativeMount.kind === 'ready' && (!observationCurrent ||
-                nativeObservation.current !== nativeView.ticket)) return;
+                nativeObservation.current !== nativeView.ticket)) { announceBlocked('loading'); return; }
             if (nativeControl) {
-              if (!nativeObservation.current.controller.isCurrent(read)) return;
               var owner = nativeObservation.current;
-              if (!owner || !observationCurrent || owner !== nativeView.ticket) return;
+              if (!owner || !observationCurrent || owner !== nativeView.ticket ||
+                  !owner.controller.isCurrent(read)) { announceBlocked('scopeChanged'); return; }
               var current;
               try { current = store && store.getSnapshot().current; } catch (_) {}
-              if (!nativeVisionSameRoute(nativeControl.selection, current)) return;
+              if (!nativeVisionSameRoute(nativeControl.selection, current)) { announceBlocked('scopeChanged'); return; }
               setToast(null);
               void owner.controller.set(nativeControl, current).then(function(accepted){
                 if (!accepted && nativeObservation.current === owner && nativeBridge.getSnapshot() === nativeMount) announceRejectedSelection();
               });
               return;
             }
-            if (!nativeLegacy || !pair.target || typeof props.select !== 'function' ||
-              (selectionTransaction.current && selectionTransaction.current.directory === directory)) return;
+            if (selectionTransaction.current && selectionTransaction.current.directory === directory) {
+              announceBlocked('switching'); return;
+            }
+            if (!nativeLegacy || !pair.target || typeof props.select !== 'function') {
+              announceBlocked('unavailable'); return;
+            }
             var target = pair.target;
             var legacyOwner = nativeMount.kind === 'ready' ? nativeObservation.current : null;
             var sourceAtClick = { provider: state.current.provider, model: state.current.model, reasoningEffort: state.current.reasoningEffort };
@@ -1427,10 +1451,11 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               var directory = typeof models.rawDirectoryFor === 'function'
                 ? models.rawDirectoryFor(sessionId) : models.directoryFor(sessionId);
               var available = true;
+              var confirmedSubagent = false;
               try {
-                available = !scope.sessions || typeof scope.sessions.subagentAddress !== 'function'
-                  ? true
-                  : scope.sessions.subagentAddress(sessionId) === undefined;
+                confirmedSubagent = !!(scope.sessions && typeof scope.sessions.subagentAddress === 'function' &&
+                  scope.sessions.subagentAddress(sessionId) !== undefined);
+                available = !confirmedSubagent;
               } catch (_) {
                 available = false;
               }
@@ -1438,6 +1463,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
                 directory: directory,
                 sessionId: sessionId,
                 available: available,
+                confirmedSubagent: confirmedSubagent,
                 select: function(selection) {
                   if (!available || !directory || typeof directory.select !== 'function') {
                     return Promise.resolve(false);
