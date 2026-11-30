@@ -295,68 +295,84 @@ async function assertToggleFlipsWithKeyboard(toggle) {
   return { before, afterSpace, focused }
 }
 
-// #903 acceptance C: the click-loss root cause is the native disabled bit
-// flipping during a model-directory refresh. Sample that bit across a real
-// refresh triggered through the shipped model seat; one true sample anywhere in
-// the window is a regression regardless of where a gesture would have landed.
-async function sampleNativeStateAcrossRefresh(page, toggle, durationMs = 4000) {
+// #903 acceptance C: a real press has to survive a real directory refresh.
+//
+// "The model menu opened" is not refresh evidence, and periodic sampling cannot
+// show that a gesture spanned anything. So this case holds a real pointer down
+// on the control, triggers a directory read through the shipped model seat by
+// keyboard while the pointer is still held, requires the control to enter its
+// transient state (that transition is the refresh evidence), releases the
+// pointer on the same element, and requires the press to be delivered.
+async function assertPressSpansDirectoryRefresh(page, toggle, timeoutMs = 20_000) {
   await page.evaluate(() => {
-    const element = document.querySelector('[data-vision-router-mode-toggle="true"]')
-    window.__dvrToggleSamples = []
-    window.__dvrToggleSampler = setInterval(() => {
-      const current = document.querySelector('[data-vision-router-mode-toggle="true"]') || element
+    window.__dvrSpan = {
+      sampled: 0,
+      transientSeen: 0,
+      nativeDisabledDuringTransient: 0,
+      busySeen: 0,
+      before: null,
+      after: null,
+    }
+    const read = () => document.querySelector('[data-vision-router-mode-toggle="true"]')
+    const element = read()
+    if (!element) return
+    window.__dvrSpan.before = element.getAttribute('aria-pressed')
+    window.__dvrSpanTimer = setInterval(() => {
+      const current = read()
       if (!current) return
-      window.__dvrToggleSamples.push({
-        disabled: current.disabled === true,
-        ariaDisabled: current.getAttribute('aria-disabled'),
-      })
-    }, 25)
+      window.__dvrSpan.sampled += 1
+      const busy = current.getAttribute('aria-busy') === 'true'
+      const ariaDisabled = current.getAttribute('aria-disabled') === 'true'
+      if (!busy && !ariaDisabled) return
+      window.__dvrSpan.transientSeen += 1
+      if (busy) window.__dvrSpan.busySeen += 1
+      if (current.disabled === true) window.__dvrSpan.nativeDisabledDuringTransient += 1
+    }, 20)
   })
+
+  const box = await toggle.boundingBox()
+  if (!box) throw new Error('Vision toggle has no layout box to press')
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+
   let refreshTriggered = false
   let triggerFailure = ''
   try {
-    const seatCandidates = [
-      page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]').first(),
-      page.locator('[data-slot="conversation.input.model"] button').first(),
-    ]
-    for (const seat of seatCandidates) {
-      if ((await seat.count()) === 0) continue
-      try {
-        await seat.click({ timeout: 5000 })
-      } catch (error) {
-        triggerFailure = error instanceof Error ? error.message : String(error)
-        continue
+    // Keyboard-driven on purpose: the pointer stays held on the control, so a
+    // click that lands after release belongs to the gesture that started before
+    // the refresh.
+    const seat = page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]').first()
+    if ((await seat.count()) === 0) {
+      triggerFailure = 'model seat not found while the pointer was held'
+    } else {
+      await seat.focus()
+      await page.keyboard.press('Enter')
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        const seen = await page.evaluate(() => (window.__dvrSpan ? window.__dvrSpan.transientSeen : 0))
+        if (seen > 0) {
+          refreshTriggered = true
+          break
+        }
+        await page.waitForTimeout(100)
       }
-      // A refresh is only real if the shipped menu actually opened; otherwise
-      // this case would sample an idle UI and pass without observing anything.
-      const menuOpened = await page
-        .locator('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')
-        .first()
-        .isVisible()
-        .catch(() => false)
+      if (!refreshTriggered) triggerFailure = 'control never entered its transient state'
       await page.keyboard.press('Escape').catch(() => {})
-      if (menuOpened) {
-        refreshTriggered = true
-        break
-      }
-      triggerFailure = 'model seat did not open its menu'
     }
   } finally {
-    await page.waitForTimeout(durationMs)
+    await page.mouse.up()
   }
-  const samples = await page.evaluate(() => {
-    clearInterval(window.__dvrToggleSampler)
-    const collected = window.__dvrToggleSamples || []
-    window.__dvrToggleSamples = []
-    return collected
+
+  const span = await page.evaluate(() => {
+    clearInterval(window.__dvrSpanTimer)
+    const current = document.querySelector('[data-vision-router-mode-toggle="true"]')
+    const result = { ...window.__dvrSpan }
+    result.after = current ? current.getAttribute('aria-pressed') : null
+    return result
   })
-  return {
-    refreshTriggered,
-    triggerFailure,
-    sampled: samples.length,
-    nativeDisabledSeen: samples.filter((sample) => sample.disabled).length,
-    ariaDisabledSeen: samples.filter((sample) => sample.ariaDisabled === 'true').length,
-  }
+
+  return { refreshTriggered, triggerFailure, ...span }
 }
 
 const root = mkdtempSync(join(tmpdir(), 'dvr-alpha-browser-smoke-'))
@@ -498,8 +514,8 @@ try {
   const coldToggleState = await assertVisionToggleSettledWithPair(coldToggle, 'refreshed session')
 
   // #903 acceptance: real input paths. The component tests cover the contract;
-  // these drive the real browser the way a user does, and the sampling case
-  // proves the native disabled bit never returns during a directory refresh.
+  // these drive the real browser the way a user does, and the last case holds a
+  // real pointer across a real directory refresh.
   stage = 'acceptance-pointer'
   const pointerActivation = await assertToggleFlipsWithPointer(coldToggle)
   await waitForToggleSettled(coldToggle)
@@ -507,21 +523,28 @@ try {
   const keyboardActivation = await assertToggleFlipsWithKeyboard(coldToggle)
   await waitForToggleSettled(coldToggle)
   stage = 'acceptance-refresh-window'
-  const refreshWindow = await sampleNativeStateAcrossRefresh(page, coldToggle)
+  const refreshWindow = await assertPressSpansDirectoryRefresh(page, coldToggle)
   if (!refreshWindow.refreshTriggered) {
-    // Never let this case pass without a refresh: it would assert nothing while
-    // still reporting green.
-    failureKind = 'refresh-window-trigger-unavailable'
+    // Never let this case pass without an observed refresh: it would assert
+    // nothing while still reporting green.
+    failureKind = 'refresh-window-not-observed'
     throw new Error(
-      `could not trigger a model-directory refresh through the shipped model seat${refreshWindow.triggerFailure ? `: ${refreshWindow.triggerFailure}` : ''}`,
+      `the control never entered its transient state while the pointer was held, so no press spanned a directory refresh${refreshWindow.triggerFailure ? ` (${refreshWindow.triggerFailure})` : ''}`,
     )
   }
-  if (refreshWindow.nativeDisabledSeen > 0) {
+  if (refreshWindow.nativeDisabledDuringTransient > 0) {
     failureKind = 'toggle-native-disabled-during-refresh'
     throw new Error(
-      `Vision toggle was natively disabled during a model-directory refresh (${refreshWindow.nativeDisabledSeen}/${refreshWindow.sampled} samples)`,
+      `Vision toggle was natively disabled while transient (${refreshWindow.nativeDisabledDuringTransient}/${refreshWindow.sampled} samples)`,
     )
   }
+  if (refreshWindow.after === refreshWindow.before) {
+    failureKind = 'press-lost-across-refresh'
+    throw new Error(
+      `the press that spanned the refresh was not delivered (aria-pressed stayed ${String(refreshWindow.before)})`,
+    )
+  }
+  await waitForToggleSettled(coldToggle).catch(() => {})
 
   stage = 'diagnostics'
   injectionErrors = diagnostics.filter((line) =>
