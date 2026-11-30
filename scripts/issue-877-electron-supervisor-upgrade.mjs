@@ -1307,7 +1307,7 @@ try {
       name: /^(内置插件|插件|插件管理|Built-in plugins|Plugins|Plugin management)$/i,
     }).first()
     await inventory.click({ timeout: 15000 })
-    await page.getByRole('searchbox', { name: /搜索插件|Search plugins/i }).waitFor({ timeout: 15000 })
+    await page.getByText(/^(已安装插件|Installed plugins)$/i).first().waitFor({ timeout: 15000 })
     await page.evaluate(() => {
       const trace = []
       const capture = () => {
@@ -1382,7 +1382,7 @@ try {
       compatLoad: !!window.__ModuleLoader__?.load?.__visionRouterSettings017Compat,
       compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat, fiber: window.__dvrClientFiberProbe?.() ?? null,
       notice: (document.querySelector('[data-client-sync-failure]')?.innerText || '').slice(0, 1000),
-      inventoryVisible: !!document.querySelector('input[placeholder="搜索插件"], input[placeholder="Search plugins"]'),
+      inventoryVisible: [...document.querySelectorAll('h1,h2,h3,h4,header,section,div')].some(node => /^(已安装插件|Installed plugins)$/i.test(node.textContent.trim())),
     }))
     const clientBeforeRetry = await readClientSync()
     if (screenshotPath) await page.screenshot({ path: screenshotPath.replace(/\.png$/, '-hot.png'), fullPage: true })
@@ -1512,7 +1512,7 @@ try {
       await page.getByRole('dialog').getByRole('button', {
         name: /^(内置插件|插件|插件管理|Built-in plugins|Plugins|Plugin management)$/i,
       }).first().click({ timeout: 15000 })
-      await page.getByRole('searchbox', { name: /搜索插件|Search plugins/i }).waitFor({ timeout: 15000 })
+      await page.getByText(/^(已安装插件|Installed plugins)$/i).first().waitFor({ timeout: 15000 })
       final.clientSync.coldNotice = await page.locator('[data-client-sync-failure]').allTextContents()
       if (screenshotPath) await page.screenshot({ path: screenshotPath.replace(/\.png$/, '-cold.png'), fullPage: true })
     } catch (error) { final.clientSync.coldProbeError = String(error).slice(0, 500) }
