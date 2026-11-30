@@ -191,6 +191,12 @@ function slotContext({ React, events, catalogCalls }) {
     getSnapshot() { return snapshot },
     async set(key, value) { snapshot.user[key] = value; snapshot.value[key] = value },
     async unset(key) { delete snapshot.user[key]; delete snapshot.value[key] },
+    async __visionRouterWritePlan(plan) {
+      for (const item of plan) {
+        if (item.run.clear) await this.unset(item.key)
+        else await this.set(item.key, item.run.value)
+      }
+    },
     async load() {},
   }
   const catalog = {

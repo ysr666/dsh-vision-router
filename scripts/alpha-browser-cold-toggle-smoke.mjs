@@ -295,47 +295,107 @@ async function assertToggleFlipsWithKeyboard(toggle) {
   return { before, afterSpace, focused }
 }
 
-// Observe the actual DVR-to-Host selection boundary. These wrappers are scoped
-// to the smoke page, call the original methods, and never fabricate a selection.
+// Read the live component's directory and observation controller from React's
+// committed fiber, only in this smoke page. Native Vision never calls the
+// legacy route-selection API, so observe those two dispatch boundaries
+// independently. The actual methods still execute, and the Host's observed
+// projection is the acceptance result. A missing test seam fails explicitly.
 async function installSelectionProbe(page) {
   await page.evaluate(() => {
-    const api = window.__dshVisionRouterRootHardening
-    if (!api || typeof api.select !== 'function') throw new Error('missing DVR selection boundary')
-    const original = api.select
-    const probe = { calls: 0, writes: 0, directory: null, restoreDirectory: null }
-    api.select = function(directory, ...args) {
-      probe.calls++
-      if (probe.directory !== directory) {
-        probe.restoreDirectory?.()
-        const select = directory.select
-        if (typeof select !== 'function') throw new Error('missing Host directory selection method')
-        const own = Object.getOwnPropertyDescriptor(directory, 'select')
-        directory.select = function(...selectionArgs) {
-          probe.writes++
-          return select.apply(this, selectionArgs)
-        }
-        probe.restoreDirectory = () => own
-          ? Object.defineProperty(directory, 'select', own)
-          : delete directory.select
-        probe.directory = directory
+    const restores = []
+    const instrumented = new WeakMap()
+    const probe = { native: 0, writes: 0, directory: null, controller: null }
+    function wrap(object, method, counter) {
+      let methods = instrumented.get(object)
+      if (!methods) { methods = new Set(); instrumented.set(object, methods) }
+      if (methods.has(method)) return
+      const original = object[method]
+      if (typeof original !== 'function') throw new Error('missing test dispatch seam ' + method)
+      const own = Object.getOwnPropertyDescriptor(object, method)
+      const wrapped = function(...args) {
+        probe[counter]++
+        return original.apply(this, args)
       }
-      return original.call(this, directory, ...args)
+      Object.defineProperty(object, method, { configurable: true, writable: true, value: wrapped })
+      restores.push(() => {
+        if (own) Object.defineProperty(object, method, own)
+        else delete object[method]
+      })
+      methods.add(method)
     }
-    probe.restore = () => { probe.restoreDirectory?.(); api.select = original; delete window.__dvrSelectionProbe }
+    probe.sync = () => {
+      const button = document.querySelector('[data-vision-router-mode-toggle="true"]')
+      if (!button) throw new Error('missing live Vision button')
+      const fiberKey = Object.keys(button).find(key => key.startsWith('__reactFiber$'))
+      const propsKey = Object.keys(button).find(key => key.startsWith('__reactProps$'))
+      if (!fiberKey || !propsKey) throw new Error('React committed fiber test seam unavailable')
+      let fiber = button[fiberKey]
+      const committed = button[propsKey]
+      if (fiber.memoizedProps?.onClick !== committed.onClick) {
+        if (fiber.alternate?.memoizedProps?.onClick !== committed.onClick) {
+          throw new Error('cannot locate committed Vision button fiber')
+        }
+        fiber = fiber.alternate
+      }
+      let owner = fiber.return
+      while (owner && !(owner.memoizedProps?.directory?.store && owner.memoizedProps?.sessionId)) owner = owner.return
+      if (!owner) throw new Error('live Vision component directory test seam unavailable')
+      const directory = owner.memoizedProps.directory
+      if (probe.directory && probe.directory !== directory) throw new Error('session directory changed during acceptance')
+      probe.directory = directory
+      wrap(directory, 'select', 'writes')
+      let controller = null
+      for (let hook = owner.memoizedState; hook; hook = hook.next) {
+        const ticket = hook.memoizedState?.current
+        if (ticket?.directory === directory && ticket.controller &&
+            typeof ticket.controller.set === 'function' && typeof ticket.controller.isCurrent === 'function') {
+          controller = ticket.controller
+          break
+        }
+      }
+      probe.controller = controller
+      if (controller) wrap(controller, 'set', 'native')
+      const mode = button.getAttribute('data-native-vision-state')
+      const actionable = button.getAttribute('aria-disabled') !== 'true' && !button.disabled
+      if (mode === 'native' && actionable && !controller) throw new Error('missing live native controller')
+      return { mode, actionable }
+    }
+    probe.restore = () => {
+      for (const restore of restores.reverse()) restore()
+      delete window.__dvrSelectionProbe
+    }
     window.__dvrSelectionProbe = probe
+    try { probe.sync() } catch (error) { probe.restore(); throw error }
   })
 }
 
 async function selectionCounts(page) {
   return page.evaluate(() => {
     const probe = window.__dvrSelectionProbe
-    return { calls: probe.calls, writes: probe.writes }
+    const { mode } = probe.sync()
+    const current = probe.directory.store.getSnapshot().current
+    return {
+      native: probe.native, writes: probe.writes, mode,
+      route: current ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort ?? null } : null,
+    }
   })
 }
 
 function assertSelectionDelta(before, after, expected, phase) {
-  if (after.calls - before.calls !== expected || after.writes - before.writes !== expected) {
-    throw new Error(phase + ' expected ' + expected + ' selection(s), got ' + JSON.stringify({ before, after }))
+  const nativeExpected = before.mode === 'native' ? expected : 0
+  const routeExpected = before.mode === 'native' ? 0 : expected
+  if (after.native - before.native !== nativeExpected ||
+      after.writes - before.writes !== routeExpected) {
+    throw new Error(phase + ' unexpected dispatch counts: ' + JSON.stringify({ before, after, nativeExpected, routeExpected }))
+  }
+  if ((expected === 0 || before.mode === 'native') &&
+      JSON.stringify(before.route) !== JSON.stringify(after.route)) {
+    throw new Error(phase + ' unexpectedly changed route: ' + JSON.stringify({ before, after }))
+  }
+  if (expected === 1 && before.mode !== 'native' &&
+      (!before.route || !after.route || before.route.provider === after.route.provider ||
+       before.route.model !== after.route.model || before.route.reasoningEffort !== after.route.reasoningEffort)) {
+    throw new Error(phase + ' did not change only the wrapper route: ' + JSON.stringify({ before, after }))
   }
 }
 
@@ -451,12 +511,22 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
     if (!releaseState.sameTarget || releaseState.disabled || releaseState.blocked !== releaseWhileBlocked) {
       throw new Error('unexpected pointer-up state: ' + JSON.stringify(releaseState))
     }
+    const releaseCounts = await selectionCounts(page)
+    if (releaseCounts.native !== countsBefore.native || releaseCounts.writes !== countsBefore.writes) {
+      throw new Error('dispatch before pointer-up')
+    }
+    if (!releaseWhileBlocked && (releaseCounts.mode !== countsBefore.mode || JSON.stringify(releaseCounts.route) !== JSON.stringify(countsBefore.route))) {
+      throw new Error('authority changed before recovered pointer-up')
+    }
     await page.mouse.up()
     held = false
     if (releaseWhileBlocked) {
       // A blocked click must be delivered and explain itself, not switch models.
       await page.getByText(reason, { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 })
-      assertSelectionDelta(countsBefore, await selectionCounts(page), 0, 'blocked pointer-up')
+      const blockedCounts = await selectionCounts(page)
+      if (blockedCounts.native !== countsBefore.native || blockedCounts.writes !== countsBefore.writes) {
+        throw new Error('blocked pointer-up dispatched: ' + JSON.stringify({ countsBefore, blockedCounts }))
+      }
       await page.evaluate(() => window.__dvrRefreshProbe.unblock())
       await waitForToggleSettled(toggle)
       if (await readTogglePressed(toggle) !== before) throw new Error('blocked press changed the recovered selection')

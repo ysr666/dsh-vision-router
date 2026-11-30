@@ -136,6 +136,7 @@ export function createClientMaintenanceActions({
   }
 
   return {
+    diagnosticError,
     runTestConnection,
     requestDesktopScreenshotPermission,
     runUpdateCheck,
