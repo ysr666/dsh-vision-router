@@ -1428,6 +1428,27 @@ try {
     assert.deepEqual(clientAfterRetry.fiber.missing, [])
     assert.deepEqual(clientAfterRetry.fiber.failures, [])
     assert.equal(final.clientSync.exactReporterMessageObserved, false)
+    // Exercise actual user-facing functions before any page/process restart.
+    const hotOnboarding = page.locator('.vr-onboarding-backdrop')
+    if (await hotOnboarding.isVisible()) {
+      await hotOnboarding.locator('.vr-onboarding-close').click()
+      await hotOnboarding.waitFor({ state: 'hidden', timeout: 10000 })
+    }
+    await page.getByText('Vision Router', { exact: true }).last().click({ timeout: 15000 })
+    await page.locator('.vr-card, .vr-ia-plugin-card').first().waitFor({ state: 'visible', timeout: 15000 })
+    const hotSettingsText = await page.locator('body').innerText()
+    assert.doesNotMatch(hotSettingsText, /远程设置未启用|Remote settings (?:are )?disabled/i)
+    await page.getByRole('dialog').getByRole('button', { name: /^(关闭|Close)$/i }).first().click()
+    const hotToggle = page.locator('[data-vision-router-mode-toggle="true"]')
+    await hotToggle.waitFor({ state: 'visible', timeout: 30000 })
+    assert.equal(await hotToggle.count(), 1, 'must mount exactly one composer Vision control')
+    const hotFinal = await readClientSync()
+    assert.equal(hotFinal.timeOrigin, clientSyncBaseline.timeOrigin, 'user function check must not reload the page')
+    assert.equal(hotFinal.fiber.state, 2)
+    assert.deepEqual(hotFinal.fiber.failures, [])
+    final.hotFunctions = { settingsVisible: true, toggleCount: 1, sameDocument: true, fiber: hotFinal.fiber }
+    console.log('DVR_HOT_FUNCTIONS=' + JSON.stringify(final.hotFunctions))
+    if (diagnosticPath) writeFileSync(diagnosticPath, JSON.stringify(final, null, 2))
     console.log('DVR_OFFICIAL_UPDATE_OUTCOME=' + JSON.stringify({ dvrActivation: true, http: marketResult.status ?? null, officialApplication: resultBody?.result?.application ?? resultBody?.application ?? null }))
     if (child?.exitCode !== null) throw Error('Electron supervisor exited during DVR upgrade')
     await page.waitForFunction(() => document.querySelector('body') !== null, { timeout: 15000 })
