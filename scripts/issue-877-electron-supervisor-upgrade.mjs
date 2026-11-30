@@ -1486,8 +1486,11 @@ try {
     assert.equal(installed('dsh-vision-router'), '3.5.0')
     assert.equal(installed('dshmarket'), process.env.DVR_MARKET_VERSION)
     assert.equal(readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries'), false, 'market loader repair must remain absent after restart')
-    assert.ok(['session-vision-mode-boundary.js', 'reactive-routing-mounts.js'].every(name =>
-      readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', 'lib', name)).equals(readFileSync(join(dvrRoot, 'lib', name)))))
+    assert.ok(['package.json', 'lib/client.js', 'lib/public-entry.js'].every(name => {
+      const extracted = spawnSync('tar', ['-xOf', process.env.DVR_CANDIDATE_SPEC, 'package/' + name], { maxBuffer: 16 * 1024 * 1024 })
+      return extracted.status === 0 && !!extracted.stdout &&
+        readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', name)).equals(extracted.stdout)
+    }), 'installed package identity changed after cold restart')
     const restartedToggle = await waitForVisionToggle(page, restartHostUrl)
     await page.waitForFunction(() => {
       const node = document.querySelector('[data-vision-router-mode-toggle="true"]')
