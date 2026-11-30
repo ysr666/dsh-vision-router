@@ -247,7 +247,7 @@ async function pressedAfterChange(toggle, before, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const current = await readTogglePressed(toggle)
-    if (current !== before) return current
+    if (['true', 'false'].includes(current) && current !== before) return current
     await toggle.page().waitForTimeout(100)
   }
   throw new Error(
@@ -295,84 +295,189 @@ async function assertToggleFlipsWithKeyboard(toggle) {
   return { before, afterSpace, focused }
 }
 
-// #903 acceptance C: a real press has to survive a real directory refresh.
-//
-// "The model menu opened" is not refresh evidence, and periodic sampling cannot
-// show that a gesture spanned anything. So this case holds a real pointer down
-// on the control, triggers a directory read through the shipped model seat by
-// keyboard while the pointer is still held, requires the control to enter its
-// transient state (that transition is the refresh evidence), releases the
-// pointer on the same element, and requires the press to be delivered.
-async function assertPressSpansDirectoryRefresh(page, toggle, timeoutMs = 20_000) {
+// Observe the actual DVR-to-Host selection boundary. These wrappers are scoped
+// to the smoke page, call the original methods, and never fabricate a selection.
+async function installSelectionProbe(page) {
   await page.evaluate(() => {
-    window.__dvrSpan = {
-      sampled: 0,
-      transientSeen: 0,
-      nativeDisabledDuringTransient: 0,
-      busySeen: 0,
-      before: null,
-      after: null,
-    }
-    const read = () => document.querySelector('[data-vision-router-mode-toggle="true"]')
-    const element = read()
-    if (!element) return
-    window.__dvrSpan.before = element.getAttribute('aria-pressed')
-    window.__dvrSpanTimer = setInterval(() => {
-      const current = read()
-      if (!current) return
-      window.__dvrSpan.sampled += 1
-      const busy = current.getAttribute('aria-busy') === 'true'
-      const ariaDisabled = current.getAttribute('aria-disabled') === 'true'
-      if (!busy && !ariaDisabled) return
-      window.__dvrSpan.transientSeen += 1
-      if (busy) window.__dvrSpan.busySeen += 1
-      if (current.disabled === true) window.__dvrSpan.nativeDisabledDuringTransient += 1
-    }, 20)
-  })
-
-  const box = await toggle.boundingBox()
-  if (!box) throw new Error('Vision toggle has no layout box to press')
-  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  await page.mouse.move(point.x, point.y)
-  await page.mouse.down()
-
-  let refreshTriggered = false
-  let triggerFailure = ''
-  try {
-    // Keyboard-driven on purpose: the pointer stays held on the control, so a
-    // click that lands after release belongs to the gesture that started before
-    // the refresh.
-    const seat = page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]').first()
-    if ((await seat.count()) === 0) {
-      triggerFailure = 'model seat not found while the pointer was held'
-    } else {
-      await seat.focus()
-      await page.keyboard.press('Enter')
-      const deadline = Date.now() + timeoutMs
-      while (Date.now() < deadline) {
-        const seen = await page.evaluate(() => (window.__dvrSpan ? window.__dvrSpan.transientSeen : 0))
-        if (seen > 0) {
-          refreshTriggered = true
-          break
+    const api = window.__dshVisionRouterRootHardening
+    if (!api || typeof api.select !== 'function') throw new Error('missing DVR selection boundary')
+    const original = api.select
+    const probe = { calls: 0, writes: 0, directory: null, restoreDirectory: null }
+    api.select = function(directory, ...args) {
+      probe.calls++
+      if (probe.directory !== directory) {
+        probe.restoreDirectory?.()
+        const select = directory.select
+        if (typeof select !== 'function') throw new Error('missing Host directory selection method')
+        const own = Object.getOwnPropertyDescriptor(directory, 'select')
+        directory.select = function(...selectionArgs) {
+          probe.writes++
+          return select.apply(this, selectionArgs)
         }
-        await page.waitForTimeout(100)
+        probe.restoreDirectory = () => own
+          ? Object.defineProperty(directory, 'select', own)
+          : delete directory.select
+        probe.directory = directory
       }
-      if (!refreshTriggered) triggerFailure = 'control never entered its transient state'
-      await page.keyboard.press('Escape').catch(() => {})
+      return original.call(this, directory, ...args)
     }
-  } finally {
-    await page.mouse.up()
-  }
-
-  const span = await page.evaluate(() => {
-    clearInterval(window.__dvrSpanTimer)
-    const current = document.querySelector('[data-vision-router-mode-toggle="true"]')
-    const result = { ...window.__dvrSpan }
-    result.after = current ? current.getAttribute('aria-pressed') : null
-    return result
+    probe.restore = () => { probe.restoreDirectory?.(); api.select = original; delete window.__dvrSelectionProbe }
+    window.__dvrSelectionProbe = probe
   })
+}
 
-  return { refreshTriggered, triggerFailure, ...span }
+async function selectionCounts(page) {
+  return page.evaluate(() => {
+    const probe = window.__dvrSelectionProbe
+    return { calls: probe.calls, writes: probe.writes }
+  })
+}
+
+function assertSelectionDelta(before, after, expected, phase) {
+  if (after.calls - before.calls !== expected || after.writes - before.writes !== expected) {
+    throw new Error(phase + ' expected ' + expected + ' selection(s), got ' + JSON.stringify({ before, after }))
+  }
+}
+
+// The pinned Host ModelCatalogDirectory exposes resetGeneration(), used on
+// connection reset. It invalidates the catalog synchronously and reloads via
+// the real Host modelCatalog RPC. Delay the start of that actual load so the
+// pointer-up can deterministically occur during the real directory's blocked
+// state. This is controlled scheduling, not a claim of an unmodified timing
+// reproduction. No production state or selection method is replaced permanently.
+async function beginControlledCatalogReset(page) {
+  await page.evaluate(() => {
+    const probe = window.__dvrSelectionProbe
+    const directory = probe?.directory
+    const catalog = directory?.catalog
+    if (!catalog || typeof catalog.resetGeneration !== 'function' ||
+        typeof catalog.load !== 'function' || typeof directory.store?.subscribe !== 'function') {
+      throw new Error('Host catalog reset seam unavailable')
+    }
+    const button = document.querySelector('[data-vision-router-mode-toggle="true"]')
+    const initial = directory.store.getSnapshot()
+    if (!button || initial.status !== 'ready' || button.disabled ||
+        button.getAttribute('aria-disabled') === 'true') throw new Error('gesture did not begin ready')
+    const evidence = { statuses: [initial.status], clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
+    const pressed = button.getAttribute('aria-pressed')
+    if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
+    const originalLoad = catalog.load
+    const ownLoad = Object.getOwnPropertyDescriptor(catalog, 'load')
+    let release
+    const gate = new Promise(resolve => { release = resolve })
+    let released = false
+    const unblock = () => {
+      if (released) return
+      released = true
+      if (ownLoad) Object.defineProperty(catalog, 'load', ownLoad)
+      else delete catalog.load
+      release()
+    }
+    catalog.load = function(...args) {
+      evidence.loadCalls++
+      return gate.then(() => originalLoad.apply(this, args))
+    }
+    const sample = () => {
+      if (document.querySelector('[data-vision-router-mode-toggle="true"]') !== button) evidence.changedTarget = true
+      if (button.disabled) evidence.nativeDisabled = true
+    }
+    const inspect = () => {
+      const status = directory.store.getSnapshot().status
+      if (evidence.statuses.at(-1) !== status) evidence.statuses.push(status)
+      sample()
+    }
+    const onClick = event => { if (event.isTrusted && button.contains(event.target)) evidence.clicks++ }
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.target === button && record.attributeName === 'disabled' &&
+          record.oldValue !== null)) evidence.nativeDisabled = true
+      sample()
+    })
+    observer.observe(button, { attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'aria-busy'] })
+    const stop = directory.store.subscribe(inspect)
+    document.addEventListener('click', onClick, true)
+    window.__dvrRefreshProbe = {
+      evidence, button, pressed, unblock,
+      start() { catalog.resetGeneration(); inspect() },
+      finish() {
+        inspect()
+        observer.disconnect()
+        stop()
+        document.removeEventListener('click', onClick, true)
+        unblock()
+        delete window.__dvrRefreshProbe
+        return { ...evidence, pressed }
+      },
+    }
+  })
+}
+
+async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocked) {
+  await waitForToggleSettled(toggle)
+  const before = await readTogglePressed(toggle)
+  const countsBefore = await selectionCounts(page)
+  await beginControlledCatalogReset(page)
+  let held = false
+  let evidence
+  let reason
+  try {
+    const box = await toggle.boundingBox()
+    if (!box) throw new Error('Vision toggle has no layout box')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    held = true
+    await page.evaluate(() => window.__dvrRefreshProbe.start())
+    await page.waitForFunction(() => {
+      const p = window.__dvrRefreshProbe
+      return p.evidence.statuses.includes('loading') &&
+        p.button.getAttribute('aria-disabled') === 'true' && !p.button.disabled
+    }, null, { timeout: 10_000 })
+    if (releaseWhileBlocked) {
+      reason = await toggle.getAttribute('title')
+      if (!reason || /Enable Vision mode|Disable Vision mode/i.test(reason)) throw new Error('missing blocked reason')
+    } else {
+      await page.evaluate(() => window.__dvrRefreshProbe.unblock())
+      await waitForToggleSettled(toggle)
+    }
+    const releaseState = await page.evaluate(({ x, y }) => {
+      const p = window.__dvrRefreshProbe
+      return {
+        sameTarget: p.button.contains(document.elementFromPoint(x, y)),
+        blocked: p.button.getAttribute('aria-disabled') === 'true',
+        disabled: p.button.disabled,
+      }
+    }, { x, y })
+    if (!releaseState.sameTarget || releaseState.disabled || releaseState.blocked !== releaseWhileBlocked) {
+      throw new Error('unexpected pointer-up state: ' + JSON.stringify(releaseState))
+    }
+    await page.mouse.up()
+    held = false
+    if (releaseWhileBlocked) {
+      // A blocked click must be delivered and explain itself, not switch models.
+      await page.getByText(reason, { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 })
+      assertSelectionDelta(countsBefore, await selectionCounts(page), 0, 'blocked pointer-up')
+      await page.evaluate(() => window.__dvrRefreshProbe.unblock())
+      await waitForToggleSettled(toggle)
+      if (await readTogglePressed(toggle) !== before) throw new Error('blocked press changed the recovered selection')
+      assertSelectionDelta(countsBefore, await selectionCounts(page), 0, 'blocked pointer-up after recovery')
+    } else {
+      const after = await pressedAfterChange(toggle, before)
+      if (after !== (before === 'true' ? 'false' : 'true')) throw new Error('invalid recovered selection')
+      await waitForToggleSettled(toggle)
+      assertSelectionDelta(countsBefore, await selectionCounts(page), 1, 'recovered pointer-up')
+    }
+    evidence = await page.evaluate(() => window.__dvrRefreshProbe.finish())
+    if (evidence.nativeDisabled || evidence.changedTarget || evidence.clicks !== 1 ||
+        evidence.loadCalls < 1 || !evidence.statuses.includes('loading') ||
+        evidence.statuses.at(-1) !== 'ready') {
+      throw new Error('incomplete refresh gesture evidence: ' + JSON.stringify(evidence))
+    }
+    return { ...evidence, releaseWhileBlocked, reason, before, after: await readTogglePressed(toggle) }
+  } finally {
+    if (held) await page.mouse.up().catch(() => {})
+    await page.evaluate(() => window.__dvrRefreshProbe?.finish()).catch(() => {})
+  }
 }
 
 const root = mkdtempSync(join(tmpdir(), 'dvr-alpha-browser-smoke-'))
@@ -513,38 +618,26 @@ try {
   await page.waitForTimeout(750)
   const coldToggleState = await assertVisionToggleSettledWithPair(coldToggle, 'refreshed session')
 
-  // #903 acceptance: real input paths. The component tests cover the contract;
-  // these drive the real browser the way a user does, and the last case holds a
-  // real pointer across a real directory refresh.
+  // #903: exercise real browser input plus both release outcomes across the
+  // actual Host directory reset lifecycle, with a test-only scheduling gate.
+  await waitForToggleSettled(coldToggle)
+  await installSelectionProbe(page)
   stage = 'acceptance-pointer'
+  const pointerBefore = await selectionCounts(page)
   const pointerActivation = await assertToggleFlipsWithPointer(coldToggle)
   await waitForToggleSettled(coldToggle)
+  assertSelectionDelta(pointerBefore, await selectionCounts(page), 1, 'pointer activation')
   stage = 'acceptance-keyboard'
+  const keyboardBefore = await selectionCounts(page)
   const keyboardActivation = await assertToggleFlipsWithKeyboard(coldToggle)
   await waitForToggleSettled(coldToggle)
-  stage = 'acceptance-refresh-window'
-  const refreshWindow = await assertPressSpansDirectoryRefresh(page, coldToggle)
-  if (!refreshWindow.refreshTriggered) {
-    // Never let this case pass without an observed refresh: it would assert
-    // nothing while still reporting green.
-    failureKind = 'refresh-window-not-observed'
-    throw new Error(
-      `the control never entered its transient state while the pointer was held, so no press spanned a directory refresh${refreshWindow.triggerFailure ? ` (${refreshWindow.triggerFailure})` : ''}`,
-    )
-  }
-  if (refreshWindow.nativeDisabledDuringTransient > 0) {
-    failureKind = 'toggle-native-disabled-during-refresh'
-    throw new Error(
-      `Vision toggle was natively disabled while transient (${refreshWindow.nativeDisabledDuringTransient}/${refreshWindow.sampled} samples)`,
-    )
-  }
-  if (refreshWindow.after === refreshWindow.before) {
-    failureKind = 'press-lost-across-refresh'
-    throw new Error(
-      `the press that spanned the refresh was not delivered (aria-pressed stayed ${String(refreshWindow.before)})`,
-    )
-  }
-  await waitForToggleSettled(coldToggle).catch(() => {})
+  assertSelectionDelta(keyboardBefore, await selectionCounts(page), 1, 'keyboard activation')
+  stage = 'acceptance-refresh-blocked'
+  const blockedRefresh = await assertPressSpansDirectoryRefresh(page, coldToggle, true)
+  stage = 'acceptance-refresh-recovered'
+  const recoveredRefresh = await assertPressSpansDirectoryRefresh(page, coldToggle, false)
+  const refreshWindow = { blockedRefresh, recoveredRefresh, controlledScheduling: true }
+  await page.evaluate(() => window.__dvrSelectionProbe.restore())
 
   stage = 'diagnostics'
   injectionErrors = diagnostics.filter((line) =>
@@ -592,6 +685,7 @@ try {
   const failureState = await captureFailureState({ page, error, stage, kind: failureKind, detail, diagnostics })
   console.error(JSON.stringify({ ok: false, ...failureState }))
 } finally {
+  await page?.evaluate(() => { window.__dvrRefreshProbe?.finish(); window.__dvrSelectionProbe?.restore() }).catch(() => {})
   await browser?.close()
   if (child && child.exitCode === null) {
     const closed = new Promise((resolveClose) => child.once('close', resolveClose))
