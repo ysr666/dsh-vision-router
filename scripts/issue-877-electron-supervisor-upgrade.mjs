@@ -1105,26 +1105,26 @@ try {
   assert.equal(published.status, 200)
   const packument = await published.json()
   const candidateManifest = readJson(join(dvrRoot, 'package.json'))
-  assert.equal(candidateManifest.version, '3.4.0')
+  assert.equal(candidateManifest.version, '3.5.0')
   const originalVersion = packument.versions[candidateManifest.version]
   assert.ok(originalVersion)
   candidateRegistry = await listenHttp((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname
-    if (pathname === '/dsh-vision-router/-/candidate-3.4.0.tgz') {
+    if (pathname === '/dsh-vision-router/-/candidate-3.5.0.tgz') {
       candidateRegistryRequests.push('tarball')
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': candidateArchive.length })
       res.end(req.method === 'HEAD' ? undefined : candidateArchive)
       return
     }
-    if (pathname === '/dsh-vision-router' || pathname === '/dsh-vision-router/3.4.0') {
+    if (pathname === '/dsh-vision-router' || pathname === '/dsh-vision-router/3.5.0') {
       candidateRegistryRequests.push('metadata')
       const version = { ...originalVersion, ...candidateManifest, dist: {
-        tarball: candidateRegistry.url + '/dsh-vision-router/-/candidate-3.4.0.tgz',
+        tarball: candidateRegistry.url + '/dsh-vision-router/-/candidate-3.5.0.tgz',
         integrity: 'sha512-' + createHash('sha512').update(candidateArchive).digest('base64'),
         shasum: createHash('sha1').update(candidateArchive).digest('hex'),
       } }
-      const body = JSON.stringify(pathname.endsWith('/3.4.0') ? version : {
-        ...packument, versions: { ...packument.versions, '3.4.0': version },
+      const body = JSON.stringify(pathname.endsWith('/3.5.0') ? version : {
+        ...packument, versions: { ...packument.versions, '3.5.0': version },
       })
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : body)
@@ -1319,7 +1319,7 @@ try {
     try {
       const response = await fetchHostProbe(target, {
         method: 'POST', headers,
-        body: JSON.stringify({ name: 'dsh-vision-router', compatVersion: '3.4.0', confirmAgentsRunning: true }),
+        body: JSON.stringify({ name: 'dsh-vision-router', compatVersion: '3.5.0', confirmAgentsRunning: true }),
       }, 240000)
       marketResult = { status: response.status, body: (await response.text()).slice(0, 6000) }
     } catch (error) { marketResult = { transportError: String(error) } }
@@ -1331,7 +1331,7 @@ try {
     do {
       try { after = await readProbe() } catch (error) { lastProbeError = String(error) }
       if (after?.firstEffect || after?.firstFailure ||
-          (installed('dsh-vision-router') === '3.4.0' &&
+          (installed('dsh-vision-router') === '3.5.0' &&
            after?.entries?.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE'))) break
       await new Promise(resolve => setTimeout(resolve, 1000))
     } while (Date.now() < settleDeadline)
@@ -1356,14 +1356,14 @@ try {
     final.candidateRegistryRequests = candidateRegistryRequests.slice()
     // Let a page-local HMR generation settle and record the actual notice.
     // Do not interpret a missing page probe after navigation as a pass.
-    await page.waitForTimeout(2000)
+    await page.waitForTimeout(10000)
     const readClientSync = () => page.evaluate(() => ({
       trace: window.__dvrClientSyncTrace || null, timeOrigin: performance.timeOrigin,
       notice: (document.querySelector('[data-client-sync-failure]')?.innerText || '').slice(0, 1000),
       inventoryVisible: !!document.querySelector('input[placeholder="搜索插件"], input[placeholder="Search plugins"]'),
     }))
     const clientBeforeRetry = await readClientSync()
-    if (screenshotPath) await page.screenshot({ path: screenshotPath, fullPage: true })
+    if (screenshotPath) await page.screenshot({ path: screenshotPath.replace(/\.png$/, '-hot.png'), fullPage: true })
     let retryAttempted = false
     const retry = page.locator('[data-client-sync-failure]').getByRole('button', {
       name: /重试本页面同步|Retry this page/i,
@@ -1374,6 +1374,7 @@ try {
       await page.waitForTimeout(3000)
     }
     const clientAfterRetry = await readClientSync()
+    if (screenshotPath) await page.screenshot({ path: screenshotPath.replace(/\.png$/, '-retry.png'), fullPage: true })
     final.clientSync = { baseline: clientSyncBaseline, beforeRetry: clientBeforeRetry,
       retryAttempted, afterRetry: clientAfterRetry,
       sameDocument: clientBeforeRetry.timeOrigin === clientSyncBaseline.timeOrigin &&
@@ -1387,7 +1388,7 @@ try {
     if (diagnosticPath) writeFileSync(diagnosticPath, JSON.stringify(final, null, 2))
     let resultBody
     try { resultBody = JSON.parse(marketResult.body) } catch {}
-    if (final.installed !== '3.4.0' || !final.bundleSelected || final.marketCandidateInstalled || !final.candidateFilesMatch || !final.candidateRegistryRequests.includes('tarball') ||
+    if (final.installed !== '3.5.0' || !final.bundleSelected || final.marketCandidateInstalled || !final.candidateFilesMatch || !final.candidateRegistryRequests.includes('tarball') ||
         final.baselineUid === final.finalUid ||
         !after?.entries?.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE') ||
         after.firstEffect || after.firstFailure) {
@@ -1459,7 +1460,7 @@ try {
     for (const id of ['vision-router', 'dsh-market']) {
       assert.ok(restarted.entries.some(entry => (entry.id === id || entry.id === 'include:' + id) && entry.state === 'ACTIVE' && !entry.error), id + ' not active after restart')
     }
-    assert.equal(installed('dsh-vision-router'), '3.4.0')
+    assert.equal(installed('dsh-vision-router'), '3.5.0')
     assert.equal(installed('dshmarket'), process.env.DVR_MARKET_VERSION)
     assert.equal(readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries'), false, 'market loader repair must remain absent after restart')
     assert.ok(['session-vision-mode-boundary.js', 'reactive-routing-mounts.js'].every(name =>
@@ -1487,6 +1488,7 @@ try {
       }).first().click({ timeout: 15000 })
       await page.getByRole('searchbox', { name: /搜索插件|Search plugins/i }).waitFor({ timeout: 15000 })
       final.clientSync.coldNotice = await page.locator('[data-client-sync-failure]').allTextContents()
+      if (screenshotPath) await page.screenshot({ path: screenshotPath.replace(/\.png$/, '-cold.png'), fullPage: true })
     } catch (error) { final.clientSync.coldProbeError = String(error).slice(0, 500) }
     console.log('DVR_CLIENT_SYNC_COLD=' + JSON.stringify(final.clientSync))
     if (diagnosticPath) writeFileSync(diagnosticPath, JSON.stringify(final, null, 2))
