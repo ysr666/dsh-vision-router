@@ -1,7 +1,4 @@
-// dsh-vision-router browser half: one first-class Settings > Vision Router page
-// backed by the host-owned `vision-router` settings namespace. Self-contained
-// by hand (no bundler in this repo): the client module system wraps it in a
-// CJS factory and the kernel adopts { apply, inject } as a client plugin.
+// DVR browser entry; the DSH module system adopts { apply, inject }.
 window.__ModuleLoader__.load({
   id: 'dsh-vision-router',
   factory: (require) => {
@@ -10,7 +7,8 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
     const React = require('react')
     const { useState, useMemo } = React
-    const { ImageGallery } = require('@deepseek-ai/dsh-client-ui-attachment')
+    let legacyGallery
+    try { legacyGallery = require('@deepseek-ai/dsh-client-ui-attachment').ImageGallery } catch {}
 
     // Same packaged artwork used by DSH Plugin Manager; a data URL works in Desktop and remote Web.
     const VISION_ROUTER_ICON_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><linearGradient id=\"vr-brand\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6E58F7\"/><stop offset=\"1\" stop-color=\"#179ED6\"/></linearGradient></defs><rect width=\"64\" height=\"64\" rx=\"15\" fill=\"url(#vr-brand)\"/><path d=\"M10 32C17 22 24 17 32 17S47 22 54 32C47 42 40 47 32 47S17 42 10 32Z\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"32\" cy=\"32\" r=\"10\" fill=\"#FFFFFF\"/><circle cx=\"32\" cy=\"32\" r=\"5.5\" fill=\"#283C89\"/><circle cx=\"35\" cy=\"29\" r=\"2.2\" fill=\"#A8F2FF\"/></svg>"
@@ -4713,7 +4711,29 @@ openLogFolder,
     }
 
     function apply(ctx) {
-      const localScope = ctx.settingsScope.bind({ namespace: 'vision-router' })
+      let scope
+      try { scope = ctx.settingsScope.bind({ namespace: 'vision-router' }) } catch {}
+      if (legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
+        return applyCore(ctx, scope, legacyGallery)
+      let live = true, native
+      ctx.effect(() => () => { live = false; return native?.dispose() }, 'vision-router: activation owner')
+      return require.async('./client.activation.js').then(({ createNativeClientActivation, createClientImagePresentation }) => {
+        if (!live) return
+        if (typeof scope?.__visionRouterWritePlan === 'function')
+          return applyCore(ctx, scope, legacyGallery || createClientImagePresentation(React).ImageGallery)
+        native = createNativeClientActivation(ctx, {
+          remote: shouldUseRemoteSettings(() => ctx.get('connection')),
+          fetchImpl: (...args) => fetch(...args),
+          confirmImpl: message => window.confirm(message),
+          alertImpl: message => window.alert(message),
+          locale: () => document.documentElement.lang || navigator.language,
+          location: () => window.location,
+        })
+        return applyCore(native.ctx, native.localScope, createClientImagePresentation(React).ImageGallery)
+      })
+    }
+
+    function applyCore(ctx, localScope, ImageGallery) {
       const presentedImageResources = createPresentedImageResourceCache()
       const loadPresentedImage = (sessionId, attachment, ownerToken) => {
         const key = presentedImageResourceKey(sessionId, attachment)
@@ -4809,9 +4829,7 @@ openLogFolder,
         () => () => presentedImageResources.dispose(),
         'vision-router: presented image URL cache',
       )
-      // Lazily reach the client `connection` service for the model catalog.
-      // Never a hard inject (a parked inject would keep the card from
-      // registering); absence degrades to the free-text inputs.
+      // Optional connection: absence degrades to free-text inputs.
       const getConnection = () => {
         try {
           return ctx.get('connection')
@@ -4820,10 +4838,7 @@ openLogFolder,
         }
       }
       const remoteScope = createRemoteSettingsScope(getConnection)
-      // Connection is optional at plugin activation, but page authority is not.
-      // Fall back to location.hostname so a remote page can never get frozen onto
-      // DSH's intentionally-unavailable local SettingsScope just because Connection
-      // was provided a few ticks later.
+      // Page authority is independent of optional Connection readiness.
       const useRemoteSettings = shouldUseRemoteSettings(getConnection)
       const primaryScope = useRemoteSettings ? remoteScope : localScope
       installSettingsPersistence(primaryScope)
@@ -4848,12 +4863,8 @@ openLogFolder,
       ctx.effect(installStyles, 'vision-router: card styles')
       ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
       ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
-      // A stable props object: the memoized card skips re-renders only when
-      // this identity stays fixed across slot renders.
       const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
       const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset }
-      // Vision Router owns one canonical settings surface. The section switches
-      // to the opt-in remote scope on a non-loopback client.
       const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
       const VisionRouterSettingsIcon = ({ size }) =>
         React.createElement('img', {
@@ -4887,8 +4898,6 @@ openLogFolder,
           }),
         'vision-router: primary settings section',
       )
-      // Native Settings navigation icon (newer Hosts); old Hosts simply do not render this slot.
-      // The effect owns the registration, so DSH restores the default icon on plugin unload.
       ctx.effect(
         () =>
           ctx.slots.inject('settings.section.icon', function* () {
@@ -4918,7 +4927,7 @@ openLogFolder,
     }
 
     exports.apply = apply
-    exports.inject = ['settingsScope', 'slots', 'locale', 'sessions', 'remote']
+    exports.inject = ['configForms', 'slots', 'locale', 'sessions', 'remote']
     exports.unwrapModelsResult = unwrapModelsResult
     exports.catalogFailureDetail = catalogFailureDetail
     exports.catalogStateFromValue = catalogStateFromValue

@@ -515,3 +515,23 @@ test('local settings owner works without a document or ModuleLoader and preserve
   assert.equal(scope.getSnapshot().user.model, 'vision')
   await scope.dispose()
 })
+
+test('disposed local settings scope ignores stale reads and rejects new mutations', async () => {
+  let finish
+  let posts = 0
+  let notified = 0
+  const scope = createLocalSettingsScope({
+    endpoint: '/local',
+    fetchImpl: async (_url, init) => {
+      if (init.method === 'POST') posts++
+      return new Promise(resolve => { finish = resolve })
+    },
+  })
+  scope.subscribe(() => notified++)
+  const disposed = scope.dispose()
+  finish({ ok: true, json: async () => ({ ok: true, value: { value: {}, user: {}, revision: 1, writable: true } }) })
+  await disposed
+  assert.equal(notified, 0)
+  await assert.rejects(scope.set('model', 'stale'), /disposed/)
+  assert.equal(posts, 0)
+})

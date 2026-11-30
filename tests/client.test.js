@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { createClientMaintenanceActions } from '../lib/client-maintenance-actions.js'
-import { renderedClientMaintenanceActions } from '../scripts/sync-client-embedded-modules.mjs'
+import { renderedClientMaintenanceActions, renderedClientActivation } from '../scripts/sync-client-embedded-modules.mjs'
 
 test('generated client maintenance actions stay synchronized with their source module', () => {
   const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
@@ -171,7 +171,7 @@ test('DeepSeek ownership notice exposes only supported Host-owned provider behav
 
 test('the client bundle does not hard-inject the optional connection service', () => {
   const bundle = loadClientBundle()
-  assert.deepEqual(bundle.inject, ['settingsScope', 'slots', 'locale', 'sessions', 'remote'])
+  assert.deepEqual(bundle.inject, ['configForms', 'slots', 'locale', 'sessions', 'remote'])
   assert.equal(typeof bundle.apply, 'function')
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("return ctx.get('connection')"), true)
@@ -1507,4 +1507,22 @@ test('built-in OVH fallback UI uses actual model count and per-model RPM', () =>
   assert.ok(client.includes('list.length > 0 ? list.length : 4'))
   assert.equal(client.includes('five independent model buckets'), false)
   assert.equal(client.includes('5 个模型独立限额'), false)
+})
+
+test('native activation chunk is generated from canonical owners', () => {
+  const chunk = readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
+  assert.equal(chunk, renderedClientActivation())
+})
+
+test('bare client factory does not require removed attachment exports or settingsScope', () => {
+  let spec
+  vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(row) { spec = row } } },
+  })
+  const plugin = spec.factory(name => {
+    if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
+    throw new Error('no legacy module: ' + name)
+  })
+  assert.deepEqual(Array.from(plugin.inject), ['configForms', 'slots', 'locale', 'sessions', 'remote'])
+  assert.equal(typeof plugin.apply, 'function')
 })
