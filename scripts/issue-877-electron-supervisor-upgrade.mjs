@@ -312,7 +312,7 @@ async function routingControl(scope, invalidate) {
 export function apply(ctx) {
   // Seed a genuine Desktop profile through the Host-owned package manager,
   // then terminate this seed Host BEFORE launching the real Electron Desktop.
-  // This reproduces an already-installed 3.2.1 at the next process boot,
+  // This reproduces an already-installed 3.4.0 at the next process boot,
   // rather than a manually edited profile or an in-process fresh install.
   if (process.env.DVR_ISSUE_877_PREBOOT_SEED === '1') {
     ctx.inject(['webServer', 'pluginManager', 'connection'], (scope) => {
@@ -328,7 +328,7 @@ export function apply(ctx) {
           try {
             const shop = await scope.pluginManager.installBundle(process.env.DVR_MARKET_CANDIDATE_SPEC, { enabled: true })
             if (shop?.application !== 'applied') throw Error('Shop seed refused: ' + JSON.stringify(shop))
-            const baseline = await scope.pluginManager.installBundle('dsh-vision-router@3.2.1', { enabled: true })
+            const baseline = await scope.pluginManager.installBundle('dsh-vision-router@3.4.0', { enabled: true })
             if (baseline?.application !== 'applied') throw Error('DVR seed refused: ' + JSON.stringify(baseline))
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ shop: { application: shop.application, version: shop.version },
@@ -1083,7 +1083,7 @@ try {
     }
     const persisted = readJson(manifestPath)
     const marketSpec = String(persisted.dependencies?.['dshmarket'])
-    if (String(persisted.dependencies?.['dsh-vision-router']) !== '3.2.1' ||
+    if (String(persisted.dependencies?.['dsh-vision-router']) !== '3.4.0' ||
         !marketSpec.startsWith('file:') ||
         resolve(paths.profile, marketSpec.slice(5)).toLowerCase() !== resolve(process.env.DVR_MARKET_CANDIDATE_SPEC).toLowerCase() ||
         readJson(join(paths.profile, 'node_modules', 'dshmarket', 'package.json')).version !== process.env.DVR_MARKET_VERSION ||
@@ -1271,7 +1271,7 @@ try {
     marketEvidence = { routingControl: routingControlEvidence }
     const before = await readProbe('arm')
     if (!before.armed || installed('dshmarket') !== process.env.DVR_MARKET_VERSION ||
-        installed('dsh-vision-router') !== '3.2.1' ||
+        installed('dsh-vision-router') !== '3.4.0' ||
         !before.entries.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE')) {
       throw Error('Market/DVR baseline not established: ' + JSON.stringify(before))
     }
@@ -1288,6 +1288,13 @@ try {
     // renderer until after the retry observation. Capture only DVR notices.
     const accountMenu = page.getByRole('button', { name: /账号菜单|Account menu/i })
     await accountMenu.waitFor({ state: 'visible', timeout: 30000 })
+    // The previous run was blocked by the actual DVR onboarding overlay.
+    // Dismiss through its own UI, not by removing DOM or bypassing events.
+    const onboarding = page.locator('.vr-onboarding-backdrop')
+    if (await onboarding.isVisible()) {
+      await onboarding.locator('.vr-onboarding-close').click()
+      await onboarding.waitFor({ state: 'hidden', timeout: 10000 })
+    }
     await accountMenu.click()
     await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
     const inventory = page.getByRole('dialog').getByRole('button', {
@@ -1312,7 +1319,9 @@ try {
       window.__dvrClientSyncTrace = trace
     })
     const clientSyncBaseline = await page.evaluate(() => ({ trace: window.__dvrClientSyncTrace,
-      hrefPath: location.pathname, timeOrigin: performance.timeOrigin }))
+      hrefPath: location.pathname, timeOrigin: performance.timeOrigin,
+      compatLoad: !!window.__ModuleLoader__?.load?.__visionRouterSettings017Compat,
+      compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat }))
     console.log('DVR_CLIENT_SYNC_BASELINE=' + JSON.stringify(clientSyncBaseline))
     target.pathname = '/dsh-market/update'
     let marketResult
@@ -1359,6 +1368,8 @@ try {
     await page.waitForTimeout(10000)
     const readClientSync = () => page.evaluate(() => ({
       trace: window.__dvrClientSyncTrace || null, timeOrigin: performance.timeOrigin,
+      compatLoad: !!window.__ModuleLoader__?.load?.__visionRouterSettings017Compat,
+      compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat,
       notice: (document.querySelector('[data-client-sync-failure]')?.innerText || '').slice(0, 1000),
       inventoryVisible: !!document.querySelector('input[placeholder="搜索插件"], input[placeholder="Search plugins"]'),
     }))
