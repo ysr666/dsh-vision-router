@@ -1,7 +1,7 @@
-name: Client sync official PluginManager update / Windows Electron
+name: Client Fiber activation evidence / Windows Electron
 on:
   push:
-    branches: [diagnostics/client-sync-official-update]
+    branches: [diagnostics/client-fiber-activation-evidence]
     paths:
       - scripts/issue-877-electron-supervisor-upgrade.mjs
       - scripts/issue-877-market-loader-repair.mjs
@@ -87,7 +87,36 @@ jobs:
           $archives = @(Get-ChildItem $dest -Filter "*.tgz")
           if ($archives.Count -ne 1) { throw "Expected exactly one market candidate archive" }
           "DVR_MARKET_CANDIDATE_SPEC=$($archives[0].FullName)" >> $env:GITHUB_ENV
-      - name: Build immutable real Electron DSH Desktop
+      - name: Add read-only test probe to client entry controller
+        working-directory: dsh-host
+        shell: pwsh
+        run: |
+          $path = "packages/client/modules/src/client/entries.ts"
+          $source = Get-Content $path -Raw
+          $anchor = "    this.release = new ReleaseChangeGate(modules.manifest.release)"
+          if (($source.Split([string[]]@($anchor), [System.StringSplitOptions]::None)).Length -ne 2) { throw "Unexpected client source" }
+          $probe = @'
+              Object.defineProperty(globalThis, '__dvrClientFiberProbe', { configurable: true, value: () => {
+                const id = 'dsh-vision-router'
+                const entry = this.managed.get(id)
+                const fiber = entry?.fiber
+                const inject = Object.keys(fiber?.inject ?? {})
+                const missing = inject.filter(name => {
+                  try { return this.loader?.ctx.get(name) === undefined } catch { return true }
+                })
+                return { generation: this.generation, syncing: this.snapshot.syncing,
+                  failures: this.snapshot.failures.filter(f => f.id === id),
+                  desired: this.desired.plugins.some(row => row.id === id),
+                  revision: this.revisions.get(id) ?? null,
+                  state: fiber?.state ?? null, inject, missing,
+                  services: ['settingsScope', 'configForms', 'slots', 'locale', 'sessions', 'remote'].map(name => {
+                    try { return [name, this.loader?.ctx.get(name) !== undefined] } catch { return [name, false] }
+                  }) }
+              } })
+          '@
+          $source = $source.Replace($anchor, $anchor + "`n" + $probe)
+          Set-Content $path $source -Encoding utf8
+      - name: Build instrumented real Electron DSH Desktop
         working-directory: dsh-host
         env:
           CI: "true"
@@ -110,7 +139,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-sync-official-update-${{ matrix.market }}-debug
+          name: client-fiber-activation-${{ matrix.market }}-debug
           path: |
             ${{ runner.temp }}/issue-877-electron-diagnostic.json
             ${{ runner.temp }}/issue-877-electron-desktop*.png
