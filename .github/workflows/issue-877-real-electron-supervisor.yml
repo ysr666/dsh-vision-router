@@ -1,7 +1,7 @@
-name: Client Fiber activation evidence / Windows Electron
+name: Client Fiber activation evidence / DSH 0.2.3-alpha.3
 on:
   push:
-    branches: [diagnostics/client-fiber-activation-evidence]
+    branches: [diagnostics/client-sync-alpha3]
     paths:
       - scripts/issue-877-electron-supervisor-upgrade.mjs
       - scripts/issue-877-market-loader-repair.mjs
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 9c2670d3bce5275e0d1610272958121af87787bb
+          ref: dsh-v0.2.3-alpha.3
           path: dsh-host
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -129,7 +129,7 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
           DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr-source
-          DSH_EXPECTED_VERSION: 0.2.2-rc.5
+          DSH_EXPECTED_VERSION: 0.2.3-alpha.3
           DVR_ISSUE_877_ELECTRON_UPGRADE: "1"
           DVR_MARKET_VERSION: ${{ matrix.market }}
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/issue-877-electron-diagnostic.json
@@ -139,7 +139,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-fiber-activation-${{ matrix.market }}-debug
+          name: client-fiber-alpha3-${{ matrix.market }}-debug
           path: |
             ${{ runner.temp }}/issue-877-electron-diagnostic.json
             ${{ runner.temp }}/issue-877-electron-desktop*.png
