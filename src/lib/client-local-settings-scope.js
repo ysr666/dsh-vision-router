@@ -14,11 +14,14 @@ export function createLocalSettingsScope({ endpoint, fetchImpl } = {}) {
   var listeners = new Set();
   var writeTail = Promise.resolve();
   var inFlight;
+  var disposed = false;
+  var readGeneration = 0;
   var snapshot = Object.freeze({
     status: 'loading', value: undefined, base: undefined, user: undefined,
     revision: undefined, writable: false, mode: 'host'
   });
   function publish(next) {
+    if (disposed) return;
     snapshot = Object.freeze(next);
     listeners.forEach(function(listener){ try { listener(); } catch (_) {} });
   }
@@ -47,8 +50,13 @@ export function createLocalSettingsScope({ endpoint, fetchImpl } = {}) {
     return body.value;
   }
   function load(restart) {
+    if (disposed) return Promise.reject(new Error('Vision Router settings scope is disposed'));
     if (!restart && inFlight) return inFlight;
-    var task = request('GET').then(accept, function(error){
+    var generation = ++readGeneration;
+    var task = request('GET').then(function(view){
+      if (!disposed && generation === readGeneration) accept(view);
+    }, function(error){
+      if (disposed || generation !== readGeneration) throw error;
       publish({
         status: 'unavailable', value: undefined, base: undefined, user: undefined,
         revision: undefined, writable: false, mode: 'host', error: error && error.message ? error.message : String(error)
@@ -61,16 +69,19 @@ export function createLocalSettingsScope({ endpoint, fetchImpl } = {}) {
   }
   function writeOps(ops) {
     if (!Array.isArray(ops) || ops.length === 0) return Promise.reject(new TypeError('settings operations must be a non-empty array'));
+    if (disposed) return Promise.reject(new Error('Vision Router settings scope is disposed'));
     var task = writeTail.then(async function(){
+      if (disposed) throw new Error('Vision Router settings scope is disposed');
       if (snapshot.status !== 'ready' || !Number.isInteger(snapshot.revision)) await load(true);
       if (snapshot.status !== 'ready' || !Number.isInteger(snapshot.revision)) throw new Error('Vision Router local settings are not ready');
+      if (disposed) throw new Error('Vision Router settings scope is disposed');
       if (!snapshot.writable) throw new Error('Vision Router settings provider is read-only');
       try {
         // One ConfigEditor edit may reload DVR. Keep all fields from one UI
         // Save inside that single Host transaction so a second request cannot
         // get stranded between plugin generations.
         var view = await request('POST', { ops: ops, expectedRevision: snapshot.revision });
-        accept(view);
+        if (!disposed) { readGeneration++; accept(view); }
       } catch (error) {
         try { await load(true); } catch (_) {}
         throw error;
@@ -93,7 +104,7 @@ export function createLocalSettingsScope({ endpoint, fetchImpl } = {}) {
   var scope = {
     getSnapshot: function(){ return snapshot; },
     subscribe: function(listener){
-      if (typeof listener !== 'function') return function(){};
+      if (disposed || typeof listener !== 'function') return function(){};
       listeners.add(listener);
       return function(){ listeners.delete(listener); };
     },
@@ -102,7 +113,7 @@ export function createLocalSettingsScope({ endpoint, fetchImpl } = {}) {
     set: function(field, value){ return writeOps([{ op: 'set', path: [field], value: value }]); },
     unset: function(field){ return writeOps([{ op: 'unset', path: [field] }]); },
     __visionRouterWritePlan: function(items){ return writeOps(planOps(items)); },
-    dispose: async function(){ listeners.clear(); await Promise.allSettled([inFlight, writeTail].filter(Boolean)); }
+    dispose: async function(){ disposed = true; readGeneration++; listeners.clear(); await Promise.allSettled([inFlight, writeTail].filter(Boolean)); }
   };
   void load(false).catch(function(){});
   return scope;
