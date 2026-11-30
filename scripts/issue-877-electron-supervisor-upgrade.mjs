@@ -1283,6 +1283,37 @@ try {
     const marketStatusCode = marketStatus.status
     await marketStatus.body?.cancel()
     if (marketStatusCode !== 200) throw Error('Real market status unavailable: ' + marketStatusCode)
+    // 2026-11-30: Bilibili report of official page-local client sync failure.
+    // Open the official inventory before the market mutation; never reload this
+    // renderer until after the retry observation. Capture only DVR notices.
+    const accountMenu = page.getByRole('button', { name: /账号菜单|Account menu/i })
+    await accountMenu.waitFor({ state: 'visible', timeout: 30000 })
+    await accountMenu.click()
+    await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
+    const inventory = page.getByRole('dialog').getByRole('button', {
+      name: /^(内置插件|插件|插件管理|Built-in plugins|Plugins|Plugin management)$/i,
+    }).first()
+    await inventory.click({ timeout: 15000 })
+    await page.getByRole('searchbox', { name: /搜索插件|Search plugins/i }).waitFor({ timeout: 15000 })
+    await page.evaluate(() => {
+      const trace = []
+      const capture = () => {
+        const notice = document.querySelector('[data-client-sync-failure]')
+        const text = notice?.innerText || ''
+        const state = { dvrFailure: text.includes('dsh-vision-router'),
+          waiting: text.includes('dsh-vision-router is waiting for activation'),
+          notices: [...(notice?.querySelectorAll('li') || [])]
+            .map(li => li.innerText).filter(s => s.includes('dsh-vision-router')).map(s => s.slice(0, 500)) }
+        if (JSON.stringify(trace.at(-1)?.state) !== JSON.stringify(state) && trace.length < 100)
+          trace.push({ at: Date.now(), state })
+      }
+      capture()
+      new MutationObserver(capture).observe(document.body, { subtree: true, childList: true, characterData: true })
+      window.__dvrClientSyncTrace = trace
+    })
+    const clientSyncBaseline = await page.evaluate(() => ({ trace: window.__dvrClientSyncTrace,
+      hrefPath: location.pathname, timeOrigin: performance.timeOrigin }))
+    console.log('DVR_CLIENT_SYNC_BASELINE=' + JSON.stringify(clientSyncBaseline))
     target.pathname = '/dsh-market/update'
     let marketResult
     try {
@@ -1323,6 +1354,34 @@ try {
       catch { return false }
     })
     final.candidateRegistryRequests = candidateRegistryRequests.slice()
+    // Let a page-local HMR generation settle and record the actual notice.
+    // Do not interpret a missing page probe after navigation as a pass.
+    await page.waitForTimeout(2000)
+    const readClientSync = () => page.evaluate(() => ({
+      trace: window.__dvrClientSyncTrace || null, timeOrigin: performance.timeOrigin,
+      notice: (document.querySelector('[data-client-sync-failure]')?.innerText || '').slice(0, 1000),
+      inventoryVisible: !!document.querySelector('input[placeholder="搜索插件"], input[placeholder="Search plugins"]'),
+    }))
+    const clientBeforeRetry = await readClientSync()
+    if (screenshotPath) await page.screenshot({ path: screenshotPath, fullPage: true })
+    let retryAttempted = false
+    const retry = page.locator('[data-client-sync-failure]').getByRole('button', {
+      name: /重试本页面同步|Retry this page/i,
+    })
+    if (clientBeforeRetry.notice.includes('dsh-vision-router') && await retry.isVisible()) {
+      await retry.click({ timeout: 10000 })
+      retryAttempted = true
+      await page.waitForTimeout(3000)
+    }
+    const clientAfterRetry = await readClientSync()
+    final.clientSync = { baseline: clientSyncBaseline, beforeRetry: clientBeforeRetry,
+      retryAttempted, afterRetry: clientAfterRetry,
+      sameDocument: clientBeforeRetry.timeOrigin === clientSyncBaseline.timeOrigin &&
+        clientAfterRetry.timeOrigin === clientSyncBaseline.timeOrigin,
+      exactReporterMessageObserved: [clientBeforeRetry, clientAfterRetry].some(s =>
+        s.trace?.some(row => row.state.waiting) ||
+        s.notice.includes('dsh-vision-router is waiting for activation')) }
+    console.log('DVR_CLIENT_SYNC_HOT=' + JSON.stringify(final.clientSync))
     marketEvidence = final
     console.log('ISSUE_877_DVR_ONLY_MARKET=' + JSON.stringify(final))
     if (diagnosticPath) writeFileSync(diagnosticPath, JSON.stringify(final, null, 2))
@@ -1419,6 +1478,17 @@ try {
     final.restart = { newProcess: true, installed: installed('dsh-vision-router'), marketStatus: restartedMarket.status,
       visionToggleReady: true, candidateFilesMatch: true, probe: restarted }
     console.log('ISSUE_877_RESTART_ACCEPTANCE=' + JSON.stringify(final.restart))
+    // Cold-start control: official inventory on a new document.
+    try {
+      await page.getByRole('button', { name: /账号菜单|Account menu/i }).click({ timeout: 15000 })
+      await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
+      await page.getByRole('dialog').getByRole('button', {
+        name: /^(内置插件|插件|插件管理|Built-in plugins|Plugins|Plugin management)$/i,
+      }).first().click({ timeout: 15000 })
+      await page.getByRole('searchbox', { name: /搜索插件|Search plugins/i }).waitFor({ timeout: 15000 })
+      final.clientSync.coldNotice = await page.locator('[data-client-sync-failure]').allTextContents()
+    } catch (error) { final.clientSync.coldProbeError = String(error).slice(0, 500) }
+    console.log('DVR_CLIENT_SYNC_COLD=' + JSON.stringify(final.clientSync))
     if (diagnosticPath) writeFileSync(diagnosticPath, JSON.stringify(final, null, 2))
     console.log(JSON.stringify({ ok: true, scope: 'real-dvr-only-market-upgrade',
       dsh: dshVersion, electronNode, marketVersion: final.marketVersion, installed: final.installed }))
