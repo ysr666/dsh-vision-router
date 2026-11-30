@@ -1,7 +1,7 @@
-name: Client sync v3.5.0 through real market / Windows Electron
+name: Client sync 3.4.0 to 3.5.0 / Windows Electron
 on:
   push:
-    branches: [diagnostics/client-sync-v350-market]
+    branches: [diagnostics/client-sync-v340-to-v350]
     paths:
       - scripts/issue-877-electron-supervisor-upgrade.mjs
       - scripts/issue-877-market-loader-repair.mjs
@@ -110,7 +110,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-sync-v350-market-${{ matrix.market }}-debug
+          name: client-sync-v340-to-v350-${{ matrix.market }}-debug
           path: |
             ${{ runner.temp }}/issue-877-electron-diagnostic.json
             ${{ runner.temp }}/issue-877-electron-desktop*.png
