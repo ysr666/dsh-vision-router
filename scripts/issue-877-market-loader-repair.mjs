@@ -16,7 +16,7 @@ function edit(path, replacements) {
 edit('src/official-desktop.ts', [
   [
     '      const registry = routesFor(activeRegion()).npmRegistry',
-    '      const registry = target === \'dsh-vision-router@3.4.0\' && process.env.DVR_CANDIDATE_REGISTRY ? process.env.DVR_CANDIDATE_REGISTRY : routesFor(activeRegion()).npmRegistry',
+    '      const registry = target === \'dsh-vision-router@3.5.0\' && process.env.DVR_CANDIDATE_REGISTRY ? process.env.DVR_CANDIDATE_REGISTRY : routesFor(activeRegion()).npmRegistry',
   ],
 ])
 console.log('Applied ONLY disposable isolated registry override; market production loader untouched')
