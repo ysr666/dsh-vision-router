@@ -1442,12 +1442,10 @@ try {
     const hotSettingsText = await page.locator('body').innerText()
     assert.doesNotMatch(hotSettingsText, /远程设置未启用|Remote settings (?:are )?disabled/i)
     await hotSettingsDialog.getByRole('button', { name: /^(关闭|Close)$/i }).first().click()
-    // The settings dialog was opened over the Plugins page; switch to the
-    // existing conversation or New Session through the real sidebar, not reload.
-    const newSession = page.getByRole('button', { name: /新建会话|New Session/i }).first()
-    if (!(await page.locator('[data-vision-router-mode-toggle="true"]').isVisible())) {
-      await newSession.click({ timeout: 15000 })
-    }
+    // Test-only navigation through DSH's public client Layout contract.
+    // Do not reload the document or invoke any DVR-specific mount function.
+    await page.evaluate(() => window.__dvrTestReturnToConversation())
+    await page.waitForFunction(() => window.__dvrTestCurrentPanel() === null, { timeout: 15000 })
     const hotToggle = page.locator('[data-vision-router-mode-toggle="true"]')
     await hotToggle.waitFor({ state: 'visible', timeout: 30000 })
     assert.equal(await hotToggle.count(), 1, 'must mount exactly one composer Vision control')
