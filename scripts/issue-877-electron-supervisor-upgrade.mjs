@@ -328,8 +328,8 @@ export function apply(ctx) {
           try {
             const shop = await scope.pluginManager.installBundle(process.env.DVR_MARKET_CANDIDATE_SPEC, { enabled: true })
             if (shop?.application !== 'applied') throw Error('Shop seed refused: ' + JSON.stringify(shop))
-            const baseline = await scope.pluginManager.installBundle('dsh-vision-router@3.2.1', { enabled: true })
-            if (baseline?.application !== 'applied') throw Error('DVR seed refused: ' + JSON.stringify(baseline))
+            // Fresh-install case: intentionally do not install DVR before Electron starts.
+            const baseline = { application: 'not-installed', version: null }
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ shop: { application: shop.application, version: shop.version },
               baseline: { application: baseline.application, version: baseline.version } }))
@@ -1069,7 +1069,7 @@ try {
       const result = JSON.parse(raw)
       if (response.status !== 200 ||
         result.shop?.application !== 'applied' ||
-        result.baseline?.application !== 'applied') {
+        result.baseline?.application !== 'not-installed') {
         throw Error('Preboot Host-owned profile setup failed: ' + JSON.stringify(result).slice(0, 3000))
       }
       console.log('ISSUE_877_PREBOOT_PROFILE=' + JSON.stringify({
@@ -1083,15 +1083,15 @@ try {
     }
     const persisted = readJson(manifestPath)
     const marketSpec = String(persisted.dependencies?.['dshmarket'])
-    if (String(persisted.dependencies?.['dsh-vision-router']) !== '3.2.1' ||
+    if (persisted.dependencies?.['dsh-vision-router'] !== undefined ||
         !marketSpec.startsWith('file:') ||
         resolve(paths.profile, marketSpec.slice(5)).toLowerCase() !== resolve(process.env.DVR_MARKET_CANDIDATE_SPEC).toLowerCase() ||
         readJson(join(paths.profile, 'node_modules', 'dshmarket', 'package.json')).version !== process.env.DVR_MARKET_VERSION ||
         readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries')) {
       throw Error('Preboot Host did not persist the unmodified-loader market fixture and npm DVR baseline: ' + marketSpec)
     }
-    if (!['dsh-vision-router', 'dshmarket'].every(name =>
-      persisted.dsh?.profile?.bundles?.includes(name))) {
+    if (!persisted.dsh?.profile?.bundles?.includes('dshmarket') ||
+        persisted.dsh?.profile?.bundles?.includes('dsh-vision-router')) {
       throw Error('Preboot Host did not select both bundles in the persisted profile')
     }
   }
@@ -1264,15 +1264,13 @@ try {
       catch { return null }
     }
     // Separate causal control from natural marketplace evidence.
-    let routingControlEvidence
-    try { routingControlEvidence = await readProbe('routing-control') }
-    catch (error) { routingControlEvidence = { fixtureError: String(error) } }
+    const routingControlEvidence = { skipped: 'fresh-install: no synthetic DVR routing activity before install' }
     console.log('ISSUE_877_ROUTING_CONTROL=' + JSON.stringify(routingControlEvidence))
     marketEvidence = { routingControl: routingControlEvidence }
     const before = await readProbe('arm')
     if (!before.armed || installed('dshmarket') !== process.env.DVR_MARKET_VERSION ||
-        installed('dsh-vision-router') !== '3.2.1' ||
-        !before.entries.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE')) {
+        installed('dsh-vision-router') !== null ||
+        before.entries.some(entry => (entry.id === 'vision-router' || entry.id === 'include:vision-router') && entry.state === 'ACTIVE')) {
       throw Error('Market/DVR baseline not established: ' + JSON.stringify(before))
     }
     marketEvidence.before = before
@@ -1314,12 +1312,18 @@ try {
     const clientSyncBaseline = await page.evaluate(() => ({ trace: window.__dvrClientSyncTrace,
       hrefPath: location.pathname, timeOrigin: performance.timeOrigin }))
     console.log('DVR_CLIENT_SYNC_BASELINE=' + JSON.stringify(clientSyncBaseline))
-    target.pathname = '/dsh-market/update'
+    target.pathname = '/dsh-market/registry'
+    const catalogResponse = await fetchHostProbe(target, { headers }, 30000)
+    assert.equal(catalogResponse.status, 200, 'real curated registry unavailable')
+    const catalog = await catalogResponse.json()
+    const catalogEntry = catalog.plugins?.find(row => row.npm === 'dsh-vision-router' || /\/ysr666\/dsh-vision-router\/?$/i.test(row.url || ''))
+    assert.ok(catalogEntry?.url, 'DVR not listed in actual market catalog; cannot reproduce this install path')
+    target.pathname = '/dsh-market/install'
     let marketResult
     try {
       const response = await fetchHostProbe(target, {
         method: 'POST', headers,
-        body: JSON.stringify({ name: 'dsh-vision-router', compatVersion: '3.5.0', confirmAgentsRunning: true }),
+        body: JSON.stringify({ url: catalogEntry.url, version: '3.5.0' }),
       }, 240000)
       marketResult = { status: response.status, body: (await response.text()).slice(0, 6000) }
     } catch (error) { marketResult = { transportError: String(error) } }
@@ -1397,7 +1401,7 @@ try {
     console.log('ISSUE_877_DVR_ONLY_OUTCOME=' + JSON.stringify({ dvrActivation: true, marketHttp: marketResult.status ?? null, marketOk: resultBody?.ok === true, marketProductionRepair: final.marketCandidateInstalled }))
     if (child?.exitCode !== null) throw Error('Electron supervisor exited during DVR upgrade')
     await page.waitForFunction(() => document.querySelector('body') !== null, { timeout: 15000 })
-    // The market explicitly reports restart-required. Verify the persisted
+    // Verify the persisted
     // repair on a separate full Electron process, not another update request.
     assert.equal(process.platform, 'win32', 'restart diagnostic is Windows-only')
     const oldPid = child.pid
