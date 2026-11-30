@@ -1,7 +1,7 @@
-name: Client Fiber activation evidence / DSH 0.2.3-alpha.3
+name: Published DVR market hot update / DSH 0.2.3-alpha.3
 on:
   push:
-    branches: [diagnostics/client-sync-alpha3]
+    branches: [diagnostics/client-sync-alpha3-market]
     paths:
       - scripts/issue-877-electron-supervisor-upgrade.mjs
       - scripts/issue-877-market-loader-repair.mjs
@@ -124,7 +124,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-      - name: Update to published DVR 3.5.0 via official PluginManager
+      - name: Update to published DVR 3.5.0 via actual dshmarket
         working-directory: dsh-host
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
@@ -139,7 +139,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-fiber-alpha3-${{ matrix.market }}-debug
+          name: client-fiber-alpha3-market-${{ matrix.market }}-debug
           path: |
             ${{ runner.temp }}/issue-877-electron-diagnostic.json
             ${{ runner.temp }}/issue-877-electron-desktop*.png
