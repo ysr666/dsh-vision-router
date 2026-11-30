@@ -239,6 +239,126 @@ async function ensureExistingWorkspaceSelected(page, expectedName) {
   }
 }
 
+async function readTogglePressed(toggle) {
+  return toggle.evaluate((element) => element.getAttribute('aria-pressed'))
+}
+
+async function pressedAfterChange(toggle, before, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const current = await readTogglePressed(toggle)
+    if (current !== before) return current
+    await toggle.page().waitForTimeout(100)
+  }
+  throw new Error(
+    `Vision toggle aria-pressed did not change from ${JSON.stringify(before)} within ${timeoutMs}ms`,
+  )
+}
+
+async function waitForToggleSettled(toggle, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs
+  let last = null
+  while (Date.now() < deadline) {
+    last = await toggle.evaluate((element) => ({
+      busy: element.getAttribute('aria-busy') === 'true',
+      ariaDisabled: element.getAttribute('aria-disabled') === 'true',
+      disabled: element.disabled === true,
+    }))
+    if (!last.busy && !last.ariaDisabled && !last.disabled) return last
+    await toggle.page().waitForTimeout(150)
+  }
+  throw new Error(`Vision toggle did not settle within ${timeoutMs}ms (last ${JSON.stringify(last)})`)
+}
+
+// #903 acceptance A: a real pointer press has to reach the control. Playwright's
+// click refuses to act on a natively disabled element, so this also proves the
+// element was not disabled at press time.
+async function assertToggleFlipsWithPointer(toggle) {
+  const before = await readTogglePressed(toggle)
+  const disabledAtPress = await toggle.evaluate((element) => element.disabled === true)
+  if (disabledAtPress) throw new Error('Vision toggle was natively disabled before a real pointer press')
+  await toggle.click({ timeout: 10_000 })
+  const after = await pressedAfterChange(toggle, before)
+  return { before, after, disabledAtPress }
+}
+
+// #903 acceptance B: keyboard activation. A native <button> only takes Tab focus
+// and Space/Enter while the disabled attribute is absent, so focusability here
+// is the same invariant as above observed through the keyboard path.
+async function assertToggleFlipsWithKeyboard(toggle) {
+  const before = await readTogglePressed(toggle)
+  await toggle.focus()
+  const focused = await toggle.evaluate((element) => document.activeElement === element)
+  if (!focused) throw new Error('Vision toggle could not take keyboard focus while enabled')
+  await toggle.page().keyboard.press('Space')
+  const afterSpace = await pressedAfterChange(toggle, before)
+  return { before, afterSpace, focused }
+}
+
+// #903 acceptance C: the click-loss root cause is the native disabled bit
+// flipping during a model-directory refresh. Sample that bit across a real
+// refresh triggered through the shipped model seat; one true sample anywhere in
+// the window is a regression regardless of where a gesture would have landed.
+async function sampleNativeStateAcrossRefresh(page, toggle, durationMs = 4000) {
+  await page.evaluate(() => {
+    const element = document.querySelector('[data-vision-router-mode-toggle="true"]')
+    window.__dvrToggleSamples = []
+    window.__dvrToggleSampler = setInterval(() => {
+      const current = document.querySelector('[data-vision-router-mode-toggle="true"]') || element
+      if (!current) return
+      window.__dvrToggleSamples.push({
+        disabled: current.disabled === true,
+        ariaDisabled: current.getAttribute('aria-disabled'),
+      })
+    }, 25)
+  })
+  let refreshTriggered = false
+  let triggerFailure = ''
+  try {
+    const seatCandidates = [
+      page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]').first(),
+      page.locator('[data-slot="conversation.input.model"] button').first(),
+    ]
+    for (const seat of seatCandidates) {
+      if ((await seat.count()) === 0) continue
+      try {
+        await seat.click({ timeout: 5000 })
+      } catch (error) {
+        triggerFailure = error instanceof Error ? error.message : String(error)
+        continue
+      }
+      // A refresh is only real if the shipped menu actually opened; otherwise
+      // this case would sample an idle UI and pass without observing anything.
+      const menuOpened = await page
+        .locator('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')
+        .first()
+        .isVisible()
+        .catch(() => false)
+      await page.keyboard.press('Escape').catch(() => {})
+      if (menuOpened) {
+        refreshTriggered = true
+        break
+      }
+      triggerFailure = 'model seat did not open its menu'
+    }
+  } finally {
+    await page.waitForTimeout(durationMs)
+  }
+  const samples = await page.evaluate(() => {
+    clearInterval(window.__dvrToggleSampler)
+    const collected = window.__dvrToggleSamples || []
+    window.__dvrToggleSamples = []
+    return collected
+  })
+  return {
+    refreshTriggered,
+    triggerFailure,
+    sampled: samples.length,
+    nativeDisabledSeen: samples.filter((sample) => sample.disabled).length,
+    ariaDisabledSeen: samples.filter((sample) => sample.ariaDisabled === 'true').length,
+  }
+}
+
 const root = mkdtempSync(join(tmpdir(), 'dvr-alpha-browser-smoke-'))
 const workspacePath = join(root, 'workspace')
 mkdirSync(workspacePath)
@@ -377,6 +497,32 @@ try {
   await page.waitForTimeout(750)
   const coldToggleState = await assertVisionToggleSettledWithPair(coldToggle, 'refreshed session')
 
+  // #903 acceptance: real input paths. The component tests cover the contract;
+  // these drive the real browser the way a user does, and the sampling case
+  // proves the native disabled bit never returns during a directory refresh.
+  stage = 'acceptance-pointer'
+  const pointerActivation = await assertToggleFlipsWithPointer(coldToggle)
+  await waitForToggleSettled(coldToggle)
+  stage = 'acceptance-keyboard'
+  const keyboardActivation = await assertToggleFlipsWithKeyboard(coldToggle)
+  await waitForToggleSettled(coldToggle)
+  stage = 'acceptance-refresh-window'
+  const refreshWindow = await sampleNativeStateAcrossRefresh(page, coldToggle)
+  if (!refreshWindow.refreshTriggered) {
+    // Never let this case pass without a refresh: it would assert nothing while
+    // still reporting green.
+    failureKind = 'refresh-window-trigger-unavailable'
+    throw new Error(
+      `could not trigger a model-directory refresh through the shipped model seat${refreshWindow.triggerFailure ? `: ${refreshWindow.triggerFailure}` : ''}`,
+    )
+  }
+  if (refreshWindow.nativeDisabledSeen > 0) {
+    failureKind = 'toggle-native-disabled-during-refresh'
+    throw new Error(
+      `Vision toggle was natively disabled during a model-directory refresh (${refreshWindow.nativeDisabledSeen}/${refreshWindow.sampled} samples)`,
+    )
+  }
+
   stage = 'diagnostics'
   injectionErrors = diagnostics.filter((line) =>
     /cannot get property ["']remote\.session["'] without inject/i.test(line),
@@ -401,6 +547,9 @@ try {
     refreshedSessionIntentVisionToggleVisible: true,
     firstSessionVisionToggleState: firstToggleState,
     refreshedSessionVisionToggleState: coldToggleState,
+    pointerActivation,
+    keyboardActivation,
+    refreshWindow,
     nativeModelPickerOpened: false,
     modelRequestSent: false,
   }))
