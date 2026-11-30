@@ -1558,3 +1558,30 @@ test('native activation remote context never constructs a loopback settings scop
   await scope.dispose()
   assert.equal(calls, 0)
 })
+
+test('native presentation mounts the real toggle through its fiber without a global loader patch', () => {
+  let spec
+  const loader = { load(row) { spec = row } }
+  const original = loader.load
+  const sandbox = { window: { __ModuleLoader__: loader }, console }
+  vm.runInNewContext(readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8'), sandbox)
+  const { createNativePresentation } = spec.factory()
+  const registrations = [], effects = []
+  const ctx = {
+    locale: { register() { return () => {} } },
+    effect(fn, label) { effects.push(label); return fn() },
+    inject(_deps, fn) {
+      fn({ ...ctx, get() { return undefined }, sessions: {}, remote: {},
+        modelDirectories: { directoryFor() { return {} } },
+        slots: {
+          inject(_name, producer) { return [...producer()] },
+          register(options) { registrations.push(options.id); return () => {} },
+        } })
+    },
+  }
+  createNativePresentation(ctx, {}, {}).install()
+  assert.deepEqual(registrations, ['vision-router-mode-toggle'])
+  assert.ok(effects.includes('vision-router: clipboard image paste normalization'))
+  assert.equal(loader.load, original)
+  assert.equal(sandbox.__dvrPresentFocus, undefined)
+})

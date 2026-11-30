@@ -4717,10 +4717,17 @@ openLogFolder,
         return applyCore(ctx, scope, legacyGallery)
       let live = true, native
       ctx.effect(() => () => { live = false; return native?.dispose() }, 'vision-router: activation owner')
-      return require.async('./client.activation.js').then(({ createNativeClientActivation, createClientImagePresentation }) => {
+      return require.async('./client.activation.js').then(({ createNativeClientActivation, createClientImagePresentation, createNativePresentation }) => {
         if (!live) return
-        if (typeof scope?.__visionRouterWritePlan === 'function')
-          return applyCore(ctx, scope, legacyGallery || createClientImagePresentation(React).ImageGallery)
+        const mount = (context, localScope) => {
+          if (legacyGallery) return applyCore(context, localScope, legacyGallery)
+          let primitives
+          try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
+          const presentation = createNativePresentation(context, React, primitives)
+          applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus)
+          presentation.install()
+        }
+        if (typeof scope?.__visionRouterWritePlan === 'function') return mount(ctx, scope)
         native = createNativeClientActivation(ctx, {
           remote: shouldUseRemoteSettings(() => ctx.get('connection')),
           fetchImpl: (...args) => fetch(...args),
@@ -4729,11 +4736,11 @@ openLogFolder,
           locale: () => document.documentElement.lang || navigator.language,
           location: () => window.location,
         })
-        return applyCore(native.ctx, native.localScope, createClientImagePresentation(React).ImageGallery)
+        return mount(native.ctx, native.localScope)
       })
     }
 
-    function applyCore(ctx, localScope, ImageGallery) {
+    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus) {
       const presentedImageResources = createPresentedImageResourceCache()
       const loadPresentedImage = (sessionId, attachment, ownerToken) => {
         const key = presentedImageResourceKey(sessionId, attachment)
@@ -4767,7 +4774,7 @@ openLogFolder,
         const focusState = React.useRef([phase, block?.kind])
         React.useEffect(() => {
           const next = [phase, block?.kind]
-          globalThis.__dvrPresentFocus?.(presentNode.current, focusState.current, next, images.length)
+          focus?.(presentNode.current, focusState.current, next, images.length)
           focusState.current = next
         }, [phase, block?.kind, imageKeySignature])
         React.useEffect(() => {
