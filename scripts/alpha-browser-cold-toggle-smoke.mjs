@@ -313,12 +313,33 @@ async function sampleNativeStateAcrossRefresh(page, toggle, durationMs = 4000) {
     }, 25)
   })
   let refreshTriggered = false
+  let triggerFailure = ''
   try {
-    const seat = page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]').first()
-    if (await seat.count()) {
-      await seat.click({ timeout: 5000 }).catch(() => {})
-      refreshTriggered = true
+    const seatCandidates = [
+      page.locator('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]').first(),
+      page.locator('[data-slot="conversation.input.model"] button').first(),
+    ]
+    for (const seat of seatCandidates) {
+      if ((await seat.count()) === 0) continue
+      try {
+        await seat.click({ timeout: 5000 })
+      } catch (error) {
+        triggerFailure = error instanceof Error ? error.message : String(error)
+        continue
+      }
+      // A refresh is only real if the shipped menu actually opened; otherwise
+      // this case would sample an idle UI and pass without observing anything.
+      const menuOpened = await page
+        .locator('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')
+        .first()
+        .isVisible()
+        .catch(() => false)
       await page.keyboard.press('Escape').catch(() => {})
+      if (menuOpened) {
+        refreshTriggered = true
+        break
+      }
+      triggerFailure = 'model seat did not open its menu'
     }
   } finally {
     await page.waitForTimeout(durationMs)
@@ -331,6 +352,7 @@ async function sampleNativeStateAcrossRefresh(page, toggle, durationMs = 4000) {
   })
   return {
     refreshTriggered,
+    triggerFailure,
     sampled: samples.length,
     nativeDisabledSeen: samples.filter((sample) => sample.disabled).length,
     ariaDisabledSeen: samples.filter((sample) => sample.ariaDisabled === 'true').length,
@@ -486,6 +508,14 @@ try {
   await waitForToggleSettled(coldToggle)
   stage = 'acceptance-refresh-window'
   const refreshWindow = await sampleNativeStateAcrossRefresh(page, coldToggle)
+  if (!refreshWindow.refreshTriggered) {
+    // Never let this case pass without a refresh: it would assert nothing while
+    // still reporting green.
+    failureKind = 'refresh-window-trigger-unavailable'
+    throw new Error(
+      `could not trigger a model-directory refresh through the shipped model seat${refreshWindow.triggerFailure ? `: ${refreshWindow.triggerFailure}` : ''}`,
+    )
+  }
   if (refreshWindow.nativeDisabledSeen > 0) {
     failureKind = 'toggle-native-disabled-during-refresh'
     throw new Error(
