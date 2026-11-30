@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
+import { createLocalSettingsScope } from '../lib/client-local-settings-scope.js'
 
 import {
   SETTINGS_017_CLIENT_PRELUDE,
@@ -465,4 +466,52 @@ test('#822: both Settings compatibility script orders route property/get binders
     }
     assert.ok(fetches.length >= 1)
   }
+})
+
+test('local settings owner works without a document or ModuleLoader and preserves atomic revision writes', async () => {
+  const calls = []
+  let revision = 7
+  const user = { provider: 'old' }
+  const endpoint = '/_dsh/vision-router/local-settings'
+  const scope = createLocalSettingsScope({
+    endpoint,
+    fetchImpl: async (url, init) => {
+      assert.equal(url, endpoint)
+      assert.equal(init.credentials, 'same-origin')
+      calls.push({ method: init.method, body: init.body && JSON.parse(init.body) })
+      if (init.method === 'POST') {
+        const payload = JSON.parse(init.body)
+        if (payload.expectedRevision !== revision) {
+          return { ok: false, json: async () => ({ ok: false, error: { code: 'settings-conflict', message: 'stale' } }) }
+        }
+        for (const op of payload.ops) {
+          if (op.op === 'set') user[op.path[0]] = op.value
+          else delete user[op.path[0]]
+        }
+        revision++
+      }
+      return { ok: true, json: async () => ({ ok: true, value: {
+        value: { ...user }, user: { ...user }, revision, writable: true,
+      } }) }
+    },
+  })
+  await scope.load()
+  assert.equal(scope.getSnapshot().revision, 7)
+  await scope.__visionRouterWritePlan([
+    { key: 'provider', run: { value: 'new' } },
+    { key: 'model', run: { value: 'vision' } },
+  ])
+  assert.deepEqual(calls.filter(x => x.method === 'POST').map(x => x.body), [{
+    expectedRevision: 7,
+    ops: [
+      { op: 'set', path: ['provider'], value: 'new' },
+      { op: 'set', path: ['model'], value: 'vision' },
+    ],
+  }])
+  assert.equal(scope.getSnapshot().revision, 8)
+  revision = 9
+  await assert.rejects(scope.set('model', 'stale'), { code: 'settings-conflict' })
+  assert.equal(scope.getSnapshot().revision, 9)
+  assert.equal(scope.getSnapshot().user.model, 'vision')
+  await scope.dispose()
 })
