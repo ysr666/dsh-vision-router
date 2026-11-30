@@ -1,7 +1,7 @@
-name: Client Fiber activation evidence / DSH 0.2.3-alpha.3
+name: Native client activation candidate / DSH 0.2.3-alpha.3
 on:
   push:
-    branches: [diagnostics/client-sync-alpha3]
+    branches: [diagnostics/client-native-activation-alpha3]
     paths:
       - scripts/issue-877-electron-supervisor-upgrade.mjs
       - scripts/issue-877-market-loader-repair.mjs
@@ -10,11 +10,12 @@ permissions:
   contents: read
 jobs:
   electron-supervisor:
-    name: "Windows Electron / dshmarket ${{ matrix.market }}"
+    name: "Windows Electron / ${{ matrix.scenario }}"
     strategy:
       fail-fast: false
       matrix:
         market: ["1.82.0"]
+        scenario: ["upgrade", "fresh"]
     runs-on: windows-latest
     timeout-minutes: 70
     steps:
@@ -22,10 +23,10 @@ jobs:
         with:
           path: dvr
           persist-credentials: false
-      - name: Checkout exact v3.5.0 tag
+      - name: Checkout exact #909 candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 72f9991555459eb8568f5354d638295eab9de01f
+          ref: 96de4414cc9c0bc40ce8a3ad1cf0578b4949ea83
           path: dvr-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -49,23 +50,23 @@ jobs:
       - name: Validate diagnostic script syntax
         working-directory: dvr
         run: node --check scripts/issue-877-electron-supervisor-upgrade.mjs
-      - name: Install and build exact v3.5.0 DVR artifacts
+      - name: Install and build exact #909 candidate artifacts
         working-directory: dvr-source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '72f9991555459eb8568f5354d638295eab9de01f') { throw "Unexpected DVR source HEAD" }
+          if ((git rev-parse HEAD).Trim() -ne '96de4414cc9c0bc40ce8a3ad1cf0578b4949ea83') { throw "Unexpected DVR source HEAD" }
           pnpm install --frozen-lockfile --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --exit-code
-      - name: Download exact published v3.5.0 from npm
+      - name: Pack candidate locally (never publish)
         working-directory: dvr-source
         shell: pwsh
         run: |
           $dest = Join-Path $env:RUNNER_TEMP "dvr-877-candidate"
           New-Item -ItemType Directory -Path $dest | Out-Null
-          npm pack dsh-vision-router@3.5.0 --ignore-scripts --pack-destination $dest
+          pnpm pack --pack-destination $dest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archives = @(Get-ChildItem $dest -Filter "*.tgz")
           if ($archives.Count -ne 1) { throw "Expected exactly one DVR candidate archive" }
@@ -124,7 +125,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-      - name: Update to published DVR 3.5.0 via official PluginManager
+      - name: Install or upgrade local candidate via official PluginManager
         working-directory: dsh-host
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
@@ -132,6 +133,7 @@ jobs:
           DSH_EXPECTED_VERSION: 0.2.3-alpha.3
           DVR_ISSUE_877_ELECTRON_UPGRADE: "1"
           DVR_MARKET_VERSION: ${{ matrix.market }}
+          DVR_NATIVE_FRESH_INSTALL: ${{ matrix.scenario == 'fresh' && '1' || '0' }}
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/issue-877-electron-diagnostic.json
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/issue-877-electron-desktop.png
         run: node --import tsx ../dvr/scripts/issue-877-electron-supervisor-upgrade.mjs
@@ -139,7 +141,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-fiber-alpha3-${{ matrix.market }}-debug
+          name: client-native-alpha3-${{ matrix.scenario }}-debug
           path: |
             ${{ runner.temp }}/issue-877-electron-diagnostic.json
             ${{ runner.temp }}/issue-877-electron-desktop*.png
