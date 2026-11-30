@@ -1,7 +1,7 @@
-name: Client sync v3.5.0 through real market / Windows Electron
+name: Client sync v3.5.0 fresh install / Windows Electron
 on:
   push:
-    branches: [diagnostics/client-sync-v350-market]
+    branches: [diagnostics/client-sync-v350-fresh-market]
     paths:
       - scripts/issue-877-electron-supervisor-upgrade.mjs
       - scripts/issue-877-market-loader-repair.mjs
@@ -95,7 +95,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-      - name: Upgrade to published DVR 3.5.0 through real market HTTP
+      - name: Fresh install published DVR 3.5.0 through real market HTTP
         working-directory: dsh-host
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
@@ -110,7 +110,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: client-sync-v350-market-${{ matrix.market }}-debug
+          name: client-sync-v350-fresh-market-${{ matrix.market }}-debug
           path: |
             ${{ runner.temp }}/issue-877-electron-diagnostic.json
             ${{ runner.temp }}/issue-877-electron-desktop*.png
