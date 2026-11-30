@@ -1486,3 +1486,62 @@ test('issue #903 uncertain session availability differs from confirmed prohibiti
   removed.props.onClick()
   assert.equal(h.selections.length, 0)
 })
+
+// ---- #903 acceptance: the gesture itself ----------------------------------
+// The unit harness has no DOM, so a real pointer sequence cannot be replayed.
+// What the browser actually keys on is reproduced instead: React updates the
+// props of the same DOM node, and Chromium only discards the click when that
+// node carries the native disabled attribute at pointerup. So the invariant is
+// "the element whose handler receives the click is never natively disabled
+// while the block is transient", and that handler must announce its reason.
+
+test('#903 pointer-down/refresh/pointer-up never yields a silent press', async () => {
+  const h = createBrowserHarness()
+  const base = h.getSnapshot()
+  const pressed = buttonOf(h.render())
+  assert.equal(pressed.props.disabled, false, 'the element receiving pointerdown must stay enabled')
+
+  // A directory refresh lands between pointerdown and pointerup. React keeps the
+  // same DOM node and updates its props; the click must survive that update.
+  h.setSnapshot({ ...base, status: 'loading', current: null, groups: [] })
+  const atPointerUp = buttonOf(h.render())
+  assert.equal(atPointerUp.props.disabled, false, 'the refresh must not disable the gesture target')
+  assert.equal(atPointerUp.props['aria-disabled'], 'true')
+
+  const before = h.selections.length
+  atPointerUp.props.onClick()
+  const toast = firstChildOfType(h.render(), h.primitives.Toast)
+  const observable = h.selections.length > before || toast !== undefined
+  assert.ok(observable, 'a press around a refresh must dispatch or announce, never do nothing')
+
+  // Recovery keeps the control usable for the next gesture.
+  h.setSnapshot(base)
+  const recovered = buttonOf(h.render())
+  assert.equal(recovered.props.disabled, false)
+  assert.equal(recovered.props['aria-disabled'], 'false')
+  recovered.props.onClick()
+  await new Promise(setImmediate)
+  assert.equal(h.selections.length, 1)
+})
+
+test('#903 keyboard activation stays possible while a block is transient', () => {
+  const h = createBrowserHarness()
+  const base = h.getSnapshot()
+  h.setSnapshot({ ...base, status: 'loading', current: null, groups: [] })
+  const blocked = buttonOf(h.render())
+
+  // A native <button> only accepts Tab focus and Enter/Space activation while
+  // the disabled attribute is absent; aria-disabled alone keeps it reachable.
+  assert.equal(blocked.props.disabled, false)
+  assert.equal(blocked.props['aria-disabled'], 'true')
+  assert.notEqual(blocked.props.tabIndex, -1)
+
+  // Enter/Space on a <button> fires the same click handler.
+  blocked.props.onClick()
+  assert.equal(firstChildOfType(h.render(), h.primitives.Toast).props.text, '加载中')
+  assert.equal(h.selections.length, 0)
+
+  // A confirmed session prohibition is different: it may take native disabled.
+  const removed = buttonOf(h.render({ session: { removed: true } }))
+  assert.equal(removed.props.disabled, true)
+})
