@@ -434,7 +434,7 @@ test('issue #284 browser prelude wires the right-slot toggle to shared directory
 
   const offButton = buttonOf(harness.render())
   assert.equal(offButton.props['aria-pressed'], false)
-  assert.equal(offButton.props.disabled, false)
+  assert.equal(offButton.props['aria-disabled'], String(false))
   assert.equal(offButton.props['data-vision-router-mode-toggle'], 'true')
   // One fixed 14px leading slot carries the state icon, so both states render
   // identical geometry: appending a check only while active used to change the
@@ -462,7 +462,7 @@ test('issue #284 browser prelude wires the right-slot toggle to shared directory
   const onButton = buttonOf(harness.render())
   assert.equal(onButton.props['aria-pressed'], true)
   assert.equal(onButton.props['aria-busy'], false)
-  assert.equal(onButton.props.disabled, false)
+  assert.equal(onButton.props['aria-disabled'], String(false))
   assert.equal(onButton.children.length, 2)
   assert.equal(onButton.children[0]?.type, 'span')
   assert.equal(onButton.children[0]?.props.className, 'vr-vision-toggle-glyph')
@@ -489,7 +489,7 @@ test('issue #284 browser toggle follows the live configured DeepSeek wrapper rou
     wrapperRoute,
   })
   const button = buttonOf(harness.render())
-  assert.equal(button.props.disabled, false)
+  assert.equal(button.props['aria-disabled'], String(false))
   button.props.onClick()
   await Promise.resolve()
   assert.equal(harness.selections.at(-1)?.provider, wrapperRoute)
@@ -501,7 +501,7 @@ test('issue #284 browser toggle follows the live configured DeepSeek wrapper rou
     status: 'ready',
     error: null,
   })
-  assert.equal(buttonOf(harness.render()).props.disabled, true)
+  assert.equal(buttonOf(harness.render()).props['aria-disabled'], String(true))
 })
 
 test('Vision mode serializes a Host RPC that remains pending after the directory reports ready', async () => {
@@ -518,7 +518,7 @@ test('Vision mode serializes a Host RPC that remains pending after the directory
   const pending = buttonOf(harness.render())
   assert.equal(pending.props['aria-pressed'], true)
   assert.equal(pending.props['aria-busy'], true)
-  assert.equal(pending.props.disabled, true)
+  assert.equal(pending.props['aria-disabled'], String(true))
   off.props.onClick()
   pending.props.onClick()
   assert.equal(harness.selections.length, 1)
@@ -528,14 +528,14 @@ test('Vision mode serializes a Host RPC that remains pending after the directory
   const ready = buttonOf(harness.render())
   assert.equal(ready.props['aria-pressed'], true)
   assert.equal(ready.props['aria-busy'], false)
-  assert.equal(ready.props.disabled, false)
+  assert.equal(ready.props['aria-disabled'], String(false))
   ready.props.onClick()
   assert.equal(harness.selections.length, 2)
   assert.equal(harness.selections[1].provider, 'opencode-go')
   await new Promise((resolve) => setImmediate(resolve))
   const reverted = buttonOf(harness.render())
   assert.equal(reverted.props['aria-pressed'], false)
-  assert.equal(reverted.props.disabled, false)
+  assert.equal(reverted.props['aria-disabled'], String(false))
 })
 
 test('issue #684 rejected return selection retains authoritative ON and shows failure', async () => {
@@ -550,7 +550,7 @@ test('issue #684 rejected return selection retains authoritative ON and shows fa
   assert.equal(harness.selections[1].provider, 'opencode-go')
   const rendered = harness.render()
   assert.equal(buttonOf(rendered).props['aria-pressed'], true)
-  assert.equal(buttonOf(rendered).props.disabled, false)
+  assert.equal(buttonOf(rendered).props['aria-disabled'], String(false))
   assert.match(firstChildOfType(rendered, harness.primitives.Toast)?.props.text ?? '', /session\/writer-held/)
 })
 
@@ -567,7 +567,7 @@ test('issue #684 successful return RPC with stale projection never invents OFF',
   assert.equal(harness.getSnapshot().status, 'ready')
   assert.equal(harness.getSnapshot().current.provider, 'opencode-go-vision')
   assert.equal(buttonOf(harness.render()).props['aria-pressed'], true)
-  assert.equal(buttonOf(harness.render()).props.disabled, false)
+  assert.equal(buttonOf(harness.render()).props['aria-disabled'], String(false))
 })
 
 
@@ -591,7 +591,7 @@ test('issue #684 fault matrix: rejected OFF selection can look ON/actionable aft
   const recovered = harness.render()
   assert.equal(buttonOf(recovered).props['aria-pressed'], true)
   assert.equal(buttonOf(recovered).props['aria-busy'], false)
-  assert.equal(buttonOf(recovered).props.disabled, false)
+  assert.equal(buttonOf(recovered).props['aria-disabled'], String(false))
   assert.match(firstChildOfType(recovered, harness.primitives.Toast)?.props.text ?? '', /session\/writer-held/)
   assert.equal(harness.selections.length, 2)
 })
@@ -612,7 +612,7 @@ test('issue #684 fault matrix: reset while OFF RPC pending can leave ON/actionab
   // enter loading and restore the earlier authoritative ON projection.
   const before = harness.getSnapshot()
   harness.setSnapshot({ ...before, status: 'loading', pending: null, error: null })
-  assert.equal(buttonOf(harness.render()).props.disabled, true)
+  assert.equal(buttonOf(harness.render()).props['aria-disabled'], String(true))
   harness.setSnapshot({ ...before, status: 'ready', pending: null, error: null })
   harness.resolveSelection()
   await new Promise((resolve) => setImmediate(resolve))
@@ -621,7 +621,7 @@ test('issue #684 fault matrix: reset while OFF RPC pending can leave ON/actionab
   assert.equal(harness.getSnapshot().current.provider, 'opencode-go-vision')
   assert.equal(buttonOf(after).props['aria-pressed'], true)
   assert.equal(buttonOf(after).props['aria-busy'], false)
-  assert.equal(buttonOf(after).props.disabled, false)
+  assert.equal(buttonOf(after).props['aria-disabled'], String(false))
   assert.equal(firstChildOfType(after, harness.primitives.Toast), undefined)
   assert.equal(harness.selections.length, 2)
 
@@ -649,7 +649,7 @@ test('issue #684 fault matrix: catalog hydration during second RPC cannot invent
   const stalled = harness.render()
   assert.equal(buttonOf(stalled).props['aria-pressed'], true)
   assert.equal(buttonOf(stalled).props['aria-busy'], false)
-  assert.equal(buttonOf(stalled).props.disabled, false)
+  assert.equal(buttonOf(stalled).props['aria-disabled'], String(false))
 
   // If the catalog reload is followed by the correct Session projection,
   // the toggle follows it; no local optimistic mode is present.
@@ -679,7 +679,7 @@ test('issue #284 image-session rejection uses transient toast and keeps the real
   const button = buttonOf(rendered)
   const toast = firstChildOfType(rendered, harness.primitives.Toast)
   assert.equal(button.props['aria-pressed'], true)
-  assert.equal(button.props.disabled, false)
+  assert.equal(button.props['aria-disabled'], String(false))
   assert.equal(button.children[0]?.children[0]?.children[0]?.type, 'svg')
   assert.equal(button.children[0]?.children[0]?.children[0]?.children[0]?.props.fill, 'currentColor')
   assert.equal(button.children[1].children[0], '识图')
@@ -718,13 +718,13 @@ test('issue #284 treats resolved Host RemoteResult failures as rejected selectio
 test('issue #684 retains an actionable cached complete pair through Host catalog refresh', async () => {
   const harness = createBrowserHarness()
   const initial = buttonOf(harness.render())
-  assert.equal(initial.props.disabled, false)
+  assert.equal(initial.props['aria-disabled'], String(false))
   // The real Host keeps last-good groups/current while reloading after a
   // settings document or adapter event. Its selection RPC is still authoritative.
   harness.setSnapshot({ ...harness.getSnapshot(), status: 'loading', pending: null, routable: null })
   const refreshing = buttonOf(harness.render())
   assert.equal(refreshing.props['aria-pressed'], false)
-  assert.equal(refreshing.props.disabled, false)
+  assert.equal(refreshing.props['aria-disabled'], String(false))
   assert.equal(refreshing.props['aria-busy'], false)
   assert.equal(refreshing.props['data-dimmed'], 'false')
   refreshing.props.onClick()
@@ -748,7 +748,7 @@ test('issue #684 never bypasses cold/reset, incomplete, rejected, or pending Hos
   for (const variant of cases) {
     harness.setSnapshot({ ...base, ...variant })
     const button = buttonOf(harness.render())
-    assert.equal(button.props.disabled, true, JSON.stringify(variant))
+    assert.equal(button.props['aria-disabled'], String(true), JSON.stringify(variant))
     assert.equal(button.props['aria-busy'], true, JSON.stringify(variant))
     button.props.onClick()
     assert.equal(harness.selections.length, 0, 'no RPC may bypass an incomplete Host catalog')
@@ -759,7 +759,7 @@ test('issue #284 distinguishes initial model loading from a genuinely unavailabl
   const harness = createBrowserHarness()
   harness.setSnapshot({ current: null, groups: [], status: 'loading', error: null })
   const button = buttonOf(harness.render())
-  assert.equal(button.props.disabled, true)
+  assert.equal(button.props['aria-disabled'], String(true))
   assert.equal(button.props.title, '加载中')
 })
 
@@ -804,7 +804,7 @@ test('issue #357 uses fixed SVG icons instead of platform-dependent text glyphs'
 test('issue #284 smooths only the directory reload owned by this Vision toggle', async () => {
   const harness = createBrowserHarness({ deferSelection: true })
   const offButton = buttonOf(harness.render())
-  assert.equal(offButton.props.disabled, false)
+  assert.equal(offButton.props['aria-disabled'], String(false))
 
   offButton.props.onClick()
   const target = harness.selections.at(-1)
@@ -824,7 +824,7 @@ test('issue #284 smooths only the directory reload owned by this Vision toggle',
   })
   const selecting = buttonOf(harness.render())
   assert.equal(selecting.props['aria-pressed'], true)
-  assert.equal(selecting.props.disabled, true)
+  assert.equal(selecting.props['aria-disabled'], String(true))
   assert.equal(selecting.props['aria-busy'], true)
 
   harness.setSnapshot({
@@ -836,7 +836,7 @@ test('issue #284 smooths only the directory reload owned by this Vision toggle',
   })
   const partial = buttonOf(harness.render())
   assert.equal(partial.props['aria-pressed'], true)
-  assert.equal(partial.props.disabled, true)
+  assert.equal(partial.props['aria-disabled'], String(true))
   assert.equal(partial.props['aria-busy'], true)
   assert.equal(partial.props.title, '切换中')
   // Waiting on this toggle's own selection must not grey the chip: only the
@@ -847,7 +847,7 @@ test('issue #284 smooths only the directory reload owned by this Vision toggle',
   harness.setSnapshot({ current: null, groups: [], status: 'idle', pending: target, error: null })
   const empty = buttonOf(harness.render())
   assert.equal(empty.props['aria-pressed'], true)
-  assert.equal(empty.props.disabled, true)
+  assert.equal(empty.props['aria-disabled'], String(true))
   assert.equal(empty.props['data-dimmed'], 'false')
 
   harness.resolveSelection()
@@ -855,7 +855,7 @@ test('issue #284 smooths only the directory reload owned by this Vision toggle',
   harness.setSnapshot({ current: target, groups, status: 'ready', pending: null, error: null })
   const ready = buttonOf(harness.render())
   assert.equal(ready.props['aria-pressed'], true)
-  assert.equal(ready.props.disabled, false)
+  assert.equal(ready.props['aria-disabled'], String(false))
   assert.equal(ready.props['aria-busy'], false)
 
   // The same directory object is also reloaded by connection, adapter,
@@ -870,7 +870,7 @@ test('issue #284 smooths only the directory reload owned by this Vision toggle',
   })
   const externalPartial = buttonOf(harness.render())
   assert.equal(externalPartial.props['aria-pressed'], false)
-  assert.equal(externalPartial.props.disabled, true)
+  assert.equal(externalPartial.props['aria-disabled'], String(true))
   assert.equal(externalPartial.props['aria-busy'], true)
   assert.equal(externalPartial.props.title, '加载中')
   assert.equal(externalPartial.props['data-dimmed'], 'true')
@@ -878,7 +878,7 @@ test('issue #284 smooths only the directory reload owned by this Vision toggle',
   harness.setSnapshot({ current: null, groups: [], status: 'loading', pending: null, error: null })
   const resetLoading = buttonOf(harness.render())
   assert.equal(resetLoading.props['aria-pressed'], false)
-  assert.equal(resetLoading.props.disabled, true)
+  assert.equal(resetLoading.props['aria-disabled'], String(true))
   assert.equal(resetLoading.props['data-dimmed'], 'true')
 })
 
@@ -1220,11 +1220,11 @@ test('issue #865: shipping composer chip uses observed native permission, not th
   const h = createBrowserHarness({ nativeApi })
   const turn = () => new Promise(setImmediate)
   await turn()
-  assert.equal(buttonOf(h.render()).props.disabled, true, 'unknown state is not OFF')
+  assert.equal(buttonOf(h.render()).props['aria-disabled'], String(true), 'unknown state is not OFF')
   streams[0].send(view(false))
   await turn()
   const off = buttonOf(h.render())
-  assert.equal(off.props.disabled, false)
+  assert.equal(off.props['aria-disabled'], String(false))
   assert.equal(off.props['aria-pressed'], false)
   off.props.onClick()
   await turn()
@@ -1240,12 +1240,12 @@ test('issue #865: shipping composer chip uses observed native permission, not th
   h.resetNative()
   on.props.onClick()
   assert.equal(mutations.length, 1, 'stale connection click cannot write')
-  assert.equal(buttonOf(h.render()).props.disabled, true)
+  assert.equal(buttonOf(h.render()).props['aria-disabled'], String(true))
   assert.equal(streams[0].retired, true)
   streams[1].send({ kind: 'legacy', reason: 'text-only', selection })
   await turn()
   const legacy = buttonOf(h.render())
-  assert.equal(legacy.props.disabled, false)
+  assert.equal(legacy.props['aria-disabled'], String(false))
   legacy.props.onClick()
   await turn()
   assert.equal(h.selections.length, 1)
@@ -1279,7 +1279,7 @@ test('issue #865: old Host Agent API restores standard picker but unavailable cu
     await turn()
     const button = buttonOf(h.render())
     assert.equal(button.props['data-native-vision-state'], reason)
-    assert.equal(button.props.disabled, reason !== 'host-control-unsupported')
+    assert.equal(button.props['aria-disabled'], String(reason !== 'host-control-unsupported'))
     button.props.onClick()
     await turn()
     assert.equal(h.selections.length, reason === 'host-control-unsupported' ? 1 : 0)
@@ -1308,17 +1308,17 @@ test('issue #865: same-session route switch retires old observation and resolves
   streams[0].send({ kind: 'legacy', reason: 'text-only', selection })
   await turn()
   const first = buttonOf(h.render())
-  assert.equal(first.props.disabled, false)
+  assert.equal(first.props['aria-disabled'], String(false))
   first.props.onClick()
   await turn()
-  assert.equal(buttonOf(h.render()).props.disabled, true, 'old Agent state cannot authorize the new route')
+  assert.equal(buttonOf(h.render()).props['aria-disabled'], String(true), 'old Agent state cannot authorize the new route')
   assert.equal(streams.length, 2)
   assert.equal(streams[0].retired, true)
   assert.equal(streams[1].id, streams[0].id, 'same Session must re-resolve Agent')
   streams[1].send({ kind: 'legacy', reason: 'dvr-wrapper', selection: { ...selection, provider: 'opencode-go-vision' } })
   await turn()
   const restored = buttonOf(h.render())
-  assert.equal(restored.props.disabled, false)
+  assert.equal(restored.props['aria-disabled'], String(false))
   assert.equal(restored.props['aria-pressed'], true)
   assert.equal(h.selections.length, 1)
   h.render({ available: false })
@@ -1348,17 +1348,17 @@ test('post-#888 shipping chip wakes on ownership-only restoration with unchanged
   const catalog = harness.getSnapshot()
   currentButton = buttonOf(harness.render())
   assert.equal(subscribed, true, 'the real generated toggle must subscribe')
-  assert.equal(currentButton.props.disabled, true)
+  assert.equal(currentButton.props['aria-disabled'], String(true))
   snapshot = { revision: 2, routes: new Map([['opencode-go-vision', 'opencode-go']]) }
   for (const listener of listeners) listener()
   assert.equal(harness.getSnapshot(), catalog, 'no second Host catalog update')
   assert.equal(renders, 1)
-  assert.equal(currentButton.props.disabled, false)
+  assert.equal(currentButton.props['aria-disabled'], String(false))
   assert.equal(currentButton.props['aria-pressed'], false)
   assert.equal(harness.selections.length, 0, 'ownership refresh does not select a model')
   snapshot = { revision: 3, routes: new Map() }
   for (const listener of listeners) listener()
-  assert.equal(currentButton.props.disabled, true, 'withdrawal also invalidates the UI')
+  assert.equal(currentButton.props['aria-disabled'], String(true), 'withdrawal also invalidates the UI')
   assert.equal(harness.selections.length, 0)
 })
 
@@ -1386,7 +1386,7 @@ test('real legacy chip preserves a delivered click through an observation-only a
   streams[0].send(legacy)
   await turn()
   const enabled = buttonOf(h.render())
-  assert.equal(enabled.props.disabled, false)
+  assert.equal(enabled.props['aria-disabled'], String(false))
   // The Remote frame changes before React commits the disabled rendering.
   // This is the real onClick closure, not a reimplemented selection handler.
   streams[0].send({ kind: 'unavailable', reason: 'no-registration' })
@@ -1395,7 +1395,7 @@ test('real legacy chip preserves a delivered click through an observation-only a
   enabled.props.onClick()
   await turn()
   assert.equal(h.selections.length, 0, 'no selection during missing registration')
-  assert.equal(buttonOf(h.render()).props.disabled, true)
+  assert.equal(buttonOf(h.render()).props['aria-disabled'], String(true))
   streams[0].send({ ...legacy, selection: { ...selection } })
   await turn()
   assert.equal(h.selections.length, 1, 'one explicit click intent is admitted after fresh matching observation')
@@ -1443,4 +1443,105 @@ test('real legacy click is never replayed after denied/native observation, route
     assert.equal(h.selections.length, 0, outcome)
     h.render({ available: false })
   }
+})
+
+test('issue #903 transient block announces without native disabling or dispatching', async () => {
+  const h = createBrowserHarness()
+  const base = h.getSnapshot()
+  const initial = buttonOf(h.render())
+  assert.equal(initial.props.disabled, false)
+  h.setSnapshot({ ...base, status: 'loading', current: null, groups: [] })
+  const blocked = buttonOf(h.render())
+  assert.equal(blocked.props.disabled, false)
+  assert.equal(blocked.props['aria-disabled'], 'true')
+  blocked.props.onClick()
+  assert.equal(h.selections.length, 0)
+  assert.equal(firstChildOfType(h.render(), h.primitives.Toast).props.text, '加载中')
+  h.setSnapshot(base)
+  const recovered = buttonOf(h.render())
+  assert.equal(recovered.props['aria-disabled'], 'false')
+  recovered.props.onClick()
+  assert.equal(h.selections.length, 1)
+  await new Promise(setImmediate)
+})
+
+test('issue #903 uncertain session availability differs from confirmed prohibition', () => {
+  const h = createBrowserHarness()
+  const stale = buttonOf(h.render())
+  const uncertain = buttonOf(h.render({ available: false }))
+  assert.equal(uncertain.props.disabled, false)
+  assert.equal(uncertain.props['aria-disabled'], 'true')
+  uncertain.props.onClick()
+  assert.equal(firstChildOfType(h.render({ available: false }), h.primitives.Toast).props.text, 'nativeUnavailable')
+  stale.props.onClick()
+  assert.equal(h.selections.length, 0)
+  assert.equal(firstChildOfType(h.render({ available: false }), h.primitives.Toast).props.text, 'scopeChanged')
+  const subagent = buttonOf(h.render({ available: false, confirmedSubagent: true }))
+  assert.equal(subagent.props.disabled, true)
+  assert.equal(subagent.props['aria-disabled'], 'true')
+  subagent.props.onClick()
+  const removed = buttonOf(h.render({ session: { removed: true } }))
+  assert.equal(removed.props.disabled, true)
+  assert.equal(removed.props['aria-disabled'], 'true')
+  removed.props.onClick()
+  assert.equal(h.selections.length, 0)
+})
+
+// ---- #903 acceptance: the gesture itself ----------------------------------
+// The unit harness has no DOM, so a real pointer sequence cannot be replayed.
+// What the browser actually keys on is reproduced instead: React updates the
+// props of the same DOM node, and Chromium only discards the click when that
+// node carries the native disabled attribute at pointerup. So the invariant is
+// "the element whose handler receives the click is never natively disabled
+// while the block is transient", and that handler must announce its reason.
+
+test('#903 pointer-down/refresh/pointer-up never yields a silent press', async () => {
+  const h = createBrowserHarness()
+  const base = h.getSnapshot()
+  const pressed = buttonOf(h.render())
+  assert.equal(pressed.props.disabled, false, 'the element receiving pointerdown must stay enabled')
+
+  // A directory refresh lands between pointerdown and pointerup. React keeps the
+  // same DOM node and updates its props; the click must survive that update.
+  h.setSnapshot({ ...base, status: 'loading', current: null, groups: [] })
+  const atPointerUp = buttonOf(h.render())
+  assert.equal(atPointerUp.props.disabled, false, 'the refresh must not disable the gesture target')
+  assert.equal(atPointerUp.props['aria-disabled'], 'true')
+
+  const before = h.selections.length
+  atPointerUp.props.onClick()
+  const toast = firstChildOfType(h.render(), h.primitives.Toast)
+  const observable = h.selections.length > before || toast !== undefined
+  assert.ok(observable, 'a press around a refresh must dispatch or announce, never do nothing')
+
+  // Recovery keeps the control usable for the next gesture.
+  h.setSnapshot(base)
+  const recovered = buttonOf(h.render())
+  assert.equal(recovered.props.disabled, false)
+  assert.equal(recovered.props['aria-disabled'], 'false')
+  recovered.props.onClick()
+  await new Promise(setImmediate)
+  assert.equal(h.selections.length, 1)
+})
+
+test('#903 keyboard activation stays possible while a block is transient', () => {
+  const h = createBrowserHarness()
+  const base = h.getSnapshot()
+  h.setSnapshot({ ...base, status: 'loading', current: null, groups: [] })
+  const blocked = buttonOf(h.render())
+
+  // A native <button> only accepts Tab focus and Enter/Space activation while
+  // the disabled attribute is absent; aria-disabled alone keeps it reachable.
+  assert.equal(blocked.props.disabled, false)
+  assert.equal(blocked.props['aria-disabled'], 'true')
+  assert.notEqual(blocked.props.tabIndex, -1)
+
+  // Enter/Space on a <button> fires the same click handler.
+  blocked.props.onClick()
+  assert.equal(firstChildOfType(h.render(), h.primitives.Toast).props.text, '加载中')
+  assert.equal(h.selections.length, 0)
+
+  // A confirmed session prohibition is different: it may take native disabled.
+  const removed = buttonOf(h.render({ session: { removed: true } }))
+  assert.equal(removed.props.disabled, true)
 })
