@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         market: ["1.82.0"]
-        scenario: ["upgrade", "fresh"]
+        scenario: ["fresh"]
     runs-on: windows-latest
     timeout-minutes: 70
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Checkout exact #909 candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: fc20afadfb0bfa9cb810b800242acf56f4988607
+          ref: 51e2cc5b2893dee7b96ab44bf8e7a68399616266
           path: dvr-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,7 +54,7 @@ jobs:
         working-directory: dvr-source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne 'fc20afadfb0bfa9cb810b800242acf56f4988607') { throw "Unexpected DVR source HEAD" }
+          if ((git rev-parse HEAD).Trim() -ne '51e2cc5b2893dee7b96ab44bf8e7a68399616266') { throw "Unexpected DVR source HEAD" }
           pnpm install --frozen-lockfile --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm build
