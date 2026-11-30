@@ -101,9 +101,11 @@ export function injectRemoteSettingsRiskConfirmationPrelude(html) {
 export function installRemoteSettingsRiskConfirmationBridge(ctx) {
   if (!ctx || typeof ctx.inject !== 'function') return
   ctx.inject(['webServer'], (webCtx) => {
-    webCtx.effect(
-      () => webCtx.webServer.tapIndex(injectRemoteSettingsRiskConfirmationPrelude),
-      'vision-router: remote settings risk confirmation client shim',
-    )
+    if (typeof webCtx.webServer?.tapIndex === 'function') {
+      webCtx.effect(
+        () => webCtx.webServer.tapIndex(injectRemoteSettingsRiskConfirmationPrelude),
+        'vision-router: remote settings risk confirmation client shim',
+      )
+    }
   })
 }

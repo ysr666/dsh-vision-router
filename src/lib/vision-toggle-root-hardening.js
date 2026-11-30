@@ -724,10 +724,12 @@ export function createVisionToggleRootHardening(ctx, config = {}) {
             }
           })
         }
-        webCtx.effect(
-          () => webCtx.webServer.tapIndex(hardenVisionToggleHtml),
-          'vision-router: vision toggle root hardening',
-        )
+        if (typeof webCtx.webServer?.tapIndex === 'function') {
+          webCtx.effect(
+            () => webCtx.webServer.tapIndex(hardenVisionToggleHtml),
+            'vision-router: vision toggle root hardening',
+          )
+        }
       })
     },
   }

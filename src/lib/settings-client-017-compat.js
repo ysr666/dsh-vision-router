@@ -357,9 +357,11 @@ export function installSettings017ClientCompatibility(ctx) {
     // first and the marker makes this a no-op; on a transitional Host that
     // has ConfigEditor but never emits index-inject, tapIndex remains the
     // compatibility fallback instead of silently losing the prelude.
-    webCtx.effect(
-      () => webCtx.webServer.tapIndex(injectSettings017ClientPrelude),
-      'vision-router: DSH 0.1.7 settings client compatibility',
-    )
+    if (typeof webCtx.webServer?.tapIndex === 'function') {
+      webCtx.effect(
+        () => webCtx.webServer.tapIndex(injectSettings017ClientPrelude),
+        'vision-router: DSH 0.1.7 settings client compatibility',
+      )
+    }
   })
 }
