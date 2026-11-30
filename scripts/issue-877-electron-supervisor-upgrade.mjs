@@ -1329,20 +1329,20 @@ try {
       compatLoad: !!window.__ModuleLoader__?.load?.__visionRouterSettings017Compat,
       compatCreate: !!window.__ModuleLoader__?.create?.__visionRouterSettings017Compat, fiber: window.__dvrClientFiberProbe?.() ?? null }))
     console.log('DVR_CLIENT_SYNC_BASELINE=' + JSON.stringify(clientSyncBaseline))
-    target.pathname = '/__dvr_issue_877_electron_upgrade'
-    target.searchParams.set('command', 'official-update')
+    target.pathname = '/dsh-market/update'
+    target.search = ''
     let marketResult
     try {
       const response = await fetchHostProbe(target, {
         method: 'POST', headers,
-        body: JSON.stringify({}),
+        body: JSON.stringify({ name: 'dsh-vision-router', compatVersion: '3.5.0', confirmAgentsRunning: true }),
       }, 240000)
       marketResult = { status: response.status, body: (await response.text()).slice(0, 6000) }
     } catch (error) { marketResult = { transportError: String(error) } }
     // A lost response is not proof of a failed transaction. Poll read-only
     // observations for a bounded interval; record the disk and loader separately.
     marketEvidence.marketResult = marketResult
-    console.log('DVR_OFFICIAL_UPDATE_RESULT=' + JSON.stringify(marketResult))
+    console.log('DVR_MARKET_UPDATE_RESULT=' + JSON.stringify(marketResult))
     let after, lastProbeError
     const settleDeadline = Date.now() + 60000
     do {
@@ -1417,7 +1417,7 @@ try {
         after.firstEffect || after.firstFailure) {
       throw Error('Real market update did not converge cleanly; inspect first-effect and transaction evidence')
     }
-    console.log('DVR_OFFICIAL_UPDATE_OUTCOME=' + JSON.stringify({ dvrActivation: true, http: marketResult.status ?? null, officialApplication: resultBody?.result?.application ?? null }))
+    console.log('DVR_MARKET_UPDATE_OUTCOME=' + JSON.stringify({ dvrActivation: true, http: marketResult.status ?? null, officialApplication: resultBody?.result?.application ?? null }))
     if (child?.exitCode !== null) throw Error('Electron supervisor exited during DVR upgrade')
     await page.waitForFunction(() => document.querySelector('body') !== null, { timeout: 15000 })
     // The market explicitly reports restart-required. Verify the persisted
