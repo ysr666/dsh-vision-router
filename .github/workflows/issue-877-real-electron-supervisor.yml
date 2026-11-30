@@ -97,6 +97,16 @@ jobs:
           $anchor = "    this.release = new ReleaseChangeGate(modules.manifest.release)"
           if (($source.Split([string[]]@($anchor), [System.StringSplitOptions]::None)).Length -ne 2) { throw "Unexpected client source" }
           $probe = @'
+              Object.defineProperty(globalThis, '__dvrTestReturnToConversation', { configurable: true, value: () => {
+                const layout = this.loader?.ctx.get('layout') as { selectPanel(id: null): void } | undefined
+                if (!layout) throw new Error('test navigation: layout is unavailable')
+                layout.selectPanel(null)
+              } })
+              Object.defineProperty(globalThis, '__dvrTestCurrentPanel', { configurable: true, value: () => {
+                const layout = this.loader?.ctx.get('layout') as { panelInfo: { getSnapshot(): { activePanelId: unknown } } } | undefined
+                if (!layout) throw new Error('test navigation: layout is unavailable')
+                return layout.panelInfo.getSnapshot().activePanelId
+              } })
               Object.defineProperty(globalThis, '__dvrClientFiberProbe', { configurable: true, value: () => {
                 const id = 'dsh-vision-router'
                 const entry = this.managed.get(id)
