@@ -196,7 +196,7 @@ test('the composer vision chip follows the shipped chip chrome and collapses on 
   assert.match(prelude, /\.vr-vision-toggle\{[^}]*border:none/)
   assert.match(prelude, /\.vr-vision-toggle\{[^}]*border-radius:var\(--dsw-radius-sm\)/)
   assert.match(prelude, /\.vr-vision-toggle\{[^}]*font-size:13px/)
-  assert.match(prelude, /\.vr-vision-toggle:hover:not\(:disabled\)\{background:var\(--dsw-alias-interactive-bg-hover\)\}/)
+  assert.match(prelude, /\.vr-vision-toggle:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)\{background:var\(--dsw-alias-interactive-bg-hover\)\}/)
   assert.match(prelude, /\.vr-vision-toggle:focus-visible\{outline:var\(--dsw-focus-ring-width\)/)
   assert.match(prelude, /\.vr-vision-toggle\[data-active="true"\]\{[^}]*--dsw-alias-button-ghost-active-fill/)
   // Only the unavailable/loading states dim the chip; waiting on this toggle's own
