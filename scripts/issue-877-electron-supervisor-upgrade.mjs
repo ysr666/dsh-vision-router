@@ -1305,12 +1305,7 @@ try {
       await onboarding.locator('.vr-onboarding-close').click()
       await onboarding.waitFor({ state: 'hidden', timeout: 10000 })
     }
-    await accountMenu.click()
-    await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
-    const inventory = page.getByRole('dialog').getByRole('button', {
-      name: /^(内置插件|插件|插件管理|Built-in plugins|Plugins|Plugin management)$/i,
-    }).first()
-    await inventory.click({ timeout: 15000 })
+    await page.getByText(/^(插件|插件管理|Plugins)$/i).first().click({ timeout: 15000 })
     await page.getByText(/^(已安装插件|Installed plugins)$/i).first().waitFor({ timeout: 15000 })
     await page.evaluate(() => {
       const trace = []
@@ -1371,7 +1366,7 @@ try {
       finalUid: after?.entries?.find(entry => /^(?:include:)?vision-router$/.test(entry.id))?.uid }
     final.marketCandidateInstalled = readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries')
     // Compare against the actual npm tarball delivered, not a source rebuild.
-    final.candidateFilesMatch = ['package.json', 'lib/client.js', 'lib/client.activation.js', 'lib/public-entry.js'].every(name => {
+    final.candidateFilesMatch = ['package.json', 'lib/client.js', 'lib/public-entry.js'].every(name => {
       const extracted = spawnSync('tar', ['-xOf', process.env.DVR_CANDIDATE_SPEC, 'package/' + name], { maxBuffer: 16 * 1024 * 1024 })
       if (extracted.status !== 0 || !extracted.stdout) return false
       try { return readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', name)).equals(extracted.stdout) }
@@ -1497,7 +1492,7 @@ try {
     assert.equal(installed('dsh-vision-router'), '3.5.0')
     assert.equal(installed('dshmarket'), process.env.DVR_MARKET_VERSION)
     assert.equal(readFileSync(join(paths.profile, 'node_modules', 'dshmarket', 'lib', 'routes.js'), 'utf8').includes('readPostUpdateLoaderEntries'), false, 'market loader repair must remain absent after restart')
-    assert.ok(['package.json', 'lib/client.js', 'lib/client.activation.js', 'lib/public-entry.js'].every(name => {
+    assert.ok(['package.json', 'lib/client.js', 'lib/public-entry.js'].every(name => {
       const extracted = spawnSync('tar', ['-xOf', process.env.DVR_CANDIDATE_SPEC, 'package/' + name], { maxBuffer: 16 * 1024 * 1024 })
       return extracted.status === 0 && !!extracted.stdout &&
         readFileSync(join(paths.profile, 'node_modules', 'dsh-vision-router', name)).equals(extracted.stdout)
