@@ -52,6 +52,10 @@ test('client maintenance action module owns product HTTP actions without React o
     alertImpl(message) { alerts.push(message) },
   })
 
+  assert.equal(actions.diagnosticError('  registry unavailable  ', 'fallback'), 'registry unavailable')
+  assert.equal(actions.diagnosticError({ message: 'denied' }, 'fallback'), 'denied')
+  assert.equal(actions.diagnosticError(undefined, 'fallback'), 'fallback')
+
   await actions.runTestConnection()
   assert.deepEqual(testState, { status: 'done', result: { ok: true, provider: 'test' } })
 
@@ -1584,4 +1588,15 @@ test('native presentation mounts the real toggle through its fiber without a glo
   assert.ok(effects.includes('vision-router: clipboard image paste normalization'))
   assert.equal(loader.load, original)
   assert.equal(sandbox.__dvrPresentFocus, undefined)
+})
+
+// The real alpha.3 renderer caught this ReferenceError inside the Settings slot
+// after the automatic update-check failed. Keep the formatter in the card's
+// lexical scope, rather than relying on a global or a helper's private locals.
+test('Settings maintenance failure rendering binds its diagnostic formatter from the action owner', () => {
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const card = source.slice(source.indexOf('function VisionRouterCard(props)'), source.indexOf('const VisionRouterCardMemoized'))
+  assert.match(card, /const \{\s*diagnosticError,\s*runTestConnection,[\s\S]*?\}\s*=\s*createClientMaintenanceActions\(/)
+  assert.match(card, /diagnosticError\(result && result\.error,/)
+  assert.match(card, /diagnosticError\(selfUpdateState\.result && selfUpdateState\.result\.error,/)
 })

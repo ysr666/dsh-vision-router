@@ -146,6 +146,7 @@ return undefined
 }
 
 return {
+diagnosticError,
 runTestConnection,
 requestDesktopScreenshotPermission,
 runUpdateCheck,
@@ -3267,6 +3268,7 @@ openLogFolder,
       }
 
       const {
+        diagnosticError,
         runTestConnection,
         requestDesktopScreenshotPermission,
         runUpdateCheck,
