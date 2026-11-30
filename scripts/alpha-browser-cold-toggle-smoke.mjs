@@ -373,10 +373,17 @@ async function selectionCounts(page) {
   return page.evaluate(() => {
     const probe = window.__dvrSelectionProbe
     const { mode } = probe.sync()
-    const current = probe.directory.store.getSnapshot().current
+    const snapshot = probe.directory.store.getSnapshot()
+    const current = snapshot.current
+    const model = current && snapshot.groups?.find(group => group.id === current.provider)?.models?.find(model => model.id === current.model)
+    // The Host may materialize the adapter's default effort in its saved
+    // selection after a route change (undefined -> high). Compare effective
+    // effort; an explicit different effort still fails.
+    const defaultEffort = current && (probe.directory.catalog?.reasoningFor?.(current)?.defaultEffort ?? model?.reasoning?.defaultEffort)
     return {
       native: probe.native, writes: probe.writes, mode,
-      route: current ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort ?? null } : null,
+      route: current ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort ?? defaultEffort ?? null } : null,
+      storedEffort: current?.reasoningEffort ?? null,
     }
   })
 }
