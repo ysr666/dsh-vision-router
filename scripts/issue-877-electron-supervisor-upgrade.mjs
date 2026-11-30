@@ -1434,11 +1434,22 @@ try {
       await hotOnboarding.locator('.vr-onboarding-close').click()
       await hotOnboarding.waitFor({ state: 'hidden', timeout: 10000 })
     }
-    await page.getByText('Vision Router', { exact: true }).last().click({ timeout: 15000 })
-    await page.locator('.vr-card, .vr-ia-plugin-card').first().waitFor({ state: 'visible', timeout: 15000 })
+    // alpha.3's Plugins view is a separate sidebar page, not the Settings modal.
+    // Reopen the actual Settings shell without navigating/reloading the document.
+    await accountMenu.click({ timeout: 15000 })
+    await page.getByRole('menuitem', { name: /^(设置|Settings)$/i }).click({ timeout: 15000 })
+    const hotSettingsDialog = page.getByRole('dialog').filter({ hasText: /Vision Router/ })
+    await hotSettingsDialog.getByText('Vision Router', { exact: true }).last().click({ timeout: 15000 })
+    await hotSettingsDialog.locator('.vr-card, .vr-ia-plugin-card').first().waitFor({ state: 'visible', timeout: 15000 })
     const hotSettingsText = await page.locator('body').innerText()
     assert.doesNotMatch(hotSettingsText, /远程设置未启用|Remote settings (?:are )?disabled/i)
-    await page.getByRole('dialog').getByRole('button', { name: /^(关闭|Close)$/i }).first().click()
+    await hotSettingsDialog.getByRole('button', { name: /^(关闭|Close)$/i }).first().click()
+    // The settings dialog was opened over the Plugins page; switch to the
+    // existing conversation or New Session through the real sidebar, not reload.
+    const newSession = page.getByRole('button', { name: /新建会话|New Session/i }).first()
+    if (!(await page.locator('[data-vision-router-mode-toggle="true"]').isVisible())) {
+      await newSession.click({ timeout: 15000 })
+    }
     const hotToggle = page.locator('[data-vision-router-mode-toggle="true"]')
     await hotToggle.waitFor({ state: 'visible', timeout: 30000 })
     assert.equal(await hotToggle.count(), 1, 'must mount exactly one composer Vision control')
