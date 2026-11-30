@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { createClientMaintenanceActions } from '../lib/client-maintenance-actions.js'
-import { renderedClientMaintenanceActions } from '../scripts/sync-client-embedded-modules.mjs'
+import { renderedClientMaintenanceActions, renderedClientActivation } from '../scripts/sync-client-embedded-modules.mjs'
 
 test('generated client maintenance actions stay synchronized with their source module', () => {
   const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
@@ -51,6 +51,10 @@ test('client maintenance action module owns product HTTP actions without React o
     confirmImpl(message) { confirms.push(message); return true },
     alertImpl(message) { alerts.push(message) },
   })
+
+  assert.equal(actions.diagnosticError('  registry unavailable  ', 'fallback'), 'registry unavailable')
+  assert.equal(actions.diagnosticError({ message: 'denied' }, 'fallback'), 'denied')
+  assert.equal(actions.diagnosticError(undefined, 'fallback'), 'fallback')
 
   await actions.runTestConnection()
   assert.deepEqual(testState, { status: 'done', result: { ok: true, provider: 'test' } })
@@ -171,7 +175,7 @@ test('DeepSeek ownership notice exposes only supported Host-owned provider behav
 
 test('the client bundle does not hard-inject the optional connection service', () => {
   const bundle = loadClientBundle()
-  assert.deepEqual(bundle.inject, ['settingsScope', 'slots', 'locale', 'sessions', 'remote'])
+  assert.deepEqual(bundle.inject, ['configForms', 'slots', 'locale', 'sessions', 'remote'])
   assert.equal(typeof bundle.apply, 'function')
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("return ctx.get('connection')"), true)
@@ -1507,4 +1511,92 @@ test('built-in OVH fallback UI uses actual model count and per-model RPM', () =>
   assert.ok(client.includes('list.length > 0 ? list.length : 4'))
   assert.equal(client.includes('five independent model buckets'), false)
   assert.equal(client.includes('5 个模型独立限额'), false)
+})
+
+test('native activation chunk is generated from canonical owners', () => {
+  const chunk = readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
+  assert.equal(chunk, renderedClientActivation())
+})
+
+test('bare client factory does not require removed attachment exports or settingsScope', () => {
+  let spec
+  vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(row) { spec = row } } },
+  })
+  const plugin = spec.factory(name => {
+    if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
+    throw new Error('no legacy module: ' + name)
+  })
+  assert.deepEqual(Array.from(plugin.inject), ['configForms', 'slots', 'locale', 'sessions', 'remote'])
+  assert.equal(typeof plugin.apply, 'function')
+})
+
+test('native activation cancellation prevents a late chunk from mounting an unloaded fiber', async () => {
+  let spec, finish, cleanup
+  const context = { window: { __ModuleLoader__: { load(row) { spec = row } } } }
+  vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), context)
+  function require(name) {
+    if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
+    throw new Error('no legacy module: ' + name)
+  }
+  require.async = () => new Promise(resolve => { finish = resolve })
+  const plugin = spec.factory(require)
+  const pending = plugin.apply({ effect(factory) { cleanup = factory() } })
+  cleanup()
+  finish({
+    createNativeClientActivation() { assert.fail('unloaded client must not mount') },
+    createClientImagePresentation() { assert.fail('unloaded client must not mount') },
+  })
+  await pending
+})
+
+test('native activation remote context never constructs a loopback settings scope', async () => {
+  let spec, calls = 0
+  vm.runInNewContext(readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(row) { spec = row } } },
+  })
+  const { createNativeClientActivation } = spec.factory()
+  const scope = createNativeClientActivation({}, { remote: true, fetchImpl() { calls++; throw new Error('unexpected local fetch') } })
+  assert.equal(scope.localScope, undefined)
+  assert.equal(scope.ctx.settingsScope.bind({ namespace: 'vision-router' }), undefined)
+  await scope.dispose()
+  assert.equal(calls, 0)
+})
+
+test('native presentation mounts the real toggle through its fiber without a global loader patch', () => {
+  let spec
+  const loader = { load(row) { spec = row } }
+  const original = loader.load
+  const sandbox = { window: { __ModuleLoader__: loader }, console }
+  vm.runInNewContext(readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8'), sandbox)
+  const { createNativePresentation } = spec.factory()
+  const registrations = [], effects = []
+  const ctx = {
+    locale: { register() { return () => {} } },
+    effect(fn, label) { effects.push(label); return fn() },
+    inject(_deps, fn) {
+      fn({ ...ctx, get() { return undefined }, sessions: {}, remote: {},
+        modelDirectories: { directoryFor() { return {} } },
+        slots: {
+          inject(_name, producer) { return [...producer()] },
+          register(options) { registrations.push(options.id); return () => {} },
+        } })
+    },
+  }
+  createNativePresentation(ctx, {}, {}).install()
+  assert.deepEqual(registrations, ['vision-router-mode-toggle'])
+  assert.ok(effects.includes('vision-router: clipboard image paste normalization'))
+  assert.equal(loader.load, original)
+  assert.equal(sandbox.__dvrPresentFocus, undefined)
+})
+
+// The real alpha.3 renderer caught this ReferenceError inside the Settings slot
+// after the automatic update-check failed. Keep the formatter in the card's
+// lexical scope, rather than relying on a global or a helper's private locals.
+test('Settings maintenance failure rendering binds its diagnostic formatter from the action owner', () => {
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const card = source.slice(source.indexOf('function VisionRouterCard(props)'), source.indexOf('const VisionRouterCardMemoized'))
+  assert.match(card, /const \{\s*diagnosticError,\s*runTestConnection,[\s\S]*?\}\s*=\s*createClientMaintenanceActions\(/)
+  assert.match(card, /diagnosticError\(result && result\.error,/)
+  assert.match(card, /diagnosticError\(selfUpdateState\.result && selfUpdateState\.result\.error,/)
 })

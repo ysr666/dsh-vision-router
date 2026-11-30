@@ -291,3 +291,33 @@ test('issue #902: optional HTML carrier does not break structured injection or r
     }
   }
 })
+
+test('presentation compatibility forwards official loader chunk and asset capabilities', async () => {
+  let registered
+  const loader = { mode: 'live', load(spec) { registered = spec } }
+  const sandbox = { window: { __ModuleLoader__: loader }, console }
+  vm.runInNewContext(BASE_CLIENT_PRESENTATION_PRELUDE, sandbox)
+  let received
+  loader.load({ id: 'dsh-vision-router', factory(require) {
+    received = require
+    return { apply() {} }
+  } })
+  const react = fakeReact()
+  function require(id) {
+    if (id === 'react') return react
+    if (id === '@deepseek-ai/dsh-client-ui-primitives') return {}
+    throw new Error('unexpected module: ' + id)
+  }
+  require.async = async function (id) {
+    assert.equal(this, require)
+    return { id }
+  }
+  require.asset = function (id) {
+    assert.equal(this, require)
+    return 'asset:' + id
+  }
+  registered.factory(require)
+  assert.equal(typeof received(LEGACY_ATTACHMENT_VALUE).ImageGallery, 'function')
+  assert.deepEqual(await received.async('./client.settings.js'), { id: './client.settings.js' })
+  assert.equal(received.asset('icon.svg'), 'asset:icon.svg')
+})
