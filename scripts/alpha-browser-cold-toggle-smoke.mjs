@@ -259,12 +259,21 @@ async function waitForToggleSettled(toggle, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs
   let last = null
   while (Date.now() < deadline) {
-    last = await toggle.evaluate((element) => ({
-      busy: element.getAttribute('aria-busy') === 'true',
-      ariaDisabled: element.getAttribute('aria-disabled') === 'true',
-      disabled: element.disabled === true,
-    }))
-    if (!last.busy && !last.ariaDisabled && !last.disabled) return last
+    last = await toggle.evaluate((element) => {
+      const directory = window.__dvrSelectionProbe?.directory
+      const state = directory?.store.getSnapshot()
+      return {
+        busy: element.getAttribute('aria-busy') === 'true',
+        ariaDisabled: element.getAttribute('aria-disabled') === 'true',
+        disabled: element.disabled === true,
+        directoryStatus: state?.status ?? null,
+        directoryReady: !directory || (state?.status === 'ready' &&
+          state.current != null && state.pending == null && state.error == null),
+      }
+    })
+    // Older Hosts intentionally keep the chip actionable during a warm catalog
+    // refresh. An enabled button is not evidence that the catalog is ready.
+    if (!last.busy && !last.ariaDisabled && !last.disabled && last.directoryReady) return last
     await toggle.page().waitForTimeout(150)
   }
   throw new Error(`Vision toggle did not settle within ${timeoutMs}ms (last ${JSON.stringify(last)})`)
@@ -424,7 +433,7 @@ async function beginControlledCatalogReset(page) {
     const button = document.querySelector('[data-vision-router-mode-toggle="true"]')
     const initial = directory.store.getSnapshot()
     if (!button || initial.status !== 'ready' || button.disabled ||
-        button.getAttribute('aria-disabled') === 'true') throw new Error('gesture did not begin ready')
+        button.getAttribute('aria-disabled') === 'true') throw new Error('gesture did not begin ready: ' + JSON.stringify({ status: initial.status, pending: initial.pending != null, hasCurrent: initial.current != null, disabled: button?.disabled, ariaDisabled: button?.getAttribute('aria-disabled') }))
     const evidence = { statuses: [initial.status], clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
     const pressed = button.getAttribute('aria-pressed')
     if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
