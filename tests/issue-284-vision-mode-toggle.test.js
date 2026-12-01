@@ -1545,3 +1545,37 @@ test('#903 keyboard activation stays possible while a block is transient', () =>
   const removed = buttonOf(h.render({ session: { removed: true } }))
   assert.equal(removed.props.disabled, true)
 })
+
+test('issue #906 shipping toggle uses owned wrapper identity independently of either display label', async () => {
+  const wrapperRoute = 'custom-wrapper'
+  const modelGroups = deepseekGroups(wrapperRoute)
+  modelGroups[0].name = 'DeepSeek API'
+  modelGroups[1].name = 'Unrelated presentation label'
+  modelGroups.push({ ...modelGroups[1], id: 'foreign-vision', name: 'DeepSeek API + 自动识图' })
+  let snapshot = { revision: 1, routes: new Map([[wrapperRoute, 'deepseek-official']]) }
+  const ownership = {
+    sourceFor: id => snapshot.routes.get(id),
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    select: (directory, selection) => directory.select(selection),
+  }
+  const harness = createBrowserHarness({
+    modelGroups,
+    wrapperRoute,
+    current: { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'high' },
+    rootHardening: ownership,
+  })
+  const chip = buttonOf(harness.render())
+  assert.equal(chip.props['aria-disabled'], 'false')
+  chip.props.onClick()
+  await new Promise(setImmediate)
+  assert.equal(harness.selections.length, 1)
+  assert.equal(harness.selections[0].provider, wrapperRoute)
+  assert.equal(harness.selections[0].reasoningEffort, 'high')
+  assert.equal(buttonOf(harness.render()).props['aria-pressed'], true)
+  snapshot = { revision: 2, routes: new Map() }
+  const blocked = buttonOf(harness.render())
+  assert.equal(blocked.props['aria-disabled'], 'true')
+  blocked.props.onClick()
+  assert.equal(harness.selections.length, 1)
+})
