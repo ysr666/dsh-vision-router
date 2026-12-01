@@ -42,3 +42,7 @@ with Local & device; remote explicit local opt-out remains a local policy.
 ## Model-first home
 
 Display saved DSH model names and enabled Ollama/LM Studio connections from the existing profile without eager directory loading. The editor opens on demand on the same page; local connection settings keep their existing keys but move into the model card transaction. The UI does not claim that local and cloud entries can be arbitrarily reordered across the underlying execution paths. Only configured DSH chain rows support reordering. Free fallback disclosure remains adjacent, and local-only privacy is a separate disclosure. Auto is visible when multiple source groups are available or already selected; advanced preferences remain accessible through model editing.
+
+## First-use path
+
+The first overview has two short explanations and three actions: skip persistently, configure own models (existing guided settings path), or try vision directly (composer spotlight without visiting settings). No auto-enable, model call, image upload or benchmark. The existing replay and persisted skip contracts remain. Both DSH and local connection saves can offer explicit capability testing. No new execution order is imposed by the home list.

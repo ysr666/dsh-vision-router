@@ -174,7 +174,8 @@ openLogFolder,
       onboardingStep2Body: '打开「设置 → Vision Router」，在「识图模型」里选择。它只负责读取图片，不会替换你的聊天模型。',
       onboardingStep3Title: '3 · 设置备用模型',
       onboardingStep3Body: '可以添加多个识图模型；前一个不可用时会自动尝试下一个。全部失败后，还可以使用内置免费兜底。',
-      onboardingGuide: '带我开始使用',
+      onboardingGuide: '直接体验识图',
+      onboardingSetup: '配置自己的模型',
       onboardingLater: '暂不需要',
       onboardingClose: '关闭',
       guideStep1Title: '第 1 步 · 选择聊天模型',
@@ -188,7 +189,7 @@ openLogFolder,
       guideChainTitle: '第 3 步 · 设置备用模型',
       guideChainBody: '这里的识图模型会从上到下依次尝试。可以添加多个备用模型，也可以全部留空；内置 OVH 免费模型会在最后自动兜底。选好后点击页面底部「保存」。',
       guideDone: '完成引导',
-      guideTryTitle: '第 3 步 · 试着识图',
+      guideTryTitle: '试着识图',
       guideTryBody: '回到聊天，点击输入框旁的「识图」，上传一张不含隐私的图片，再问一个与图片有关的问题。你可以现在试试，也可以稍后再用。引导不会替你发送图片或消息。',
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
@@ -462,7 +463,8 @@ openLogFolder,
       onboardingStep2Body: 'Open Settings → Vision Router and choose it under “Vision model”. It only reads images and does not replace your chat model.',
       onboardingStep3Title: '3 · Add fallback models',
       onboardingStep3Body: 'Add more than one vision model if you want. If one fails, Vision Router tries the next; the built-in free fallback remains available at the end.',
-      onboardingGuide: 'Show me how to start',
+      onboardingGuide: 'Try vision now',
+      onboardingSetup: 'Set up my models',
       onboardingLater: 'Skip for now',
       onboardingClose: 'Close',
       guideStep1Title: 'Step 1 · Choose your chat model',
@@ -476,7 +478,7 @@ openLogFolder,
       guideChainTitle: 'Step 3 · Add fallback models',
       guideChainBody: 'Vision models are tried from top to bottom. You may add several fallbacks or leave them empty; the built-in OVH free model remains the final fallback. Save when done.',
       guideDone: 'Finish guide',
-      guideTryTitle: 'Step 3 · Try vision',
+      guideTryTitle: 'Try vision',
       guideTryBody: 'In chat, enable Vision beside the composer, attach a non-sensitive image and ask a question about it. Try now or later. The guide never sends images or messages for you.',
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
@@ -1802,6 +1804,7 @@ openLogFolder,
       if (type === GUIDE_EVENT.SHOW_OVERVIEW) return GUIDE_STATE.OVERVIEW
       if (type === GUIDE_EVENT.COMPLETE) return GUIDE_STATE.IDLE
       if (type === GUIDE_EVENT.CANCEL) return GUIDE_STATE.IDLE
+      if ((state === GUIDE_STATE.IDLE || state === GUIDE_STATE.OVERVIEW) && type === GUIDE_EVENT.TRY_IMAGE) return GUIDE_STATE.TRY_IMAGE
       if (state === GUIDE_STATE.IDLE) {
         return type === GUIDE_EVENT.START ? GUIDE_STATE.CHAT_MODEL : state
       }
@@ -2512,7 +2515,7 @@ openLogFolder,
 
       const steps = document.createElement('div')
       steps.className = 'vr-onboarding-steps'
-      for (const index of [1, 2, 3]) {
+      for (const index of [1, 2]) {
         const step = document.createElement('div')
         step.className = 'vr-onboarding-step'
         const stepTitle = document.createElement('div')
@@ -2546,12 +2549,19 @@ openLogFolder,
       primary.className = 'vr-onboarding-primary'
       primary.textContent = t('onboardingGuide')
       primary.addEventListener('click', () => {
-        // Starting the guide is not completion. Remove the overview without
-        // writing durable state, then enter the explicit session state machine.
+        dismissOnboarding(false)
+        dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
+        if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
+      })
+      const setup = document.createElement('button')
+      setup.type = 'button'
+      setup.className = 'vr-onboarding-secondary vr-onboarding-setup'
+      setup.textContent = t('onboardingSetup')
+      setup.addEventListener('click', () => {
         dismissOnboarding(false)
         startVisionSettingsGuide(t)
       })
-      actions.append(secondary, primary)
+      actions.append(secondary, setup, primary)
 
       dialog.append(title, body, steps, close, actions)
       overlay.appendChild(dialog)

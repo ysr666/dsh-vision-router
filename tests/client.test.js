@@ -483,6 +483,8 @@ test('the walkthrough is an explicit state machine with visual fallbacks for all
   const S = bundle.GUIDE_STATE
   const E = bundle.GUIDE_EVENT
   assert.equal(bundle.guideTransition(S.IDLE, { type: E.START }), S.CHAT_MODEL)
+  assert.equal(bundle.guideTransition(S.IDLE, { type: E.TRY_IMAGE }), S.TRY_IMAGE)
+  assert.equal(bundle.guideTransition(S.OVERVIEW, { type: E.TRY_IMAGE }), S.TRY_IMAGE)
   assert.equal(bundle.guideTransition(S.CHAT_MODEL, { type: E.NEXT }), S.SETTINGS)
   assert.equal(bundle.guideTransition(S.SETTINGS, { type: E.TARGET_READY }), S.VISION_MODEL)
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')

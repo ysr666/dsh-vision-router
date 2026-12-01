@@ -528,7 +528,7 @@ async function waitForAppPage(browser, deadlineMs = 30_000) {
 async function exerciseVisionOnboardingSettingsPath(page) {
   const onboarding = page.locator('.vr-onboarding-backdrop')
   await onboarding.waitFor({ state: 'visible', timeout: 15_000 })
-  await onboarding.locator('.vr-onboarding-primary').click()
+  await onboarding.locator('.vr-onboarding-setup').click()
   await onboarding.waitFor({ state: 'hidden', timeout: 10_000 })
 
   const prompt = page.locator('.vr-guide-prompt')
