@@ -1,0 +1,33 @@
+# Product UX feature regression ledger
+
+Scope: `feature/product-ux-refinement` only. No integration into main, no release.
+Historical fixes are behavioral requirements, not permission to remove tests when
+UI labels change. Candidate acceptance requires the product flow and the old
+contracts on the same commit.
+
+| Historical report | Requirement | Evidence gate |
+| --- | --- | --- |
+| #78 | Skip or complete onboarding once per Host profile, including new Desktop origin; manual replay available | browser-p1, client persistence |
+| #155 | Identical hidden settings writes at most once; rejected writes do not loop | client.test |
+| #207 | No fixed startup delay, no step1 cancellation when Settings closes, no late flash | client.test, guide-scroll-gate, Desktop guide path |
+| #290 | Host configured model catalog authoritative; no deleted providers resurrected, custom wrapping scope discoverable | model-catalog-policy, live-model-discovery, settings-section-order |
+| #348 | Existing zh/en locale contract | runtime-i18n, settings-ia-fj |
+| #569 | Permanent cloud disclosure; local-only is not a claim of fully offline chat | local-only-vision, IA acceptance |
+| #576 | No eager settings directory scans or hot scroll observer churn | settings-native-card-lazy-data, settings-scroll-jank-regression |
+| #582 / #619 / #827 | Local Desktop and local Web settings must not enter remote permission gate; persisted edits read back | root transport, Desktop injection + renderer, exact Host browser |
+| #680 | Host/Origin/Peer admission; no unauthenticated or non-owner settings access; explicit opt-out cannot be bypassed | remote-settings-bridge, local permission, root transport |
+| #881 | Alpha2 root settings without removed Host configForms/requestRejection | root transport, exact 0.2.3-alpha.2 browser |
+| #893 | Batch config-editor reads, no eager catalog, 404/hot-reload recovery, deletion fencing | live-model-discovery including #893, lazy-data, exact Host |
+
+The feature workflow exercises the full existing suite and real Web (reviewed
+current and alpha2) and current Desktop (Windows/macOS) with isolated synthetic
+profiles. Browser fixture checks are not evidence of a real Desktop click-save.
+The historical #893 performance baseline cannot be compared with this feature
+until an equivalent Windows A/B profile run is performed. No new timing claim
+is made from unit tests. Capture successful UI screenshots for maintainer review;
+do not count a queued run as success.
+
+Product changes deliberately preserve old settings keys and save/readback
+semantics, background benchmark consent, native model permission isolation,
+free fallback disclosure and old profile records. OCR engine selection belongs
+with Local & device; remote explicit local opt-out remains a local policy.

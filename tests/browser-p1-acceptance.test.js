@@ -204,23 +204,28 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
       const prompt = document.querySelector('.vr-onboarding-secondary')
       if (!prompt) throw new Error('missing first-run skip control')
       prompt.click()
-      bundle.startVisionSettingsGuide()
-      const before = bundle.readVisionGuideStep()
-      bundle.finishVisionSettingsGuide({ complete: true })
-
       const deadline = Date.now() + 1500
       while (user.onboardingSeen !== true && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 10))
       }
+      if (user.onboardingSeen !== true) throw new Error('skip did not persist to the profile before replay')
+      const skipWrites = writes.filter(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen').length
 
       window.localStorage.removeItem('dsh-vision-router:onboarding:model-guide-v2')
       // Fresh module instance simulates a new Desktop origin with the same profile.
       const restarted = window.__dvrSpec.factory(require)
       await restarted.apply(ctx)
       await activeScope.load()
+      const restartedDisposition = restarted.readOnboardingDisposition()
+      const repeatedOverview = !!document.querySelector('.vr-onboarding-backdrop')
+      bundle.startVisionSettingsGuide()
+      const before = bundle.readVisionGuideStep()
+      bundle.finishVisionSettingsGuide({ complete: true })
       return {
         before,
-        restartedDisposition: restarted.readOnboardingDisposition(),
+        skipWrites,
+        repeatedOverview,
+        restartedDisposition,
         after: bundle.readVisionGuideStep(),
         state: bundle.guideState(),
         onboardingSeen: user.onboardingSeen,
@@ -233,6 +238,8 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
     assert.equal(result.after, undefined)
     assert.equal(result.onboardingSeen, true)
     assert.equal(result.restartedDisposition, 'seen')
+    assert.equal(result.skipWrites, 1)
+    assert.equal(result.repeatedOverview, false)
     assert.ok(result.writes.some((entry) => entry[0] === 'set' && entry[1] === 'onboardingSeen' && entry[2] === true))
   })
 })

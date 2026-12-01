@@ -467,6 +467,8 @@ test('local page keeps Ollama, LM Studio, and desktop capture out of the general
   assert.match(text, /云端识图行或免费兜底仍开启/)
   assert.match(text, /识图结果也会交给当前聊天模型/)
   assert.match(text, /允许 Agent 读取桌面截图/)
+  assert.match(text, /OCR 默认引擎/)
+  assert.match(text, /仅视觉模型/)
 })
 
 test('advanced page consolidates performance, wrapper scope, compatibility, network, and aggregate budget', () => {
@@ -484,8 +486,7 @@ test('advanced page consolidates performance, wrapper scope, compatibility, netw
   const text = textOf(registeredComponent({ scope }))
   assert.match(text, /性能与稳定性/)
   assert.match(text, /整轮视觉工具上限/)
-  assert.match(text, /OCR 默认引擎/)
-  assert.match(text, /仅视觉模型/)
+  assert.doesNotMatch(text, /OCR 默认引擎/)
   assert.match(text, /不限制（推荐）/)
   assert.match(text, /识图模式范围/)
   assert.match(text, /自动允许已启用模型使用识图/)

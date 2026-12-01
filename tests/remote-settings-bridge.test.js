@@ -273,6 +273,9 @@ test('remote settings RPC registration follows the active DSH Connection trust c
   }, handler)
   assert.equal(modernDispose, 'modern-dispose')
   assert.deepEqual(modernCalls, [[REMOTE_SETTINGS_CHANNEL, handler]])
+  const alphaCalls = []
+  registerVisionRouterRemoteSettingsChannel({ admit() {}, rpc: { handle(...args) { alphaCalls.push(args) } } }, handler)
+  assert.deepEqual(alphaCalls, [[REMOTE_SETTINGS_CHANNEL, handler]])
 })
 
 test('remote settings RPC registration rejects a missing Connection handle loudly', () => {

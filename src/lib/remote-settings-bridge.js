@@ -227,7 +227,7 @@ export function registerVisionRouterRemoteSettingsChannel(connection, handler) {
   if (!connection || typeof connection !== 'object' || !connection.rpc || typeof connection.rpc.handle !== 'function') {
     throw new TypeError('Vision Router remote settings requires DSH Connection RPC handle()')
   }
-  if (typeof connection.requestRejection === 'function') {
+  if (typeof connection.admit === 'function' || typeof connection.requestRejection === 'function') {
     return connection.rpc.handle(REMOTE_SETTINGS_CHANNEL, handler)
   }
   return connection.rpc.handle(REMOTE_SETTINGS_CHANNEL, handler, { authority: 'trusted-host' })

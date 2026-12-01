@@ -469,3 +469,15 @@ test('homepage offers two explicit mutually exclusive vision modes and stages th
   const draftUpdate = React.updates.find(([index]) => index === 1)
   assert.equal(draftUpdate[1]({}).structuredVisionBootstrap, true)
 })
+
+test('OCR default engine is owned by Local and stays independently saveable', async () => {
+  const React = reactStub(stateValues({ cardsOpen: { local: true }, drafts: { ocrEngine: 'vision' } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const card = findOne(tree, (node) => node.props?.['data-vr-settings-card'] === 'local')
+  const save = findOne(card, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.deepEqual([...harness.commits[0].map(item => item.key)], ['ocrEngine'])
+})
