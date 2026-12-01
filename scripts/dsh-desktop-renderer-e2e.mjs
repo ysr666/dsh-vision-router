@@ -528,6 +528,11 @@ async function waitForAppPage(browser, deadlineMs = 30_000) {
 async function exerciseVisionOnboardingSettingsPath(page) {
   const onboarding = page.locator('.vr-onboarding-backdrop')
   await onboarding.waitFor({ state: 'visible', timeout: 15_000 })
+  for (let index = 1; index <= 3; index++) {
+    await page.waitForFunction(expected => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === String(expected), index)
+    await onboarding.locator('.vr-onboarding-next').click()
+  }
+  await page.waitForFunction(() => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === '4')
   await onboarding.locator('.vr-onboarding-setup').click()
   await onboarding.waitFor({ state: 'hidden', timeout: 10_000 })
 

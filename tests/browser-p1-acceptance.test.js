@@ -201,6 +201,22 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
       window.localStorage.removeItem('dsh-vision-router:onboarding:model-guide-v2')
       // Exercise the actual explicit skip affordance. It must persist in the
       // Host profile, not just the current browser origin (#78).
+      const currentPage = () => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')
+      const advance = () => document.querySelector('.vr-onboarding-next').click()
+      if (currentPage() !== '1') throw new Error('guide must begin on page 1')
+      if (document.querySelector('.vr-onboarding-setup') || document.querySelector('.vr-onboarding-primary')) throw new Error('final actions shown too early')
+      advance()
+      if (currentPage() !== '2') throw new Error('page 2 not shown')
+      document.querySelector('.vr-onboarding-back').click()
+      if (currentPage() !== '1') throw new Error('back did not restore page 1')
+      advance()
+      advance()
+      if (currentPage() !== '3') throw new Error('page 3 not shown')
+      if (firstAction === 'direct') {
+        advance()
+        if (currentPage() !== '4') throw new Error('page 4 not shown')
+      }
+      if (writes.some(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen')) throw new Error('navigation persisted completion early')
       const prompt = document.querySelector(firstAction === 'direct' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
       if (!prompt) throw new Error('missing first-run control')
       prompt.click()

@@ -176,6 +176,9 @@ openLogFolder,
       onboardingStep3Body: '可以添加多个识图模型；前一个不可用时会自动尝试下一个。全部失败后，还可以使用内置免费兜底。',
       onboardingGuide: '直接体验识图',
       onboardingSetup: '配置自己的模型',
+      onboardingBack: '上一步',
+      onboardingStep4Title: '开始体验',
+      onboardingStep4Body: '测评可选。在聊天输入框旁开启识图，上传图片并提问。',
       onboardingLater: '暂不需要',
       onboardingClose: '关闭',
       guideStep1Title: '第 1 步 · 选择聊天模型',
@@ -465,6 +468,9 @@ openLogFolder,
       onboardingStep3Body: 'Add more than one vision model if you want. If one fails, Vision Router tries the next; the built-in free fallback remains available at the end.',
       onboardingGuide: 'Try vision now',
       onboardingSetup: 'Set up my models',
+      onboardingBack: 'Back',
+      onboardingStep4Title: 'Try vision',
+      onboardingStep4Body: 'Testing is optional. Enable Vision in the composer, attach an image and ask.',
       onboardingLater: 'Skip for now',
       onboardingClose: 'Close',
       guideStep1Title: 'Step 1 · Choose your chat model',
@@ -1514,20 +1520,14 @@ openLogFolder,
       '.vr-onboarding-dialog{position:relative;width:min(480px,100%);max-height:calc(100dvh - 48px);overflow:auto;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 18px 60px #0005;padding:22px;display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary)}' +
       '.vr-onboarding-title{margin:0;padding-right:32px;font-size:18px;font-weight:700;line-height:1.4}' +
       '.vr-onboarding-text{margin:0;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1.65}' +
-      '.vr-onboarding-example{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;font-size:13px}' +
-      '.vr-onboarding-example-label{color:var(--dsw-alias-label-tertiary)}' +
-      '.vr-onboarding-example-value{font-weight:650;color:var(--dsw-alias-brand-primary)}' +
       '.vr-onboarding-close{position:absolute;top:12px;right:12px;appearance:none;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:22px;line-height:1;cursor:pointer;padding:5px 8px;border-radius:8px}' +
       '.vr-onboarding-close:hover{background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary)}' +
       '.vr-onboarding-steps{display:flex;flex-direction:column;gap:8px}' +
-      '.vr-onboarding-step{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;display:flex;flex-direction:column;gap:3px}' +
-      '.vr-onboarding-step-title{font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary);line-height:1.5}' +
-      '.vr-onboarding-step-body{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}' +
       '.vr-onboarding-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:2px;flex-wrap:wrap}' +
-      '.vr-onboarding-primary,.vr-onboarding-secondary{appearance:none;border-radius:9px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 18px}' +
-      '.vr-onboarding-primary{border:0;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}' +
+      '.vr-onboarding-next,.vr-onboarding-primary,.vr-onboarding-secondary{appearance:none;border-radius:9px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 18px}' +
+      '.vr-onboarding-next,.vr-onboarding-primary{border:0;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}' +
       '.vr-onboarding-secondary{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary)}' +
-      '.vr-onboarding-primary:focus-visible,.vr-onboarding-secondary:focus-visible,.vr-onboarding-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}' +
+      '.vr-onboarding-next:focus-visible,.vr-onboarding-primary:focus-visible,.vr-onboarding-secondary:focus-visible,.vr-onboarding-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}' +
       '.vr-guide-prompt{position:fixed;z-index:10002;width:min(360px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--dsw-alias-brand-primary);border-radius:12px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 12px 40px #0006;padding:14px;display:flex;flex-direction:column;gap:7px;color:var(--dsw-alias-label-primary);transition:left .22s ease,top .22s ease,opacity .18s ease,transform .18s ease}' +
       '.vr-guide-prompt-title{font-size:13px;font-weight:700;line-height:1.5}' +
       '.vr-guide-prompt-body{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}' +
@@ -2507,26 +2507,15 @@ openLogFolder,
       const title = document.createElement('h2')
       title.id = 'vr-onboarding-title'
       title.className = 'vr-onboarding-title'
-      title.textContent = t('onboardingTitle')
+      title.tabIndex = -1
 
       const body = document.createElement('p')
       body.className = 'vr-onboarding-text'
-      body.textContent = t('onboardingBody')
+      let page = 1
 
       const steps = document.createElement('div')
       steps.className = 'vr-onboarding-steps'
-      for (const index of [1, 2]) {
-        const step = document.createElement('div')
-        step.className = 'vr-onboarding-step'
-        const stepTitle = document.createElement('div')
-        stepTitle.className = 'vr-onboarding-step-title'
-        stepTitle.textContent = t('onboardingStep' + index + 'Title')
-        const stepBody = document.createElement('p')
-        stepBody.className = 'vr-onboarding-step-body'
-        stepBody.textContent = t('onboardingStep' + index + 'Body')
-        step.append(stepTitle, stepBody)
-        steps.appendChild(step)
-      }
+      steps.setAttribute('aria-live', 'polite')
 
       const close = document.createElement('button')
       close.type = 'button'
@@ -2561,7 +2550,24 @@ openLogFolder,
         dismissOnboarding(false)
         startVisionSettingsGuide(t)
       })
-      actions.append(secondary, setup, primary)
+      const back = document.createElement('button')
+      const next = document.createElement('button')
+      back.type = next.type = 'button'
+      back.className = 'vr-onboarding-secondary vr-onboarding-back'
+      next.className = 'vr-onboarding-next'
+      back.textContent = t('onboardingBack')
+      next.textContent = t('guideStepNext')
+      function renderPage(focus) {
+        dialog.setAttribute('data-vr-onboarding-page', String(page))
+        title.textContent = t('onboardingStep' + page + 'Title')
+        body.textContent = t('onboardingStep' + page + 'Body')
+        steps.textContent = page + ' / 4'
+        actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [setup, primary]))
+        if (focus) title.focus()
+      }
+      back.addEventListener('click', () => { if (page > 1) { page--; renderPage(true) } })
+      next.addEventListener('click', () => { if (page < 4) { page++; renderPage(true) } })
+      renderPage(false)
 
       dialog.append(title, body, steps, close, actions)
       overlay.appendChild(dialog)
@@ -2574,7 +2580,7 @@ openLogFolder,
       const focusWhenSafe = () => {
         const active = document.activeElement
         const pageIdle = !active || active === document.body || active === document.documentElement
-        if ((options.focus === true || pageIdle) && typeof primary.focus === 'function') primary.focus()
+        if ((options.focus === true || pageIdle) && typeof next.focus === 'function') next.focus()
       }
       if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
         window.requestAnimationFrame(focusWhenSafe)

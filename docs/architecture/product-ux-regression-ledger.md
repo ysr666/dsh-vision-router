@@ -46,3 +46,7 @@ Display saved DSH model names and enabled Ollama/LM Studio connections from the 
 ## First-use path
 
 The first overview has two short explanations and three actions: skip persistently, configure own models (existing guided settings path), or try vision directly (composer spotlight without visiting settings). No auto-enable, model call, image upload or benchmark. The existing replay and persisted skip contracts remain. Both DSH and local connection saves can offer explicit capability testing. No new execution order is imposed by the home list.
+
+## Four-page onboarding correction
+
+The previous overview collapsed the product story into two text blocks. Restore a sequential four-page flow: what DVR adds (including native vision enhancement), on-demand vs 1+x, service choices and persistent privacy disclosure, then optional testing and first-image actions. Page navigation is presentation-only; previous/next must not persist onboarding completion or change model, vision permission, benchmark consent or configuration. Skip/close on any page remains durable, direct try and guided model setup are available on the final page, and manual replay begins on page 1. Exact four-page historical wording was not recovered; this is a reconstruction from the confirmed product constraints, pending maintainer visual review. Browser acceptance must navigate forward/back and exercise direct and mid-guide skip; Desktop must advance four pages before the existing real settings path.
