@@ -41,6 +41,7 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       '.vr-routing-note{margin:8px 0 0;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}' +
       '.vr-routing-state-line{min-height:16px}' +
       '.vr-routing-error{margin:8px 0 0;font-size:11px;color:var(--dsw-alias-label-error)}' +
+      '.vr-settings-ia-root:has([data-vr-home-routing]) [data-vr-legacy-routing-choice]{display:none!important}' +
       '.vr-routing-expert{margin-top:12px}.vr-routing-expert>summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary)}';
     document.head.appendChild(style);
   }
@@ -209,6 +210,7 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
     var modeLabelNode = document.createElement('div');
     modeLabelNode.className = 'vr-routing-label';
     modeLabelNode.textContent = text('选择方式', 'Selection mode');
+    modeLabelNode.setAttribute('data-vr-legacy-routing-choice','1');
     panel.appendChild(modeLabelNode);
     var modeRow = document.createElement('div');
     modeRow.className = 'vr-routing-segment';
@@ -221,6 +223,7 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       modeButtons[value] = node;
       modeRow.appendChild(node);
     });
+    modeRow.setAttribute('data-vr-legacy-routing-choice','1');
     panel.appendChild(modeRow);
 
     var expert = document.createElement('details');

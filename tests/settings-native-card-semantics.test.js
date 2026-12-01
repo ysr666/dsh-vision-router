@@ -211,7 +211,7 @@ test('saving General commits only General-owned fields', () => {
   assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['freeFallback'])
 })
 
-test('Diagnostics never exposes a settings save/discard footer even when another card is dirty', () => {
+test('Diagnostics never owns a settings save/discard footer; staged home settings remain saveable', () => {
   const React = reactStub(stateValues({
     cardsOpen: { diagnostics: true },
     drafts: { freeFallback: false },
@@ -222,7 +222,10 @@ test('Diagnostics never exposes a settings save/discard footer even when another
   walk(tree, (node) => {
     if (node.props?.className === 'vr-ia-card-footer') footers.push(node)
   })
-  assert.equal(footers.length, 0)
+  assert.equal(footers.length, 1)
+  const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  save.props.onClick()
+  assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['freeFallback'])
 })
 
 test('guide replay uses the exported guide API without mounting the legacy Settings section', () => {
@@ -425,4 +428,19 @@ test('Local settings offers PP-OCRv6 removal if owner-installed files are damage
       child.includes('检测到插件管理的安装文件损坏')) warnings.push(child)
   })
   assert.equal(warnings.length, 1)
+})
+
+
+test('homepage shows smart routing without loading the model editor and preserves the explicit save boundary', () => {
+  const React = reactStub(stateValues({ cardsOpen: {}, drafts: { routingMode: 'auto' } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  findOne(tree, (node) => node.props?.['data-vr-home-routing'] === '1')
+  let chain = 0
+  walk(tree, (node) => { if (node.props?.id === 'vr-vision-backend-chain') chain += 1 })
+  assert.equal(chain, 0)
+  assert.equal(harness.commits.length, 0)
+  const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  save.props.onClick()
+  assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['routingMode'])
 })

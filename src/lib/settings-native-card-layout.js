@@ -80,7 +80,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
     "      var valid=validChain(chainRows())&&validWrapperRows(wrapperRows())&&validGuidance(guidanceRows())&&invalidKeys.length===0;",
     `      var valid=validChain(chainRows())&&validWrapperRows(wrapperRows())&&validGuidance(guidanceRows())&&invalidKeys.length===0;
       var pageKeys={
-        general:new Set(['providers','localOnlyVision','freeFallback']),
+        general:new Set(['providers','localOnlyVision','freeFallback','routingMode']),
         strategy:new Set(['tool','structuredVisionBootstrap','visionDepth','visionDepthMaxCalls','guidanceOverrides']),
         local:new Set(['localOllama','localLmStudio','desktopScreenshot']),
         advanced:new Set(['wrappedProviders','downscale','downscaleMaxPixels','cache','cacheTtlSeconds','cacheMaxEntries','timeoutMs','visionTaskTimeoutMs','ocrTimeoutMs','ocrEngine','visionTurnBudgetMs','freeCloudFirst','autoWrapProviders','allowRemoteSettings','proxy','proxyHosts','rewriteImages','routing','reverseRouting','textProvider','progressiveTools','stealth','wrapperRoute','chainRoute','extraVisionModels']),
@@ -169,12 +169,12 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
 
   const newRender = `      var pages=[
         ['strategy',tx('识图方式','Vision mode'),tx('按需识图或深度识图（1+x）','On-demand or deep vision (1+x)')],
-        ['general',tx('视觉模型与隐私','Vision models & privacy'),tx('添加模型、智能选择、内置免费兜底及数据流向','Add models, smart selection, free fallback and data flow')],
+        ['general',tx('视觉模型与隐私','Vision models & privacy'),tx('展开以添加、排序和测评模型','Expand to add, order and test models')],
         ['local',tx('本地与设备','Local & device'),tx('Ollama、LM Studio 和桌面截图','Ollama, LM Studio, and desktop capture')],
         ['advanced',tx('高级','Advanced'),tx('性能、路由、网络与兼容设置','Performance, routing, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
       ];
-      function pageContent(id){return id==='strategy'?strategyPage():id==='local'?localPageContent():id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage();}
+      function pageContent(id,opened){return id==='strategy'?strategyPage():id==='local'?localPageContent():id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage(!opened);}
       function toggleCard(id){setCardsOpen(function(previous){var next=Object.assign({},previous);if(next[id]===true)delete next[id];else next[id]=true;return next;});}
       function chevron(opened){return h('svg',{className:'vr-ia-chevron'+(opened?' vr-ia-chevron-open':''),width:14,height:14,viewBox:'0 0 14 14',fill:'none','aria-hidden':'true'},h('path',{d:'M11.8486 5.5L11.4238 5.92383L8.69727 8.65137C8.44157 8.90706 8.21562 9.13382 8.01172 9.29785C7.79912 9.46883 7.55595 9.61756 7.25 9.66602C7.08435 9.69222 6.91565 9.69222 6.75 9.66602C6.44405 9.61756 6.20088 9.46883 5.98828 9.29785C5.78438 9.13382 5.55843 8.90706 5.30273 8.65137L2.57617 5.92383L2.15137 5.5L3 4.65137L3.42383 5.07617L6.15137 7.80273C6.42595 8.07732 6.59876 8.24849 6.74023 8.3623C6.87291 8.46904 6.92272 8.47813 6.9375 8.48047C6.97895 8.48703 7.02105 8.48703 7.0625 8.48047C7.07728 8.47813 7.12709 8.46904 7.25977 8.3623C7.40124 8.24849 7.57405 8.07732 7.84863 7.80273L10.5762 5.07617L11 4.65137L11.8486 5.5Z',fill:'currentColor'}));}
       function pageCard(item){
@@ -189,10 +189,10 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
             pending?h('span',{className:'vr-ia-pending'},tx('未保存','Unsaved')):null,
             chevron(opened)
           ),
-          opened?h('div',{className:'vr-ia-plugin-card-body'},
+          (opened||id==='general')?h('div',{className:'vr-ia-plugin-card-body'},
             snapshot.writable!==true?h('p',{className:'vr-ia-card-readonly',role:'status'},tx('当前设置提供方只读。','The current settings provider is read-only.')):null,
-            pageContent(id),
-            id==='diagnostics'?null:h('div',{className:'vr-ia-card-footer'},
+            pageContent(id,opened),
+            (id==='diagnostics'||(!opened&&!pending))?null:h('div',{className:'vr-ia-card-footer'},
               pageState.status==='error'?h('p',{className:'vr-failed',role:'status'},tx('保存失败：','Save failed: ')+String(pageState.error||'unknown'))
                 :pending?h('span',{className:cardValid?'vr-hint':'vr-failed'},cardValid?tx('有未保存的修改','Unsaved changes'):tx('当前卡片有设置值不完整或超出允许范围','This card has incomplete or out-of-range settings'))
                 :h('span',{className:'vr-hint'},pageState.status==='saved'?tx('已保存','Saved'):''),
@@ -224,11 +224,6 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
           ),
           h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('重新查看新手引导','Show beginner guide again'))
         ),
-        !cardsOpen.general?h('div',{className:'vr-ia-subcard','data-vr-home-privacy':'1'},
-          h('div',{className:'vr-ia-field-head'},h('strong',null,tx('视觉服务','Vision service')),h('button',{type:'button',className:'vr-btn',onClick:function(){setCardsOpen(function(previous){return Object.assign({},previous,{general:true});});}},tx('添加或管理模型','Add or manage models'))),
-          h('p',{className:'vr-hint'},tx('已配置模型：','Configured models: ')+String(splitChain(saved.providers).users.filter(function(row){return row.provider&&row.model;}).length)+' · '+(saved.routingMode==='auto'?tx('智能选择','Smart selection'):tx('按顺序选择','Configured order'))),
-          h('p',{className:'vr-hint'},bool(saved.localOnlyVision)?tx('仅本地视觉已启用；免费云端兜底暂停。识图结果仍可能交给云端聊天模型。','Local-only vision is active; the free cloud fallback is paused. Result text may still go to the cloud chat model.'):(saved.freeFallback===undefined||bool(saved.freeFallback))?tx('内置免费兜底已启用：云端服务会上传图片、裁剪内容和相关提示词。免费不等于离线。','Free fallback enabled: cloud vision uploads images, crops and relevant prompts. Free does not mean offline.'):tx('内置免费兜底已关闭；其他云端视觉模型仍可能上传图片。','Free fallback disabled; other cloud vision models may still upload images.'))
-        ):null,
         h('ul',{className:'vr-ia-card-list'},pages.map(pageCard)),
         actionState.status==='copied'?h('div',{className:'vr-ia-toast'},tx('诊断信息已复制','Diagnostics copied')):null
       );`
