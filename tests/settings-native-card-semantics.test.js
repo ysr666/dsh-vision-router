@@ -525,3 +525,20 @@ test('smart selection is visible and enabled without measurements; explicit orde
     assert.equal(harness.commits.length,0);
   }
 })
+
+
+test('vision mode remains on the home page and smart routing precedes the model list', () => {
+  const React=reactStub(stateValues({cardsOpen:{}}));
+  const harness=createHarness(React);
+  const tree=harness.registeredComponent({scope:harness.scope});
+  const order=[];
+  walk(tree,node=>{
+    if(node.props?.['data-vr-settings-card'])order.push(node.props['data-vr-settings-card']);
+    if(node.props?.['data-vr-home-routing'])order.push('routing');
+    if(node.props?.['data-vr-home-model-list'])order.push('models');
+  });
+  assert.equal(order[0],'strategy');
+  assert.ok(order.indexOf('routing')<order.indexOf('models'));
+  findOne(tree,node=>node.props?.['data-vr-vision-mode-choice']==='structured');
+  assert.equal(harness.commits.length,0);
+})

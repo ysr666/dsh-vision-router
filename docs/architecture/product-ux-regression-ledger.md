@@ -58,3 +58,7 @@ Auto is the product default, including profiles with no saved routing mode. Expl
 ## Onboarding visual pass
 
 Each page renders localized explanatory visual tiles rather than a single block of prose: text/native model paths, on-demand/deep workflow, three coexisting model sources, and the composer interaction sequence. The progress label precedes the page title. Native settings manual replay returns to the actual overview instead of bypassing it for the settings spotlight. No runtime permission or settings mutation is introduced. Visual tiles are explanatory, not configuration controls.
+
+## Task-oriented home hierarchy
+
+Always show the vision-mode selector before the model area, including after settings replay. Keep the smart-selection switch immediately above model cards; never hide basic controls in a disclosure. The displayed DSH chain is a baseline, not a promise that Auto will always use that order. Make the blocked free-service state explicit without discarding its saved preference. Update the four-page locale regression to verify the intended page-specific content rather than the retired three-page order. Capability testing remains explicit and catalog loading remains lazy.

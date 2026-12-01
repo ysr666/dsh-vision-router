@@ -166,8 +166,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       return h('div',{className:'vr-settings-ia-root','data-vr-settings-ia':'1'},snapshot.writable!==true?h('div',{className:'vr-ia-readonly'},tx('当前设置提供方只读。','The current settings provider is read-only.')):null,h('div',{className:'vr-ia-shell'},h('nav',{className:'vr-ia-nav','aria-label':tx('Vision Router 设置分类','Vision Router settings categories')},pages.map(function(item){return h('button',{type:'button',key:item[0],className:'vr-ia-nav-item'+(page===item[0]?' vr-ia-nav-active':''),onClick:function(){setPage(item[0]);}},item[1]);})),h('main',{className:'vr-ia-main'},content)),dirty?h('div',{className:'vr-ia-savebar'},h('span',{className:valid?'vr-hint':'vr-failed'},valid?tx('有未保存的修改','Unsaved changes'):tx('有设置值不完整或超出允许范围','Some settings are incomplete or outside the allowed range')),h('div',{className:'vr-ia-save-actions'},h('button',{type:'button',className:'vr-btn',disabled:saving,onClick:discard},tx('放弃','Discard')),h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:!valid||!writable||saving,onClick:function(){void save();}},saving?tx('保存中…','Saving…'):tx('保存','Save')))):saveState.status==='saved'?h('div',{className:'vr-ia-toast'},tx('已保存','Saved')):saveState.status==='error'?h('div',{className:'vr-ia-toast vr-failed'},tx('保存失败：','Save failed: ')+String(saveState.error||'unknown')):actionState.status==='copied'?h('div',{className:'vr-ia-toast'},tx('诊断信息已复制','Diagnostics copied')):null);`
 
   const newRender = `      var pages=[
+        ['strategy',tx('识图方式','Vision mode'),tx('选择如何理解图片','Choose how to understand images')],
         ['general',tx('识图模型','Vision models'),tx('添加自己的模型，或直接使用内置免费服务','Add your models or use the built-in free service')],
-        ['strategy',tx('识图方式','Vision mode'),tx('按需识图或深度识图（1+x）','On-demand or deep vision (1+x)')],
         ['local',tx('OCR 与设备','OCR & device'),tx('文字识别和桌面截图','Text recognition and desktop capture')],
         ['advanced',tx('高级','Advanced'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
@@ -176,16 +176,16 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       function toggleCard(id){setCardsOpen(function(previous){var next=Object.assign({},previous);if(next[id]===true)delete next[id];else next[id]=true;return next;});}
       function chevron(opened){return h('svg',{className:'vr-ia-chevron'+(opened?' vr-ia-chevron-open':''),width:14,height:14,viewBox:'0 0 14 14',fill:'none','aria-hidden':'true'},h('path',{d:'M11.8486 5.5L11.4238 5.92383L8.69727 8.65137C8.44157 8.90706 8.21562 9.13382 8.01172 9.29785C7.79912 9.46883 7.55595 9.61756 7.25 9.66602C7.08435 9.69222 6.91565 9.69222 6.75 9.66602C6.44405 9.61756 6.20088 9.46883 5.98828 9.29785C5.78438 9.13382 5.55843 8.90706 5.30273 8.65137L2.57617 5.92383L2.15137 5.5L3 4.65137L3.42383 5.07617L6.15137 7.80273C6.42595 8.07732 6.59876 8.24849 6.74023 8.3623C6.87291 8.46904 6.92272 8.47813 6.9375 8.48047C6.97895 8.48703 7.02105 8.48703 7.0625 8.48047C7.07728 8.47813 7.12709 8.46904 7.25977 8.3623C7.40124 8.24849 7.57405 8.07732 7.84863 7.80273L10.5762 5.07617L11 4.65137L11.8486 5.5Z',fill:'currentColor'}));}
       function pageCard(item){
-        var id=item[0],opened=!!(cardsOpen&&cardsOpen[id]===true),pending=pageDirty(id),cardValid=pageValid(id);
+        var id=item[0],fixed=id==='strategy',opened=fixed||!!(cardsOpen&&cardsOpen[id]===true),pending=pageDirty(id),cardValid=pageValid(id);
         var pageState=saveState&&((saveState.page===undefined)||saveState.page===id)?saveState:{status:'idle'};
         return h('li',{className:'vr-ia-plugin-card'+(opened?' vr-ia-plugin-card-open':''),key:id,'data-vr-settings-card':id},
-          h('button',{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+item[1],onClick:function(){toggleCard(id);}},
+          h(fixed?'div':'button',fixed?{className:'vr-ia-plugin-card-header vr-ia-fixed-header'}:{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+item[1],onClick:function(){toggleCard(id);}},
             h('span',{className:'vr-ia-plugin-card-headtext'},
               h('span',{className:'vr-ia-plugin-card-name'},item[1]),
               h('span',{className:'vr-ia-plugin-card-description'},item[2])
             ),
             pending?h('span',{className:'vr-ia-pending'},tx('未保存','Unsaved')):null,
-            chevron(opened)
+            fixed?null:chevron(opened)
           ),
           (opened||id==='general')?h('div',{className:'vr-ia-plugin-card-body'},
             snapshot.writable!==true?h('p',{className:'vr-ia-card-readonly',role:'status'},tx('当前设置提供方只读。','The current settings provider is read-only.')):null,
@@ -243,6 +243,7 @@ export const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-ia-plugin-card:hover{border-color:var(--dsw-alias-label-dimmed)}
 .vr-ia-plugin-card-open{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-label-dimmed)}
 .vr-ia-plugin-card-header{width:100%;appearance:none;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px}
+.vr-ia-fixed-header{cursor:default!important}.vr-ia-fixed-header:hover{background:transparent!important}
 .vr-ia-plugin-card-header:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
 .vr-ia-plugin-card-headtext{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .vr-ia-plugin-card-name{font-size:15px;font-weight:600;line-height:1.4;color:var(--dsw-alias-label-primary)}
