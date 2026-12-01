@@ -4,7 +4,7 @@
 
 <h1 align="center">dsh-vision-router</h1>
 
-<p align="center"><strong>一键开启识图：给 DeepSeek Harness 的纯文本 Agent 装上“眼睛”——开箱免费、免 Key、无 Python、一条命令安装。</strong></p>
+<p align="center"><strong>一键开启识图：给 DeepSeek Harness 的纯文本 Agent 装上“眼睛”——开箱免费、免 Key、无 Python、轻松安装。</strong></p>
 
 <p align="center">DeepSeek 只负责思考，内置免费视觉链 + 14 个深看工具负责“看”；需要看图时开启输入框旁的「👁 识图」，图片轮次就像普通工具调用一样自然、可定位、可验证。</p>
 
@@ -26,7 +26,11 @@
 
 ## 先用起来
 
-**1. 装进已有的 DSH Web profile：**
+**1. 安装 Vision Router。**
+
+**官方 Desktop（Windows/macOS）：** 打开「设置 → 插件 → 添加插件」，输入 `dsh-vision-router`，点击「安装」，如有需要再启用插件。
+
+**DSH Web：** 装进已有的 Web profile：
 
 ```sh
 npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
@@ -36,7 +40,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 
 **3. 粘贴或上传图片，**直接告诉 Agent 要看什么。内置免 Key 视觉兜底开箱可用，但默认走云端，不是离线识图。
 
-官方 Desktop 应用把 `--profile web` 换成 `--profile desktop`，装完重新加载插件；Oh-DSH 和手动配置请看[完整安装说明](#快速开始)。
+本地包、Desktop 升级、Oh-DSH 和手动配置请看[完整安装说明](#快速开始)。
 
 [详细上手](#快速开始) · [功能亮点](#亮点) · [数据流向与纯本地配置](#数据流向与严格纯本地配置)
 
@@ -152,7 +156,7 @@ vision_long_screenshot_ocr image="chat-log.png" chunkHeight=1200 overlap=120
 
 ### 1. 安装插件
 
-普通 npm / npx 安装只需要一条命令：
+官方 Desktop 请使用[应用内插件管理器](#官方-deepseek-harness-desktop)。DSH Web 使用 npm / npx 安装只需要一条命令：
 
 ```sh
 npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
@@ -162,7 +166,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 > **装到哪个 profile？** 请装进**已经存在、并且自带 Web 界面**的 profile：
 >
 > - 网页版 DSH：`--profile web`（默认数据目录 `~/.dsh`）；
-> - 官方 DeepSeek Harness 桌面应用：`--profile desktop`（同一个 `~/.dsh` 数据目录，装完在应用里重新加载插件或重启一次应用）；
+> - 官方 DeepSeek Harness 桌面应用：使用「设置 → 插件 → 添加插件」；独立 npm / npx CLI 会拒绝管理 Desktop profile；
 > - Oh-DSH Desktop：数据目录是 `~/.ohdsh`，见下方 [Oh-DSH Desktop](#oh-dsh-desktop)。
 >
 > `dsh plugin add` 只是把插件加进**指定** profile。**全新创建**的 profile 只含 `@deepseek-ai/dsh-base`，此时 `dsh web` 不会绑定端口（没有 Web 面）。请装进已有的 profile，或先让新 profile 具备 Web 面。
@@ -171,7 +175,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 > 如果这个 profile 里已经有通过 `cordis.patch.yml` **手动挂载**的社区插件，不要再把这种旧式加载方式与 `dsh plugin add` / `dsh plugin list` 混用：当前 DSH CLI 可能同时把带 bundle patch 的依赖追加到 `dsh.profile.bundles`，导致这些插件被重复注册。请先把原有手动插件迁移到 bundle 管理方式，或继续沿用手动安装路径。详见 [deepseek-harness Discussion #2889](https://github.com/deepseek-ai/deepseek-harness/discussions/2889)。
 
 > [!NOTE]
-> 第三方 `dsh-web-plugin-manager` / `dshpm` **v0.4.2+** 现已兼容：其质量门已正确放行作为运行时依赖的 `@deepseek-ai/schemastery`。上面的官方 DSH CLI 仍是推荐安装方式。
+> 第三方 `dsh-web-plugin-manager` / `dshpm` **v0.4.2+** 现已兼容：其质量门已正确放行作为运行时依赖的 `@deepseek-ai/schemastery`。上面的官方 DSH CLI 仍是推荐的 Web 安装方式。
 
 如果你是从 DeepSeek Harness 源码仓库通过 pnpm 运行，`dsh` 不一定在系统 `PATH` 里，请改用工作区脚本：
 
@@ -246,7 +250,7 @@ Vision Router 在默认配置下不是完全离线工具。具体边界取决于
 
 大多数 DSH 视觉插件把图片“翻译”成一段文字描述再喂给 DeepSeek——有损、一次性、看不见像素。本插件把**Host 规范化后的图像像素留在视觉模型侧**、把推理留在 DeepSeek 侧，并把“看图”变成一次**普通的工具调用**：
 
-- **一条命令安装。** 包自带组合补丁（`dsh.bundle.patch`）：`dsh plugin add` 自动完成插件行挂载、准入包装与附件限制放宽——不用手改任何文件。是否接管官方 DeepSeek 路由由「隐身模式」开关决定（默认关）。
+- **轻松安装。** 包自带组合补丁（`dsh.bundle.patch`）：`dsh plugin add` 自动完成插件行挂载、准入包装与附件限制放宽——不用手改任何文件。是否接管官方 DeepSeek 路由由「隐身模式」开关决定（默认关）。
 - **默认免费。** 视觉工具最终兜底为 4 个 OVHcloud 匿名视觉模型：免注册、免 Key，每 IP、每模型 2 次/分钟，独立限额理论合计约 8 次/分钟；用户自备视觉模型会优先调用。
 - **无 Python。** 整条管线——缩放、定位、裁剪、像素对比、取色、OCR、SVG 矢量化、抠图、HTML 截图——全部基于 sharp / VTracer / tesseract / 系统 Chrome。
 - **可连续多步看图。** 图片轮 = 调用工具的文本轮：`vision_ground` → `vision_crop` → `vision_describe` → `vision_pixel_diff` → 修复 → 再截图，Agent 可以一直迭代到任务完成。
@@ -420,7 +424,7 @@ ollama pull qwen2.5vl
 
 ## 环境要求
 
-- DeepSeek Harness 的 Web profile。普通安装可用 `npx @deepseek-ai/dsh ...`；从源码仓库运行时用 `pnpm dsh ...`。只有 CLI 已经进入系统 `PATH` 时才能直接写 `dsh ...`。
+- DeepSeek Harness Web 或官方 Desktop。Desktop 使用应用内插件管理器；Web 普通安装可用 `npx @deepseek-ai/dsh ...`；从源码仓库运行时用 `pnpm dsh ...`。只有 CLI 已经进入系统 `PATH` 时才能直接写 `dsh ...`。
 - **DSH Host 支持策略（尚未发布的 DVR 3.2 候选）：** 最低 DSH 0.2.1-rc.5，当前建议 0.2.2-rc.1；DSH 0.1.x、0.2.0 和更早的 0.2.1 预发布版本退役。连接鉴权、路由与 trustedHosts 由 DSH 官方 Connection 管理，DVR 仅保留 webServer 注入顺序补丁；旧版会话、图片附件和设置的持久化数据继续兼容。详见 [新版支持策略](docs/architecture/dsh-support-window.md) 与 [退役实施方案](docs/architecture/dvr32-host-retirement.md)。
 - Node.js >=24.9.0（宿主侧；不再支持 Node 22）。
 - 默认免费链路无需 API Key；付费 `httpProviders` 只需一个凭据引用（`apiKeyEnv`）。
@@ -449,7 +453,7 @@ ollama pull qwen2.5vl
 
 ### 安装
 
-普通 npm / npx 安装——一条命令：
+官方 Desktop 请见[官方 DeepSeek Harness Desktop](#官方-deepseek-harness-desktop)。Web 使用 npm / npx 安装：
 
 ```sh
 npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
@@ -473,24 +477,26 @@ npx @deepseek-ai/dsh --profile web --dump-config | grep vision-router
 
 首次把插件装进已经长期运行的 Web profile 时，需要让 Web 进程重新加载插件本体；宿主在启动时通过 `dsh.client` 声明发现浏览器端包。**插件加载完成后，模型目录与包装范围的变化会热更新，不需要为这些变化重启。**
 
+### 官方 DeepSeek Harness Desktop
+
+1. 打开「设置 → 插件 → 添加插件」。
+2. 输入 `dsh-vision-router`，也可指定版本 `dsh-vision-router@<版本号>`；安装可信的本地开发构建时，输入其绝对目录路径。
+3. 点击「安装」，如有需要再启用插件。在「设置 → Vision Router → 诊断」核对实际加载的版本。若仍显示旧界面，彻底退出并重新打开应用（macOS：Cmd+Q）。
+
+不要把 Web 的 npm / npx 命令中的 `--profile web` 换成 `--profile desktop`。独立 DSH CLI 会拒绝这一 profile，并提示 `profile "desktop" is managed exclusively by the Electron application`。应用内安装无需另外安装系统 Node；使用外部 Web CLI 时仍须满足上文的 Node.js 版本要求。
+
 ### Oh-DSH Desktop
 
 [Oh-DSH Desktop](https://github.com/hust-open-atom-club/oh-dsh) 自带一套独立打包的 DSH 运行时和独立的数据目录：桌面端实际运行的是 `~/.ohdsh` 下的 `desktop` profile，**不会**加载普通 `~/.dsh` 的 profile。因此上面 `--profile web` 的命令在 Oh-DSH Desktop 上会装错环境。
 
-把 `DSH_HOME` 指向 Oh-DSH 的数据目录再安装即可：
-
-```sh
-DSH_HOME=~/.ohdsh npx @deepseek-ai/dsh plugin --profile desktop add dsh-vision-router
-```
-
-（Windows PowerShell 先执行 `$env:DSH_HOME = "$env:USERPROFILE\.ohdsh"`，再运行同一命令。）
+优先使用 Oh-DSH 自带的插件市场或其文档中与内置版本匹配的管理工具。不要认为仅修改 `DSH_HOME` 就能让当前独立 DSH CLI 管理这个 Desktop profile。
 
 > [!WARNING]
 > Oh-DSH Desktop ≤ 0.1.5 内置的是 DSH `0.1.0-rc.5`。`dsh-vision-router` v1.4.1 及更早版本会让该运行时在启动时崩溃（报 `configurable provider "deepseek-official" is already declared`，在 Oh-DSH Desktop 里表现为 `DSH runtime exited before readiness`）。请安装 v1.4.2+。
 
 如果错误安装已经导致 Desktop 无法启动：打开 `~/.ohdsh/profiles/desktop/package.json`，从 `dependencies` 和 `dsh.profile.bundles` 中删掉 `dsh-vision-router` 条目，保存后重启 Desktop。
 
-Oh-DSH Desktop 内置的插件市场（搜索 → 准备 → 隔离预览 → 应用，并保留 `previous` 快照用于恢复）在社区目录收录本插件后同样可用；不要与上面的直接安装命令混用。其内置的 `@oh-dsh/vision`（`view_image`）与本插件可共存，工具名不冲突。
+Oh-DSH Desktop 内置的插件市场（搜索 → 准备 → 隔离预览 → 应用，并保留 `previous` 快照用于恢复）在社区目录收录本插件后可用；不要将市场安装与手动安装混用。其内置的 `@oh-dsh/vision`（`view_image`）与本插件可共存，工具名不冲突。
 
 ### 禁用 / 恢复
 
@@ -502,6 +508,10 @@ Oh-DSH Desktop 内置的插件市场（搜索 → 准备 → 隔离预览 → �
 改回 `false` 即恢复。卸载会移除包装路由、工具、技能与设置卡片；已生成的产物文件保留。
 
 ### 升级
+
+官方 Desktop 使用应用内插件管理器。如果应用提示社区插件需要先卸载再安装新版，请先备份配置，再通过「添加插件」安装目标包或版本。不要用独立 CLI 管理 Desktop profile。
+
+Web：
 
 ```sh
 # 普通 npm / npx 安装 —— 显式安装目标版本；裸 `update` 会被 pnpm v11
@@ -544,6 +554,8 @@ pnpm dsh plugin --profile web add dsh-vision-router@<版本号>
 > 给出同样的指引。
 
 ### 卸载
+
+官方 Desktop 在「设置 → 插件」中移除插件。Web：
 
 ```sh
 # 普通 npm / npx 安装
