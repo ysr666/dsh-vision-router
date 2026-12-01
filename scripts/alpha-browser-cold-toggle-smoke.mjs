@@ -434,7 +434,7 @@ async function beginControlledCatalogReset(page) {
     const initial = directory.store.getSnapshot()
     if (!button || initial.status !== 'ready' || button.disabled ||
         button.getAttribute('aria-disabled') === 'true') throw new Error('gesture did not begin ready: ' + JSON.stringify({ status: initial.status, pending: initial.pending != null, hasCurrent: initial.current != null, disabled: button?.disabled, ariaDisabled: button?.getAttribute('aria-disabled') }))
-    const evidence = { statuses: [initial.status], clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
+    const evidence = { statuses: [initial.status], downs: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
     const pressed = button.getAttribute('aria-pressed')
     if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
     const originalLoad = catalog.load
@@ -462,7 +462,12 @@ async function beginControlledCatalogReset(page) {
       if (evidence.statuses.at(-1) !== status) evidence.statuses.push(status)
       sample()
     }
-    const onClick = event => { if (event.isTrusted && button.contains(event.target)) evidence.clicks++ }
+    const onPointer = event => {
+      if (!event.isTrusted || !button.contains(event.target)) return
+      if (event.type === 'pointerdown') evidence.downs++
+      else if (event.type === 'pointerup') evidence.ups++
+      else if (event.type === 'click') evidence.clicks++
+    }
     const observer = new MutationObserver(records => {
       if (records.some(record => record.target === button && record.attributeName === 'disabled' &&
           record.oldValue !== null)) evidence.nativeDisabled = true
@@ -470,7 +475,7 @@ async function beginControlledCatalogReset(page) {
     })
     observer.observe(button, { attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'aria-busy'] })
     const stop = directory.store.subscribe(inspect)
-    document.addEventListener('click', onClick, true)
+    for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, onPointer, true)
     window.__dvrRefreshProbe = {
       evidence, button, pressed, unblock,
       start() { catalog.resetGeneration(); inspect() },
@@ -478,7 +483,7 @@ async function beginControlledCatalogReset(page) {
         inspect()
         observer.disconnect()
         stop()
-        document.removeEventListener('click', onClick, true)
+        for (const type of ['pointerdown', 'pointerup', 'click']) document.removeEventListener(type, onPointer, true)
         unblock()
         delete window.__dvrRefreshProbe
         return { ...evidence, pressed }
@@ -503,7 +508,11 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
     await page.mouse.move(x, y)
     await page.mouse.down()
     held = true
-    await page.evaluate(() => window.__dvrRefreshProbe.start())
+    await page.evaluate(() => {
+      const p = window.__dvrRefreshProbe
+      if (p.evidence.downs !== 1 || p.evidence.clicks !== 0) throw new Error('initial trusted pointer-down did not land on original button')
+      p.start()
+    })
     await page.waitForFunction(() => {
       const p = window.__dvrRefreshProbe
       return p.evidence.statuses.includes('loading') &&
@@ -516,14 +525,30 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
       await page.evaluate(() => window.__dvrRefreshProbe.unblock())
       await waitForToggleSettled(toggle)
     }
+    // The adjacent native model seat can shrink while its catalog is empty,
+    // moving the entire chip. Test a gesture on the SAME control, not a fixed
+    // viewport coordinate. Moving the held pointer does not generate a new
+    // down/click. Explicitly record layout displacement, and fail on remount.
+    const target = await page.evaluate(({ x, y }) => {
+      const p = window.__dvrRefreshProbe
+      if (!p.button.isConnected || document.querySelector('[data-vision-router-mode-toggle="true"]') !== p.button) {
+        throw new Error('Vision button was replaced during held gesture')
+      }
+      const box = p.button.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2,
+        originalPointStillHits: p.button.contains(document.elementFromPoint(x, y)) }
+    }, { x, y })
+    if (!target.originalPointStillHits) await page.mouse.move(target.x, target.y)
+    const releasePoint = target.originalPointStillHits ? { x, y } : target
     const releaseState = await page.evaluate(({ x, y }) => {
       const p = window.__dvrRefreshProbe
       return {
-        sameTarget: p.button.contains(document.elementFromPoint(x, y)),
+        sameTarget: p.button.isConnected && document.querySelector('[data-vision-router-mode-toggle="true"]') === p.button &&
+          p.button.contains(document.elementFromPoint(x, y)),
         blocked: p.button.getAttribute('aria-disabled') === 'true',
         disabled: p.button.disabled,
       }
-    }, { x, y })
+    }, releasePoint)
     if (!releaseState.sameTarget || releaseState.disabled || releaseState.blocked !== releaseWhileBlocked) {
       throw new Error('unexpected pointer-up state: ' + JSON.stringify(releaseState))
     }
@@ -554,12 +579,12 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
       assertSelectionDelta(countsBefore, await selectionCounts(page), 1, 'recovered pointer-up')
     }
     evidence = await page.evaluate(() => window.__dvrRefreshProbe.finish())
-    if (evidence.nativeDisabled || evidence.changedTarget || evidence.clicks !== 1 ||
+    if (evidence.nativeDisabled || evidence.changedTarget || evidence.downs !== 1 || evidence.ups !== 1 || evidence.clicks !== 1 ||
         evidence.loadCalls < 1 || !evidence.statuses.includes('loading') ||
         evidence.statuses.at(-1) !== 'ready') {
       throw new Error('incomplete refresh gesture evidence: ' + JSON.stringify(evidence))
     }
-    return { ...evidence, releaseWhileBlocked, reason, before, after: await readTogglePressed(toggle) }
+    return { ...evidence, releaseWhileBlocked, reason, originalPointStillHits: target.originalPointStillHits, before, after: await readTogglePressed(toggle) }
   } finally {
     if (held) await page.mouse.up().catch(() => {})
     await page.evaluate(() => window.__dvrRefreshProbe?.finish()).catch(() => {})
