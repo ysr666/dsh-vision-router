@@ -78,3 +78,7 @@ Windows and both Web Hosts rendered obsolete onboarding strings even though prev
 ## Independent model picker
 
 DSH model addition now opens a native dialog with the authoritative catalog, initial results, bounded keyword matching, disabled duplicates, explicit cancel and manual fallback. Opening/canceling never changes a chain draft. Selecting a new model appends or fills an empty slot and still requires the existing General save transaction. A stale editor focus must never overwrite a saved model. Real Host captures verify the picker and cancellation in both palettes. Update legacy copy assertions to the new product intent without weakening lifecycle assertions.
+
+## Actual locale ownership failure (931ccc09)
+
+All four real Host tasks failed on page one: the native presentation decorator overwrote the new client dictionary with legacy copy. Preserve first-page copy whenever the registered dictionary carries the four-page composer visual, in both the owner and its generated activation module; retain compatibility for older dictionaries and the actual composer toggle explanation. Add a behavioral regression against both entry paths. Keep the real Host assertion rather than weakening it.

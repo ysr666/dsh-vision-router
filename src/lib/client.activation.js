@@ -1085,7 +1085,7 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         onboardingStep1Body: '先在聊天页右下角选择你平时使用的模型。需要看图时，点击模型选择器左侧的「识图」；它变成选中态（高亮底色）表示已开启，不需要时再主动关闭。',
         guideStep1Title: '第 1 步 · 选择聊天模型并认识「识图」',
         guideStep1Body: '高亮的是聊天模型选择器；它左侧就是「识图」按钮。先选择你平时使用的聊天模型；需要看图时点击「识图」，它变成选中态（高亮底色）表示已开启。开启后会持续生效；在同一模型组内切换到另一个支持识图模式的模型也会保持开启，直到你主动关闭或切到没有对应识图模式的普通模型。选好后点击「下一步」。'
-      });
+      }, dictionaries.zh.onboardingVisual4 ? { onboardingStep1Title: dictionaries.zh.onboardingStep1Title, onboardingStep1Body: dictionaries.zh.onboardingStep1Body } : {});
     }
     if (next.en && typeof next.en === 'object') {
       next.en = Object.assign({}, next.en, {
@@ -1095,7 +1095,7 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         onboardingStep1Body: 'Choose the model you normally use from the lower-right chat selector. When you need image understanding, click “Vision” immediately to the left of the model selector; the chip lights up in its selected state to mean it is on. Turn it off again when you no longer need it.',
         guideStep1Title: 'Step 1 · Choose your chat model and find “Vision”',
         guideStep1Body: 'The highlighted control is the chat model selector; the “Vision” button is immediately to its left. Choose your normal chat model first, then click “Vision” when you need image understanding. The chip lights up in its selected state to mean it is on. It stays on when you switch to another Vision-enabled model in the same model group, until you turn it off or choose a normal model with no matching Vision route. Click “Next” when done.'
-      });
+      }, dictionaries.en.onboardingVisual4 ? { onboardingStep1Title: dictionaries.en.onboardingStep1Title, onboardingStep1Body: dictionaries.en.onboardingStep1Body } : {});
     }
     return next;
   }
