@@ -115,6 +115,7 @@ async function awaitVisionBackendAttempt(signal, operation) {
 export * from './lib/vision-resilience.js'
 
 import { installReactiveRoutingMounts } from './lib/reactive-routing-mounts.js'
+import { wrapperDisplayNameFor } from './lib/wrapper-display-name.js'
 
 import z from '@deepseek-ai/schemastery'
 
@@ -1238,7 +1239,23 @@ export function apply(ctx, config = {}, runtime = {}) {
     }).stream
     wrapperAdapter = {
       providerInfo(provider) {
-        return { id: provider, name: 'DeepSeek + 自动识图' }
+        // The composer's vision control resolves this row by name: it expects
+        // `${official display name} + 自动识图` from the model directory. The
+        // official row is user-visible and may be renamed (e.g. "DeepSeek API"),
+        // so follow the delegate's presentation instead of a literal or the
+        // control reports "no + 自动识图 version" on every such deployment.
+        const sourceName = (() => {
+          try {
+            const adapter = delegateAdapter()
+            const info = adapter && typeof adapter.providerInfo === 'function'
+              ? adapter.providerInfo(wrapperDelegateRoute())
+              : undefined
+            return info && typeof info.name === 'string' ? info.name : ''
+          } catch {
+            return ''
+          }
+        })()
+        return { id: provider, name: wrapperDisplayNameFor(sourceName) }
       },
       providerRetryPolicy() {
         try {

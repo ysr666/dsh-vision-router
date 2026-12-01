@@ -1,3 +1,4 @@
+import { wrapperDisplayNameFor } from './wrapper-display-name.js'
 import { createClientImagePresentation } from './client-image-presentation.js'
 import { injectClientCarrierHtml, installClientScriptCarriers } from './client-script-carrier.js'
 import { createNativeVisionControlContribution, createNativeVisionClientSchemas, nativeVisionSameRoute, createNativeVisionClientBridge, startNativeVisionClientObservation } from './native-vision-control-client.js'
@@ -15,11 +16,17 @@ function visionModeHasModel(group, modelId) {
   )
 }
 
-function visionModePairMatches(groups, sourceProvider, targetProvider, modelId, targetName) {
+function visionModePairMatches(groups, sourceProvider, targetProvider, modelId, targetName, ownership) {
   const source = visionModeGroup(groups, sourceProvider)
   const target = visionModeGroup(groups, targetProvider)
-  if (!source || !target) return false
+  if (!source || !target || sourceProvider === targetProvider) return false
+  if (groups.filter(group => group?.id === sourceProvider).length !== 1 ||
+      groups.filter(group => group?.id === targetProvider).length !== 1) return false
   if (!visionModeHasModel(source, modelId) || !visionModeHasModel(target, modelId)) return false
+  // Once Host ownership exists, a display label is never identity evidence.
+  // An empty or withdrawn ownership snapshot must not fall back to names.
+  if (ownership) return typeof ownership.sourceFor === 'function' &&
+    ownership.sourceFor(targetProvider) === sourceProvider
   return target.name === targetName
 }
 
@@ -38,7 +45,8 @@ function visionModeTwinIntended(config, sourceProvider, modelId) {
   return config.autoWrapProviders !== false
 }
 
-function visionModeOwnedTwin(groups, sourceProvider, twinProvider, modelId, config) {
+function visionModeOwnedTwin(groups, sourceProvider, twinProvider, modelId, config, ownership) {
+  if (ownership && (typeof ownership.sourceFor !== 'function' || ownership.sourceFor(twinProvider) !== sourceProvider)) return false
   if (twinProvider !== `${sourceProvider}-vision`) return false
   // Keep client ownership identical to the core adapter registry: Vision Router
   // never generates a twin from a source route that already ends in "-vision".
@@ -53,6 +61,7 @@ function visionModeOwnedTwin(groups, sourceProvider, twinProvider, modelId, conf
     twinProvider,
     modelId,
     `${sourceName} + 自动识图`,
+    ownership,
   )
 }
 
@@ -61,15 +70,18 @@ function visionModeConfiguredWrapperRoute(config) {
   return route || undefined
 }
 
-function visionModeWrapperRoute(groups, config, modelId) {
+function visionModeWrapperRoute(groups, config, modelId, ownership) {
+  if (ownership) {
+    const candidates = Array.isArray(groups) ? groups.filter(group =>
+      group && group.id !== VISION_MODE_WRAPPER_SOURCE &&
+      visionModePairMatches(groups, VISION_MODE_WRAPPER_SOURCE, group.id, modelId, undefined, ownership)) : []
+    return candidates.length === 1 ? candidates[0].id : undefined
+  }
   const configured = visionModeConfiguredWrapperRoute(config)
   if (visionModeHasOwn(config, 'wrapperRoute')) return configured
   const source = visionModeGroup(groups, VISION_MODE_WRAPPER_SOURCE)
   if (!source) return undefined
-  const sourceName = typeof source.name === 'string' && source.name !== ''
-    ? source.name
-    : VISION_MODE_WRAPPER_SOURCE
-  const expectedName = `${sourceName} + 自动识图`
+  const expectedName = wrapperDisplayNameFor(source.name)
   const candidates = Array.isArray(groups)
     ? groups.filter((group) =>
         group &&
@@ -81,19 +93,18 @@ function visionModeWrapperRoute(groups, config, modelId) {
   return candidates.length === 1 ? candidates[0].id : undefined
 }
 
-function visionModeOwnedWrapper(groups, wrapperRoute, modelId) {
+function visionModeOwnedWrapper(groups, wrapperRoute, modelId, ownership) {
   if (typeof wrapperRoute !== 'string' || wrapperRoute === '') return false
+  if (ownership && (typeof ownership.sourceFor !== 'function' || ownership.sourceFor(wrapperRoute) !== VISION_MODE_WRAPPER_SOURCE)) return false
   const source = visionModeGroup(groups, VISION_MODE_WRAPPER_SOURCE)
   if (!source) return false
-  const sourceName = typeof source.name === 'string' && source.name !== ''
-    ? source.name
-    : VISION_MODE_WRAPPER_SOURCE
   return visionModePairMatches(
     groups,
     VISION_MODE_WRAPPER_SOURCE,
     wrapperRoute,
     modelId,
-    `${sourceName} + 自动识图`,
+    wrapperDisplayNameFor(source.name),
+    ownership,
   )
 }
 
@@ -118,7 +129,7 @@ function visionModeTarget(current, provider) {
  * `<provider>-vision` contract and honor autoWrapProviders/wrappedProviders
  * when those settings are available.
  */
-export function resolveVisionModePair(groups, current, config = {}) {
+export function resolveVisionModePair(groups, current, config = {}, ownership) {
   if (
     !current || typeof current !== 'object' ||
     typeof current.provider !== 'string' || current.provider === '' ||
@@ -127,16 +138,16 @@ export function resolveVisionModePair(groups, current, config = {}) {
     return { mode: 'unavailable' }
   }
 
-  const wrapperRoute = visionModeWrapperRoute(groups, config, current.model)
+  const wrapperRoute = visionModeWrapperRoute(groups, config, current.model, ownership)
   if (current.provider === VISION_MODE_WRAPPER_SOURCE) {
-    if (!visionModeOwnedWrapper(groups, wrapperRoute, current.model)) {
+    if (!visionModeOwnedWrapper(groups, wrapperRoute, current.model, ownership)) {
       return { mode: 'unavailable' }
     }
     return { mode: 'off', target: visionModeTarget(current, wrapperRoute) }
   }
 
   if (wrapperRoute && current.provider === wrapperRoute) {
-    if (!visionModeOwnedWrapper(groups, wrapperRoute, current.model)) {
+    if (!visionModeOwnedWrapper(groups, wrapperRoute, current.model, ownership)) {
       return { mode: 'unavailable' }
     }
     return { mode: 'on', target: visionModeTarget(current, VISION_MODE_WRAPPER_SOURCE) }
@@ -146,7 +157,7 @@ export function resolveVisionModePair(groups, current, config = {}) {
     const sourceProvider = current.provider.slice(0, -'-vision'.length)
     if (
       sourceProvider &&
-      visionModeOwnedTwin(groups, sourceProvider, current.provider, current.model, config)
+      visionModeOwnedTwin(groups, sourceProvider, current.provider, current.model, config, ownership)
     ) {
       return { mode: 'on', target: visionModeTarget(current, sourceProvider) }
     }
@@ -157,7 +168,7 @@ export function resolveVisionModePair(groups, current, config = {}) {
   }
 
   const twinProvider = `${current.provider}-vision`
-  if (!visionModeOwnedTwin(groups, current.provider, twinProvider, current.model, config)) {
+  if (!visionModeOwnedTwin(groups, current.provider, twinProvider, current.model, config, ownership)) {
     return { mode: 'unavailable' }
   }
   return { mode: 'off', target: visionModeTarget(current, twinProvider) }
@@ -169,6 +180,7 @@ const VISION_MODE_HELPER_SOURCE = [
   nativeVisionSameRoute,
   createNativeVisionClientBridge,
   startNativeVisionClientObservation,
+  wrapperDisplayNameFor,
   visionModeGroup,
   visionModeHasModel,
   visionModePairMatches,
@@ -1070,7 +1082,12 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           typeof state.current.provider === 'string' && state.current.provider !== '') &&
           Array.isArray(state.groups) && state.groups.length > 0;
         var settling = state.status === 'idle' || state.status === 'loading';
-        var livePair = resolveVisionModePair(state.groups, state.current, visionConfig);
+        var rootHardening = typeof window !== 'undefined' ? window.__dshVisionRouterRootHardening : undefined;
+        React.useSyncExternalStore(
+          rootHardening ? rootHardening.subscribe : function(){ return function(){}; },
+          rootHardening ? rootHardening.getSnapshot : function(){ return null; }
+        );
+        var livePair = resolveVisionModePair(state.groups, state.current, visionConfig, rootHardening);
         var complete = usable && livePair.mode !== 'unavailable';
         var settledMode = React.useRef(null);
         var toggleTransition = React.useRef(null);
