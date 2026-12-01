@@ -174,7 +174,7 @@ openLogFolder,
       onboardingStep2Body: '打开「设置 → Vision Router」，在「识图模型」里选择。它只负责读取图片，不会替换你的聊天模型。',
       onboardingStep3Title: '3 · 设置备用模型',
       onboardingStep3Body: '可以添加多个识图模型；前一个不可用时会自动尝试下一个。全部失败后，还可以使用内置免费兜底。',
-      onboardingGuide: '带我设置识图模型',
+      onboardingGuide: '带我开始使用',
       onboardingLater: '稍后',
       onboardingClose: '关闭',
       guideStep1Title: '第 1 步 · 选择聊天模型',
@@ -188,6 +188,8 @@ openLogFolder,
       guideChainTitle: '第 3 步 · 设置备用模型',
       guideChainBody: '这里的识图模型会从上到下依次尝试。可以添加多个备用模型，也可以全部留空；内置 OVH 免费模型会在最后自动兜底。选好后点击页面底部「保存」。',
       guideDone: '完成引导',
+      guideTryTitle: '第 3 步 · 试着识图',
+      guideTryBody: '回到聊天，点击输入框旁的「识图」，上传一张不含隐私的图片，再问一个与图片有关的问题。你可以现在试试，也可以稍后再用。引导不会替你发送图片或消息。',
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
       remoteSettingsDisabledTitle: '远程设置未启用',
@@ -460,7 +462,7 @@ openLogFolder,
       onboardingStep2Body: 'Open Settings → Vision Router and choose it under “Vision model”. It only reads images and does not replace your chat model.',
       onboardingStep3Title: '3 · Add fallback models',
       onboardingStep3Body: 'Add more than one vision model if you want. If one fails, Vision Router tries the next; the built-in free fallback remains available at the end.',
-      onboardingGuide: 'Guide me through vision setup',
+      onboardingGuide: 'Show me how to start',
       onboardingLater: 'Later',
       onboardingClose: 'Close',
       guideStep1Title: 'Step 1 · Choose your chat model',
@@ -474,6 +476,8 @@ openLogFolder,
       guideChainTitle: 'Step 3 · Add fallback models',
       guideChainBody: 'Vision models are tried from top to bottom. You may add several fallbacks or leave them empty; the built-in OVH free model remains the final fallback. Save when done.',
       guideDone: 'Finish guide',
+      guideTryTitle: 'Step 3 · Try vision',
+      guideTryBody: 'In chat, enable Vision beside the composer, attach a non-sensitive image and ask a question about it. Try now or later. The guide never sends images or messages for you.',
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
       remoteSettingsDisabledTitle: 'Remote settings are disabled',
@@ -1512,7 +1516,7 @@ openLogFolder,
       '.vr-btn:disabled{opacity:.4;cursor:default}' +
       '.vr-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}' +
       '.vr-onboarding-backdrop{position:fixed;inset:0;z-index:10000;background:#0006;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}' +
-      '.vr-onboarding-dialog{position:relative;width:min(480px,100%);box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 18px 60px #0005;padding:22px;display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary)}' +
+      '.vr-onboarding-dialog{position:relative;width:min(480px,100%);max-height:calc(100dvh - 48px);overflow:auto;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 18px 60px #0005;padding:22px;display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary)}' +
       '.vr-onboarding-title{margin:0;padding-right:32px;font-size:18px;font-weight:700;line-height:1.4}' +
       '.vr-onboarding-text{margin:0;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1.65}' +
       '.vr-onboarding-example{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;font-size:13px}' +
@@ -1564,7 +1568,7 @@ openLogFolder,
       '.vr-guide-callout-body{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}' +
       '@media(prefers-reduced-motion:reduce){.vr-guide-spot-ring,.vr-guide-target{animation:none}.vr-guide-prompt{transition:none}}' +
       '@media(max-width:640px){.vr-local-row,.vr-local-row-pair{grid-template-columns:minmax(0,1fr)}.vr-local-row-pair .vr-local-label:not(:first-child){margin-top:4px}.vr-local-options{align-items:flex-start}}' +
-      '@media(max-width:640px){.vr-onboarding-backdrop{align-items:flex-end;padding:0}.vr-onboarding-dialog{width:100%;border-radius:16px 16px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}.vr-guide-arrow{display:none}.vr-guide-prompt{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;top:auto!important;width:auto}}'
+      '@media(max-width:640px){.vr-onboarding-backdrop{align-items:flex-end;padding:0} .vr-onboarding-dialog{width:100%;max-height:calc(100dvh - 12px);border-radius:16px 16px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}.vr-guide-arrow{display:none}.vr-guide-prompt{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;top:auto!important;width:auto}}'
 
     let stylesInstalled = false
     function installStyles() {
@@ -1597,6 +1601,7 @@ openLogFolder,
       CHAT_MODEL: 'chat-model',
       SETTINGS: 'settings',
       VISION_MODEL: 'vision-model',
+      TRY_IMAGE: 'try-image',
     })
     const GUIDE_EVENT = Object.freeze({
       SHOW_OVERVIEW: 'show-overview',
@@ -1605,6 +1610,7 @@ openLogFolder,
       DISMISS: 'dismiss',
       NEXT: 'next',
       TARGET_READY: 'target-ready',
+      TRY_IMAGE: 'try-image',
       SETTINGS_CLOSED: 'settings-closed',
       CANCEL: 'cancel',
       COMPLETE: 'complete',
@@ -1826,7 +1832,9 @@ openLogFolder,
         if (type === GUIDE_EVENT.SETTINGS_CLOSED) return GUIDE_STATE.IDLE
         return state
       }
+      if (state === GUIDE_STATE.TRY_IMAGE) return state
       if (state === GUIDE_STATE.VISION_MODEL) {
+        if (type === GUIDE_EVENT.TRY_IMAGE) return GUIDE_STATE.TRY_IMAGE
         if (type === GUIDE_EVENT.SETTINGS_CLOSED) return GUIDE_STATE.IDLE
         return state
       }
@@ -1840,6 +1848,7 @@ openLogFolder,
     }
     function readVisionGuideStep() {
       if (guideSessionState === GUIDE_STATE.CHAT_MODEL) return 'step1'
+      if (guideSessionState === GUIDE_STATE.TRY_IMAGE) return 'step3'
       if (guideSessionState === GUIDE_STATE.SETTINGS || guideSessionState === GUIDE_STATE.VISION_MODEL) return 'step2'
       return undefined
     }
@@ -2075,6 +2084,7 @@ openLogFolder,
       if (guideSessionState === GUIDE_STATE.CHAT_MODEL) {
         return guideHostUi.chatModelTarget() ? 'selector' : 'corner'
       }
+      if (guideSessionState === GUIDE_STATE.TRY_IMAGE) return guideHostUi.settingsOpen() ? 'suspend' : 'try-image'
       if (guideSessionState === GUIDE_STATE.VISION_MODEL) return 'done'
       if (typeof document === 'undefined') return 'launcher'
       if (document.querySelector('[data-vr-guide-target="vision-backend"]')) return 'done'
@@ -2084,6 +2094,7 @@ openLogFolder,
     }
     function guideTarget(step, phase) {
       if (step === 'step1') return guideHostUi.chatModelTarget()
+      if (step === 'step3') return guideFindFirstUsable(['[data-vision-router-mode-toggle="true"]']) || guideHostUi.chatModelTarget()
       if (phase === 'nav') return guideHostUi.visionRouterNav()
       if (phase === 'menu') return guideHostUi.settingsMenuItem()
       return guideHostUi.settingsLauncher()
@@ -2125,6 +2136,7 @@ openLogFolder,
     }
     function guidePromptText(t, step, phase) {
       if (step === 'step1') return { title: t('guideStep1Title'), body: t('guideStep1Body') }
+      if (step === 'step3') return { title: t('guideTryTitle'), body: t('guideTryBody') }
       return {
         title: t('guidePromptTitle'),
         body: phase === 'nav'
@@ -2150,7 +2162,7 @@ openLogFolder,
       const cancel = document.createElement('button')
       cancel.type = 'button'
       cancel.className = 'vr-btn'
-      cancel.textContent = t('guidePromptCancel')
+      cancel.textContent = t(step === 'step3' ? 'onboardingLater' : 'guidePromptCancel')
       cancel.addEventListener('click', () => {
         finishVisionSettingsGuide({ remember: true })
       })
@@ -2159,13 +2171,17 @@ openLogFolder,
       const next = document.createElement('button')
       next.type = 'button'
       next.className = 'vr-btn vr-btn-save'
-      next.textContent = t('guideStepNext')
+      next.textContent = t(step === 'step3' ? 'guideDone' : 'guideStepNext')
       const keepSettingsMenuOpen = (event) => {
         if (step !== 'step2' || prompt.dataset.vrPhase !== 'menu') return
         event.preventDefault(); event.stopPropagation()
       }
       next.addEventListener('pointerdown', keepSettingsMenuOpen)
       next.addEventListener('click', (event) => {
+        if (step === 'step3') {
+          finishVisionSettingsGuide({ complete: true })
+          return
+        }
         if (step === 'step1') {
           dispatchGuide({ type: GUIDE_EVENT.NEXT }, t)
         } else {
@@ -2432,6 +2448,13 @@ openLogFolder,
       guideSettingsPanelSeen = false
       cancelGuidePanelCloseCheck()
       dispatchGuide({ type: GUIDE_EVENT.START }, guideTranslator)
+    }
+    function continueVisionSettingsGuide() {
+      if (guideSessionState !== GUIDE_STATE.VISION_MODEL) return false
+      dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, guideTranslator)
+      guideHostUi.closeSettings()
+      scheduleGuideSync(guideTranslator)
+      return true
     }
     function finishVisionSettingsGuide(options = {}) {
       const remember = options.remember === true || options.complete === true
@@ -4968,6 +4991,7 @@ openLogFolder,
     exports.readOnboardingDisposition = readOnboardingDisposition
     exports.startVisionSettingsGuide = startVisionSettingsGuide
     exports.finishVisionSettingsGuide = finishVisionSettingsGuide
+    exports.continueVisionSettingsGuide = continueVisionSettingsGuide
     // Guide lifecycle hooks for behavioral tests: the idle-path layout-cost
     // gate and the per-frame sync coalescing are the exact regression guards
     // against settings panel scroll stutter.

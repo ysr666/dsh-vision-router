@@ -89,6 +89,7 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
   let captured
   let registeredComponent
   let guideStarts = 0
+  let guideContinues = 0
   const finishCalls = []
   const commits = []
   const loader = { load(spec) { captured = spec; return spec } }
@@ -122,6 +123,7 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
     factory() {
       return {
         startVisionSettingsGuide() { guideStarts += 1 },
+        continueVisionSettingsGuide() { guideContinues += 1; return true },
         readVisionGuideStep() { return guideStep },
         finishVisionSettingsGuide(options) { finishCalls.push(options) },
         async commitSettingsPlan(_scope, items) {
@@ -164,6 +166,7 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
     commits,
     registeredComponent,
     get guideStarts() { return guideStarts },
+    get guideContinues() { return guideContinues },
     get finishCalls() { return finishCalls },
   }
 }
@@ -300,16 +303,14 @@ test('General card renders the guide completion callout while the guide is on st
   const done = findOne(tree, (node) => {
     if (node.props?.className !== 'vr-btn vr-btn-save') return false
     const children = Array.isArray(node.children) ? node.children : [node.children]
-    return children.some((child) => child === '完成')
+    return children.some((child) => child === '继续体验识图')
   })
 
   assert.match(String(title.children), /准备开始识图/)
   assert.equal(harness.finishCalls.length, 0)
   done.props.onClick()
-  assert.equal(harness.finishCalls.length, 1)
-  // The options object is created inside the vm sandbox realm; compare its
-  // fields instead of deepStrictEqual against a host-realm object.
-  assert.equal(harness.finishCalls[0].complete, true)
+  assert.equal(harness.guideContinues, 1)
+  assert.equal(harness.finishCalls.length, 0)
   assert.ok(callout)
 })
 
@@ -322,7 +323,7 @@ test('guide completion callout stays hidden when the guide is not on step 2', ()
   assert.equal(callouts.length, 0)
 })
 
-test('saving General completes an active guide', async () => {
+test('saving General keeps the active guide available for optional tests', async () => {
   const React = reactStub(stateValues({
     cardsOpen: { general: true },
     drafts: { freeFallback: false },
@@ -334,8 +335,8 @@ test('saving General completes an active guide', async () => {
   save.props.onClick()
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(harness.commits.length, 1)
-  assert.equal(harness.finishCalls.length, 1)
-  assert.equal(harness.finishCalls[0].complete, true)
+  assert.equal(harness.finishCalls.length, 0)
+  assert.equal(harness.guideContinues, 0)
 })
 
 test('saving General does not touch the guide when it is not active', () => {
@@ -443,4 +444,14 @@ test('homepage shows smart routing without loading the model editor and preserve
   const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
   save.props.onClick()
   assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['routingMode'])
+})
+
+test('the guide cannot advance to chat while any card has unsaved changes', () => {
+  const React = reactStub(stateValues({ cardsOpen: { general: true }, drafts: { freeFallback: false } }))
+  const harness = createHarness(React, { guideStep: 'step2' })
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const next = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save' && node.children?.includes('继续体验识图'))
+  assert.equal(next.props.disabled, true)
+  next.props.onClick()
+  assert.equal(harness.guideContinues, 0)
 })

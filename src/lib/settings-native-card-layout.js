@@ -71,7 +71,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
   next = replaceRequired(
     next,
     "card([h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},",
-    `card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('最后 · 准备开始识图','Final · Ready to try vision')),h('p',{className:'vr-guide-callout-body'},tx('无需注册或添加模型即可使用内置免费兜底，但图片及提示词可能发送到云端。也可以添加自己的视觉模型或启用仅本地视觉。保存后可选择模型测评；测评和智能选择均为可选。也可在上方选择 1+x 深度识图。完成后回到聊天，点击识图并上传图片。','The built-in free fallback needs no account or added model, but images and prompts may go to the cloud. You may add your own model or enable Local-only vision. After saving, model benchmarking and smart selection are optional. Choose deep vision (1+x) above if desired. Return to chat, enable Vision and upload an image.')),h('button',{type:'button',className:'vr-btn vr-btn-save',onClick:function(){try{if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('完成','Done'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},`,
+    `card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('第 2 步 · 准备开始识图','Step 2 · Ready to try vision')),h('p',{className:'vr-guide-callout-body'},tx('无需注册或添加模型即可使用内置免费兜底，但图片及提示词可能发送到云端。也可以添加自己的视觉模型或启用仅本地视觉。可以在上方选择识图方式。若已有自定义模型，可在模型行中选择测评；没有模型也可以直接跳过。请先保存所需设置，再继续到聊天中尝试。','The built-in free fallback needs no account or added model, but images and prompts may go to the cloud. You may add your own model or enable Local-only vision. Choose your vision mode above. If you have custom models, you can test them in their rows, or skip. Save any desired changes before continuing to try vision in chat.')),h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:cardDirty||saving,onClick:function(){if(cardDirty||saving)return;try{if(typeof helpers.continueVisionSettingsGuide==='function'){if(helpers.continueVisionSettingsGuide()!==true)return;}else if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('继续体验识图','Try vision in chat'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},`,
     'guide completion callout',
   )
 
@@ -125,10 +125,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
             setSaveState({status:'error',page:id,error:tx('部分配置没有写入，未写入的修改已保留。','Some settings were not written; unwritten changes were kept.'),failures:outcome.failures});
           }else{
             setSaveState({status:'saved',page:id});
-            if(id==='general'&&typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2'&&typeof helpers.finishVisionSettingsGuide==='function'){
-              try{helpers.finishVisionSettingsGuide({complete:true});}catch(_){}
-            }
-            if(!offeredNewModels&&id!=='strategy')setCardsOpen(function(previous){
+            var guiding=id==='general'&&typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2';
+            if(!offeredNewModels&&!guiding&&id!=='strategy')setCardsOpen(function(previous){
               if(!previous||previous[id]!==true)return previous;
               var next=Object.assign({},previous);delete next[id];return next;
             });
