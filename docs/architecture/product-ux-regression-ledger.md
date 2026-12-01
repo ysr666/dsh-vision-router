@@ -31,3 +31,10 @@ Product changes deliberately preserve old settings keys and save/readback
 semantics, background benchmark consent, native model permission isolation,
 free fallback disclosure and old profile records. OCR engine selection belongs
 with Local & device; remote explicit local opt-out remains a local policy.
+
+## Audit at 2b97cfda (2026-12-01)
+
+- 424/424 targeted checks passed. Initial full-suite batch: 2065 passed, 2 failed, 6 skipped (2073 total); remaining chained suites had not run. Failures: 256 KiB client file cap and obsolete Ordered-mode visibility assertion. Preserve cap and update only intentionally changed contract.
+- Exact Web rc.5/alpha.2 and Windows Desktop passed; macOS still running when checked. Run: https://github.com/ysr666/dsh-vision-router/actions/runs/46644935429
+- Bind new-client benchmark consent to authoritative candidate at queue admission and revalidate endpoint and cost at execution; retain old callers.
+- Remaining: inspect real screenshots, distinguish saved/draft state, validate first-run with no model and configured models, keyboard/narrow layouts, long model names; repeat #893 Windows A/B before claiming performance non-regression.

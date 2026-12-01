@@ -579,6 +579,7 @@ function statusForError(error) {
   const code = error?.code
   if (code === 'CAPABILITY_BENCHMARK_AUTHORITY_REQUIRED') return 403
   if (code === 'CAPABILITY_BENCHMARK_QUEUE_FULL') return 429
+  if (code === 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE') return 409
   if (code === 'CAPABILITY_BENCHMARK_BODY_TOO_LARGE') return 413
   if (
     code === 'CAPABILITY_BENCHMARK_NO_USABLE_EVIDENCE' ||
@@ -752,7 +753,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       const { current, candidate } = await candidateFor(job.key)
       job.provider = candidate.provider
       job.model = candidate.model
-      if (candidate.endpointFingerprint !== job.fingerprint) {
+      if (candidate.endpointFingerprint !== job.fingerprint || (job.confirmedCloudCostWarning !== undefined && job.confirmedCloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
         const error = new Error('queued backend changed before the benchmark started')
         error.code = 'CAPABILITY_BENCHMARK_BACKEND_STALE'
         throw error
@@ -881,7 +882,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         jobs: publicJobs,
       }
     },
-    async enqueue(key, mode = 'quick', force = false, authority) {
+    async enqueue(key, mode = 'quick', force = false, authority, confirmation) {
       assertManualMeasurementAuthority(authority)
       pruneHistory()
       const wanted = typeof key === 'string' ? key.trim() : ''
@@ -895,6 +896,12 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         throw error
       }
       const { current, candidate } = await candidateFor(wanted)
+      // Bind new-client consent to the authoritative candidate; preserve old callers.
+      if (confirmation !== undefined && (!confirmation || confirmation.fingerprint !== candidate.endpointFingerprint || confirmation.cloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
+        const error = new Error('model configuration or cost context changed; confirm the benchmark again')
+        error.code = 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE'
+        throw error
+      }
       const imageCapability = await declaredImageState(ctx, core, current, candidate)
       if (imageCapability === 'text-only' && force !== true) {
         const error = new Error('DSH currently declares this model as text-only; force verification is required')
@@ -905,6 +912,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         id: `bench-${Date.now().toString(36)}-${(++sequence).toString(36)}`,
         key: candidate.key,
         fingerprint: candidate.endpointFingerprint,
+        ...(confirmation !== undefined ? { confirmedCloudCostWarning: confirmation.cloudCostWarning } : {}),
         mode: wantedMode,
         state: 'queued',
         completed: 0,
@@ -1007,7 +1015,7 @@ export function installCapabilityBenchmarkService(ctx, config, core, options = {
           // Reify that explicit user POST as an opaque one-job authority grant
           // instead of letting manager callers inherit "manual" by convention.
           const authority = grantManualMeasurementFromUserAction('local-ui')
-          const result = await manager.enqueue(body.key, body.mode, body.force === true, authority)
+          const result = await manager.enqueue(body.key, body.mode, body.force === true, authority, body.confirmation)
           sendJson(res, 202, result)
         } catch (error) {
           const code = error?.code ?? 'CAPABILITY_BENCHMARK_FAILED'

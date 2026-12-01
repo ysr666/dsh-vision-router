@@ -625,3 +625,29 @@ test('failure classifier separates auth, rate limit, timeout, image support, pro
   assert.equal(classifyCapabilityBenchmarkFailure('unsupported protocol openai-responses'), 'protocol')
   assert.equal(classifyCapabilityBenchmarkFailure('fetch failed ECONNRESET'), 'network')
 })
+
+test('manual confirmation rejects stale endpoint or changed cost before queue admission', async () => {
+  let calls = 0
+  const manager = createCapabilityBenchmarkManagerRaw(fakeCtx({ providers: [] }), { providers: [] }, fakeCore(), {
+    store: memoryStore(),
+    runBenchmark: async ({ backend }) => { calls++; return successfulResult(backend) },
+  })
+  const key = 'vision-http/local-ollama/qwen2.5vl'
+  const { candidates } = await manager.snapshot()
+  const candidate = candidates.find(row => row.key === key)
+  assert.ok(candidate?.fingerprint)
+  const authority = grantManualMeasurementFromUserAction('local-ui')
+  for (const confirmation of [
+    { fingerprint: candidate.fingerprint + '-stale', cloudCostWarning: candidate.cloudCostWarning },
+    { fingerprint: candidate.fingerprint, cloudCostWarning: !candidate.cloudCostWarning },
+    null,
+  ]) {
+    await assert.rejects(manager.enqueue(key, 'full', false, authority, confirmation),
+      error => error?.code === 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
+  }
+  assert.equal(calls, 0)
+  const queued = await manager.enqueue(key, 'quick', false, authority, { fingerprint: candidate.fingerprint, cloudCostWarning: candidate.cloudCostWarning })
+  assert.equal(queued.ok, true)
+  await manager.waitForIdle()
+  assert.equal(calls, 1)
+})

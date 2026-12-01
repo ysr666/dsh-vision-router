@@ -59,8 +59,8 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       onboardingStep3Body:'设置首页可选择按需识图或深度识图（1+x）。添加自定义模型后可选做能力测评；智能选择可随时关闭。回到聊天，开启识图并上传一张图片。',
       guideStep1Body:'聊天页输入框旁的模型选择器和「👁 识图」已经高亮。选择你平时使用的聊天模型；需要看图时点击「👁 识图」。选好后点击「下一步」。',
       guidePromptNavBody:'在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入），然后展开「视觉模型与隐私」，可直接保留内置免费服务或添加自己的模型。',
-      guideChainTitle:'最后 · 确认识图模型',
-      guideChainBody:'这里的识图模型会从上到下依次尝试。备用模型完全可选；全部失败时仍可使用内置免费兜底。确认后保存即可。'
+      guideChainTitle:'第 2 步 · 准备开始识图',
+      guideChainBody:'可以保留免费视觉服务，也可以配置自己的模型。测评完全可选。保存需要的修改后，继续到聊天体验识图。'
     });
     if(next.en&&typeof next.en==='object')next.en=Object.assign({},next.en,{
       quickStartTitle:'Choose chat and vision models separately',
@@ -72,8 +72,8 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       onboardingStep3Body:'Choose on-demand or deep vision (1+x) in Settings. Benchmark added models if you wish; smart selection is optional. Return to chat, enable Vision and upload an image.',
       guideStep1Body:'The chat-model selector and “👁 Vision” control beside the input are highlighted. Choose your normal chat model and use “👁 Vision” when an image needs inspection. Click Next when ready.',
       guidePromptNavBody:'Click the highlighted Vision Router entry in Settings (or press Next), then expand Vision models & privacy to keep the built-in service or add your own model.',
-      guideChainTitle:'Final · Confirm the vision model',
-      guideChainBody:'Vision models are tried from top to bottom. Fallback models are optional, and the built-in free fallback remains available at the end. Save when ready.'
+      guideChainTitle:'Step 2 · Ready to try vision',
+      guideChainBody:'Keep the built-in service or configure your own models. Capability testing is optional. Save any changes and continue to try vision in chat.'
     });
     return next;
   }
