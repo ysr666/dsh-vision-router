@@ -455,3 +455,17 @@ test('the guide cannot advance to chat while any card has unsaved changes', () =
   next.props.onClick()
   assert.equal(harness.guideContinues, 0)
 })
+
+test('homepage offers two explicit mutually exclusive vision modes and stages the existing config key', () => {
+  const React = reactStub(stateValues({ cardsOpen: { strategy: true } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const onDemand = findOne(tree, (node) => node.props?.['data-vr-vision-mode-choice'] === 'on-demand')
+  const deep = findOne(tree, (node) => node.props?.['data-vr-vision-mode-choice'] === 'structured')
+  assert.equal(onDemand.props.checked, true)
+  assert.equal(deep.props.checked, false)
+  deep.props.onChange()
+  assert.equal(harness.commits.length, 0)
+  const draftUpdate = React.updates.find(([index]) => index === 1)
+  assert.equal(draftUpdate[1]({}).structuredVisionBootstrap, true)
+})

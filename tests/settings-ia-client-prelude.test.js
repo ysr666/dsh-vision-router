@@ -442,7 +442,7 @@ test('strategy page groups tool usage, 1+x depth, independent call cap, and cust
   })
   const text = textOf(registeredComponent({ scope }))
   assert.match(text, /Agent 按需使用识图工具/)
-  assert.match(text, /结构化预识别（1\+x）/)
+  assert.match(text, /深度识图（1\+x）/)
   assert.match(text, /看图深度/)
   assert.match(text, /限制深挖次数/)
   assert.match(text, /最多深挖次数/)

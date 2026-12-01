@@ -168,11 +168,11 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if(valid){var max=Number(total),value=Math.max(0,Math.min(max,Number(completed)||0));if(p.max!==max)p.max=max;if(p.value!==value)p.value=value;}
   }
   function renderControl(row, control, body){
-    setProgress(control,0,0);
     var candidate=findCandidate(body,row), selection=rowSelection(row);
     setData(control,'selection',selection.provider+'\\u0000'+selection.model);
     setData(control,'jobId',undefined);
     if(!candidate){
+      setProgress(control,0,0);
       setData(control,'candidateKey',undefined);setData(control,'cloudCostWarning',undefined);
       setStatus(control,text('当前选择尚未进入Auto测评候选池；测试识图仍可直接验证当前模型','This selection is not in the Auto benchmark pool yet; Test vision can still verify the exact model'));
       setPrimary(control,text('测评','Benchmark'),'menu',false);return;
@@ -180,6 +180,9 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     setData(control,'candidateKey',candidate.key||'');
     setData(control,'cloudCostWarning',candidate.cloudCostWarning===true?'1':'0');
     var job=latestJob(body,candidate.key);
+    var activeBackground=presentationBackground(candidate);
+    var liveProgress=job&&job.state==='running'?job:activeBackground&&activeBackground.state==='running'?activeBackground.running:undefined;
+    setProgress(control,liveProgress&&liveProgress.completed,liveProgress&&liveProgress.total);
     if(job&&job.state==='running'){
       var current=job.currentIntent?axisLabel(job.currentIntent):'';
       var msg=text('正在测评 ','Benchmarking ')+Number(job.completed||0)+'/'+Number(job.total||0);
@@ -227,7 +230,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if(job&&job.state==='failed'){
       var failed=errorLabel(job);
       setStatus(control,candidate.measured?compactMeasuredText(candidate.measured)+text(' · 最近：',' · Latest: ')+failed:failed,job.error||failed);
-      setPrimary(control,text('测评','Benchmark'),'menu',candidate.benchmarkable===true);return;
+      setPrimary(control,candidate.measured?text('查看画像','View profile'):text('测评','Benchmark'),'menu',candidate.benchmarkable===true||!!candidate.measured);return;
     }
     if(background.state==='measured-waiting'){
       setStatus(control,compactMeasuredText(candidate.measured)+text(' · 等待后台补测',' · waiting for background profiling'),measuredMetaText(candidate.measured));

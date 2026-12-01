@@ -225,3 +225,52 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
     assert.ok(result.writes.some((entry) => entry[0] === 'set' && entry[1] === 'onboardingSeen' && entry[2] === true))
   })
 })
+
+test('real Chromium: capability confirmation rejects a changed endpoint and does not poll a hidden chain', async () => {
+  await withBrowserPage(async (page) => {
+    await page.evaluate(() => {
+      window.testFingerprint = 'first'
+      window.testPosts = 0
+      window.testReads = 0
+      window.testJob = undefined
+      window.fetch = async (_url, init = {}) => {
+        if (init.method === 'POST') window.testPosts++
+        else window.testReads++
+        return { ok: true, async json() {
+          return {
+            ok: true, candidates: [{ provider: 'demo', model: 'vision', key: 'demo/vision',
+              fingerprint: window.testFingerprint, benchmarkable: true, cloudCostWarning: true,
+              presentation: { background: { state: 'policy-excluded' } } }],
+            jobs: window.testJob ? [window.testJob] : [],
+          }
+        } }
+      }
+      document.body.innerHTML = '<div id="vr-vision-backend-chain"><div class="vr-chain-row"><select><option value="demo">Demo</option></select><select><option value="vision">Vision</option></select></div></div>'
+    })
+    await page.addScriptTag({ content: CAPABILITY_BENCHMARK_CLIENT })
+    await page.waitForFunction(() => document.querySelector('[data-vr-capability-primary]')?.textContent === '测评')
+    await page.click('[data-vr-capability-primary]')
+    await page.waitForSelector('[data-modal-action="full"]', { visible: true })
+    await page.evaluate(() => { window.testFingerprint = 'changed' })
+    await page.click('[data-modal-action="full"]')
+    await page.waitForFunction(() => document.querySelector('[data-vr-capability-status]')?.textContent.includes('重新确认'))
+    assert.equal(await page.evaluate(() => window.testPosts), 0)
+    await page.click('[data-vr-capability-primary]')
+    await page.waitForSelector('[data-modal-action="full"]', { visible: true })
+    await page.click('[data-modal-action="full"]')
+    await page.waitForFunction(() => window.testPosts === 1)
+    await page.evaluate(() => {
+      window.testJob = { id: 'fixture', key: 'demo/vision', mode: 'full', state: 'running', completed: 2, total: 6 }
+      window.dispatchEvent(new Event('vision-router:capability-updated'))
+    })
+    await page.waitForFunction(() => {
+      const progress = document.querySelector('[data-vr-capability-progress]')
+      return progress && !progress.hidden && progress.max === 6 && progress.value === 2
+    })
+    await page.evaluate(() => document.querySelector('#vr-vision-backend-chain').remove())
+    await new Promise(resolve => setTimeout(resolve, 200))
+    const reads = await page.evaluate(() => window.testReads)
+    await new Promise(resolve => setTimeout(resolve, 1250))
+    assert.equal(await page.evaluate(() => window.testReads), reads)
+  })
+})

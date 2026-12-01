@@ -54,7 +54,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       quickStartBody:'聊天模型在聊天页选择；需要看图时点击输入框旁的「👁 识图」。这里仅设置负责读取图片的模型。',
       onboardingBody:'让已有模型获得额外视觉能力。无需更换聊天模型，也不必注册视觉服务即可开始。以下三步带你快速上手。',
       onboardingStep1Body:'在聊天页选择你平时使用的聊天模型。需要看图时点击输入框旁的「👁 识图」，不用寻找「+ 自动识图」模型。',
-      onboardingStep2Body:'默认免费视觉服务无需注册，但会将图片、裁剪内容和提示词发送到互联网。设置中可添加自定义模型或选择仅本地视觉。',
+      onboardingStep2Body:'默认免费视觉服务无需注册，但会将图片、裁剪内容和提示词发送到互联网。在「设置 → Vision Router」可添加自定义模型或选择仅本地视觉。',
       onboardingStep3Title:'3 · 选择识图方式与尝试识图',
       onboardingStep3Body:'设置首页可选择按需识图或深度识图（1+x）。添加自定义模型后可选做能力测评；智能选择可随时关闭。回到聊天，开启识图并上传一张图片。',
       guideStep1Body:'聊天页输入框旁的模型选择器和「👁 识图」已经高亮。选择你平时使用的聊天模型；需要看图时点击「👁 识图」。选好后点击「下一步」。',
@@ -67,7 +67,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       quickStartBody:'Choose your chat model in the composer. When an image needs inspection, use the “👁 Vision” control beside the input. This page only chooses the models that read images.',
       onboardingBody:'Give your existing model extra vision capabilities. No need to switch chat models or register a vision service to get started. Follow these three steps.',
       onboardingStep1Body:'Choose the chat model you normally use. When an image needs inspection, use the “👁 Vision” control beside the input; you do not need to look for a “+ Auto Vision” model.',
-      onboardingStep2Body:'The free vision service needs no registration but sends images, crops and prompts over the internet. Add your own model or choose Local-only vision in Settings.',
+      onboardingStep2Body:'The free vision service needs no registration but sends images, crops and prompts over the internet. Add your own model or choose Local-only vision in Settings → Vision Router.',
       onboardingStep3Title:'3 · Choose a vision mode and try it',
       onboardingStep3Body:'Choose on-demand or deep vision (1+x) in Settings. Benchmark added models if you wish; smart selection is optional. Return to chat, enable Vision and upload an image.',
       guideStep1Body:'The chat-model selector and “👁 Vision” control beside the input are highlighted. Choose your normal chat model and use “👁 Vision” when an image needs inspection. Click Next when ready.',
@@ -397,7 +397,15 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
         return h(React.Fragment,null,
           title(tx('识图策略','Vision strategy'),tx('只有想改变识图方式或质量时才需要来这里。','Change these only when you want different vision behavior or quality.')),
           card([
-            toggle('structuredVisionBootstrap',tx('深度识图（1+x）','Deep vision (1+x)'),tx('关闭时由模型按需识图；开启后先建立全局视觉证据，再针对任务深入观察，可能增加耗时和模型用量。','Off: the model inspects images on demand. On: establish global evidence, then inspect for the task; this may increase latency and model usage.'))
+            h('div',{className:'vr-ia-mode-header'},h('span',{className:'vr-label'},tx('识图方式','Vision mode')),override('structuredVisionBootstrap')),
+            h('div',{className:'vr-ia-mode-options',role:'radiogroup','aria-label':tx('识图方式','Vision mode')},
+              [false,true].map(function(choice){
+                return h('label',{className:'vr-ia-mode-option'+(structured===choice?' vr-ia-mode-selected':''),key:String(choice)},
+                  h('input',{type:'radio',name:'vr-vision-mode',checked:structured===choice,disabled:!writable||saving,'data-vr-vision-mode-choice':choice?'structured':'on-demand',onChange:function(){setValue('structuredVisionBootstrap',choice);}}),
+                  h('span',{className:'vr-ia-mode-copy'},h('strong',null,choice?tx('深度识图（1+x）','Deep vision (1+x)'):tx('按需识图','On-demand vision')),
+                    h('span',{className:'vr-hint'},choice?tx('先建立整体视觉证据，再按任务深入观察。可能增加耗时和模型用量。','Build global evidence first, then investigate the task. May increase latency and model usage.'):tx('模型按任务需要调用视觉工具，减少不必要的额外请求。','Let the model call vision tools when needed, avoiding unnecessary requests.'))
+                  ));
+              }))
           ]),
           structured?card([
             h('div',{className:'vr-field',key:'depth'},

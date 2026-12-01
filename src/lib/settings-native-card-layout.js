@@ -269,6 +269,13 @@ export const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-ia-grow{min-width:0;flex:1}
 .vr-ia-status strong{font-size:15px}
 .vr-ia-chain-summary{margin:8px 0 0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.vr-ia-mode-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.vr-ia-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.vr-ia-mode-option{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:12px;cursor:pointer;min-width:0;box-sizing:border-box}
+.vr-ia-mode-option input{margin:3px 0 0;flex:none;accent-color:var(--dsw-alias-brand-primary)}
+.vr-ia-mode-selected{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3)}
+.vr-ia-mode-option:focus-within{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.vr-ia-mode-copy{display:flex;flex-direction:column;gap:5px;min-width:0}.vr-ia-mode-copy strong{font-size:14px}.vr-ia-mode-copy .vr-hint{margin:0;line-height:1.5}
 .vr-ia-subtitle{margin:12px 0 8px;font-size:14px;color:var(--dsw-alias-label-primary)}
 .vr-ia-subgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .vr-ia-textarea{min-height:88px;resize:vertical}
@@ -286,6 +293,7 @@ export const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-settings-ia-root [data-vr-model-benchmark-offer] .vr-ia-field-head{flex-wrap:wrap;justify-content:flex-start}.vr-settings-ia-root [data-vr-model-benchmark-offer] .vr-ia-field-head>span{flex:1;min-width:120px;overflow-wrap:anywhere}
 .vr-settings-ia-root [data-vr-strategy-expert]>summary{cursor:pointer;min-height:32px;padding:6px 0}.vr-settings-ia-root [data-vr-strategy-expert]>summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary)}
 .vr-settings-ia-root [data-vr-egress-notice]{padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px}.vr-settings-ia-root [data-vr-egress-notice] p{margin:0 0 8px;line-height:1.6}
+@media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}
 `
 
