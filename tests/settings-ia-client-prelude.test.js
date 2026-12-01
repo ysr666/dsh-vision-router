@@ -175,7 +175,7 @@ test('settings IA publishes both script and stylesheet on the Desktop structured
   assert.equal(rows.filter((row) => row.kind === 'style' && row.text.includes('data-vision-router-settings-ia:style')).length, 1)
 })
 
-test('v3.1: cloud upload guidance points to the actual save action and supports persistent dismissal', () => {
+test('v3.1: cloud upload guidance points to the actual save action and supports persistent detail collapse', () => {
   const data = new Map()
   const storage = {
     getItem(key) { return data.get(key) ?? null },
@@ -197,15 +197,15 @@ test('v3.1: cloud upload guidance points to the actual save action and supports 
   assert.match(textOf(first), /要停止上传，请在本页开启「仅本地视觉」，然后点击「保存」/)
   assert.match(textOf(first), /云端聊天模型仍可能收到识图结果文字/)
   assert.match(textOf(first), /要完全不出网，还需在聊天页选择本地聊天模型/)
-  const dismiss = findButton(first, '不再提醒')
+  const dismiss = findButton(first, '收起详细说明')
   assert.ok(dismiss)
   dismiss.props.onClick()
   assert.equal(data.size, 1)
 
   const next = render()
   assert.doesNotMatch(textOf(next), /数据流向：云端识图/)
-  assert.match(textOf(next), /云端识图可能上传图片/)
-  const reopen = findButton(next, '查看如何关闭出网')
+  assert.match(textOf(next), /内置免费兜底及其他云端视觉服务会上传图片/)
+  const reopen = findButton(next, '查看数据流向与如何关闭出网')
   assert.ok(reopen)
   reopen.props.onClick()
   assert.equal(data.size, 0)
@@ -256,7 +256,7 @@ test('v3.1: storage failure cannot prevent a visible default privacy warning', (
   const tree = registeredComponent({ scope })
   assert.match(textOf(tree), /数据流向：云端识图/)
   let button
-  walk(tree, (node) => { if (node?.type === 'button' && node.children?.includes('不再提醒')) button = node })
+  walk(tree, (node) => { if (node?.type === 'button' && node.children?.includes('收起详细说明')) button = node })
   assert.ok(button)
   assert.doesNotThrow(() => button.props.onClick())
 })

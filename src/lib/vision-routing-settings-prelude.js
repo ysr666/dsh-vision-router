@@ -41,7 +41,7 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       '.vr-routing-note{margin:8px 0 0;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}' +
       '.vr-routing-state-line{min-height:16px}' +
       '.vr-routing-error{margin:8px 0 0;font-size:11px;color:var(--dsw-alias-label-error)}' +
-      '#vr-vision-backend-chain:not([data-vr-routing-mode="auto"]) [data-vr-capability-control]{display:none!important}';
+      '.vr-routing-expert{margin-top:12px}.vr-routing-expert>summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary)}';
     document.head.appendChild(style);
   }
 
@@ -223,10 +223,16 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
     });
     panel.appendChild(modeRow);
 
+    var expert = document.createElement('details');
+    expert.className = 'vr-routing-expert';
+    var expertSummary = document.createElement('summary');
+    expertSummary.textContent = text('智能选择高级选项','Advanced smart selection options');
+    expert.appendChild(expertSummary);
+    panel.appendChild(expert);
     var prefLabelNode = document.createElement('div');
     prefLabelNode.className = 'vr-routing-label';
     prefLabelNode.textContent = text('自动选择偏好', 'Auto selection preference');
-    panel.appendChild(prefLabelNode);
+    expert.appendChild(prefLabelNode);
     var prefRow = document.createElement('div');
     prefRow.className = 'vr-routing-segment';
     var preferenceButtons = {};
@@ -238,12 +244,12 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       preferenceButtons[value] = node;
       prefRow.appendChild(node);
     });
-    panel.appendChild(prefRow);
+    expert.appendChild(prefRow);
 
     var backgroundLabelNode = document.createElement('div');
     backgroundLabelNode.className = 'vr-routing-label';
     backgroundLabelNode.textContent = text('后台补充能力数据', 'Background capability profiling');
-    panel.appendChild(backgroundLabelNode);
+    expert.appendChild(backgroundLabelNode);
     var backgroundRow = document.createElement('div');
     backgroundRow.className = 'vr-routing-segment';
     var backgroundButtons = {};
@@ -255,11 +261,11 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       backgroundButtons[value] = node;
       backgroundRow.appendChild(node);
     });
-    panel.appendChild(backgroundRow);
+    expert.appendChild(backgroundRow);
 
     var backgroundNote = document.createElement('p');
     backgroundNote.className = 'vr-routing-note';
-    panel.appendChild(backgroundNote);
+    expert.appendChild(backgroundNote);
 
     var runtime = document.createElement('p');
     runtime.className = 'vr-routing-note vr-routing-state-line';

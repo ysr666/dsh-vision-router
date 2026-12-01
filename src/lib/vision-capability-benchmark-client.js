@@ -125,7 +125,9 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     return coverageKindText(measured) + ' · ' + coverageText(measured);
   }
   function compactMeasuredText(measured){
-    return coverageKindText(measured) + ' · ' + coverageText(measured);
+    var axes=coverageOf(measured),scores=measured&&measured.scores||{};
+    var best=axes.filter(function(axis){return typeof scores[axis]==='number'&&Number.isFinite(scores[axis])&&scores[axis]>=0.8;}).sort(function(a,b){return scores[b]-scores[a];}).slice(0,2);
+    return text('已测评','Tested')+' · '+(best.length?text('擅长：','Strong: ')+best.map(axisLabel).join(' / '):coverageKindText(measured));
   }
 
   function errorLabel(value){
@@ -299,20 +301,33 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if (!measured) return;
     var card=css(document.createElement('div'),{marginTop:'16px',padding:'12px 14px',border:'1px solid rgba(127,127,127,.22)',borderRadius:'10px'});
     var title=css(document.createElement('div'),{fontWeight:'650'}); title.textContent=coverageKindText(measured)+' · '+coverageText(measured); card.appendChild(title);
-    var meta=css(document.createElement('div'),{fontSize:'12px',opacity:'0.66',marginTop:'4px'}); meta.textContent=text('测评时间只作记录；测评耗时是当次Benchmark观测，不代表当前速度，也不用于Speed/综合排序。','Measurement time is informational. Benchmark latency is a historical observation, not current speed, and is not used by Speed/Balanced routing.'); card.appendChild(meta);
+    var axes=coverageOf(measured),scores=measured.scores||{};
+    var overview=css(document.createElement('div'),{marginTop:'10px',display:'grid',gap:'8px'});
+    SCORE_ORDER.forEach(function(axis){
+      var value=scores[axis],covered=axes.indexOf(axis)>=0&&typeof value==='number'&&Number.isFinite(value);
+      var row=css(document.createElement('div'),{display:'grid',gridTemplateColumns:'minmax(76px,1fr) minmax(70px,2fr) auto',gap:'8px',alignItems:'center',fontSize:'12px'});
+      var label=document.createElement('span');label.textContent=axisLabel(axis);
+      var bar=css(document.createElement('div'),{height:'6px',background:'rgba(127,127,127,.18)',borderRadius:'4px',overflow:'hidden'});
+      var fill=css(document.createElement('div'),{height:'100%',width:(covered?Math.round(Math.max(0,Math.min(1,value))*100):0)+'%',background:'var(--dsw-alias-brand-primary, currentColor)',borderRadius:'4px'});bar.appendChild(fill);
+      var result=document.createElement('span');result.textContent=covered?String(Math.round(value*100)):text('未测','Not tested');
+      row.appendChild(label);row.appendChild(bar);row.appendChild(result);overview.appendChild(row);
+    });
+    card.appendChild(overview);
+    var details=css(document.createElement('details'),{marginTop:'12px'}), summary=document.createElement('summary');summary.textContent=text('查看详细测评记录','View detailed test record');summary.style.cursor='pointer';details.appendChild(summary);card.appendChild(details);
+    var meta=css(document.createElement('div'),{fontSize:'12px',opacity:'0.66',marginTop:'4px'}); meta.textContent=text('测评时间只作记录；测评耗时是当次Benchmark观测，不代表当前速度，也不用于Speed/综合排序。','Measurement time is informational. Benchmark latency is a historical observation, not current speed, and is not used by Speed/Balanced routing.'); details.appendChild(meta);
     var grid=css(document.createElement('div'),{display:'grid',gridTemplateColumns:'minmax(72px,1fr) auto auto minmax(104px,1.2fr)',columnGap:'10px',rowGap:'7px',marginTop:'12px',fontSize:'12px',alignItems:'center'});
     var headers=[text('能力','Capability'),text('分数','Score'),text('测评耗时','Benchmark latency'),text('测评时间','Measured')];
     headers.forEach(function(label){var h=document.createElement('div');h.textContent=label;h.style.opacity='0.56';h.style.fontSize='11px';grid.appendChild(h);});
     var scores=measured.scores||{}, latencies=measured.benchmarkMedianLatencyMs||{};
     SCORE_ORDER.forEach(function(axis){
-      var score=Number(scores[axis]), latency=Number(latencies[axis]), covered=Number.isFinite(score);
+      var score=Number(scores[axis]), latency=Number(latencies[axis]), covered=axes.indexOf(axis)>=0&&typeof scores[axis]==='number'&&Number.isFinite(score);
       var a=document.createElement('div'); a.textContent=axisLabel(axis); a.style.opacity=covered?'1':'0.56';
       var b=document.createElement('div'); b.textContent=covered?String(Math.round(score*100)):text('— 未测','— not tested'); b.style.fontVariantNumeric='tabular-nums';
       var c=document.createElement('div'); c.textContent=covered&&Number.isFinite(latency)?seconds(latency):'—'; c.style.fontVariantNumeric='tabular-nums'; c.style.opacity='0.72';
       var d=document.createElement('div'); d.textContent=covered?axisStateText(measured,axis):'—'; d.style.opacity=covered?'0.78':'0.56'; d.style.whiteSpace='nowrap';
       grid.appendChild(a); grid.appendChild(b); grid.appendChild(c); grid.appendChild(d);
     });
-    card.appendChild(grid); container.appendChild(card);
+    details.appendChild(grid); container.appendChild(card);
   }
   function diagnosticSummary(diag){ var score=Math.round(Number(diag&&diag.score||0)*100), iou=Number(diag&&diag.iou||0); return text('定位 '+score+' · IoU '+iou.toFixed(3),'Grounding '+score+' · IoU '+iou.toFixed(3)); }
   function appendDiagnosticDetails(container,diag){

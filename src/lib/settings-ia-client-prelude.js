@@ -52,11 +52,11 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
     if(next.zh&&typeof next.zh==='object')next.zh=Object.assign({},next.zh,{
       quickStartTitle:'聊天模型和识图模型分开设置',
       quickStartBody:'聊天模型在聊天页选择；需要看图时点击输入框旁的「👁 识图」。这里仅设置负责读取图片的模型。',
-      onboardingBody:'第一次使用只需要记住：聊天模型在聊天页选择，需要看图时点击「👁 识图」；这里设置负责读取图片的模型。',
+      onboardingBody:'让已有模型获得额外视觉能力。无需更换聊天模型，也不必注册视觉服务即可开始。以下三步带你快速上手。',
       onboardingStep1Body:'在聊天页选择你平时使用的聊天模型。需要看图时点击输入框旁的「👁 识图」，不用寻找「+ 自动识图」模型。',
-      onboardingStep2Body:'打开「设置 → Vision Router → 视觉模型与隐私」，选择负责读取图片的模型；也可以直接使用内置免费兜底。',
-      onboardingStep3Title:'3 · 备用识图模型（可选）',
-      onboardingStep3Body:'只有需要更高可用性时才添加备用模型；前一个失败时会自动尝试下一个，最后还可以使用内置免费兜底。',
+      onboardingStep2Body:'默认免费视觉服务无需注册，但会将图片、裁剪内容和提示词发送到互联网。设置中可添加自定义模型或选择仅本地视觉。',
+      onboardingStep3Title:'3 · 选择识图方式与尝试识图',
+      onboardingStep3Body:'设置首页可选择按需识图或深度识图（1+x）。添加自定义模型后可选做能力测评；智能选择可随时关闭。回到聊天，开启识图并上传一张图片。',
       guideStep1Body:'聊天页输入框旁的模型选择器和「👁 识图」已经高亮。选择你平时使用的聊天模型；需要看图时点击「👁 识图」。选好后点击「下一步」。',
       guidePromptNavBody:'在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入），然后展开「视觉模型与隐私」，可直接保留内置免费服务或添加自己的模型。',
       guideChainTitle:'最后 · 确认识图模型',
@@ -65,11 +65,11 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
     if(next.en&&typeof next.en==='object')next.en=Object.assign({},next.en,{
       quickStartTitle:'Choose chat and vision models separately',
       quickStartBody:'Choose your chat model in the composer. When an image needs inspection, use the “👁 Vision” control beside the input. This page only chooses the models that read images.',
-      onboardingBody:'For first use, remember: choose the chat model in chat, use “👁 Vision” when an image needs inspection, and choose the image-reading model here.',
+      onboardingBody:'Give your existing model extra vision capabilities. No need to switch chat models or register a vision service to get started. Follow these three steps.',
       onboardingStep1Body:'Choose the chat model you normally use. When an image needs inspection, use the “👁 Vision” control beside the input; you do not need to look for a “+ Auto Vision” model.',
-      onboardingStep2Body:'Open Settings → Vision Router → Vision models & privacy and choose the model that reads images, or keep using the built-in free fallback.',
-      onboardingStep3Title:'3 · Add fallback vision models (optional)',
-      onboardingStep3Body:'Add fallbacks only when you want extra availability. If one fails, Vision Router tries the next and can still finish with the built-in free fallback.',
+      onboardingStep2Body:'The free vision service needs no registration but sends images, crops and prompts over the internet. Add your own model or choose Local-only vision in Settings.',
+      onboardingStep3Title:'3 · Choose a vision mode and try it',
+      onboardingStep3Body:'Choose on-demand or deep vision (1+x) in Settings. Benchmark added models if you wish; smart selection is optional. Return to chat, enable Vision and upload an image.',
       guideStep1Body:'The chat-model selector and “👁 Vision” control beside the input are highlighted. Choose your normal chat model and use “👁 Vision” when an image needs inspection. Click Next when ready.',
       guidePromptNavBody:'Click the highlighted Vision Router entry in Settings (or press Next), then expand Vision models & privacy to keep the built-in service or add your own model.',
       guideChainTitle:'Final · Confirm the vision model',
@@ -300,7 +300,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       }
       function dismissModelOffer(row){setModelOffers(function(previous){return arr(previous).filter(function(item){return item.provider!==row.provider||item.model!==row.model;});});}
       function openModelOffer(row){try{window.dispatchEvent(new CustomEvent('vision-router:open-model-benchmark',{detail:{provider:row.provider,model:row.model}}));}catch(_){}}
-      function modelOfferPanel(configured){var offers=arr(modelOffers).filter(function(row){return configured.some(function(current){return current.provider===row.provider&&current.model===row.model;});});if(!offers.length)return null;
+      function modelOfferPanel(configured){var persisted=splitChain(saved.providers).users;var offers=arr(modelOffers).filter(function(row){return persisted.some(function(current){return current.provider===row.provider&&current.model===row.model;})&&configured.some(function(current){return current.provider===row.provider&&current.model===row.model;});});if(!offers.length)return null;
         return h('div',{className:'vr-field','data-vr-model-benchmark-offer':'1'},h('strong',null,tx('已添加视觉模型 · 是否了解它擅长什么？','Vision model added · discover its strengths?')),h('p',{className:'vr-hint'},tx('测评是可选的，约6次请求；云端模型可能产生API用量。即使跳过也可以正常使用。','Optional, about 6 requests; cloud models may incur API usage. You can skip and use the model normally.')),offers.map(function(row){return h('div',{className:'vr-ia-field-head',key:row.provider+'/'+row.model},h('span',null,row.model),h('button',{type:'button',className:'vr-btn',onClick:function(){openModelOffer(row);}},tx('查看或开始测评','View or start test')),h('button',{type:'button',className:'vr-btn',onClick:function(){dismissModelOffer(row);}},tx('稍后','Later')));}));
       }
       async function save(){if(!scope||typeof scope.set!=='function'||!writable||saving||!dirty||!valid)return;setSaveState({status:'saving'});try{var outcome=await applyPlan(plan);clearLanded(outcome.landedFields||[]);afterLanded(plan,outcome.landedFields||[]);if(outcome.failed){reportFailures(outcome.failures);setSaveState({status:'error',error:tx('部分配置没有写入，未写入的修改已保留。','Some settings were not written; unwritten changes were kept.'),failures:outcome.failures});}else setSaveState({status:'saved'});}catch(error){var failure={field:'settings-plan',operation:'set',reason:'write-error',detail:error&&error.message?error.message:String(error)};reportFailures([failure]);setSaveState({status:'error',error:failure.detail,failures:[failure]});}}
@@ -395,7 +395,6 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
         return h(React.Fragment,null,
           title(tx('识图策略','Vision strategy'),tx('只有想改变识图方式或质量时才需要来这里。','Change these only when you want different vision behavior or quality.')),
           card([
-            toggle('tool',tx('Agent 按需使用识图工具','Let the agent use vision tools on demand'),tx('允许聊天模型根据任务继续细看、OCR、定位、裁剪和比较图片。建议开启。','Lets the chat model inspect, OCR, locate, crop, and compare images as needed. Recommended on.')),
             toggle('structuredVisionBootstrap',tx('深度识图（1+x）','Deep vision (1+x)'),tx('关闭时由模型按需识图；开启后先建立全局视觉证据，再针对任务深入观察，可能增加耗时和模型用量。','Off: the model inspects images on demand. On: establish global evidence, then inspect for the task; this may increase latency and model usage.'))
           ]),
           structured?card([
@@ -414,7 +413,11 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
               ),
               h('p',{className:'vr-hint'},tx('看图深度只决定识图策略，不限制调用次数。','Vision depth chooses the inspection strategy; it does not limit call count.'))
             ),
-            h('div',{className:'vr-field',key:'guidance'},
+          ]):null,
+          h('details',{className:'vr-ia-subcard','data-vr-strategy-expert':'1'},
+            h('summary',{className:'vr-label'},tx('高级识图设置','Advanced vision settings')),
+            card([toggle('tool',tx('Agent 按需使用识图工具','Let the agent use vision tools on demand'),tx('允许聊天模型根据任务继续细看、OCR、定位、裁剪和比较图片。建议开启。','Lets the chat model inspect, OCR, locate, crop, and compare images as needed. Recommended on.')),]),
+            structured?card([h('div',{className:'vr-field',key:'guidance'},
               fieldHead('guidanceOverrides',tx('自定义识图引导','Custom vision guidance')),
               h('p',{className:'vr-hint'},tx('通常无需设置。','Usually unnecessary.')),
               rows.map(function(row,index){return h('div',{className:'vr-chain-row',key:index},
@@ -423,9 +426,8 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
                 h('button',{type:'button',className:'vr-reset',disabled:!writable||saving,onClick:function(){var copy=rows.filter(function(_,i){return i!==index;});setGuidanceDraft(copy.length?copy:[{kind:'',text:''}]);}},tx('移除','Remove'))
               );}),
               h('button',{type:'button',className:'vr-btn',disabled:!writable||saving,onClick:function(){setGuidanceDraft(rows.concat([{kind:'',text:''}]))}},tx('+ 添加自定义引导','+ Add custom guidance'))
-            )
-          ]):null,
-          card([
+            )]):null,
+            card([
             h('div',{className:'vr-field',key:'depth-cap','data-vr-depth-cap':'1'},
               h('div',{className:'vr-ia-toggle-row'},
                 h('div',{className:'vr-ia-grow'},
@@ -452,7 +454,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
                 invalidKeys.includes('visionDepthMaxCalls')?h('p',{className:'vr-failed'},tx('请输入 1–100 之间的整数。','Enter an integer from 1 to 100.')):null
               ):null
             )
-          ])
+          ]))
         );
       }
       function localProviderCard(key,label,defaults,which){var current=Object.assign({},defaults,obj(value(key,{}))),opened=which==='ollama'?open.ollama:open.lmstudio;function update(patch){setValue(key,Object.assign({},current,patch));}function sample(name,min,max){return h('div',{className:'vr-field'},h('span',{className:'vr-label'},name),h('input',{className:'vr-input',type:'number',step:'0.1',min:min,max:max,value:current[name]===undefined?'':current[name],disabled:!writable||saving,onChange:function(event){var patch={};patch[name]=event.target.value===''?undefined:Number(event.target.value);update(patch);}}));}return card([h('div',{className:'vr-ia-backend-head',key:'head'},h('div',null,h('div',{className:'vr-ia-field-head'},h('strong',null,label),override(key)),h('p',{className:'vr-hint'},current.enabled?tx('已启用','Enabled'):tx('未启用','Disabled'))),h('input',{type:'checkbox',checked:current.enabled===true,disabled:!writable||saving,onChange:function(event){update({enabled:event.target.checked});}})),h('div',{className:'vr-field',key:'model'},h('span',{className:'vr-label'},tx('模型','Model')),h('input',{className:'vr-input',value:String(current.model||''),disabled:!writable||saving,onChange:function(event){update({model:event.target.value});}}),key==='localLmStudio'&&invalidKeys.includes(key)?h('p',{className:'vr-failed'},tx('启用 LM Studio 时必须填写真实模型标识。','A real model id is required when LM Studio is enabled.')):null),h('div',{className:'vr-field',key:'url'},h('span',{className:'vr-label'},tx('服务地址','Service URL')),h('input',{className:'vr-input',value:String(current.baseURL||''),disabled:!writable||saving,onChange:function(event){update({baseURL:event.target.value});}})),h('button',{type:'button',className:'vr-btn',onClick:function(){setOpen(Object.assign({},open,which==='ollama'?{ollama:!opened}:{lmstudio:!opened}));}},opened?tx('收起高级连接设置','Hide advanced connection settings'):tx('高级连接设置','Advanced connection settings')),opened?h('div',{className:'vr-ia-subgrid',key:'advanced'},h('div',{className:'vr-field'},h('span',{className:'vr-label'},tx('请求协议','Request protocol')),h('select',{className:'vr-input',value:current.format==='anthropic'?'anthropic':current.format==='lmstudio'?'lmstudio':'openai',disabled:!writable||saving,onChange:function(event){update({format:event.target.value});}},h('option',{value:'openai'},'OpenAI'),h('option',{value:'anthropic'},'Anthropic'),which==='lmstudio'?h('option',{value:'lmstudio'},tx('LM Studio 原生','LM Studio native')):null)),h('div',{className:'vr-field'},h('span',{className:'vr-label'},tx('最大输出 token','Max output tokens')),h('input',{className:'vr-input',type:'number',step:'256',min:'256',max:'32768',value:String(current.maxTokens||4096),disabled:!writable||saving,onChange:function(event){update({maxTokens:Number(event.target.value)});}})),h('div',{className:'vr-field'},h('span',{className:'vr-label'},tx('推理强度','Reasoning effort')),h('select',{className:'vr-input',value:String(current.reasoningEffort||defaults.reasoningEffort||'provider_default'),disabled:!writable||saving||(which==='lmstudio'?current.format!=='lmstudio':current.format==='anthropic'),onChange:function(event){update({reasoningEffort:event.target.value});}},h('option',{value:'provider_default'},tx('服务端默认','Provider default')),h('option',{value:'none'},tx('关闭推理','Disable reasoning')),h('option',{value:'low'},'low'),h('option',{value:'medium'},'medium'),h('option',{value:'high'},'high'),h('option',{value:'max'},'max'))),sample('temperature',0,2),sample('top_p',0,1)):null]);}
