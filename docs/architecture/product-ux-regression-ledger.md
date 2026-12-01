@@ -82,3 +82,7 @@ DSH model addition now opens a native dialog with the authoritative catalog, ini
 ## Actual locale ownership failure (931ccc09)
 
 All four real Host tasks failed on page one: the native presentation decorator overwrote the new client dictionary with legacy copy. Preserve first-page copy whenever the registered dictionary carries the four-page composer visual, in both the owner and its generated activation module; retain compatibility for older dictionaries and the actual composer toggle explanation. Add a behavioral regression against both entry paths. Keep the real Host assertion rather than weakening it.
+
+## Positive picker acceptance gate
+
+The previous capture only checked a no-match search, cancellation and manual configuration. Require native modal focus, Escape focus restoration, actual Host catalog selection, staged dirty state, explicit save, Settings remount readback, editing the saved row, removal and persisted cleanup, plus computed foreground/background differences between actual Host palettes. Missing catalog candidates are an explicit acceptance failure. No benchmark is confirmed or model request deliberately initiated. Update remaining stale logging UI copy assertions.

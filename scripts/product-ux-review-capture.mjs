@@ -33,7 +33,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await cleanHome()
   }
   const initialDark=await page.evaluate(()=>document.body.hasAttribute('data-ds-dark-theme'))
-  const observed=[]
+  const observed=[],pickerColors=[]
   for(const palette of ['light','dark']){
     await setPalette(palette)
     const mode=root.locator('[data-vr-vision-mode-choice="on-demand"]')
@@ -61,15 +61,66 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await general.locator('[data-vr-home-add-dsh]').click()
     const picker=root.locator('[data-vr-model-picker]')
     await picker.waitFor({state:'visible'})
-    await snap(palette+'-dsh-picker',picker)
     const search=picker.locator('[data-vr-model-search]')
     await search.waitFor({state:'visible'})
+    await page.waitForFunction(()=>{const el=document.querySelector('[data-vr-model-picker]');return el?.matches(':modal')&&el.querySelector('[data-vr-model-search]')===document.activeElement;})
+    pickerColors.push(await picker.evaluate(el=>({background:getComputedStyle(el).backgroundColor,foreground:getComputedStyle(el).color})))
+    await snap(palette+'-dsh-picker',picker)
     await search.fill('dvr-no-match-123456')
     assert.equal(await picker.locator('[data-vr-model-search-result]').count(),0)
     await snap(palette+'-dsh-search',picker)
-    await picker.locator('[data-vr-picker-cancel]').click()
+    await page.keyboard.press('Escape')
     await picker.waitFor({state:'hidden'})
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-vr-home-add-dsh]'))
     assert.equal(await root.getAttribute('data-vr-dirty'),'0','cancel picker must not stage settings')
+    await general.locator('[data-vr-home-add-dsh]').click()
+    await picker.waitFor({state:'visible'})
+    // Positive-control actual Host catalog, not a synthetic DOM item. Refuse to mark this path passed if no selectable model exists.
+    const candidate=picker.locator('[data-vr-model-search-result]:enabled').first()
+    await candidate.waitFor({state:'visible',timeout:20000})
+    const provider=await candidate.getAttribute('data-vr-picker-provider'),model=await candidate.getAttribute('data-vr-picker-model')
+    assert.ok(provider&&model,'real Host catalog identity required')
+    await search.fill(model)
+    // Match exact IDs even if different providers expose the same display name.
+    const exact=await picker.locator('[data-vr-model-search-result]:enabled').all()
+    let selected
+    for(const entry of exact){if(await entry.getAttribute('data-vr-picker-provider')===provider&&await entry.getAttribute('data-vr-picker-model')===model){selected=entry;break}}
+    assert.ok(selected,'exact model must survive filtering')
+    await snap(palette+'-dsh-picker-result',picker)
+    await selected.click()
+    await picker.waitFor({state:'hidden'})
+    assert.equal(await root.getAttribute('data-vr-dirty'),'1','selecting must stage, not save')
+    const save=general.locator('.vr-ia-save')
+    assert.equal(await save.isEnabled(),true)
+    await save.click()
+    await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+    await cleanHome()
+    // Leave the settings section and mount again so readback cannot rely on the editor draft.
+    await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
+    await openVisionSettings()
+    await cleanHome()
+    const saved=general.locator('[data-vr-home-benchmark]')
+    let persisted
+    for(const row of await saved.all()){const identity=await row.evaluate(el=>[el.querySelector('[data-vr-model-selection="provider"]')?.value,el.querySelector('[data-vr-model-selection="model"]')?.value]);if(identity[0]===provider&&identity[1]===model){persisted=row;break}}
+    assert.ok(persisted,'saved model must survive Settings remount')
+    await snap(palette+'-saved-model-readback',persisted)
+    await persisted.locator('.vr-ia-model-edit').click()
+    const editorChain=root.locator('#vr-vision-backend-chain')
+    await editorChain.waitFor({state:'visible'})
+    let removeRow
+    for(const row of await editorChain.locator('[data-vr-edit-row]').all()){const ids=await row.evaluate(el=>Array.from(el.querySelectorAll('select,input')).slice(0,2).map(x=>x.value));if(ids[0]===provider&&ids[1]===model){removeRow=row;break}}
+    assert.ok(removeRow,'saved model must open editable row')
+    await snap(palette+'-saved-model-edit',removeRow)
+    await removeRow.getByRole('button',{name:/^(Remove|移除)$/}).click()
+    await general.locator('.vr-ia-save').click()
+    await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+    await cleanHome()
+    await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
+    await openVisionSettings()
+    await cleanHome()
+    const restored=await general.locator('[data-vr-home-benchmark]').evaluateAll(rows=>rows.map(el=>[el.querySelector('[data-vr-model-selection="provider"]')?.value,el.querySelector('[data-vr-model-selection="model"]')?.value]))
+    assert.ok(!restored.some(ids=>ids[0]===provider&&ids[1]===model),'fixture model must be removed after real save/readback')
+    await add.click()
     await general.locator('[data-vr-home-add-dsh]').click()
     await picker.waitFor({state:'visible'})
     await picker.locator('[data-vr-picker-manual]').click()
@@ -104,6 +155,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await cleanHome()
   }
   assert.notEqual(observed[0],observed[1],'actual Host text color must change across palettes')
+  assert.notEqual(pickerColors[0].background,pickerColors[1].background,'picker surface must follow actual Host palette')
+  assert.notEqual(pickerColors[0].foreground,pickerColors[1].foreground,'picker text must follow actual Host palette')
   await setPalette(initialDark?'dark':'light')
   await page.screenshot({path:screenshotPath,fullPage:true,animations:'disabled'})
   console.log('Product UX review: real Host light/dark palettes, onboarding and model-editor captures complete')
