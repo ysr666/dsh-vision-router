@@ -54,3 +54,7 @@ The previous overview collapsed the product story into two text blocks. Restore 
 ## Smart model selection and model-first presentation
 
 Auto is the product default, including profiles with no saved routing mode. Explicit ordered stays ordered; malformed mode values fall back to ordered. Measurement remains independently off by default. Show the toggle even with one or zero sources. Model summaries use DSH-like compact cards with separate edit and test actions; free cloud vision is part of the same list. Direct home benchmarking only mounts a benchmark control after user action, not on initial settings mount. The two vision modes expose separate keyboard/touch-accessible information disclosures and hover titles, without changing the selected mode when inspecting help. Real renderer screenshots and full regression CI are still required.
+
+## Onboarding visual pass
+
+Each page renders localized explanatory visual tiles rather than a single block of prose: text/native model paths, on-demand/deep workflow, three coexisting model sources, and the composer interaction sequence. The progress label precedes the page title. Native settings manual replay returns to the actual overview instead of bypassing it for the settings spotlight. No runtime permission or settings mutation is introduced. Visual tiles are explanatory, not configuration controls.

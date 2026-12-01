@@ -210,7 +210,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
             document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
           }
         }catch(_){}
-        var start=function(){helpers.startVisionSettingsGuide();};
+        var start=function(){if(typeof helpers.showVisionOnboarding==='function')helpers.showVisionOnboarding();else helpers.startVisionSettingsGuide();};
         if(typeof window!=='undefined'&&window&&typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(start);
         else start();
       }

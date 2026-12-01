@@ -166,17 +166,19 @@ openLogFolder,
       quickStartBody: '聊天模型负责思考和回答，识图模型负责看图片。发图片时，在聊天页选择带「+ 自动识图」的模型即可。',
       quickStartLive: '只想更换识图模型？直接修改下面的「识图模型」，不会影响当前聊天模型。',
       quickStartGuide: '重新查看新手引导',
-      onboardingTitle: 'Vision Router 已准备好 🎉',
-      onboardingBody: '第一次使用只需要记住：聊天模型负责回答，识图模型负责看图。跟着下面 3 步设置即可。',
       onboardingStep1Title: '1 · 选择聊天模型',
       onboardingStep1Body: '在聊天页右下角选择你平时使用的模型。需要发图片时，请选择带「+ 自动识图」的版本。',
       onboardingStep2Title: '2 · 选择识图模型',
       onboardingStep2Body: '打开「设置 → Vision Router」，在「识图模型」里选择。它只负责读取图片，不会替换你的聊天模型。',
       onboardingStep3Title: '3 · 设置备用模型',
-      onboardingStep3Body: '可以添加多个识图模型；前一个不可用时会自动尝试下一个。全部失败后，还可以使用内置免费兜底。',
+      onboardingStep3Body: '添加自己的模型，或使用内置免费云端服务。',
       onboardingGuide: '直接体验识图',
       onboardingSetup: '配置自己的模型',
       onboardingBack: '上一步',
+      onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
+      onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
+      onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
+      onboardingVisual4: '👁 开启识图 → 添加图片 → 提问',
       onboardingStep4Title: '开始体验',
       onboardingStep4Body: '测评可选。在聊天输入框旁开启识图，上传图片并提问。',
       onboardingLater: '暂不需要',
@@ -458,17 +460,19 @@ openLogFolder,
       quickStartBody: 'Your chat model handles reasoning and answers; the vision model reads images. When sending images, choose a model marked “+ Auto Vision” in chat.',
       quickStartLive: 'To change only image understanding, edit “Vision model” below. Your current chat model will not change.',
       quickStartGuide: 'Show beginner guide again',
-      onboardingTitle: 'Vision Router is ready 🎉',
-      onboardingBody: 'For first use, remember one thing: the chat model answers, and the vision model reads images. Follow these 3 steps.',
       onboardingStep1Title: '1 · Choose your chat model',
       onboardingStep1Body: 'Choose the model you normally use from the lower-right chat selector. For images, choose its “+ Auto Vision” version.',
       onboardingStep2Title: '2 · Choose the vision model',
       onboardingStep2Body: 'Open Settings → Vision Router and choose it under “Vision model”. It only reads images and does not replace your chat model.',
       onboardingStep3Title: '3 · Add fallback models',
-      onboardingStep3Body: 'Add more than one vision model if you want. If one fails, Vision Router tries the next; the built-in free fallback remains available at the end.',
+      onboardingStep3Body: 'Use your models or the built-in free cloud service.',
       onboardingGuide: 'Try vision now',
       onboardingSetup: 'Set up my models',
       onboardingBack: 'Back',
+      onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
+      onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
+      onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
+      onboardingVisual4: '👁 Enable vision → Attach → Ask',
       onboardingStep4Title: 'Try vision',
       onboardingStep4Body: 'Testing is optional. Enable Vision in the composer, attach an image and ask.',
       onboardingLater: 'Skip for now',
@@ -1522,7 +1526,7 @@ openLogFolder,
       '.vr-onboarding-text{margin:0;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1.65}' +
       '.vr-onboarding-close{position:absolute;top:12px;right:12px;appearance:none;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:22px;line-height:1;cursor:pointer;padding:5px 8px;border-radius:8px}' +
       '.vr-onboarding-close:hover{background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary)}' +
-      '.vr-onboarding-steps{display:flex;flex-direction:column;gap:8px}' +
+      '.vr-onboarding-steps{display:grid;gap:6px}.vr-onboarding-steps>div{padding:12px;border-radius:8px;background:var(--dsw-alias-bg-layer-3);font-weight:600;text-align:center}' +
       '.vr-onboarding-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:2px;flex-wrap:wrap}' +
       '.vr-onboarding-next,.vr-onboarding-primary,.vr-onboarding-secondary{appearance:none;border-radius:9px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 18px}' +
       '.vr-onboarding-next,.vr-onboarding-primary{border:0;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}' +
@@ -2515,7 +2519,8 @@ openLogFolder,
 
       const steps = document.createElement('div')
       steps.className = 'vr-onboarding-steps'
-      steps.setAttribute('aria-live', 'polite')
+      const progress = document.createElement('p')
+      progress.className = 'vr-onboarding-text'
 
       const close = document.createElement('button')
       close.type = 'button'
@@ -2530,8 +2535,7 @@ openLogFolder,
       secondary.type = 'button'
       secondary.className = 'vr-onboarding-secondary'
       secondary.textContent = t('onboardingLater')
-      // #78: Desktop uses a fresh origin after restart. An explicit skip must
-      // persist in the Host profile; the tutorial remains available in Settings.
+      // #78: Persist skip across Desktop restarts.
       secondary.addEventListener('click', () => dismissOnboarding(true))
       const primary = document.createElement('button')
       primary.type = 'button'
@@ -2561,7 +2565,12 @@ openLogFolder,
         dialog.setAttribute('data-vr-onboarding-page', String(page))
         title.textContent = t('onboardingStep' + page + 'Title')
         body.textContent = t('onboardingStep' + page + 'Body')
-        steps.textContent = page + ' / 4'
+        steps.replaceChildren(...t('onboardingVisual' + page).split('|').map(label => {
+          const tile = document.createElement('div')
+          tile.textContent = label
+          return tile
+        }))
+        progress.textContent = page + ' / 4'
         actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [setup, primary]))
         if (focus) title.focus()
       }
@@ -2569,14 +2578,13 @@ openLogFolder,
       next.addEventListener('click', () => { if (page < 4) { page++; renderPage(true) } })
       renderPage(false)
 
-      dialog.append(title, body, steps, close, actions)
+      dialog.append(progress, title, steps, body, close, actions)
       overlay.appendChild(dialog)
       document.body.appendChild(overlay)
       document.addEventListener('keydown', onKeyDown)
       onboardingOverlay = overlay
 
-      // Never steal focus from a field the user has already started using while
-      // an asynchronous settings snapshot resolves. Manual replay may opt in.
+      // Preserve active input focus unless manually replayed.
       const focusWhenSafe = () => {
         const active = document.activeElement
         const pageIdle = !active || active === document.body || active === document.documentElement
@@ -4971,6 +4979,7 @@ openLogFolder,
     exports.guideTransition = guideTransition
     exports.guideState = guideState
     exports.readOnboardingDisposition = readOnboardingDisposition
+    exports.showVisionOnboarding = () => { if (guideTranslator) showOnboarding(guideTranslator, { auto: false, focus: true }) }
     exports.startVisionSettingsGuide = startVisionSettingsGuide
     exports.finishVisionSettingsGuide = finishVisionSettingsGuide
     exports.continueVisionSettingsGuide = continueVisionSettingsGuide
