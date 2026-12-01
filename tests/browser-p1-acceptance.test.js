@@ -103,7 +103,7 @@ test('real Chromium: benchmark controls survive shell documentElement replacemen
   })
 })
 
-test('real Chromium: guide completion persists onboardingSeen and clears active guide state', async () => {
+for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+firstAction+' persists only onboarding and permits replay', async () => {
   const clientSource = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   const activationSource = await readFile(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
 
@@ -121,7 +121,7 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
     await page.addScriptTag({ content: clientSource })
     await page.addScriptTag({ content: activationSource })
 
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (firstAction) => {
       const ReactStub = {
         useState(initial) { return [initial, () => {}] },
         useRef(initial) { return { current: initial } },
@@ -201,9 +201,15 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
       window.localStorage.removeItem('dsh-vision-router:onboarding:model-guide-v2')
       // Exercise the actual explicit skip affordance. It must persist in the
       // Host profile, not just the current browser origin (#78).
-      const prompt = document.querySelector('.vr-onboarding-secondary')
-      if (!prompt) throw new Error('missing first-run skip control')
+      const prompt = document.querySelector(firstAction === 'direct' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
+      if (!prompt) throw new Error('missing first-run control')
       prompt.click()
+      const directStep = bundle.readVisionGuideStep()
+      const beforeCompletion = writes.filter(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen').length
+      if (firstAction === 'direct') {
+        if (directStep !== 'step3') throw new Error('direct path entered settings')
+        bundle.finishVisionSettingsGuide({complete:true})
+      }
       const deadline = Date.now() + 1500
       while (user.onboardingSeen !== true && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 10))
@@ -223,6 +229,8 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
       bundle.finishVisionSettingsGuide({ complete: true })
       return {
         before,
+        directStep,
+        beforeCompletion,
         skipWrites,
         repeatedOverview,
         restartedDisposition,
@@ -232,14 +240,19 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
         localStorageSeen: window.localStorage.getItem('dsh-vision-router:onboarding:model-guide-v2'),
         writes,
       }
-    })
+    }, firstAction)
 
+    if (firstAction === 'direct') {
+      assert.equal(result.directStep, 'step3')
+      assert.equal(result.beforeCompletion, 0)
+    }
     assert.equal(result.before, 'step1')
     assert.equal(result.after, undefined)
     assert.equal(result.onboardingSeen, true)
     assert.equal(result.restartedDisposition, 'seen')
     assert.equal(result.skipWrites, 1)
     assert.equal(result.repeatedOverview, false)
+    assert.ok(result.writes.every(entry => entry[0] !== 'set' || entry[1] === 'onboardingSeen'))
     assert.ok(result.writes.some((entry) => entry[0] === 'set' && entry[1] === 'onboardingSeen' && entry[2] === true))
   })
 })

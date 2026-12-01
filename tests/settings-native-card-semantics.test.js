@@ -501,3 +501,12 @@ test('home local model connection uses the same explicit save transaction', asyn
   const save=findOne(card,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
   save.props.onClick();await new Promise(resolve=>setTimeout(resolve,0));assert.deepEqual([...harness.commits[0].map(item=>item.key)],['localOllama']);
 })
+
+test('first-page add model opens explicit DSH or local source without writing configuration', () => {
+  const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
+  findOne(tree,node=>node.props?.['data-vr-home-add-model']==='1');
+  const add=findOne(tree,node=>node.props?.['data-vr-home-add-dsh']==='1');add.props.onClick();
+  assert.equal(harness.commits.length,0);
+  assert.ok(React.updates.some(([index,fn])=>index===0&&fn({}).general===true));
+  assert.ok(React.updates.some(([index,value])=>index===2&&Array.isArray(value)&&value.length===1&&value[0].provider===''));
+})

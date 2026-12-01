@@ -271,7 +271,7 @@ export const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-ia-status strong{font-size:15px}
 .vr-ia-model-summary{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .vr-ia-model-summary strong{overflow-wrap:anywhere}.vr-ia-model-summary p{margin:3px 0 0;overflow-wrap:anywhere}
-[data-vr-home-model-list]>.vr-ia-actions{margin:10px 0 2px}
+[data-vr-home-model-list] .vr-ia-actions{margin:10px 0 2px}.vr-ia-add-model{margin-top:12px}.vr-ia-add-model>summary{cursor:pointer;font-weight:600;color:var(--dsw-alias-label-primary);padding:6px 0}
 .vr-ia-privacy{padding:10px 0}.vr-ia-privacy>summary{cursor:pointer;color:var(--dsw-alias-label-secondary)}
 .vr-ia-local-test{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.vr-ia-local-test>span{overflow-wrap:anywhere}
 .vr-ia-chain-summary{margin:8px 0 0;font-size:12px;color:var(--dsw-alias-label-secondary)}
