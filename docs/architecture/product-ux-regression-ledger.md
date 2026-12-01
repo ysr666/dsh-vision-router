@@ -38,3 +38,7 @@ with Local & device; remote explicit local opt-out remains a local policy.
 - Exact Web rc.5/alpha.2 and Windows Desktop passed; macOS still running when checked. Run: https://github.com/ysr666/dsh-vision-router/actions/runs/46644935429
 - Bind new-client benchmark consent to authoritative candidate at queue admission and revalidate endpoint and cost at execution; retain old callers.
 - Remaining: inspect real screenshots, distinguish saved/draft state, validate first-run with no model and configured models, keyboard/narrow layouts, long model names; repeat #893 Windows A/B before claiming performance non-regression.
+
+## Model-first home
+
+Display saved DSH model names and enabled Ollama/LM Studio connections from the existing profile without eager directory loading. The editor opens on demand on the same page; local connection settings keep their existing keys but move into the model card transaction. The UI does not claim that local and cloud entries can be arbitrarily reordered across the underlying execution paths. Only configured DSH chain rows support reordering. Free fallback disclosure remains adjacent, and local-only privacy is a separate disclosure. Auto is visible when multiple source groups are available or already selected; advanced preferences remain accessible through model editing.

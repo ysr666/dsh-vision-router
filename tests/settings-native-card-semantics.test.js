@@ -481,3 +481,23 @@ test('OCR default engine is owned by Local and stays independently saveable', as
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.deepEqual([...harness.commits[0].map(item => item.key)], ['ocrEngine'])
 })
+
+
+test('home lists saved DSH and local models without mounting the catalog editor', () => {
+  const React=reactStub(stateValues({cardsOpen:{strategy:true}}));
+  const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'vision-a',fallbacks:[]}],localOllama:{enabled:true,model:'vision-local'}})});
+  const tree=harness.registeredComponent({scope:harness.scope});
+  const list=findOne(tree,node=>node.props?.['data-vr-home-model-list']==='1');
+  assert.match(JSON.stringify(list),/vision-a/);assert.match(JSON.stringify(list),/vision-local/);
+  assert.doesNotMatch(JSON.stringify(tree),/vr-vision-backend-chain/);
+  assert.equal(harness.commits.length,0);
+})
+
+test('home local model connection uses the same explicit save transaction', async()=>{
+  const React=reactStub(stateValues({cardsOpen:{general:true,localModels:true},drafts:{localOllama:{enabled:true,model:'vision-local',baseURL:'http://127.0.0.1:11434/v1'}}}));
+  const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
+  findOne(tree,node=>node.props?.['data-vr-local-model-editor']==='1');
+  const card=findOne(tree,node=>node.props?.['data-vr-settings-card']==='general');
+  const save=findOne(card,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
+  save.props.onClick();await new Promise(resolve=>setTimeout(resolve,0));assert.deepEqual([...harness.commits[0].map(item=>item.key)],['localOllama']);
+})
