@@ -433,8 +433,8 @@ test('Local settings offers PP-OCRv6 removal if owner-installed files are damage
 
 
 test('homepage shows smart routing without loading the model editor and preserves the explicit save boundary', () => {
-  const React = reactStub(stateValues({ cardsOpen: {}, drafts: { routingMode: 'auto' } }))
-  const harness = createHarness(React)
+  const React = reactStub(stateValues({ cardsOpen: {}, drafts: { routingMode: 'ordered' } }))
+  const harness = createHarness(React, { value: baseSettings({ routingMode: 'auto' }) })
   const tree = harness.registeredComponent({ scope: harness.scope })
   findOne(tree, (node) => node.props?.['data-vr-home-routing'] === '1')
   let chain = 0
@@ -464,6 +464,8 @@ test('homepage offers two explicit mutually exclusive vision modes and stages th
   const deep = findOne(tree, (node) => node.props?.['data-vr-vision-mode-choice'] === 'structured')
   assert.equal(onDemand.props.checked, true)
   assert.equal(deep.props.checked, false)
+  findOne(tree, (node) => node.props?.['data-vr-mode-help'] === 'structured')
+  findOne(tree, (node) => node.props?.['data-vr-mode-help'] === 'on-demand')
   deep.props.onChange()
   assert.equal(harness.commits.length, 0)
   const draftUpdate = React.updates.find(([index]) => index === 1)
@@ -509,4 +511,17 @@ test('first-page add model opens explicit DSH or local source without writing co
   assert.equal(harness.commits.length,0);
   assert.ok(React.updates.some(([index,fn])=>index===0&&fn({}).general===true));
   assert.ok(React.updates.some(([index,value])=>index===2&&Array.isArray(value)&&value.length===1&&value[0].provider===''));
+})
+
+
+test('smart selection is visible and enabled without measurements; explicit ordered stays off', () => {
+  for (const [mode, expected] of [[undefined, true], ['ordered', false]]) {
+    const React = reactStub(stateValues({cardsOpen:{}}));
+    const harness = createHarness(React,{value:baseSettings({routingMode:mode})});
+    const tree = harness.registeredComponent({scope:harness.scope});
+    const row=findOne(tree,node=>node.props?.['data-vr-home-routing']==='1');
+    const toggle=findOne(row,node=>node.props?.type==='checkbox');
+    assert.equal(toggle.props.checked,expected);
+    assert.equal(harness.commits.length,0);
+  }
 })

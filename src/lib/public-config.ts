@@ -42,9 +42,9 @@ export function composePublicVisionConfig<T extends Schemastery>(coreConfig: T):
   coreConfig.set('visionDepth', z.union(['fast', 'standard', 'deep', 'custom']).default('standard'))
   coreConfig.set('visionDepthMaxCalls', z.number().step(1).min(0).max(100).default(0))
 
-  // Product semantics: ordered remains the safe default. Auto execution and
-  // background measurement each require explicit live user authority.
-  coreConfig.set('routingMode', z.union(['ordered', 'auto']).default('ordered'))
+  // Smart selection defaults on. Background measurement remains independent
+  // and disabled unless explicitly authorized.
+  coreConfig.set('routingMode', z.union(['ordered', 'auto']).default('auto'))
   coreConfig.set(
     'routingPreference',
     z.union(['balanced', 'quality', 'speed', 'local']).default('balanced'),

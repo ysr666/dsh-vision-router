@@ -90,7 +90,7 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       ready: true,
       writable: writable === true,
       transient: false,
-      mode: allowed(source.routingMode, MODE_VALUES, 'ordered'),
+      mode: source.routingMode === undefined ? 'auto' : allowed(source.routingMode, MODE_VALUES, 'ordered'),
       preference: allowed(source.routingPreference, PREFERENCE_VALUES, 'balanced'),
       background: allowed(source.backgroundBenchmarking, BACKGROUND_VALUES, 'off')
     };

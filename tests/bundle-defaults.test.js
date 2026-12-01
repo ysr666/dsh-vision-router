@@ -79,10 +79,11 @@ test('progressive tools remain an explicit opt-in', () => {
   assert.equal(Config({ progressiveTools: true }).progressiveTools, true)
 })
 
-test('entry contract exposes routing product semantics without enabling auto execution or measurement by default', () => {
+test('entry contract exposes routing product semantics with Auto enabled and measurement disabled by default', () => {
   assert.equal(SETTINGS_CONTRACT_REVISION, 8)
   const defaults = Config({})
-  assert.equal(defaults.routingMode, 'ordered')
+  assert.equal(defaults.routingMode, 'auto')
+  assert.equal(Config({ routingMode: 'ordered' }).routingMode, 'ordered')
   assert.equal(defaults.routingPreference, 'balanced')
   assert.equal(defaults.backgroundBenchmarking, 'off')
   assert.equal(Config({ routingMode: 'auto', routingPreference: 'local' }).routingMode, 'auto')

@@ -18,7 +18,7 @@ routingPreference: balanced | quality | speed | local
 backgroundBenchmarking: off | local-free | all
 ```
 
-`ordered` and `off` are the defaults.
+`auto` and `off` are the defaults. Explicit `ordered` remains supported and preserved; profiles without a stored routing mode inherit Auto. Auto alone does not start measurement.
 
 - `ordered` follows the configured provider/model order.
 - `auto` starts immediately and affects only Router-owned visual tools. It uses

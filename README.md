@@ -344,7 +344,7 @@ Everything is optional; defaults work out of the box. Prefer **Settings → Visi
 
 | Field | Default | Meaning |
 |---|---|---|
-| `routingMode` | `ordered` | `ordered` keeps the configured model-chain order; `auto` delegates prioritization to measured capability evidence. Auto is never enabled by migration |
+| `routingMode` | `auto` | `ordered` keeps the configured model-chain order; `auto` uses measured capability evidence, falling back to configured order without reliable evidence. Explicit `ordered` is preserved |
 | `routingPreference` | `balanced` | Auto preference: `balanced`, `quality`, `speed`, or `local`; changes ordering only among already-authorized candidates |
 | `backgroundBenchmarking` | `off` | background capability profiling authority: `off`, `local-free`, or `all`; enabling Auto does not change it, and authorized background work runs only while Auto is active |
 | `provider` / `model` | `vision-http` / `ovh/Qwen2.5-VL-72B-Instruct` | shorthand **vision backend** route (adapter-backed provider + model that genuinely accepts images) |

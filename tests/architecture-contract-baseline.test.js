@@ -48,7 +48,7 @@ test('public entry remains schema/export only and delegates runtime composition 
 
 test('2.0.x routing and background-authority defaults stay unchanged', async () => {
   const publicConfig = await text('lib/public-config.js')
-  assert.match(publicConfig, /coreConfig\.set\('routingMode', z\.union\(\['ordered', 'auto'\]\)\.default\('ordered'\)\)/)
+  assert.match(publicConfig, /coreConfig\.set\('routingMode', z\.union\(\['ordered', 'auto'\]\)\.default\('auto'\)\)/)
   assert.match(
     publicConfig,
     /z\.union\(\['balanced', 'quality', 'speed', 'local'\]\)\.default\('balanced'\)/,

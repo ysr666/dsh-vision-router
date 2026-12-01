@@ -7,6 +7,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
   var ENDPOINT = '/_dsh/vision-router/capability-benchmark';
   var CHAIN_ROOT = '#vr-vision-backend-chain';
   var ROW_SELECTOR = CHAIN_ROOT + ' .vr-chain-row';
+  var HOME_SELECTOR = '[data-vr-home-benchmark]';
   var CONTROL_ATTR = 'data-vr-capability-control';
   var MODAL_ATTR = 'data-vr-capability-modal';
   var AUTO_INTRO_ATTR = 'data-vr-auto-intro-modal';
@@ -377,7 +378,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     var list=css(document.createElement('div'),{display:'grid',gap:'8px',marginTop:'16px'});
     if(candidate.benchmarkable===true)list.appendChild(modalButton(candidate.measured||isMeasuredTextOnly?text('重新测评','Retest'):text('开始能力测评','Start capability test'),text('约6次请求 · 预计3–8分钟 · 图像理解、文字识别、空间定位、结构化提取、文档理解','About 6 requests · estimated 3–8 min · General, OCR, Grounding, Structured and Document'),'full','primary'));
     panel.appendChild(list);
-    if(candidate.measured){var routingNote=css(document.createElement('p'),{fontSize:'12px',lineHeight:'1.5',opacity:'0.8'});routingNote.textContent=text('多个视觉模型可用时，可在设置首页开启智能模型选择，按已测能力分配任务；仍可随时关闭。','With multiple vision models, enable Smart model selection in Settings to route tasks using measured capabilities; turn it off anytime.');panel.appendChild(routingNote);}
+    if(candidate.measured){var routingNote=css(document.createElement('p'),{fontSize:'12px',lineHeight:'1.5',opacity:'0.8'});routingNote.textContent=text('智能选择默认开启，按已测能力分配任务；可在设置首页随时关闭。','Smart model selection is on by default and uses measured capabilities; turn it off anytime in Settings.');panel.appendChild(routingNote);}
     var noteText=costNote(candidate); if(noteText){var note=css(document.createElement('div'),{fontSize:'11px',opacity:'0.58',marginTop:'12px'});note.textContent=noteText;panel.appendChild(note);}
     var diag=!isMeasuredTextOnly&&candidate.measured&&candidate.measured.groundingDiagnostic;
     if(diag)appendDiagnosticDetails(panel,diag);
@@ -427,7 +428,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     pollTimer=setTimeout(function(){pollTimer=undefined;invalidateSnapshot();void refreshAll(true);},delay);
   }
   async function refreshAll(force){
-    if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;var rows=document.querySelectorAll(ROW_SELECTOR);
+    if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;var rows=document.querySelectorAll(ROW_SELECTOR+', '+HOME_SELECTOR+'[data-vr-home-benchmark-active]');
     if(!rows.length||!Array.prototype.some.call(rows,function(row){return completeSelection(rowSelection(row));})){if(pollTimer!==undefined)clearTimeout(pollTimer);pollTimer=undefined;Array.prototype.forEach.call(rows,removeControl);return;}
     Array.prototype.forEach.call(rows,function(row){if(!completeSelection(rowSelection(row)))removeControl(row);else if(!controlFor(row))makeControl(row);});
     var body;try{body=await fetchSnapshot(force===true);}catch(error){Array.prototype.forEach.call(rows,function(row){var control=controlFor(row);if(control)setStatus(control,text('能力测评服务暂不可用','Capability benchmark unavailable')+': '+String(error&&error.message||error));});return;}
@@ -440,7 +441,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     document.addEventListener('change',function(event){var target=event&&event.target,row=target&&target.closest?target.closest(ROW_SELECTOR):undefined;if(!row)return;invalidateSnapshot();scheduleScan(true);},true);
     document.addEventListener('click',function(event){var target=event&&event.target&&event.target.closest?event.target.closest('.vr-routing-choice[data-value="auto"]'):undefined;if(target)scheduleAutoIntroAfterEnable();},true);
     document.addEventListener('keydown',function(event){if(event&&event.key==='Escape'){closeModal();closeAutoIntro();}});
-    try{window.addEventListener('vision-router:smart-selection-enabled',function(){showAutoIntroOnce();});window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){var control=controlFor(row)||makeControl(row);if(control)void openBenchmarkModal(row,control);return;}}});}catch(_){}
+    try{window.addEventListener('vision-router:smart-selection-enabled',function(){showAutoIntroOnce();});window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR+', '+HOME_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){if(row.hasAttribute&&row.hasAttribute('data-vr-home-benchmark'))row.setAttribute('data-vr-home-benchmark-active','1');var control=controlFor(row)||makeControl(row);if(control){void refreshAll(true);void openBenchmarkModal(row,control);}return;}}});}catch(_){}
     if(typeof MutationObserver==='function'){var observer=new MutationObserver(function(records){for(var i=0;i<records.length;i+=1){var added=records[i]&&records[i].addedNodes,removed=records[i]&&records[i].removedNodes;var changed=Array.prototype.slice.call(added||[]).concat(Array.prototype.slice.call(removed||[]));for(var j=0;j<changed.length;j+=1){if(nodeTouchesChain(changed[j])){scheduleScan(false);return;}}}});observer.observe(document,{childList:true,subtree:true});}
     scheduleScan(true);
   }

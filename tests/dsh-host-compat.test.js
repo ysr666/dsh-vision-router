@@ -412,7 +412,7 @@ test('host settings bridge registers the final entry settings contract including
   assert.equal(registeredConfig({}).visionDepth, 'standard')
   assert.equal(registeredConfig({ visionDepth: 'custom', visionDepthMaxCalls: 7 }).visionDepth, 'custom')
   assert.equal(registeredConfig({ visionDepth: 'custom', visionDepthMaxCalls: 7 }).visionDepthMaxCalls, 7)
-  assert.equal(registeredConfig({}).routingMode, 'ordered')
+  assert.equal(registeredConfig({}).routingMode, 'auto')
   assert.equal(registeredConfig({}).routingPreference, 'balanced')
   assert.equal(registeredConfig({}).backgroundBenchmarking, 'off')
   assert.equal(registeredConfig({ backgroundBenchmarking: 'local-free' }).backgroundBenchmarking, 'local-free')

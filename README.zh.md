@@ -343,7 +343,7 @@ Web profile 现在提供一级 **设置 → Vision Router** 页面。常规页�
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `routingMode` | `ordered` | `ordered` 按配置模型链执行；`auto` 把优先级委托给实测能力证据。升级不会自动开启 Auto |
+| `routingMode` | `auto` | `ordered` 按配置模型链执行；`auto` 根据实测能力调整优先级，无可靠证据时保持配置顺序。保留显式 `ordered` 设置 |
 | `routingPreference` | `balanced` | Auto 偏好：`balanced` / `quality` / `speed` / `local`；只在已授权候选之间改变顺序 |
 | `backgroundBenchmarking` | `off` | 后台能力测评授权：`off` / `local-free` / `all`；开启 Auto 不会改变它，已授权后台任务只在 Auto 激活时运行 |
 | `provider` / `model` | `vision-http` / `ovh/Qwen2.5-VL-72B-Instruct` | 简写视觉后端链路（有适配器且真正支持图片输入的供应商 + 模型） |
