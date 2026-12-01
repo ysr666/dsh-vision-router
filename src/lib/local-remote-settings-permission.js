@@ -247,7 +247,7 @@ export function createLocalRemoteSettingsPermissionClientBoundary(options = {}) 
       var nextValue = snapshot.value && typeof snapshot.value === 'object' && !Array.isArray(snapshot.value)
         ? Object.assign({}, snapshot.value)
         : snapshot.value;
-      if (nextValue && typeof nextValue === 'object') nextValue[FIELD] = overlay.present ? overlay.value : false;
+      if (nextValue && typeof nextValue === 'object') nextValue[FIELD] = overlay.present ? overlay.value : (snapshot.base && Object.prototype.hasOwnProperty.call(snapshot.base, FIELD) ? snapshot.base[FIELD] : true);
       return Object.assign({}, snapshot, {
         user: nextUser,
         value: nextValue,

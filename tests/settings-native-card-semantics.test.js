@@ -303,7 +303,7 @@ test('General card renders the guide completion callout while the guide is on st
     return children.some((child) => child === '完成')
   })
 
-  assert.match(String(title.children), /确认识图模型/)
+  assert.match(String(title.children), /准备开始识图/)
   assert.equal(harness.finishCalls.length, 0)
   done.props.onClick()
   assert.equal(harness.finishCalls.length, 1)

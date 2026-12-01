@@ -191,7 +191,7 @@ openLogFolder,
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
       remoteSettingsDisabledTitle: '远程设置未启用',
-      remoteSettingsDisabledBody: '出于安全考虑，远程修改默认关闭。请先在运行 DSH 的机器上通过回环地址打开「设置 → Vision Router → 高级设置 → 网络」，启用「允许可信 Host 远程修改设置」。',
+      remoteSettingsDisabledBody: '此 Host 的本机配置禁止远程修改。若需恢复，请由设备所有者在本机高级设置中调整。',
       remoteSettingsUnavailableTitle: '远程设置通道不可用',
       remoteSettingsUnavailableBody: '无法连接 Vision Router 的远程设置通道。请确认插件已更新，并且当前远程地址已按 DSH 的方式配置为 trusted host。',
       remoteSettingsRetry: '重试',
@@ -477,7 +477,7 @@ openLogFolder,
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
       remoteSettingsDisabledTitle: 'Remote settings are disabled',
-      remoteSettingsDisabledBody: 'Remote writes are off by default. On the machine running DSH, open the loopback UI and enable “Allow trusted-host remote settings” under Settings → Vision Router → Advanced settings → Network.',
+      remoteSettingsDisabledBody: 'This Host has disabled remote edits locally. The device owner may restore them in local advanced settings.',
       remoteSettingsUnavailableTitle: 'Remote settings channel unavailable',
       remoteSettingsUnavailableBody: 'Vision Router could not reach its scoped remote-settings channel. Update the plugin and make sure this remote address is configured as a DSH trusted host.',
       remoteSettingsRetry: 'Retry',
@@ -1206,7 +1206,7 @@ openLogFolder,
       const unavailable = (options = {}) => publish({
         status: 'unavailable', value: undefined, base: undefined, user: undefined,
         revision: undefined, writable: false, mode: 'remote',
-        remoteDisabled: options.reason === 'permission-disabled',
+        remoteDisabled: options.reason === 'permission-disabled' || options.reason === 'local-policy-disabled',
         remoteReason: options.reason,
         remoteError: options.error,
         remoteErrorCode: options.errorCode,
@@ -2930,7 +2930,7 @@ openLogFolder,
       }
       if (!snapshot || snapshot.status !== 'ready') {
         if (props.surface === 'section' && snapshot && snapshot.mode === 'remote' && snapshot.status === 'unavailable') {
-          const disabled = snapshot.remoteReason === 'permission-disabled'
+          const disabled = snapshot.remoteReason === 'permission-disabled' || snapshot.remoteReason === 'local-policy-disabled'
           const initializing = snapshot.remoteReason === 'namespace-unavailable'
           const proxyMissing = snapshot.remoteErrorCode === 'remote-route-missing'
           const titleKey = initializing

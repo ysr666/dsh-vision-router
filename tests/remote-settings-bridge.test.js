@@ -366,3 +366,29 @@ test('a masked credential URL cannot overwrite stored proxy or HTTP-provider cre
   })
   assert.equal(ordinary.ok, true, 'ordinary prompt text must remain editable')
 })
+
+
+test('supported Host owner access needs no browser acknowledgement and rejects non-owner peers', async () => {
+  const fixture = makeSettings()
+  const handler = createVisionRouterRemoteSettingsHandler(fixture.settings, undefined, { ownerAuthority: true })
+  const owner = { principal: { kind: 'owner' } }
+  const denied = await handler('describe', {}, undefined, { principal: { kind: 'agent' } })
+  assert.equal(denied.value.reason, 'host-owner-required')
+  assert.equal(Object.hasOwn(denied.value, 'view'), false)
+  const missing = await handler('mutate', { expectedRevision: 7, ops: [{ op: 'set', path: ['routing'], value: true }] })
+  assert.equal(missing.value.reason, 'host-owner-required')
+  assert.equal((await handler('describe', {}, undefined, owner)).value.enabled, true)
+  assert.equal(fixture.calls.filter(x => x[0] === 'mutate').length, 0)
+  const result = await handler('mutate', { expectedRevision: 7, ops: [{ op: 'set', path: ['routing'], value: true }] }, undefined, owner)
+  assert.equal(result.value.view.value.routing, true)
+})
+
+test('explicit local opt-out cannot be bypassed by a historical authorize call', async () => {
+  const fixture = makeSettings({ enabled: false })
+  const handler = createVisionRouterRemoteSettingsHandler(fixture.settings, undefined, { ownerAuthority: true })
+  const owner = { principal: { kind: 'owner' } }
+  assert.equal((await handler('describe', {}, undefined, owner)).value.reason, 'local-policy-disabled')
+  assert.equal((await handler('authorize', { acceptedRisk: true }, undefined, owner)).value.reason, 'local-policy-disabled')
+  assert.equal((await handler('mutate', { expectedRevision: 7, ops: [{ op: 'set', path: ['routing'], value: true }] }, undefined, owner)).value.reason, 'local-policy-disabled')
+  assert.equal(fixture.calls.filter(x => x[0] === 'mutate').length, 0)
+})

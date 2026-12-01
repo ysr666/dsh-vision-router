@@ -122,7 +122,7 @@ test('walkthrough step 1 combines the Vision toggle and model selector into one 
 
 test('entry contract always exposes the local remote-settings permission and handshake', () => {
   assert.equal(SETTINGS_CONTRACT_REVISION, 8)
-  assert.equal(Config({}).allowRemoteSettings, false)
+  assert.equal(Config({}).allowRemoteSettings, true)
   assert.equal(Config({ allowRemoteSettings: true }).allowRemoteSettings, true)
   assert.equal(Config({}).settingsContractRevision, 8)
 })

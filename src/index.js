@@ -335,7 +335,7 @@ export const Config = z.object({
   // RPC is opt-in, but once acknowledged it edits the same Host-owned config
   // namespace and schema as the local browser. The permission itself is
   // managed by risk confirmation or local revocation, not ordinary remote writes.
-  allowRemoteSettings: z.boolean().default(false),
+  allowRemoteSettings: z.boolean().default(true),
   // Privacy policy switch: when enabled, Vision Router executes image-model
   // requests only against loopback visual endpoints (Ollama, LM Studio, or
   // custom local HTTP). Saved cloud

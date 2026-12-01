@@ -406,7 +406,7 @@ test('host settings bridge registers the final entry settings contract including
 
   assert.equal(SETTINGS_CONTRACT_REVISION, 8)
   assert.equal(registeredConfig, EntryConfig)
-  assert.equal(registeredConfig({}).allowRemoteSettings, false)
+  assert.equal(registeredConfig({}).allowRemoteSettings, true)
   assert.equal(registeredConfig({ allowRemoteSettings: true }).allowRemoteSettings, true)
   assert.equal(registeredConfig({}).settingsContractRevision, SETTINGS_CONTRACT_REVISION)
   assert.equal(registeredConfig({}).visionDepth, 'standard')

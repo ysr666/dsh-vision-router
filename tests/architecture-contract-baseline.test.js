@@ -57,7 +57,7 @@ test('2.0.x routing and background-authority defaults stay unchanged', async () 
     publicConfig,
     /z\.union\(\['local-free', 'all', 'off'\]\)\.default\('off'\)/,
   )
-  assert.match(publicConfig, /coreConfig\.set\('allowRemoteSettings', z\.boolean\(\)\.default\(false\)\)/)
+  assert.match(publicConfig, /coreConfig\.set\('allowRemoteSettings', z\.boolean\(\)\.default\(true\)\)/)
 })
 
 test('legacy route identity and default provider chain remain compatible', async () => {
