@@ -62,6 +62,12 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     const chain=root.locator('#vr-vision-backend-chain')
     await chain.waitFor({state:'visible'})
     await chain.locator('[data-vr-edit-row]').last().waitFor({state:'visible'})
+    const search=chain.locator('[data-vr-model-search]')
+    await search.waitFor({state:'visible'})
+    await search.fill('dvr-no-match-123456')
+    assert.equal(await chain.locator('[data-vr-model-search-result]').count(),0)
+    await snap(palette+'-dsh-search',chain)
+    await search.fill('')
     await snap(palette+'-dsh-editor',chain)
     const discard=general.locator('.vr-ia-discard')
     if(await discard.count())await discard.click()
@@ -77,6 +83,10 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     const guide=page.locator('.vr-onboarding-dialog')
     for(let i=1;i<=4;i++){
       await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
+      const copy=await guide.innerText()
+      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务[，与]?(?:了解)?数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
+      assert.match(copy,expected,'real Host must show the current four-page copy')
+      if(i===3)assert.match(copy,/云端会上传|发送到互联网|Cloud vision (?:uploads|sends)/,'cloud disclosure must appear on onboarding page three')
       await snap(palette+'-guide-'+i,guide)
       if(i<4)await guide.locator('.vr-onboarding-next').click()
     }

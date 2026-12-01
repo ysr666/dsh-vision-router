@@ -70,3 +70,7 @@ Render measured model strengths on saved home cards via a single coalesced read-
 ## Visual refinement after actual Desktop screenshot review
 
 Previous macOS and Windows screenshots revealed duplicated mode labels, excessive vertical spacing, and screenshots captured with expert disclosure expanded. Compact the top-level layout, use Host palette tokens for progress and switches, keep the add entry unique, focus the exact DSH model row, and open only the selected local backend when editing. Preserve explicit save and provider-order semantics. Do not treat the new implementation as visually accepted until three-platform evidence is available.
+
+## Screenshot-driven correction after e44bff0
+
+Windows and both Web Hosts rendered obsolete onboarding strings even though preview tiles were new. Correct the actual client registration dictionaries, not just the compatibility locale patch; require real Host page-specific text and cloud disclosure in capture. Add a searchable Host-authoritative model picker without creating a second catalog, saving automatically, or removing the manual fallback. Hide redundant routing header and unused status-line space while keeping advanced preferences accessible. Visual acceptance remains pending the new head.

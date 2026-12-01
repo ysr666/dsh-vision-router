@@ -18,7 +18,7 @@ function reactStub(stateValues = []) {
     useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
     useState(initial) {
       const index = stateIndex++
-      const value = index < stateValues.length ? stateValues[index] : initial
+      const value = index in stateValues ? stateValues[index] : initial
       return [value, (next) => { updates.push([index, next]) }]
     },
     useEffect() {},
@@ -546,4 +546,18 @@ test('vision mode remains on the home page and smart routing precedes the model 
 
 test('editing saved DSH model targets its own row, and local edit selects only its backend',()=>{
  const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'a',fallbacks:[]},{provider:'demo',model:'b',fallbacks:[]}],localOllama:{enabled:true,model:'local-a'}})});const tree=harness.registeredComponent({scope:harness.scope});const edits=[];walk(tree,n=>{if(n.props?.className==='vr-btn vr-ia-model-edit')edits.push(n)});assert.equal(edits.length,3);edits[1].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).editIndex===1));edits[2].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).localKey==='localOllama'));assert.equal(harness.commits.length,0);
+});
+
+test('catalog search picks an exact Host model into the selected draft row without committing',()=>{
+ const state=stateValues({cardsOpen:{general:true,editIndex:0}});
+ state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'qwen-vision'},{id:'other'}]},{id:'second',name:'Second',models:[{id:'qwen-vision'}]}],failures:[]};
+ state[17]='demo qwen';
+ const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ findOne(tree,n=>n.props?.['data-vr-model-search']==='1');
+ const result=findOne(tree,n=>n.props?.['data-vr-model-search-result']==='1');
+ result.props.onClick();
+ const change=React.updates.find(([index,value])=>index===2&&Array.isArray(value));
+ assert.equal(change[1][0].provider,'demo');assert.equal(change[1][0].model,'qwen-vision');
+ assert.equal(harness.commits.length,0);
 });
