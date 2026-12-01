@@ -341,6 +341,10 @@ export const Config = z.object({
   // rows remain intact but inactive, so disabling the policy restores the
   // previous routing chain without destructive settings rewrites.
   localOnlyVision: z.boolean().default(false),
+  // Whether a fresh session starts with the composer "Vision" toggle ON.
+  // Off by default keeps the historical per-session opt-in behaviour. An
+  // explicit per-session choice (including OFF) always wins over this default.
+  visionOnByDefault: z.boolean().default(false),
   freeFallback: z.boolean().default(true),
   // 云端免费优先：开启后，云端后端先尝试内置 OVH 免费模型（免注册、免
   // API Key），付费 httpProviders 仅在免费模型全部失败后作为兜底，尽量把

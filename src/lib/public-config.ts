@@ -3,7 +3,7 @@ import z from '@deepseek-ai/schemastery'
 // Increment whenever the browser-visible settings contract gains a field whose
 // absence changes write semantics. The resolved schema also publishes this as
 // a read-only-by-convention handshake for browser/Host compatibility checks.
-export const SETTINGS_CONTRACT_REVISION = 8 as const
+export const SETTINGS_CONTRACT_REVISION = 9 as const
 
 /**
  * Compose DVR's public product settings onto the mature Core schema.
@@ -19,6 +19,10 @@ export function composePublicVisionConfig<T extends Schemastery>(coreConfig: T):
   }
 
   coreConfig.set('progressiveTools', z.boolean().default(false))
+  // Whether a fresh session starts with the composer "Vision" toggle ON.
+  // Off by default keeps the historical per-session opt-in behaviour. An
+  // explicit per-session choice (including OFF) always wins over this default.
+  coreConfig.set('visionOnByDefault', z.boolean().default(false))
   // Issue #865 phase D: opt-in until exact Host history/admission and cold-resume
   // contracts prove append-only image evidence preserves visual quality.
   coreConfig.set('stableImageHistory', z.boolean().default(false))

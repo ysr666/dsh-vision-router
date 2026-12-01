@@ -24,6 +24,7 @@ export type SessionVisionModeReason =
   | 'session-policy'
   | 'unverified-session-policy'
   | 'vision-router-route'
+  | 'default-on'
   | 'ordinary-route'
   | 'unknown-route'
 
@@ -266,7 +267,15 @@ export function resolveSessionVisionModeAuthority(
   const config = liveConfig(ctx, fallbackConfig)
   const routeEnabled = routeOwnedByVisionRouter(ctx, route, config, options.visionPolicy)
   const unverified = options.sessionPolicy === UNVERIFIED_SESSION_VISION_POLICY
-  const enabled = unverified ? false : sessionPolicy?.enabled ?? routeEnabled
+  // An explicit per-session policy (including an explicit OFF) always wins.
+  // visionOnByDefault only fills the no-policy slot that otherwise falls back
+  // to route ownership. It stays fail-closed for unverified policy reads and
+  // never grants vision when the tool surface is disabled.
+  const defaultOn = !unverified
+    && sessionPolicy === undefined
+    && config.visionOnByDefault === true
+    && config.tool !== false
+  const enabled = unverified ? false : sessionPolicy?.enabled ?? (routeEnabled || defaultOn)
   return Object.freeze({
     enabled,
     route: route ? Object.freeze({ ...route }) : undefined,
@@ -274,9 +283,11 @@ export function resolveSessionVisionModeAuthority(
       ? 'session-policy'
       : routeEnabled
         ? 'vision-router-route'
-        : route
-          ? 'ordinary-route'
-          : 'unknown-route',
+        : defaultOn
+          ? 'default-on'
+          : route
+            ? 'ordinary-route'
+            : 'unknown-route',
     ...(options.turn === undefined ? {} : { turn: options.turn }),
   })
 }

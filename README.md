@@ -197,6 +197,8 @@ When you need image input, explicitly click **“👁 Vision”** beside the com
 - turning it off switches back to the same ordinary model; choosing a different ordinary model turns Vision off;
 - changing only reasoning effort keeps Vision on.
 
+If you want **Vision on from the start of every new session**, enable **"Vision on by default"** (`visionOnByDefault`, off by default to preserve the original opt-in behaviour) under **Settings → Vision Router → General**. When enabled, new sessions that have no explicit vision choice start with `👁 Vision ✓`; turning Vision **off** explicitly in a session still overrides the default, and unverified/untrusted session policies remain fail-closed. The setting only affects the initial state of new sessions and never overrides a choice you already made in an existing session.
+
 > [!IMPORTANT]
 > **Pasting or uploading an image does not enable Vision automatically. Before sending an image, make sure the control shows `👁 Vision ✓`.**
 >
