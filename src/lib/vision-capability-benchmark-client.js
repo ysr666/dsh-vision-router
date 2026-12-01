@@ -329,7 +329,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
   function costNote(candidate){
     var continueText=text('测评开始后可关闭设置页面，任务会在DSH中继续；稍后回来可查看结果。','After the benchmark starts, you may close the Settings page; the task continues in DSH and results will be available when you return.');
     if(!candidate||candidate.cloudCostWarning!==true)return continueText;
-    return continueText+' '+text('云端测评会发送生成的测试图片，快速约3次、完整约6次，可能产生API费用。','Cloud benchmarks send generated test images: about 3 requests for quick and 6 for full, which may incur API charges.');
+    return continueText+' '+text('云端测评会发送生成的测试图片，约6次请求，可能产生API费用。','Cloud benchmarks send generated test images: about 6 requests, which may incur API charges.');
   }
 
   async function openBenchmarkModal(row,control){
@@ -347,15 +347,14 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if(isMeasuredTextOnly){var verdict=css(document.createElement('div'),{marginTop:'16px',opacity:'0.78'});verdict.textContent=text('此前已实测：该精确模型调用拒绝图片。后台不会继续消耗请求；你仍可在这里主动重新测评。','Previously measured: this exact model call rejected image input. Background profiling is stopped, but you can explicitly benchmark again here.');panel.appendChild(verdict);}
     else if(candidate.measured)appendMeasuredDetails(panel,candidate.measured); else { var empty=css(document.createElement('div'),{marginTop:'16px',opacity:'0.72'}); empty.textContent=candidate.imageCapability==='text-only'?text('Host当前将此模型标记为仅文本；该标签只作提示，本次测评仍会实际发送图片验证。','Host currently marks this model text-only; the label is advisory and this benchmark will still send images to verify it.'):text('尚未测评。Auto不会根据模型名称推断能力，暂时保持你的设置顺序。','Not benchmarked. Auto will not infer capability from the model name and keeps your configured order for now.');panel.appendChild(empty); }
     var list=css(document.createElement('div'),{display:'grid',gap:'8px',marginTop:'16px'});
-    list.appendChild(modalButton(candidate.measured||isMeasuredTextOnly?text('快速重测','Quick retest'):text('快速测评','Quick benchmark'),text('约3次请求 · 预计1–3分钟 · OCR + 通用','About 3 requests · estimated 1–3 min · OCR + General'),'quick','primary'));
-    list.appendChild(modalButton(candidate.measured||isMeasuredTextOnly?text('完整重测','Full retest'):text('完整测评','Full benchmark'),text('约6次请求 · 预计3–8分钟 · 结构化 + OCR + 文档 + 定位 + 通用','About 6 requests · estimated 3–8 min · Structured + OCR + Document + Grounding + General'),'full'));
+    list.appendChild(modalButton(candidate.measured||isMeasuredTextOnly?text('重新测评','Retest'):text('开始能力测评','Start capability test'),text('约6次请求 · 预计3–8分钟 · 图像理解、文字识别、空间定位、结构化提取、文档理解','About 6 requests · estimated 3–8 min · General, OCR, Grounding, Structured and Document'),'full','primary'));
     panel.appendChild(list);
     var noteText=costNote(candidate); if(noteText){var note=css(document.createElement('div'),{fontSize:'11px',opacity:'0.58',marginTop:'12px'});note.textContent=noteText;panel.appendChild(note);}
     var diag=!isMeasuredTextOnly&&candidate.measured&&candidate.measured.groundingDiagnostic;
     if(diag)appendDiagnosticDetails(panel,diag);
     overlay.appendChild(panel);document.body.appendChild(overlay);
     overlay.addEventListener('click',function(event){if(event.target===overlay)closeModal();});
-    panel.addEventListener('click',function(event){var target=event&&event.target, button=target&&target.closest?target.closest('[data-modal-action]'):undefined;if(!button||!panel.contains(button))return;var action=button.dataset.modalAction;closeModal();var force=candidate.imageCapability==='text-only';if(action==='full')return void enqueue(row,control,'full',force);return void enqueue(row,control,'quick',force);});
+    panel.addEventListener('click',function(event){var target=event&&event.target, button=target&&target.closest?target.closest('[data-modal-action]'):undefined;if(!button||!panel.contains(button))return;var action=button.dataset.modalAction;closeModal();var force=candidate.imageCapability==='text-only';if(action==='full')return void enqueue(row,control,'full',force);});
   }
 
   async function enqueue(row,control,mode,force){

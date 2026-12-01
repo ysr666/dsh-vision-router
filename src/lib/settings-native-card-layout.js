@@ -22,7 +22,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
   next = replaceRequired(
     next,
     "      var pagePair=React.useState('general'),page=pagePair[0],setPage=pagePair[1];",
-    `      var cardsPair=React.useState({}),cardsOpen=cardsPair[0],setCardsOpen=cardsPair[1];
+    `      var cardsPair=React.useState({strategy:true}),cardsOpen=cardsPair[0],setCardsOpen=cardsPair[1];
       var dataCardsOpen=!!(cardsOpen.general||cardsOpen.advanced||cardsOpen.diagnostics);
       React.useEffect(function(){
         try{
@@ -71,7 +71,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
   next = replaceRequired(
     next,
     "card([h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},",
-    `card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('最后 · 确认识图模型','Final · Confirm the vision model')),h('p',{className:'vr-guide-callout-body'},tx('这里的识图模型会从上到下依次尝试。备用模型完全可选；全部失败时仍可使用内置免费兜底。确认后保存即可。','Vision models are tried from top to bottom. Fallback models are optional, and the built-in free fallback remains available at the end. Save when ready.')),h('button',{type:'button',className:'vr-btn vr-btn-save',onClick:function(){try{if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('完成','Done'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},`,
+    `card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('最后 · 确认识图模型','Final · Confirm the vision model')),h('p',{className:'vr-guide-callout-body'},tx('无需注册或添加模型即可使用内置免费兜底，但图片及提示词可能发送到云端。也可以添加自己的视觉模型或启用仅本地视觉。保存后可选择模型测评；测评和智能选择均为可选。','The built-in free fallback needs no account or added model, but images and prompts may go to the cloud. You may add your own model or enable Local-only vision. After saving, model benchmarking and smart selection are optional.')),h('button',{type:'button',className:'vr-btn vr-btn-save',onClick:function(){try{if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('完成','Done'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},`,
     'guide completion callout',
   )
 
@@ -168,8 +168,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       return h('div',{className:'vr-settings-ia-root','data-vr-settings-ia':'1'},snapshot.writable!==true?h('div',{className:'vr-ia-readonly'},tx('当前设置提供方只读。','The current settings provider is read-only.')):null,h('div',{className:'vr-ia-shell'},h('nav',{className:'vr-ia-nav','aria-label':tx('Vision Router 设置分类','Vision Router settings categories')},pages.map(function(item){return h('button',{type:'button',key:item[0],className:'vr-ia-nav-item'+(page===item[0]?' vr-ia-nav-active':''),onClick:function(){setPage(item[0]);}},item[1]);})),h('main',{className:'vr-ia-main'},content)),dirty?h('div',{className:'vr-ia-savebar'},h('span',{className:valid?'vr-hint':'vr-failed'},valid?tx('有未保存的修改','Unsaved changes'):tx('有设置值不完整或超出允许范围','Some settings are incomplete or outside the allowed range')),h('div',{className:'vr-ia-save-actions'},h('button',{type:'button',className:'vr-btn',disabled:saving,onClick:discard},tx('放弃','Discard')),h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:!valid||!writable||saving,onClick:function(){void save();}},saving?tx('保存中…','Saving…'):tx('保存','Save')))):saveState.status==='saved'?h('div',{className:'vr-ia-toast'},tx('已保存','Saved')):saveState.status==='error'?h('div',{className:'vr-ia-toast vr-failed'},tx('保存失败：','Save failed: ')+String(saveState.error||'unknown')):actionState.status==='copied'?h('div',{className:'vr-ia-toast'},tx('诊断信息已复制','Diagnostics copied')):null);`
 
   const newRender = `      var pages=[
-        ['general',tx('常规','General'),tx('识图模型、顺序和内置免费兜底','Vision models, ordering, and built-in free fallback')],
-        ['strategy',tx('识图策略','Vision strategy'),tx('工具调用、结构化预识别与看图深度','Tool use, structured pre-scan, and vision depth')],
+        ['strategy',tx('识图方式','Vision mode'),tx('按需识图或深度识图（1+x）','On-demand or deep vision (1+x)')],
+        ['general',tx('视觉模型与隐私','Vision models & privacy'),tx('添加模型、智能选择、内置免费兜底及数据流向','Add models, smart selection, free fallback and data flow')],
         ['local',tx('本地与设备','Local & device'),tx('Ollama、LM Studio 和桌面截图','Ollama, LM Studio, and desktop capture')],
         ['advanced',tx('高级','Advanced'),tx('性能、路由、网络与兼容设置','Performance, routing, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
@@ -220,7 +220,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         h('div',{className:'vr-ia-page-head'},
           h('div',null,
             h('h2',{className:'vr-ia-page-title'},'Vision Router'),
-            h('p',{className:'vr-hint'},tx('展开需要修改的设置卡片；多张卡可以同时保持展开。','Open the settings cards you need; multiple cards can stay expanded.'))
+            h('p',{className:'vr-hint'},tx('选择适合你的识图方式；需要时再配置视觉模型或高级选项。','Choose how to inspect images; configure vision models or advanced options only when needed.'))
           ),
           h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('重新查看新手引导','Show beginner guide again'))
         ),

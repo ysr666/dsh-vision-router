@@ -54,11 +54,11 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       quickStartBody:'聊天模型在聊天页选择；需要看图时点击输入框旁的「👁 识图」。这里仅设置负责读取图片的模型。',
       onboardingBody:'第一次使用只需要记住：聊天模型在聊天页选择，需要看图时点击「👁 识图」；这里设置负责读取图片的模型。',
       onboardingStep1Body:'在聊天页选择你平时使用的聊天模型。需要看图时点击输入框旁的「👁 识图」，不用寻找「+ 自动识图」模型。',
-      onboardingStep2Body:'打开「设置 → Vision Router → 常规」，选择负责读取图片的模型；也可以直接使用内置免费兜底。',
+      onboardingStep2Body:'打开「设置 → Vision Router → 视觉模型与隐私」，选择负责读取图片的模型；也可以直接使用内置免费兜底。',
       onboardingStep3Title:'3 · 备用识图模型（可选）',
       onboardingStep3Body:'只有需要更高可用性时才添加备用模型；前一个失败时会自动尝试下一个，最后还可以使用内置免费兜底。',
       guideStep1Body:'聊天页输入框旁的模型选择器和「👁 识图」已经高亮。选择你平时使用的聊天模型；需要看图时点击「👁 识图」。选好后点击「下一步」。',
-      guidePromptNavBody:'在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入），然后停留在「常规」页选择识图模型。',
+      guidePromptNavBody:'在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入），然后展开「视觉模型与隐私」，可直接保留内置免费服务或添加自己的模型。',
       guideChainTitle:'最后 · 确认识图模型',
       guideChainBody:'这里的识图模型会从上到下依次尝试。备用模型完全可选；全部失败时仍可使用内置免费兜底。确认后保存即可。'
     });
@@ -67,11 +67,11 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       quickStartBody:'Choose your chat model in the composer. When an image needs inspection, use the “👁 Vision” control beside the input. This page only chooses the models that read images.',
       onboardingBody:'For first use, remember: choose the chat model in chat, use “👁 Vision” when an image needs inspection, and choose the image-reading model here.',
       onboardingStep1Body:'Choose the chat model you normally use. When an image needs inspection, use the “👁 Vision” control beside the input; you do not need to look for a “+ Auto Vision” model.',
-      onboardingStep2Body:'Open Settings → Vision Router → General and choose the model that reads images, or keep using the built-in free fallback.',
+      onboardingStep2Body:'Open Settings → Vision Router → Vision models & privacy and choose the model that reads images, or keep using the built-in free fallback.',
       onboardingStep3Title:'3 · Add fallback vision models (optional)',
       onboardingStep3Body:'Add fallbacks only when you want extra availability. If one fails, Vision Router tries the next and can still finish with the built-in free fallback.',
       guideStep1Body:'The chat-model selector and “👁 Vision” control beside the input are highlighted. Choose your normal chat model and use “👁 Vision” when an image needs inspection. Click Next when ready.',
-      guidePromptNavBody:'Click the highlighted Vision Router entry in Settings (or press Next), then stay on General to choose the vision model.',
+      guidePromptNavBody:'Click the highlighted Vision Router entry in Settings (or press Next), then expand Vision models & privacy to keep the built-in service or add your own model.',
       guideChainTitle:'Final · Confirm the vision model',
       guideChainBody:'Vision models are tried from top to bottom. Fallback models are optional, and the built-in free fallback remains available at the end. Save when ready.'
     });
@@ -315,9 +315,9 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
         var expanded=egressDismissed!==true;
         return h('div',{className:'vr-field',key:'egress','data-vr-egress-notice':expanded?'visible':'dismissed'},
           h('p',{className:expanded?'vr-failed':'vr-hint'},expanded?egressInstructions(local):
-            tx('云端识图可能上传图片。','Cloud vision may upload images.')),
+            tx('内置免费兜底及其他云端视觉服务会上传图片、裁剪内容和相关提示词；免费不等于离线。','The free fallback and other cloud vision services upload images, crops and relevant prompts; free does not mean offline.')),
           h('button',{type:'button',className:'vr-btn',onClick:function(){saveNoticeDisplay(expanded);}},
-            expanded?tx('不再提醒','Do not remind again'):tx('查看如何关闭出网','How to stop uploads')));
+            expanded?tx('收起详细说明','Collapse details'):tx('查看数据流向与如何关闭出网','View data flow and how to stop uploads')));
       }
       function generalPage(){
         var rows=chainRows(),configured=rows.filter(function(row){return row&&row.provider&&row.model;});
@@ -365,7 +365,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
           entry.row.model+'：'+readinessHint(entry)),advancedReadinessHelp(entry));}),
         !localOnly&&(caps.status==='ready'||caps.status==='error')&&readiness.some(function(entry){return entry.state==='text-only'||entry.state==='unknown';})?
           h('button',{type:'button',className:'vr-btn',onClick:invalidateCatalog},tx('重新检测','Recheck')):null,
-        h('button',{type:'button',className:'vr-btn',disabled:!writable||saving,onClick:function(){setChainDraft(rows.concat([{provider:'',model:'',fallbacks:[]}]))}},tx('+ 添加备用识图模型','+ Add fallback vision model'))),toggle('freeFallback',tx('内置免费兜底','Built-in free fallback'),activeLocalOnly?tx('仅本地视觉开启时，OVH 免费兜底由运行时强制禁用；这里保留原设置，关闭仅本地视觉后可恢复。','The OVH fallback is runtime-blocked while Local-only vision is enabled. Its saved value is preserved and becomes active again when Local-only vision is turned off.'):tx('这是远程 OVHcloud 服务；前面的模型都失败后会上传图片并自动尝试，无需 API Key。','This is a remote OVHcloud service. After earlier models fail, it uploads the image and tries automatically; no API key is required.'),localOnly)]));}
+        h('button',{type:'button',className:'vr-btn',disabled:!writable||saving,onClick:function(){setChainDraft(rows.concat([{provider:'',model:'',fallbacks:[]}]))}},tx('+ 添加视觉模型','+ Add vision model'))),toggle('freeFallback',tx('内置免费兜底','Built-in free fallback'),activeLocalOnly?tx('仅本地视觉开启时，OVH 免费兜底由运行时强制禁用；这里保留原设置，关闭仅本地视觉后可恢复。','The OVH fallback is runtime-blocked while Local-only vision is enabled. Its saved value is preserved and becomes active again when Local-only vision is turned off.'):tx('这是远程 OVHcloud 服务；前面的模型都失败后会上传图片并自动尝试，无需 API Key。','This is a remote OVHcloud service. After earlier models fail, it uploads the image and tries automatically; no API key is required.'),localOnly)]));}
       function strategyPage(){
         var structured=toggleValue('structuredVisionBootstrap',false);
         var rawDepth=String(value('visionDepth','standard')||'standard');
@@ -380,7 +380,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
           title(tx('识图策略','Vision strategy'),tx('只有想改变识图方式或质量时才需要来这里。','Change these only when you want different vision behavior or quality.')),
           card([
             toggle('tool',tx('Agent 按需使用识图工具','Let the agent use vision tools on demand'),tx('允许聊天模型根据任务继续细看、OCR、定位、裁剪和比较图片。建议开启。','Lets the chat model inspect, OCR, locate, crop, and compare images as needed. Recommended on.')),
-            toggle('structuredVisionBootstrap',tx('结构化预识别（1+x）','Structured pre-scan (1+x)'),tx('先获取一次全局视觉基线，再针对当前任务继续取证。','Gets a global visual baseline first, then gathers task-specific evidence.'))
+            toggle('structuredVisionBootstrap',tx('深度识图（1+x）','Deep vision (1+x)'),tx('关闭时由模型按需识图；开启后先建立全局视觉证据，再针对任务深入观察，可能增加耗时和模型用量。','Off: the model inspects images on demand. On: establish global evidence, then inspect for the task; this may increase latency and model usage.'))
           ]),
           structured?card([
             h('div',{className:'vr-field',key:'depth'},
