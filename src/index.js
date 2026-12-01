@@ -143,6 +143,7 @@ import {
   callAnthropicCompatible,
 } from './lib/catalog-corrections.js'
 import { providerTransportFor } from './lib/live-model-discovery.js'
+import { resolveChannelProviderCredential } from './lib/provider-credential-resolution.js'
 import { getOfficialDeepSeekCatalog } from './lib/official-deepseek-catalog.js'
 import {
   classifyVisionFailure,
@@ -1767,37 +1768,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     openCodeSessionAffinityHeaderForUrl(baseURL, sessionId)
   }
 
-  const resolveChannelApiKey = async (plan) => {
-    const ref = plan && plan.transport && plan.transport.apiKeyEnv
-    if (typeof ref === 'string' && ref !== '') {
-      try {
-        const credentials = ctx.get('credentials')
-        if (credentials !== undefined) {
-          const hit = await credentials.resolve(ref)
-          if (hit && typeof hit.value === 'string' && hit.value.length > 0) return hit.value
-        }
-      } catch {
-        /* fall through to the ambient environment */
-      }
-      if (typeof process !== 'undefined' && process.env && typeof process.env[ref] === 'string') {
-        return process.env[ref]
-      }
-    }
-    // Catalog routes may use provider-native environment discovery and
-    // therefore carry no explicit Harness credential reference.
-    try {
-      const auth = plan && plan.resolvedProfile && plan.resolvedProfile.piProvider
-        && plan.resolvedProfile.piProvider.auth && plan.resolvedProfile.piProvider.auth.apiKey
-      if (auth && typeof auth.resolve === 'function') {
-        const hit = await auth.resolve({ credential: undefined })
-        const value = hit && hit.auth && hit.auth.apiKey
-        if (typeof value === 'string' && value.length > 0) return value
-      }
-    } catch {
-      /* unavailable native auth */
-    }
-    return undefined
-  }
+  const resolveChannelApiKey = (plan) => resolveChannelProviderCredential(ctx, plan)
   const directChannelVisionAnswer = async (provider, model, blocks, instruction, options = {}) => {
     const plan = channelBridgePlan(provider, model)
     if (!plan.ok) throw new Error(`vision bridge unavailable: ${plan.reason}`)
