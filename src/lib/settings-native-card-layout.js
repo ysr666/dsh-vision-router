@@ -190,13 +190,13 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
           (opened||id==='general')?h('div',{className:'vr-ia-plugin-card-body'},
             snapshot.writable!==true?h('p',{className:'vr-ia-card-readonly',role:'status'},tx('当前设置提供方只读。','The current settings provider is read-only.')):null,
             pageContent(id,opened),
-            (id==='diagnostics'||(!opened&&!pending))?null:h('div',{className:'vr-ia-card-footer'},
+            (id==='diagnostics'||(!pending&&pageState.status==='idle'))?null:h('div',{className:'vr-ia-card-footer'},
               pageState.status==='error'?h('p',{className:'vr-failed',role:'status'},tx('保存失败：','Save failed: ')+String(pageState.error||'unknown'))
                 :pending?h('span',{className:cardValid?'vr-hint':'vr-failed'},cardValid?tx('有未保存的修改','Unsaved changes'):tx('当前卡片有设置值不完整或超出允许范围','This card has incomplete or out-of-range settings'))
                 :h('span',{className:'vr-hint'},pageState.status==='saved'?tx('已保存','Saved'):''),
               h('div',{className:'vr-ia-save-actions'},
-                h('button',{type:'button',className:'vr-btn vr-ia-discard',disabled:!pending||saving,onClick:function(){discardPage(id);}},tx('放弃','Discard')),
-                h('button',{type:'button',className:'vr-btn vr-btn-save vr-ia-save',disabled:!pending||!cardValid||!writable||saving,onClick:function(){void savePage(id);}},pageState.status==='saving'?tx('保存中…','Saving…'):tx('保存','Save'))
+                pending?h('button',{type:'button',className:'vr-btn vr-ia-discard',disabled:!pending||saving,onClick:function(){discardPage(id);}},tx('放弃','Discard')):null,
+                pending?h('button',{type:'button',className:'vr-btn vr-btn-save vr-ia-save',disabled:!pending||!cardValid||!writable||saving,onClick:function(){void savePage(id);}},pageState.status==='saving'?tx('保存中…','Saving…'):tx('保存','Save')):null
               )
             )
           ):null
@@ -281,7 +281,11 @@ export const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-ia-manual{display:flex;flex-direction:column;gap:7px;margin-top:10px}
 .vr-ia-code{display:block;overflow:auto;white-space:pre;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px}
 .vr-settings-ia-root .vr-chain-row{align-items:center}
-.vr-settings-ia-root .vr-field{margin-bottom:10px}
+ .vr-settings-ia-root .vr-field{margin-bottom:10px}
+.vr-settings-ia-root [data-vr-model-benchmark-offer]{padding:12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3)}
+.vr-settings-ia-root [data-vr-model-benchmark-offer] .vr-ia-field-head{flex-wrap:wrap;justify-content:flex-start}.vr-settings-ia-root [data-vr-model-benchmark-offer] .vr-ia-field-head>span{flex:1;min-width:120px;overflow-wrap:anywhere}
+.vr-settings-ia-root [data-vr-strategy-expert]>summary{cursor:pointer;min-height:32px;padding:6px 0}.vr-settings-ia-root [data-vr-strategy-expert]>summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary)}
+.vr-settings-ia-root [data-vr-egress-notice]{padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px}.vr-settings-ia-root [data-vr-egress-notice] p{margin:0 0 8px;line-height:1.6}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}
 `
 

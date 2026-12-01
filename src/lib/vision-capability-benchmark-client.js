@@ -52,7 +52,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
   }
 
   function rowSelection(row){
-    var selects = row && row.querySelectorAll ? row.querySelectorAll('select') : [];
+    var selects = row && row.querySelectorAll ? row.querySelectorAll('select, input[data-vr-model-selection]') : [];
     return {
       provider: selects[0] && typeof selects[0].value === 'string' ? selects[0].value.trim() : '',
       model: selects[1] && typeof selects[1].value === 'string' ? selects[1].value.trim() : ''
@@ -79,8 +79,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     return background&&typeof background==='object'?background:undefined;
   }
   function modeText(mode){
-    if (mode === 'full') return text('完整测评', 'Full benchmark');
-    return text('快速测评', 'Quick benchmark');
+    return mode === 'full' ? text('能力测评', 'Capability test') : text('历史测评任务', 'Legacy test');
   }
   function seconds(ms){
     var n = Number(ms); if (!Number.isFinite(n) || n < 0) return '';
@@ -97,7 +96,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if (Array.isArray(measured.measuredAxes)) return SCORE_ORDER.filter(function(a){ return measured.measuredAxes.indexOf(a) >= 0; });
     if (Array.isArray(measured.coverage)) return SCORE_ORDER.filter(function(a){ return measured.coverage.indexOf(a) >= 0; });
     var scores = measured.scores || {};
-    return SCORE_ORDER.filter(function(a){ return Number.isFinite(Number(scores[a])); });
+    return SCORE_ORDER.filter(function(a){ return typeof scores[a]==='number' && Number.isFinite(scores[a]); });
   }
   function coverageText(measured){
     var items = coverageOf(measured); return items.length ? items.map(axisLabel).join(' / ') : text('无已测能力', 'No measured axes');
@@ -162,7 +161,14 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if(control.dataset[key]!==next)control.dataset[key]=next;
   }
 
+  function setProgress(control,completed,total){
+    var p=control&&control.querySelector('[data-vr-capability-progress]');if(!p)return;
+    var valid=Number.isFinite(Number(total))&&Number(total)>0;
+    if(p.hidden===valid)p.hidden=!valid;
+    if(valid){var max=Number(total),value=Math.max(0,Math.min(max,Number(completed)||0));if(p.max!==max)p.max=max;if(p.value!==value)p.value=value;}
+  }
   function renderControl(row, control, body){
+    setProgress(control,0,0);
     var candidate=findCandidate(body,row), selection=rowSelection(row);
     setData(control,'selection',selection.provider+'\\u0000'+selection.model);
     setData(control,'jobId',undefined);
@@ -178,7 +184,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
       var current=job.currentIntent?axisLabel(job.currentIntent):'';
       var msg=text('正在测评 ','Benchmarking ')+Number(job.completed||0)+'/'+Number(job.total||0);
       if(current)msg+=' · '+current;if(Number(job.elapsedMs)>0)msg+=' · '+seconds(job.elapsedMs);
-      setStatus(control,msg);setData(control,'jobId',job.id||'');setPrimary(control,text('停止','Stop'),'cancel',true);return;
+      setStatus(control,msg);setProgress(control,job.completed,job.total);setData(control,'jobId',job.id||'');setPrimary(control,text('停止','Stop'),'cancel',true);return;
     }
     if(job&&job.state==='queued'){
       setStatus(control,text('排队中 · 第','Queued · #')+Number(job.position||1)+text('位 · ',' · ')+modeText(job.mode));
@@ -200,7 +206,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
       if(backgroundAxis)backgroundMsg+=' · '+backgroundAxis;
       if(Number(run.elapsedMs)>=0&&Number.isFinite(Number(run.elapsedMs)))backgroundMsg+=' · '+seconds(run.elapsedMs);
       backgroundMsg+=text(' · 后台自动',' · background');
-      setStatus(control,backgroundMsg);
+      setStatus(control,backgroundMsg);setProgress(control,run.completed,run.total);
       setPrimary(control,text('测评中','Benchmarking'),'menu',candidate.benchmarkable===true,true);return;
     }
     if(background.state==='measured-text-only'){
@@ -242,7 +248,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     }else{
       setStatus(control,text('尚未测评 · Auto暂时保持设置顺序','Not benchmarked · Auto keeps configured order for now'));
     }
-    setPrimary(control,text('测评','Benchmark'),'menu',candidate.benchmarkable===true);
+    setPrimary(control,candidate.measured?text('查看画像','View profile'):text('测评','Benchmark'),'menu',candidate.benchmarkable===true||!!candidate.measured);
   }
 
   function removeControl(row){
@@ -257,11 +263,13 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     row.style.flexWrap = 'wrap';
     var control = css(document.createElement('div'), { display:'flex', alignItems:'center', justifyContent:'space-between', gap:'10px', flex:'1 0 100%', width:'100%', minWidth:'0', marginTop:'1px', paddingTop:'2px' });
     control.setAttribute(CONTROL_ATTR,'1');
-    var status = css(document.createElement('span'), { fontSize:'12px', opacity:'0.72', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', minWidth:'0', flex:'1 1 auto' });
+    var status = css(document.createElement('span'), { fontSize:'12px', opacity:'0.72', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'normal', minWidth:'0', flex:'1 1 120px' });
     status.setAttribute('data-vr-capability-status','1');
     var button = css(document.createElement('button'), { font:'inherit', padding:'4px 12px', border:'1px solid currentColor', borderRadius:'8px', background:'transparent', color:'inherit', cursor:'pointer', flex:'0 0 auto' });
     button.type='button'; button.setAttribute('data-vr-capability-primary','1');
-    control.appendChild(status); control.appendChild(button); row.appendChild(control); if (rowControls) rowControls.set(row,control);
+    status.setAttribute('role','status');
+    var progress=css(document.createElement('progress'),{height:'6px',width:'100%',flex:'1 0 100%',accentColor:'var(--dsw-alias-brand-primary)'});progress.hidden=true;progress.setAttribute('data-vr-capability-progress','1');progress.setAttribute('aria-label',text('测评进度','Capability test progress'));control.style.flexWrap='wrap';
+    control.appendChild(status); control.appendChild(button);control.appendChild(progress); row.appendChild(control); if (rowControls) rowControls.set(row,control);
     button.addEventListener('click',function(event){ event.preventDefault(); event.stopPropagation(); if (button.dataset.action === 'cancel') return void cancel(control); void openBenchmarkModal(row,control); });
     return control;
   }
@@ -349,31 +357,41 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
 
   async function openBenchmarkModal(row,control){
     var body; try{body=await fetchSnapshot(true);}catch(error){setStatus(control,text('能力测评服务暂不可用','Capability benchmark unavailable')+': '+String(error&&error.message||error));return;}
-    var candidate=findCandidate(body,row); if(!candidate)return; closeModal();
+    var candidate=findCandidate(body,row); if(!candidate){setStatus(control,text('请先保存该模型，再进行测评','Save the model before testing'));return;} closeModal();
     var candidateBackground=presentationBackground(candidate);
     var isMeasuredTextOnly=!!candidateBackground&&candidateBackground.state==='measured-text-only';
     var overlay=css(document.createElement('div'),{position:'fixed',inset:'0',zIndex:'2147483646',background:'rgba(0,0,0,.28)',display:'flex',alignItems:'center',justifyContent:'center',padding:'20px'}); overlay.setAttribute(MODAL_ATTR,'1');
     var panel=css(document.createElement('div'),{width:'min(520px, calc(100vw - 32px))',maxHeight:'min(700px, calc(100vh - 40px))',overflow:'auto',background:'Canvas',color:'CanvasText',border:'1px solid rgba(127,127,127,.25)',borderRadius:'16px',boxShadow:'0 18px 60px rgba(0,0,0,.22)',padding:'18px'});
     var head=css(document.createElement('div'),{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:'12px'}), wrap=document.createElement('div');
-    var heading=css(document.createElement('div'),{fontSize:'17px',fontWeight:'700'}); heading.textContent=text('模型测评','Model benchmark');
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',text('模型能力测评','Model capability test'));
+    var heading=css(document.createElement('div'),{fontSize:'17px',fontWeight:'700'}); heading.textContent=text('模型能力测评','Model capability test');
     var model=css(document.createElement('div'),{fontSize:'12px',opacity:'0.68',marginTop:'3px'}); model.textContent=candidate.provider+' / '+candidate.model;
     var close=css(document.createElement('button'),{border:'0',background:'transparent',color:'inherit',fontSize:'24px',cursor:'pointer',lineHeight:'1'}); close.type='button'; close.textContent='×'; close.addEventListener('click',closeModal);
+    close.setAttribute('aria-label',text('关闭','Close'));
     wrap.appendChild(heading);wrap.appendChild(model);head.appendChild(wrap);head.appendChild(close);panel.appendChild(head);
     if(isMeasuredTextOnly){var verdict=css(document.createElement('div'),{marginTop:'16px',opacity:'0.78'});verdict.textContent=text('此前已实测：该精确模型调用拒绝图片。后台不会继续消耗请求；你仍可在这里主动重新测评。','Previously measured: this exact model call rejected image input. Background profiling is stopped, but you can explicitly benchmark again here.');panel.appendChild(verdict);}
     else if(candidate.measured)appendMeasuredDetails(panel,candidate.measured); else { var empty=css(document.createElement('div'),{marginTop:'16px',opacity:'0.72'}); empty.textContent=candidate.imageCapability==='text-only'?text('Host当前将此模型标记为仅文本；该标签只作提示，本次测评仍会实际发送图片验证。','Host currently marks this model text-only; the label is advisory and this benchmark will still send images to verify it.'):text('尚未测评。Auto不会根据模型名称推断能力，暂时保持你的设置顺序。','Not benchmarked. Auto will not infer capability from the model name and keeps your configured order for now.');panel.appendChild(empty); }
     var list=css(document.createElement('div'),{display:'grid',gap:'8px',marginTop:'16px'});
-    list.appendChild(modalButton(candidate.measured||isMeasuredTextOnly?text('重新测评','Retest'):text('开始能力测评','Start capability test'),text('约6次请求 · 预计3–8分钟 · 图像理解、文字识别、空间定位、结构化提取、文档理解','About 6 requests · estimated 3–8 min · General, OCR, Grounding, Structured and Document'),'full','primary'));
+    if(candidate.benchmarkable===true)list.appendChild(modalButton(candidate.measured||isMeasuredTextOnly?text('重新测评','Retest'):text('开始能力测评','Start capability test'),text('约6次请求 · 预计3–8分钟 · 图像理解、文字识别、空间定位、结构化提取、文档理解','About 6 requests · estimated 3–8 min · General, OCR, Grounding, Structured and Document'),'full','primary'));
     panel.appendChild(list);
+    if(candidate.measured){var routingNote=css(document.createElement('p'),{fontSize:'12px',lineHeight:'1.5',opacity:'0.8'});routingNote.textContent=text('多个视觉模型可用时，可在设置首页开启智能模型选择，按已测能力分配任务；仍可随时关闭。','With multiple vision models, enable Smart model selection in Settings to route tasks using measured capabilities; turn it off anytime.');panel.appendChild(routingNote);}
     var noteText=costNote(candidate); if(noteText){var note=css(document.createElement('div'),{fontSize:'11px',opacity:'0.58',marginTop:'12px'});note.textContent=noteText;panel.appendChild(note);}
     var diag=!isMeasuredTextOnly&&candidate.measured&&candidate.measured.groundingDiagnostic;
     if(diag)appendDiagnosticDetails(panel,diag);
     overlay.appendChild(panel);document.body.appendChild(overlay);
     overlay.addEventListener('click',function(event){if(event.target===overlay)closeModal();});
-    panel.addEventListener('click',function(event){var target=event&&event.target, button=target&&target.closest?target.closest('[data-modal-action]'):undefined;if(!button||!panel.contains(button))return;var action=button.dataset.modalAction;closeModal();var force=candidate.imageCapability==='text-only';if(action==='full')return void enqueue(row,control,'full',force);});
+    panel.addEventListener('click',function(event){var target=event&&event.target, button=target&&target.closest?target.closest('[data-modal-action]'):undefined;if(!button||!panel.contains(button))return;var action=button.dataset.modalAction;closeModal();var force=candidate.imageCapability==='text-only';if(action==='full')return void enqueue(row,control,'full',force,candidate);});
   }
 
-  async function enqueue(row,control,mode,force){
-    var body=await fetchSnapshot(true), candidate=findCandidate(body,row);if(!candidate||!candidate.key)return;setStatus(control,text('正在加入测评队列…','Adding to benchmark queue…'));var timeout=controllerTimeout(8000);
+  function matchesConfirmedCandidate(candidate,confirmed){
+    return !!candidate&&!!confirmed&&candidate.benchmarkable===true&&candidate.key===confirmed.key&&candidate.provider===confirmed.provider&&candidate.model===confirmed.model&&candidate.fingerprint===confirmed.fingerprint&&candidate.cloudCostWarning===confirmed.cloudCostWarning;
+  }
+  async function enqueue(row,control,mode,force,confirmed){
+    var body;try{body=await fetchSnapshot(true);}catch(error){setStatus(control,text('测评服务暂不可用','Capability benchmark unavailable'));return;}
+    var candidate=findCandidate(body,row);
+    if(row.isConnected===false||!matchesConfirmedCandidate(candidate,confirmed)){setStatus(control,text('模型配置已变化，请重新确认测评','Model configuration changed; confirm the test again'));return;}
+    if(candidate.imageCapability==='text-only'&&!force){setStatus(control,text('模型图片能力状态已变化，请重新确认','Image capability changed; confirm again'));return;}
+    setStatus(control,text('正在加入测评队列…','Adding to benchmark queue…'));var timeout=controllerTimeout(8000);
     try{var response=await fetch(ENDPOINT,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',body:JSON.stringify({key:candidate.key,mode:mode,force:force===true}),signal:timeout.signal});var result=await response.json().catch(function(){return{};});if(!response.ok||!result||result.ok!==true)throw new Error(String(result&&(result.error||result.code)||('HTTP '+response.status)));invalidateSnapshot();await refreshAll(true);}catch(error){setStatus(control,text('加入队列失败：','Queue failed: ')+String(error&&error.message||error));}finally{timeout.clear();}
   }
   async function cancel(control){
@@ -407,9 +425,10 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
   }
   async function refreshAll(force){
     if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;var rows=document.querySelectorAll(ROW_SELECTOR);
+    if(!rows.length||!Array.prototype.some.call(rows,function(row){return completeSelection(rowSelection(row));})){if(pollTimer!==undefined)clearTimeout(pollTimer);pollTimer=undefined;Array.prototype.forEach.call(rows,removeControl);return;}
     Array.prototype.forEach.call(rows,function(row){if(!completeSelection(rowSelection(row)))removeControl(row);else if(!controlFor(row))makeControl(row);});
     var body;try{body=await fetchSnapshot(force===true);}catch(error){Array.prototype.forEach.call(rows,function(row){var control=controlFor(row);if(control)setStatus(control,text('能力测评服务暂不可用','Capability benchmark unavailable')+': '+String(error&&error.message||error));});return;}
-    Array.prototype.forEach.call(rows,function(row){if(!completeSelection(rowSelection(row)))return;var control=controlFor(row)||makeControl(row);if(control)renderControl(row,control,body);});schedulePoll(body);
+    Array.prototype.forEach.call(rows,function(row){if(row.isConnected===false||!completeSelection(rowSelection(row)))return;var control=controlFor(row)||makeControl(row);if(control)renderControl(row,control,body);});schedulePoll(body);
   }
   function scheduleScan(force){if(scanTimer!==undefined)return;scanTimer=setTimeout(function(){scanTimer=undefined;void refreshAll(force===true);},50);}
   function nodeTouchesChain(node){if(!node||node.nodeType!==1)return false;try{if(node.matches&&(node.matches(CHAIN_ROOT)||node.matches(ROW_SELECTOR)))return true;if(node.querySelector&&node.querySelector(CHAIN_ROOT+', '+ROW_SELECTOR))return true;}catch(_){}return false;}
@@ -418,8 +437,8 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     document.addEventListener('change',function(event){var target=event&&event.target,row=target&&target.closest?target.closest(ROW_SELECTOR):undefined;if(!row)return;invalidateSnapshot();scheduleScan(true);},true);
     document.addEventListener('click',function(event){var target=event&&event.target&&event.target.closest?event.target.closest('.vr-routing-choice[data-value="auto"]'):undefined;if(target)scheduleAutoIntroAfterEnable();},true);
     document.addEventListener('keydown',function(event){if(event&&event.key==='Escape'){closeModal();closeAutoIntro();}});
-    try{window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){var control=controlFor(row)||makeControl(row);if(control)void openBenchmarkModal(row,control);return;}}});}catch(_){}
-    if(typeof MutationObserver==='function'){var observer=new MutationObserver(function(records){for(var i=0;i<records.length;i+=1){var added=records[i]&&records[i].addedNodes;for(var j=0;added&&j<added.length;j+=1){if(nodeTouchesChain(added[j])){scheduleScan(false);return;}}}});observer.observe(document,{childList:true,subtree:true});}
+    try{window.addEventListener('vision-router:smart-selection-enabled',function(){showAutoIntroOnce();});window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){var control=controlFor(row)||makeControl(row);if(control)void openBenchmarkModal(row,control);return;}}});}catch(_){}
+    if(typeof MutationObserver==='function'){var observer=new MutationObserver(function(records){for(var i=0;i<records.length;i+=1){var added=records[i]&&records[i].addedNodes,removed=records[i]&&records[i].removedNodes;var changed=Array.prototype.slice.call(added||[]).concat(Array.prototype.slice.call(removed||[]));for(var j=0;j<changed.length;j+=1){if(nodeTouchesChain(changed[j])){scheduleScan(false);return;}}}});observer.observe(document,{childList:true,subtree:true});}
     scheduleScan(true);
   }
   try{install();}catch(_){}

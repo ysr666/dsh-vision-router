@@ -18,7 +18,7 @@ test('benchmark client exposes one unified capability test and preserves legacy 
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('测评','Benchmark'\)/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /enqueue\(row,control,'full',force\)/)
+  assert.match(CAPABILITY_BENCHMARK_CLIENT, /enqueue\(row,control,'full',force,candidate\)/)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /定位测评|Grounding benchmark|mode === 'grounding'/)
   // Test Vision remains a separate exact-check client/control. The benchmark
   // client may mention that explicit path in copy, but must not own its DOM.
@@ -232,4 +232,15 @@ test('benchmark observer survives DSH documentElement replacement without a perm
     }],
   }])
   assert.equal(timeoutCalls, afterInstall + 1)
+})
+
+
+test('a unified test is bound to the exact model and cost context the user confirmed', () => {
+  const source=CAPABILITY_BENCHMARK_CLIENT;
+  assert.match(source,/function matchesConfirmedCandidate/);
+  assert.match(source,/candidate\.fingerprint===confirmed\.fingerprint/);
+  assert.match(source,/candidate\.cloudCostWarning===confirmed\.cloudCostWarning/);
+  assert.match(source,/!matchesConfirmedCandidate\(candidate,confirmed\)/);
+  assert.match(source,/data-vr-capability-progress/);
+  assert.match(source,/if\(!rows\.length\|\|!Array\.prototype\.some\.call/);
 })
