@@ -181,13 +181,14 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
           return noop
         },
       }
+      let dictionary = {}
       const ctx = {
         configForms: {},
         slots,
         locale: {
-          register() { return noop },
+          register(_namespace, dictionaries) { dictionary = dictionaries.zh; return noop },
           define() {},
-          bind() { return (key) => key },
+          bind() { return (key) => dictionary[key] ?? key },
         },
         sessions: {},
         remote: {},
@@ -216,6 +217,8 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
       if (firstAction === 'direct') {
         advance()
         if (currentPage() !== '4') throw new Error('page 4 not shown')
+        const composer = [...document.querySelectorAll('.vr-onboarding-steps > div')].map(node=>node.textContent)
+        if (composer.length !== 5 || !composer[2].includes('👁 识图')) throw new Error('missing composer preview')
       }
       if (writes.some(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen')) throw new Error('navigation persisted completion early')
       const prompt = document.querySelector(firstAction === 'direct' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
@@ -325,3 +328,25 @@ test('real Chromium: capability confirmation rejects a changed endpoint and does
     assert.equal(await page.evaluate(() => window.testReads), reads)
   })
 })
+
+
+test('real Chromium: saved home model restores measured profile without starting a test; partial axes are not zero-filled', async () => {
+  await withBrowserPage(async page => {
+    await page.evaluate(() => {
+      window.methods=[];
+      window.fetch=async (_url,init)=>{
+        window.methods.push(init.method);
+        return {ok:true,async json(){return {ok:true,jobs:[],candidates:[{key:'demo/vision',provider:'demo',model:'vision',benchmarkable:true,measured:{scores:{general:0.9,ocr:0.85,grounding:0},measuredAxes:['general','ocr']},presentation:{background:{state:'measured'}}}]}}};
+      };
+      const row=document.createElement('div');row.setAttribute('data-vr-home-benchmark','1');
+      for(const value of ['demo','vision']){const input=document.createElement('input');input.type='hidden';input.setAttribute('data-vr-model-selection','1');input.value=value;row.appendChild(input);}
+      document.body.appendChild(row);
+    });
+    await page.addScriptTag({content:CAPABILITY_BENCHMARK_CLIENT});
+    await page.waitForFunction(()=>document.querySelector('[data-vr-capability-primary]')?.textContent==='查看画像');
+    assert.match(await page.$eval('[data-vr-capability-status]',node=>node.textContent),/擅长/);
+    await page.click('[data-vr-capability-primary]');
+    await page.waitForSelector('[data-vr-capability-radar]');
+    assert.deepEqual(await page.evaluate(()=>({axes:document.querySelectorAll('[data-vr-radar-axis]').length,polygon:!!document.querySelector('[data-vr-radar-polygon]'),methods:[...new Set(window.methods)]})),{axes:2,polygon:false,methods:['GET']});
+  });
+});

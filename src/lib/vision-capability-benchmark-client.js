@@ -309,10 +309,32 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     return button;
   }
 
+  function appendCapabilityRadar(container,measured){
+    var axes=['general','ocr','grounding','structured','document'],coverage=coverageOf(measured),scores=measured.scores||{};
+    var ns='http://www.w3.org/2000/svg';
+    function shape(name,attrs,parent){var node=document.createElementNS(ns,name);Object.keys(attrs).forEach(function(key){node.setAttribute(key,String(attrs[key]));});parent.appendChild(node);return node;}
+    function point(index,radius){var angle=index*2*Math.PI/axes.length-Math.PI/2;return [160+radius*Math.cos(angle),108+radius*Math.sin(angle)];}
+    function points(radius){return axes.map(function(_,i){return point(i,radius).join(',');}).join(' ');}
+    var svg=shape('svg',{viewBox:'0 0 320 224',role:'img','aria-label':text('实测模型能力画像；具体分数见下方','Measured model capability profile; scores are listed below'),'data-vr-capability-radar':'1'},container);
+    css(svg,{width:'100%',maxWidth:'340px',display:'block',margin:'6px auto'});
+    [0.25,0.5,0.75,1].forEach(function(scale){shape('polygon',{points:points(73*scale),fill:'none',stroke:'currentColor','stroke-opacity':'.18'},svg);});
+    var measuredPoints=[];
+    axes.forEach(function(axis,i){
+      var edge=point(i,73),label=point(i,96),value=scores[axis],covered=coverage.indexOf(axis)>=0&&typeof value==='number'&&Number.isFinite(value);
+      shape('line',{x1:160,y1:108,x2:edge[0],y2:edge[1],stroke:'currentColor','stroke-opacity':'.18'},svg);
+      var caption=shape('text',{x:label[0],y:label[1]+4,'text-anchor':'middle','font-size':11,fill:'currentColor','fill-opacity':covered?'1':'.55'},svg);
+      caption.textContent=axisLabel(axis);
+      if(covered){var position=point(i,73*Math.max(0,Math.min(1,value)));measuredPoints.push({axis:axis,position:position});}
+    });
+    if(measuredPoints.length===axes.length){shape('polygon',{points:measuredPoints.map(function(entry){return entry.position.join(',');}).join(' '),fill:'var(--dsw-alias-brand-primary, currentColor)','fill-opacity':'.16',stroke:'var(--dsw-alias-brand-primary, currentColor)','stroke-width':2,'data-vr-radar-polygon':'1'},svg);}
+    measuredPoints.forEach(function(entry){shape('circle',{cx:entry.position[0],cy:entry.position[1],r:3.5,fill:'var(--dsw-alias-brand-primary, currentColor)','data-vr-radar-axis':entry.axis},svg);});
+    if(measuredPoints.length<axes.length){var note=css(document.createElement('p'),{fontSize:'11px',opacity:'.72',margin:'0',textAlign:'center'});note.textContent=text('仅显示已测维度；未测不等于零分。','Only measured axes are shown; untested does not mean zero.');container.appendChild(note);}
+  }
   function appendMeasuredDetails(container, measured){
     if (!measured) return;
     var card=css(document.createElement('div'),{marginTop:'16px',padding:'12px 14px',border:'1px solid rgba(127,127,127,.22)',borderRadius:'10px'});
     var title=css(document.createElement('div'),{fontWeight:'650'}); title.textContent=coverageKindText(measured)+' · '+coverageText(measured); card.appendChild(title);
+    appendCapabilityRadar(card,measured);
     var axes=coverageOf(measured),scores=measured.scores||{};
     var overview=css(document.createElement('div'),{marginTop:'10px',display:'grid',gap:'8px'});
     SCORE_ORDER.forEach(function(axis){
@@ -361,7 +383,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
 
   async function openBenchmarkModal(row,control){
     var body; try{body=await fetchSnapshot(true);}catch(error){setStatus(control,text('能力测评服务暂不可用','Capability benchmark unavailable')+': '+String(error&&error.message||error));return;}
-    var candidate=findCandidate(body,row); if(!candidate){setStatus(control,text('请先保存该模型，再进行测评','Save the model before testing'));return;} closeModal();
+    var candidate=findCandidate(body,row); if(!candidate){setStatus(control,text('请先保存该模型，再进行测评','Save the model before testing'));return;} renderControl(row,control,body);closeModal();
     var candidateBackground=presentationBackground(candidate);
     var isMeasuredTextOnly=!!candidateBackground&&candidateBackground.state==='measured-text-only';
     var overlay=css(document.createElement('div'),{position:'fixed',inset:'0',zIndex:'2147483646',background:'rgba(0,0,0,.28)',display:'flex',alignItems:'center',justifyContent:'center',padding:'20px'}); overlay.setAttribute(MODAL_ATTR,'1');
@@ -428,20 +450,20 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     pollTimer=setTimeout(function(){pollTimer=undefined;invalidateSnapshot();void refreshAll(true);},delay);
   }
   async function refreshAll(force){
-    if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;var rows=document.querySelectorAll(ROW_SELECTOR+', '+HOME_SELECTOR+'[data-vr-home-benchmark-active]');
+    if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;var rows=document.querySelectorAll(ROW_SELECTOR+', '+HOME_SELECTOR);
     if(!rows.length||!Array.prototype.some.call(rows,function(row){return completeSelection(rowSelection(row));})){if(pollTimer!==undefined)clearTimeout(pollTimer);pollTimer=undefined;Array.prototype.forEach.call(rows,removeControl);return;}
     Array.prototype.forEach.call(rows,function(row){if(!completeSelection(rowSelection(row)))removeControl(row);else if(!controlFor(row))makeControl(row);});
-    var body;try{body=await fetchSnapshot(force===true);}catch(error){Array.prototype.forEach.call(rows,function(row){var control=controlFor(row);if(control)setStatus(control,text('能力测评服务暂不可用','Capability benchmark unavailable')+': '+String(error&&error.message||error));});return;}
+    var body;try{body=await fetchSnapshot(force===true);}catch(error){Array.prototype.forEach.call(rows,function(row){var control=controlFor(row);if(control){setStatus(control,text('能力测评服务暂不可用','Capability benchmark unavailable')+': '+String(error&&error.message||error));setPrimary(control,text('重试','Retry'),'menu',true);}});return;}
     Array.prototype.forEach.call(rows,function(row){if(row.isConnected===false||!completeSelection(rowSelection(row)))return;var control=controlFor(row)||makeControl(row);if(control)renderControl(row,control,body);});schedulePoll(body);
   }
   function scheduleScan(force){if(scanTimer!==undefined)return;scanTimer=setTimeout(function(){scanTimer=undefined;void refreshAll(force===true);},50);}
-  function nodeTouchesChain(node){if(!node||node.nodeType!==1)return false;try{if(node.matches&&(node.matches(CHAIN_ROOT)||node.matches(ROW_SELECTOR)))return true;if(node.querySelector&&node.querySelector(CHAIN_ROOT+', '+ROW_SELECTOR))return true;}catch(_){}return false;}
+  function nodeTouchesChain(node){if(!node||node.nodeType!==1)return false;try{if(node.matches&&(node.matches(CHAIN_ROOT)||node.matches(ROW_SELECTOR)||node.matches(HOME_SELECTOR)))return true;if(node.querySelector&&node.querySelector(CHAIN_ROOT+', '+ROW_SELECTOR+', '+HOME_SELECTOR))return true;}catch(_){}return false;}
   function install(){
     if(typeof document==='undefined')return;
     document.addEventListener('change',function(event){var target=event&&event.target,row=target&&target.closest?target.closest(ROW_SELECTOR):undefined;if(!row)return;invalidateSnapshot();scheduleScan(true);},true);
     document.addEventListener('click',function(event){var target=event&&event.target&&event.target.closest?event.target.closest('.vr-routing-choice[data-value="auto"]'):undefined;if(target)scheduleAutoIntroAfterEnable();},true);
     document.addEventListener('keydown',function(event){if(event&&event.key==='Escape'){closeModal();closeAutoIntro();}});
-    try{window.addEventListener('vision-router:smart-selection-enabled',function(){showAutoIntroOnce();});window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR+', '+HOME_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){if(row.hasAttribute&&row.hasAttribute('data-vr-home-benchmark'))row.setAttribute('data-vr-home-benchmark-active','1');var control=controlFor(row)||makeControl(row);if(control){void refreshAll(true);void openBenchmarkModal(row,control);}return;}}});}catch(_){}
+    try{window.addEventListener('vision-router:smart-selection-enabled',function(){showAutoIntroOnce();});window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR+', '+HOME_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){var control=controlFor(row)||makeControl(row);if(control){void openBenchmarkModal(row,control);}return;}}});}catch(_){}
     if(typeof MutationObserver==='function'){var observer=new MutationObserver(function(records){for(var i=0;i<records.length;i+=1){var added=records[i]&&records[i].addedNodes,removed=records[i]&&records[i].removedNodes;var changed=Array.prototype.slice.call(added||[]).concat(Array.prototype.slice.call(removed||[]));for(var j=0;j<changed.length;j+=1){if(nodeTouchesChain(changed[j])){scheduleScan(false);return;}}}});observer.observe(document,{childList:true,subtree:true});}
     scheduleScan(true);
   }

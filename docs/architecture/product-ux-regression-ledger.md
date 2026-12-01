@@ -62,3 +62,7 @@ Each page renders localized explanatory visual tiles rather than a single block 
 ## Task-oriented home hierarchy
 
 Always show the vision-mode selector before the model area, including after settings replay. Keep the smart-selection switch immediately above model cards; never hide basic controls in a disclosure. The displayed DSH chain is a baseline, not a promise that Auto will always use that order. Make the blocked free-service state explicit without discarding its saved preference. Update the four-page locale regression to verify the intended page-specific content rather than the retired three-page order. Capability testing remains explicit and catalog loading remains lazy.
+
+## Capability profile and composer preview
+
+Render measured model strengths on saved home cards via a single coalesced read-only snapshot when cards mount, without a catalog listing, connection test, or benchmark POST. Exact saved candidates are resolved by the existing service; repeat polling only follows active work. On modal open, the radar uses real coverage: a polygon is permitted only for all five measured axes, partial records show measured points and an explicit missing-data note. Detailed numerical scores remain accessible. Page four uses a localized noninteractive composer preview, highlighting the real Vision control location. Verify with real Chromium, including the missing-axis and no-POST contracts.
