@@ -688,3 +688,13 @@ test('OCR token rejection retry is bounded and never retries unrelated denial', 
     assert.equal(calls.length, expectedCalls, 'must not re-run mutation on unrelated denial or retry twice')
   }
 })
+
+
+test('free fallback keeps the permanent data-flow notice adjacent and discloses native Host image input', () => {
+  const { registeredComponent, scope } = createHarness(reactStub())
+  const tree = registeredComponent({ scope })
+  const content = textOf(tree)
+  assert.match(content, /此开关仅限制 Vision Router 的视觉请求，不限制 Host 原生多模态模型的图片输入/)
+  assert.ok(content.indexOf('内置免费兜底') >= 0)
+  assert.ok(content.indexOf('数据流向：云端识图') > content.indexOf('内置免费兜底'))
+})

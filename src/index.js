@@ -332,9 +332,9 @@ export const Config = z.object({
   proxy: z.string().default(''),
   proxyHosts: z.array(z.string()).default([...DEFAULT_PROXY_HOSTS]),
   // DSH versions expose different browser Settings transports. DVR's remote
-  // RPC is opt-in, but once acknowledged it edits the same Host-owned config
-  // namespace and schema as the local browser. The permission itself is
-  // managed by risk confirmation or local revocation, not ordinary remote writes.
+  // The supported Host authenticates owner RPC requests. The same Host-owned
+  // config namespace and schema apply remotely; the local opt-out is retained
+  // and cannot be overridden by an ordinary remote write.
   allowRemoteSettings: z.boolean().default(true),
   // Privacy policy switch: when enabled, Vision Router executes image-model
   // requests only against loopback visual endpoints (Ollama, LM Studio, or
