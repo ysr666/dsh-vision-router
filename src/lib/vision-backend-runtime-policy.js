@@ -1,3 +1,4 @@
+import { resolveChannelProviderCredential as resolveCredential } from './provider-credential-resolution.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
@@ -101,31 +102,6 @@ function bridgePlan(ctx, llm, core, provider, model) {
     return { ok: false, reason: 'no safe OpenAI-compatible HTTP transport', rawProfile, resolvedProfile, transport }
   }
   return { ok: true, rawProfile, resolvedProfile, transport }
-}
-
-async function resolveCredential(ctx, plan) {
-  const ref = plan?.transport?.apiKeyEnv
-  if (typeof ref === 'string' && ref !== '') {
-    try {
-      const hit = await ctx?.get?.('credentials')?.resolve?.(ref)
-      if (typeof hit?.value === 'string' && hit.value !== '') return hit.value
-    } catch {
-      /* fall through to environment/native auth */
-    }
-    if (typeof process !== 'undefined' && typeof process.env?.[ref] === 'string' && process.env[ref] !== '') {
-      return process.env[ref]
-    }
-  }
-  try {
-    const auth = plan?.resolvedProfile?.piProvider?.auth?.apiKey
-    if (typeof auth?.resolve === 'function') {
-      const hit = await auth.resolve({ credential: undefined })
-      if (typeof hit?.auth?.apiKey === 'string' && hit.auth.apiKey !== '') return hit.auth.apiKey
-    }
-  } catch {
-    /* anonymous endpoints are allowed below */
-  }
-  return undefined
 }
 
 function contentHasImage(_core, messages) {
