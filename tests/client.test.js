@@ -416,10 +416,12 @@ test('settings save failure copy says unwritten drafts were kept', () => {
 
 test('model-selection guide separates session and vision models and targets the vision chain', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("onboardingStep1Title: '1 · 选择聊天模型'"), true)
+  assert.match(source,/onboardingStep1Title: ["']让你的 AI 更好地看图["']/)
+  assert.match(source,/原生视觉模型获得 OCR、定位、裁剪/)
   assert.equal(source.includes("quickStartTitle: '聊天和看图分别设置'"), true)
   assert.equal(source.includes("quickStartTitle: 'Chat and image understanding are separate'"), true)
-  assert.equal(source.includes("onboardingStep2Body: '打开「设置 → Vision Router」"), true)
+  assert.match(source,/onboardingStep2Body: ["']按需识图.*深度识图/)
+  assert.match(source,/guidePromptNavBody: .*Vision Router/)
   assert.equal(source.includes("GUIDE_STATE = Object.freeze"), true)
   assert.equal(source.includes("CHAT_MODEL: 'chat-model'"), true)
   assert.equal(source.includes("VISION_MODEL: 'vision-model'"), true)
@@ -490,7 +492,7 @@ test('the walkthrough is an explicit state machine with visual fallbacks for all
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("guideStep1Title: '第 1 步 · 选择聊天模型'"), true)
   assert.equal(source.includes("guidePromptTitle: '第 2 步 · 选择识图模型'"), true)
-  assert.equal(source.includes("guideChainTitle: '第 3 步 · 设置备用模型'"), true)
+  assert.match(source,/guideChainTitle: ["']准备开始识图["']/)
   assert.equal(source.includes('vr-guide-spot-hole'), true)
   assert.equal(source.includes('vr-guide-spot-ring'), true)
   assert.equal(source.includes('vr-guide-arrow'), true)
@@ -1002,7 +1004,8 @@ test('Vision Router owns exactly one primary Settings section', () => {
 
 test('beginner guide teaches only the first-class Vision Router settings path', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("onboardingStep2Body: '打开「设置 → Vision Router」"), true)
+  assert.match(source,/onboardingStep2Body: ["']按需识图.*深度识图/)
+  assert.match(source,/guidePromptNavBody: .*Vision Router/)
   assert.equal(source.includes('设置 → 插件 → Vision Router'), false)
   assert.equal(source.includes('Settings → Plugins → Vision Router'), false)
   assert.equal(source.includes('function guideVisionRouterNav()'), true)

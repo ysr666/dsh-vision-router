@@ -20,8 +20,8 @@ export const V2_SETTINGS_IA_STYLE = String.raw`
   margin:0 0 8px;
 }
 /* The homepage owns the primary Auto switch. Keep advanced preferences, not a duplicate heading or empty status space. */
-.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-head{display:none}
-.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-state-line[style*="visibility: hidden"]{display:none}
+.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-head{display:none;}
+.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-state-line[style*="visibility: hidden"]{display:none;}
 .vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel].vr-routing-panel{margin:0 0 8px;padding:0 0 8px}
 .vr-settings-ia-root #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-title{
   font-size:14px;

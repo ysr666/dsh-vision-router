@@ -74,3 +74,7 @@ Previous macOS and Windows screenshots revealed duplicated mode labels, excessiv
 ## Screenshot-driven correction after e44bff0
 
 Windows and both Web Hosts rendered obsolete onboarding strings even though preview tiles were new. Correct the actual client registration dictionaries, not just the compatibility locale patch; require real Host page-specific text and cloud disclosure in capture. Add a searchable Host-authoritative model picker without creating a second catalog, saving automatically, or removing the manual fallback. Hide redundant routing header and unused status-line space while keeping advanced preferences accessible. Visual acceptance remains pending the new head.
+
+## Independent model picker
+
+DSH model addition now opens a native dialog with the authoritative catalog, initial results, bounded keyword matching, disabled duplicates, explicit cancel and manual fallback. Opening/canceling never changes a chain draft. Selecting a new model appends or fills an empty slot and still requires the existing General save transaction. A stale editor focus must never overwrite a saved model. Real Host captures verify the picker and cancellation in both palettes. Update legacy copy assertions to the new product intent without weakening lifecycle assertions.
