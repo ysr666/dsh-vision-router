@@ -239,6 +239,358 @@ async function ensureExistingWorkspaceSelected(page, expectedName) {
   }
 }
 
+async function readTogglePressed(toggle) {
+  return toggle.evaluate((element) => element.getAttribute('aria-pressed'))
+}
+
+async function pressedAfterChange(toggle, before, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const current = await readTogglePressed(toggle)
+    if (['true', 'false'].includes(current) && current !== before) return current
+    await toggle.page().waitForTimeout(100)
+  }
+  throw new Error(
+    `Vision toggle aria-pressed did not change from ${JSON.stringify(before)} within ${timeoutMs}ms`,
+  )
+}
+
+async function waitForToggleSettled(toggle, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs
+  let last = null
+  while (Date.now() < deadline) {
+    last = await toggle.evaluate((element) => {
+      const directory = window.__dvrSelectionProbe?.directory
+      const state = directory?.store.getSnapshot()
+      return {
+        busy: element.getAttribute('aria-busy') === 'true',
+        ariaDisabled: element.getAttribute('aria-disabled') === 'true',
+        disabled: element.disabled === true,
+        directoryStatus: state?.status ?? null,
+        directoryReady: !directory || (state?.status === 'ready' &&
+          state.current != null && state.pending == null && state.error == null),
+      }
+    })
+    // Older Hosts intentionally keep the chip actionable during a warm catalog
+    // refresh. An enabled button is not evidence that the catalog is ready.
+    if (!last.busy && !last.ariaDisabled && !last.disabled && last.directoryReady) return last
+    await toggle.page().waitForTimeout(150)
+  }
+  throw new Error(`Vision toggle did not settle within ${timeoutMs}ms (last ${JSON.stringify(last)})`)
+}
+
+// #903 acceptance A: a real pointer press has to reach the control. Playwright's
+// click refuses to act on a natively disabled element, so this also proves the
+// element was not disabled at press time.
+async function assertToggleFlipsWithPointer(toggle) {
+  const before = await readTogglePressed(toggle)
+  const disabledAtPress = await toggle.evaluate((element) => element.disabled === true)
+  if (disabledAtPress) throw new Error('Vision toggle was natively disabled before a real pointer press')
+  await toggle.click({ timeout: 10_000 })
+  const after = await pressedAfterChange(toggle, before)
+  return { before, after, disabledAtPress }
+}
+
+// #903 acceptance B: keyboard activation. A native <button> only takes Tab focus
+// and Space/Enter while the disabled attribute is absent, so focusability here
+// is the same invariant as above observed through the keyboard path.
+async function assertToggleFlipsWithKeyboard(toggle) {
+  const before = await readTogglePressed(toggle)
+  await toggle.focus()
+  const focused = await toggle.evaluate((element) => document.activeElement === element)
+  if (!focused) throw new Error('Vision toggle could not take keyboard focus while enabled')
+  await toggle.page().keyboard.press('Space')
+  const afterSpace = await pressedAfterChange(toggle, before)
+  return { before, afterSpace, focused }
+}
+
+// Read the live component's directory and observation controller from React's
+// committed fiber, only in this smoke page. Native Vision never calls the
+// legacy route-selection API, so observe those two dispatch boundaries
+// independently. The actual methods still execute, and the Host's observed
+// projection is the acceptance result. A missing test seam fails explicitly.
+async function installSelectionProbe(page) {
+  await page.evaluate(() => {
+    const restores = []
+    const instrumented = new WeakMap()
+    const probe = { native: 0, writes: 0, directory: null, controller: null }
+    function wrap(object, method, counter) {
+      let methods = instrumented.get(object)
+      if (!methods) { methods = new Set(); instrumented.set(object, methods) }
+      if (methods.has(method)) return
+      const original = object[method]
+      if (typeof original !== 'function') throw new Error('missing test dispatch seam ' + method)
+      const own = Object.getOwnPropertyDescriptor(object, method)
+      const wrapped = function(...args) {
+        probe[counter]++
+        return original.apply(this, args)
+      }
+      Object.defineProperty(object, method, { configurable: true, writable: true, value: wrapped })
+      restores.push(() => {
+        if (own) Object.defineProperty(object, method, own)
+        else delete object[method]
+      })
+      methods.add(method)
+    }
+    probe.sync = () => {
+      const button = document.querySelector('[data-vision-router-mode-toggle="true"]')
+      if (!button) throw new Error('missing live Vision button')
+      const fiberKey = Object.keys(button).find(key => key.startsWith('__reactFiber$'))
+      const propsKey = Object.keys(button).find(key => key.startsWith('__reactProps$'))
+      if (!fiberKey || !propsKey) throw new Error('React committed fiber test seam unavailable')
+      let fiber = button[fiberKey]
+      const committed = button[propsKey]
+      if (fiber.memoizedProps?.onClick !== committed.onClick) {
+        if (fiber.alternate?.memoizedProps?.onClick !== committed.onClick) {
+          throw new Error('cannot locate committed Vision button fiber')
+        }
+        fiber = fiber.alternate
+      }
+      let owner = fiber.return
+      while (owner && !(owner.memoizedProps?.directory?.store && owner.memoizedProps?.sessionId)) owner = owner.return
+      if (!owner) throw new Error('live Vision component directory test seam unavailable')
+      const directory = owner.memoizedProps.directory
+      if (probe.directory && probe.directory !== directory) throw new Error('session directory changed during acceptance')
+      probe.directory = directory
+      wrap(directory, 'select', 'writes')
+      let controller = null
+      for (let hook = owner.memoizedState; hook; hook = hook.next) {
+        const ticket = hook.memoizedState?.current
+        if (ticket?.directory === directory && ticket.controller &&
+            typeof ticket.controller.set === 'function' && typeof ticket.controller.isCurrent === 'function') {
+          controller = ticket.controller
+          break
+        }
+      }
+      probe.controller = controller
+      if (controller) wrap(controller, 'set', 'native')
+      const mode = button.getAttribute('data-native-vision-state')
+      const actionable = button.getAttribute('aria-disabled') !== 'true' && !button.disabled
+      if (mode === 'native' && actionable && !controller) throw new Error('missing live native controller')
+      return { mode, actionable }
+    }
+    probe.restore = () => {
+      for (const restore of restores.reverse()) restore()
+      delete window.__dvrSelectionProbe
+    }
+    window.__dvrSelectionProbe = probe
+    try { probe.sync() } catch (error) { probe.restore(); throw error }
+  })
+}
+
+async function selectionCounts(page) {
+  return page.evaluate(() => {
+    const probe = window.__dvrSelectionProbe
+    const { mode } = probe.sync()
+    const snapshot = probe.directory.store.getSnapshot()
+    const current = snapshot.current
+    const model = current && snapshot.groups?.find(group => group.id === current.provider)?.models?.find(model => model.id === current.model)
+    // The Host may materialize the adapter's default effort in its saved
+    // selection after a route change (undefined -> high). Compare effective
+    // effort; an explicit different effort still fails.
+    const defaultEffort = current && (probe.directory.catalog?.reasoningFor?.(current)?.defaultEffort ?? model?.reasoning?.defaultEffort)
+    return {
+      native: probe.native, writes: probe.writes, mode,
+      route: current ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort ?? defaultEffort ?? null } : null,
+      storedEffort: current?.reasoningEffort ?? null,
+    }
+  })
+}
+
+function assertSelectionDelta(before, after, expected, phase) {
+  const nativeExpected = before.mode === 'native' ? expected : 0
+  const routeExpected = before.mode === 'native' ? 0 : expected
+  if (after.native - before.native !== nativeExpected ||
+      after.writes - before.writes !== routeExpected) {
+    throw new Error(phase + ' unexpected dispatch counts: ' + JSON.stringify({ before, after, nativeExpected, routeExpected }))
+  }
+  if ((expected === 0 || before.mode === 'native') &&
+      JSON.stringify(before.route) !== JSON.stringify(after.route)) {
+    throw new Error(phase + ' unexpectedly changed route: ' + JSON.stringify({ before, after }))
+  }
+  if (expected === 1 && before.mode !== 'native' &&
+      (!before.route || !after.route || before.route.provider === after.route.provider ||
+       before.route.model !== after.route.model || before.route.reasoningEffort !== after.route.reasoningEffort)) {
+    throw new Error(phase + ' did not change only the wrapper route: ' + JSON.stringify({ before, after }))
+  }
+}
+
+// The pinned Host ModelCatalogDirectory exposes resetGeneration(), used on
+// connection reset. It invalidates the catalog synchronously and reloads via
+// the real Host modelCatalog RPC. Delay the start of that actual load so the
+// pointer-up can deterministically occur during the real directory's blocked
+// state. This is controlled scheduling, not a claim of an unmodified timing
+// reproduction. No production state or selection method is replaced permanently.
+async function beginControlledCatalogReset(page) {
+  await page.evaluate(() => {
+    const probe = window.__dvrSelectionProbe
+    const directory = probe?.directory
+    const catalog = directory?.catalog
+    if (!catalog || typeof catalog.resetGeneration !== 'function' ||
+        typeof catalog.load !== 'function' || typeof directory.store?.subscribe !== 'function') {
+      throw new Error('Host catalog reset seam unavailable')
+    }
+    const button = document.querySelector('[data-vision-router-mode-toggle="true"]')
+    const initial = directory.store.getSnapshot()
+    if (!button || initial.status !== 'ready' || button.disabled ||
+        button.getAttribute('aria-disabled') === 'true') throw new Error('gesture did not begin ready: ' + JSON.stringify({ status: initial.status, pending: initial.pending != null, hasCurrent: initial.current != null, disabled: button?.disabled, ariaDisabled: button?.getAttribute('aria-disabled') }))
+    const evidence = { statuses: [initial.status], downs: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
+    const pressed = button.getAttribute('aria-pressed')
+    if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
+    const originalLoad = catalog.load
+    const ownLoad = Object.getOwnPropertyDescriptor(catalog, 'load')
+    let release
+    const gate = new Promise(resolve => { release = resolve })
+    let released = false
+    const unblock = () => {
+      if (released) return
+      released = true
+      if (ownLoad) Object.defineProperty(catalog, 'load', ownLoad)
+      else delete catalog.load
+      release()
+    }
+    catalog.load = function(...args) {
+      evidence.loadCalls++
+      return gate.then(() => originalLoad.apply(this, args))
+    }
+    const sample = () => {
+      if (document.querySelector('[data-vision-router-mode-toggle="true"]') !== button) evidence.changedTarget = true
+      if (button.disabled) evidence.nativeDisabled = true
+    }
+    const inspect = () => {
+      const status = directory.store.getSnapshot().status
+      if (evidence.statuses.at(-1) !== status) evidence.statuses.push(status)
+      sample()
+    }
+    const onPointer = event => {
+      if (!event.isTrusted || !button.contains(event.target)) return
+      if (event.type === 'pointerdown') evidence.downs++
+      else if (event.type === 'pointerup') evidence.ups++
+      else if (event.type === 'click') evidence.clicks++
+    }
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.target === button && record.attributeName === 'disabled' &&
+          record.oldValue !== null)) evidence.nativeDisabled = true
+      sample()
+    })
+    observer.observe(button, { attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'aria-busy'] })
+    const stop = directory.store.subscribe(inspect)
+    for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, onPointer, true)
+    window.__dvrRefreshProbe = {
+      evidence, button, pressed, unblock,
+      start() { catalog.resetGeneration(); inspect() },
+      finish() {
+        inspect()
+        observer.disconnect()
+        stop()
+        for (const type of ['pointerdown', 'pointerup', 'click']) document.removeEventListener(type, onPointer, true)
+        unblock()
+        delete window.__dvrRefreshProbe
+        return { ...evidence, pressed }
+      },
+    }
+  })
+}
+
+async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocked) {
+  await waitForToggleSettled(toggle)
+  const before = await readTogglePressed(toggle)
+  const countsBefore = await selectionCounts(page)
+  await beginControlledCatalogReset(page)
+  let held = false
+  let evidence
+  let reason
+  try {
+    const box = await toggle.boundingBox()
+    if (!box) throw new Error('Vision toggle has no layout box')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    held = true
+    await page.evaluate(() => {
+      const p = window.__dvrRefreshProbe
+      if (p.evidence.downs !== 1 || p.evidence.clicks !== 0) throw new Error('initial trusted pointer-down did not land on original button')
+      p.start()
+    })
+    await page.waitForFunction(() => {
+      const p = window.__dvrRefreshProbe
+      return p.evidence.statuses.includes('loading') &&
+        p.button.getAttribute('aria-disabled') === 'true' && !p.button.disabled
+    }, null, { timeout: 10_000 })
+    if (releaseWhileBlocked) {
+      reason = await toggle.getAttribute('title')
+      if (!reason || /Enable Vision mode|Disable Vision mode/i.test(reason)) throw new Error('missing blocked reason')
+    } else {
+      await page.evaluate(() => window.__dvrRefreshProbe.unblock())
+      await waitForToggleSettled(toggle)
+    }
+    // The adjacent native model seat can shrink while its catalog is empty,
+    // moving the entire chip. Test a gesture on the SAME control, not a fixed
+    // viewport coordinate. Moving the held pointer does not generate a new
+    // down/click. Explicitly record layout displacement, and fail on remount.
+    const target = await page.evaluate(({ x, y }) => {
+      const p = window.__dvrRefreshProbe
+      if (!p.button.isConnected || document.querySelector('[data-vision-router-mode-toggle="true"]') !== p.button) {
+        throw new Error('Vision button was replaced during held gesture')
+      }
+      const box = p.button.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2,
+        originalPointStillHits: p.button.contains(document.elementFromPoint(x, y)) }
+    }, { x, y })
+    if (!target.originalPointStillHits) await page.mouse.move(target.x, target.y)
+    const releasePoint = target.originalPointStillHits ? { x, y } : target
+    const releaseState = await page.evaluate(({ x, y }) => {
+      const p = window.__dvrRefreshProbe
+      return {
+        sameTarget: p.button.isConnected && document.querySelector('[data-vision-router-mode-toggle="true"]') === p.button &&
+          p.button.contains(document.elementFromPoint(x, y)),
+        blocked: p.button.getAttribute('aria-disabled') === 'true',
+        disabled: p.button.disabled,
+      }
+    }, releasePoint)
+    if (!releaseState.sameTarget || releaseState.disabled || releaseState.blocked !== releaseWhileBlocked) {
+      throw new Error('unexpected pointer-up state: ' + JSON.stringify(releaseState))
+    }
+    const releaseCounts = await selectionCounts(page)
+    if (releaseCounts.native !== countsBefore.native || releaseCounts.writes !== countsBefore.writes) {
+      throw new Error('dispatch before pointer-up')
+    }
+    if (!releaseWhileBlocked && (releaseCounts.mode !== countsBefore.mode || JSON.stringify(releaseCounts.route) !== JSON.stringify(countsBefore.route))) {
+      throw new Error('authority changed before recovered pointer-up')
+    }
+    await page.mouse.up()
+    held = false
+    if (releaseWhileBlocked) {
+      // A blocked click must be delivered and explain itself, not switch models.
+      await page.getByText(reason, { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 })
+      const blockedCounts = await selectionCounts(page)
+      if (blockedCounts.native !== countsBefore.native || blockedCounts.writes !== countsBefore.writes) {
+        throw new Error('blocked pointer-up dispatched: ' + JSON.stringify({ countsBefore, blockedCounts }))
+      }
+      await page.evaluate(() => window.__dvrRefreshProbe.unblock())
+      await waitForToggleSettled(toggle)
+      if (await readTogglePressed(toggle) !== before) throw new Error('blocked press changed the recovered selection')
+      assertSelectionDelta(countsBefore, await selectionCounts(page), 0, 'blocked pointer-up after recovery')
+    } else {
+      const after = await pressedAfterChange(toggle, before)
+      if (after !== (before === 'true' ? 'false' : 'true')) throw new Error('invalid recovered selection')
+      await waitForToggleSettled(toggle)
+      assertSelectionDelta(countsBefore, await selectionCounts(page), 1, 'recovered pointer-up')
+    }
+    evidence = await page.evaluate(() => window.__dvrRefreshProbe.finish())
+    if (evidence.nativeDisabled || evidence.changedTarget || evidence.downs !== 1 || evidence.ups !== 1 || evidence.clicks !== 1 ||
+        evidence.loadCalls < 1 || !evidence.statuses.includes('loading') ||
+        evidence.statuses.at(-1) !== 'ready') {
+      throw new Error('incomplete refresh gesture evidence: ' + JSON.stringify(evidence))
+    }
+    return { ...evidence, releaseWhileBlocked, reason, originalPointStillHits: target.originalPointStillHits, before, after: await readTogglePressed(toggle) }
+  } finally {
+    if (held) await page.mouse.up().catch(() => {})
+    await page.evaluate(() => window.__dvrRefreshProbe?.finish()).catch(() => {})
+  }
+}
+
 const root = mkdtempSync(join(tmpdir(), 'dvr-alpha-browser-smoke-'))
 const workspacePath = join(root, 'workspace')
 mkdirSync(workspacePath)
@@ -377,6 +729,27 @@ try {
   await page.waitForTimeout(750)
   const coldToggleState = await assertVisionToggleSettledWithPair(coldToggle, 'refreshed session')
 
+  // #903: exercise real browser input plus both release outcomes across the
+  // actual Host directory reset lifecycle, with a test-only scheduling gate.
+  await waitForToggleSettled(coldToggle)
+  await installSelectionProbe(page)
+  stage = 'acceptance-pointer'
+  const pointerBefore = await selectionCounts(page)
+  const pointerActivation = await assertToggleFlipsWithPointer(coldToggle)
+  await waitForToggleSettled(coldToggle)
+  assertSelectionDelta(pointerBefore, await selectionCounts(page), 1, 'pointer activation')
+  stage = 'acceptance-keyboard'
+  const keyboardBefore = await selectionCounts(page)
+  const keyboardActivation = await assertToggleFlipsWithKeyboard(coldToggle)
+  await waitForToggleSettled(coldToggle)
+  assertSelectionDelta(keyboardBefore, await selectionCounts(page), 1, 'keyboard activation')
+  stage = 'acceptance-refresh-blocked'
+  const blockedRefresh = await assertPressSpansDirectoryRefresh(page, coldToggle, true)
+  stage = 'acceptance-refresh-recovered'
+  const recoveredRefresh = await assertPressSpansDirectoryRefresh(page, coldToggle, false)
+  const refreshWindow = { blockedRefresh, recoveredRefresh, controlledScheduling: true }
+  await page.evaluate(() => window.__dvrSelectionProbe.restore())
+
   stage = 'diagnostics'
   injectionErrors = diagnostics.filter((line) =>
     /cannot get property ["']remote\.session["'] without inject/i.test(line),
@@ -401,6 +774,9 @@ try {
     refreshedSessionIntentVisionToggleVisible: true,
     firstSessionVisionToggleState: firstToggleState,
     refreshedSessionVisionToggleState: coldToggleState,
+    pointerActivation,
+    keyboardActivation,
+    refreshWindow,
     nativeModelPickerOpened: false,
     modelRequestSent: false,
   }))
@@ -420,6 +796,7 @@ try {
   const failureState = await captureFailureState({ page, error, stage, kind: failureKind, detail, diagnostics })
   console.error(JSON.stringify({ ok: false, ...failureState }))
 } finally {
+  await page?.evaluate(() => { window.__dvrRefreshProbe?.finish(); window.__dvrSelectionProbe?.restore() }).catch(() => {})
   await browser?.close()
   if (child && child.exitCode === null) {
     const closed = new Promise((resolveClose) => child.once('close', resolveClose))
