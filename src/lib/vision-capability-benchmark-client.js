@@ -403,7 +403,7 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     document.addEventListener('change',function(event){var target=event&&event.target,row=target&&target.closest?target.closest(ROW_SELECTOR):undefined;if(!row)return;invalidateSnapshot();scheduleScan(true);},true);
     document.addEventListener('click',function(event){var target=event&&event.target&&event.target.closest?event.target.closest('.vr-routing-choice[data-value="auto"]'):undefined;if(target)scheduleAutoIntroAfterEnable();},true);
     document.addEventListener('keydown',function(event){if(event&&event.key==='Escape'){closeModal();closeAutoIntro();}});
-    try{window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});}catch(_){}
+    try{window.addEventListener('vision-router:capability-updated',function(){invalidateSnapshot();scheduleScan(true);});window.addEventListener('vision-router:open-model-benchmark',function(event){var selection=event&&event.detail;if(!completeSelection(selection))return;var rows=document.querySelectorAll(ROW_SELECTOR);for(var i=0;i<rows.length;i+=1){var row=rows[i],current=rowSelection(row);if(current.provider===selection.provider&&current.model===selection.model){var control=controlFor(row)||makeControl(row);if(control)void openBenchmarkModal(row,control);return;}}});}catch(_){}
     if(typeof MutationObserver==='function'){var observer=new MutationObserver(function(records){for(var i=0;i<records.length;i+=1){var added=records[i]&&records[i].addedNodes;for(var j=0;added&&j<added.length;j+=1){if(nodeTouchesChain(added[j])){scheduleScan(false);return;}}}});observer.observe(document,{childList:true,subtree:true});}
     scheduleScan(true);
   }

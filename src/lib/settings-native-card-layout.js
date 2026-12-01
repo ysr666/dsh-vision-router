@@ -119,7 +119,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         try{
           var outcome=await applyPlan(items);
           clearLanded(outcome.landedFields||[]);
-          afterLanded(items,outcome.landedFields||[]);
+          var offeredNewModels=afterLanded(items,outcome.landedFields||[]);
           if(outcome.failed){
             reportFailures(outcome.failures);
             setSaveState({status:'error',page:id,error:tx('部分配置没有写入，未写入的修改已保留。','Some settings were not written; unwritten changes were kept.'),failures:outcome.failures});
@@ -128,7 +128,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
             if(id==='general'&&typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2'&&typeof helpers.finishVisionSettingsGuide==='function'){
               try{helpers.finishVisionSettingsGuide({complete:true});}catch(_){}
             }
-            setCardsOpen(function(previous){
+            if(!offeredNewModels&&id!=='strategy')setCardsOpen(function(previous){
               if(!previous||previous[id]!==true)return previous;
               var next=Object.assign({},previous);delete next[id];return next;
             });
@@ -224,6 +224,11 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
           ),
           h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('重新查看新手引导','Show beginner guide again'))
         ),
+        !cardsOpen.general?h('div',{className:'vr-ia-subcard','data-vr-home-privacy':'1'},
+          h('div',{className:'vr-ia-field-head'},h('strong',null,tx('视觉服务','Vision service')),h('button',{type:'button',className:'vr-btn',onClick:function(){setCardsOpen(function(previous){return Object.assign({},previous,{general:true});});}},tx('添加或管理模型','Add or manage models'))),
+          h('p',{className:'vr-hint'},tx('已配置模型：','Configured models: ')+String(splitChain(saved.providers).users.filter(function(row){return row.provider&&row.model;}).length)+' · '+(saved.routingMode==='auto'?tx('智能选择','Smart selection'):tx('按顺序选择','Configured order'))),
+          h('p',{className:'vr-hint'},bool(saved.localOnlyVision)?tx('仅本地视觉已启用；免费云端兜底暂停。识图结果仍可能交给云端聊天模型。','Local-only vision is active; the free cloud fallback is paused. Result text may still go to the cloud chat model.'):(saved.freeFallback===undefined||bool(saved.freeFallback))?tx('内置免费兜底已启用：云端服务会上传图片、裁剪内容和相关提示词。免费不等于离线。','Free fallback enabled: cloud vision uploads images, crops and relevant prompts. Free does not mean offline.'):tx('内置免费兜底已关闭；其他云端视觉模型仍可能上传图片。','Free fallback disabled; other cloud vision models may still upload images.'))
+        ):null,
         h('ul',{className:'vr-ia-card-list'},pages.map(pageCard)),
         actionState.status==='copied'?h('div',{className:'vr-ia-toast'},tx('诊断信息已复制','Diagnostics copied')):null
       );`
