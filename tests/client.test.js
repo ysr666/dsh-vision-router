@@ -466,6 +466,7 @@ test('only onboarding disposition is durable; legacy guide progress is cleaned a
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("const ONBOARDING_SETTINGS_KEY = 'onboardingSeen'"), true)
   assert.equal(source.includes('settingsPersistence.set(ONBOARDING_SETTINGS_KEY, true)'), true)
+  assert.equal(source.includes("secondary.addEventListener('click', () => dismissOnboarding(true))"), true)
   assert.equal(source.includes("ONBOARDING_STORAGE_KEY = 'dsh-vision-router:onboarding:model-guide-v2'"), true)
   assert.equal(source.includes("LEGACY_VISION_GUIDE_SETTINGS_KEY = 'visionGuideStep'"), true)
   assert.equal(source.includes('settingsPersistence.unset(LEGACY_VISION_GUIDE_SETTINGS_KEY)'), true)

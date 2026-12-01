@@ -199,6 +199,11 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
       await bundle.apply(ctx)
       await activeScope.load()
       window.localStorage.removeItem('dsh-vision-router:onboarding:model-guide-v2')
+      // Exercise the actual explicit skip affordance. It must persist in the
+      // Host profile, not just the current browser origin (#78).
+      const prompt = document.querySelector('.vr-onboarding-secondary')
+      if (!prompt) throw new Error('missing first-run skip control')
+      prompt.click()
       bundle.startVisionSettingsGuide()
       const before = bundle.readVisionGuideStep()
       bundle.finishVisionSettingsGuide({ complete: true })
@@ -208,8 +213,14 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
         await new Promise((resolve) => setTimeout(resolve, 10))
       }
 
+      window.localStorage.removeItem('dsh-vision-router:onboarding:model-guide-v2')
+      // Fresh module instance simulates a new Desktop origin with the same profile.
+      const restarted = window.__dvrSpec.factory(require)
+      await restarted.apply(ctx)
+      await activeScope.load()
       return {
         before,
+        restartedDisposition: restarted.readOnboardingDisposition(),
         after: bundle.readVisionGuideStep(),
         state: bundle.guideState(),
         onboardingSeen: user.onboardingSeen,
@@ -221,7 +232,7 @@ test('real Chromium: guide completion persists onboardingSeen and clears active 
     assert.equal(result.before, 'step1')
     assert.equal(result.after, undefined)
     assert.equal(result.onboardingSeen, true)
-    assert.equal(result.localStorageSeen, 'seen')
+    assert.equal(result.restartedDisposition, 'seen')
     assert.ok(result.writes.some((entry) => entry[0] === 'set' && entry[1] === 'onboardingSeen' && entry[2] === true))
   })
 })

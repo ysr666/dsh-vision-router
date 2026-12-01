@@ -175,7 +175,7 @@ openLogFolder,
       onboardingStep3Title: '3 · 设置备用模型',
       onboardingStep3Body: '可以添加多个识图模型；前一个不可用时会自动尝试下一个。全部失败后，还可以使用内置免费兜底。',
       onboardingGuide: '带我开始使用',
-      onboardingLater: '稍后',
+      onboardingLater: '暂不需要',
       onboardingClose: '关闭',
       guideStep1Title: '第 1 步 · 选择聊天模型',
       guideStep1Body: '聊天页右下角、输入框旁的模型选择器已经被高亮。选择你平时使用的聊天模型；发图片时请选择带「+ 自动识图」的版本。选好后点击「下一步」。',
@@ -463,7 +463,7 @@ openLogFolder,
       onboardingStep3Title: '3 · Add fallback models',
       onboardingStep3Body: 'Add more than one vision model if you want. If one fails, Vision Router tries the next; the built-in free fallback remains available at the end.',
       onboardingGuide: 'Show me how to start',
-      onboardingLater: 'Later',
+      onboardingLater: 'Skip for now',
       onboardingClose: 'Close',
       guideStep1Title: 'Step 1 · Choose your chat model',
       guideStep1Body: 'The model selector next to the chat input in the lower-right corner is now highlighted. For image turns, pick a group marked “+ Auto Vision”; the model inside still handles chat, reasoning, and tool calls. Click “Next” when done.',
@@ -2548,9 +2548,9 @@ openLogFolder,
       secondary.type = 'button'
       secondary.className = 'vr-onboarding-secondary'
       secondary.textContent = t('onboardingLater')
-      // "Later" really means later: suppress only this automatic presentation
-      // for the current page; do not persist onboardingSeen.
-      secondary.addEventListener('click', () => dismissOnboarding(false))
+      // #78: Desktop uses a fresh origin after restart. An explicit skip must
+      // persist in the Host profile; the tutorial remains available in Settings.
+      secondary.addEventListener('click', () => dismissOnboarding(true))
       const primary = document.createElement('button')
       primary.type = 'button'
       primary.className = 'vr-onboarding-primary'

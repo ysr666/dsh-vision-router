@@ -564,7 +564,9 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   await done.waitFor({ state: 'visible', timeout: 10_000 })
   await done.click()
   await page.locator('.vr-guide-callout').waitFor({ state: 'hidden', timeout: 10_000 })
-  await page.getByRole('button', { name: /关闭|Close/i }).first().click()
+  await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrStep === 'step3')
+  await page.locator('.vr-guide-prompt[data-vr-step="step3"] .vr-btn-save').click()
+  await page.locator('.vr-guide-prompt').waitFor({ state: 'hidden', timeout: 10_000 })
 }
 
 const fetchHostProbe = (url, init = {}, timeoutMs = 8_000) =>
@@ -1308,8 +1310,14 @@ try {
     throw new Error('official dsh-app://app entered the remote-settings permission gate')
   }
 
-  const strategyCard = page.locator('.vr-ia-plugin-card').filter({ hasText: /识图策略|Vision strategy/i })
-  await strategyCard.locator('.vr-ia-plugin-card-header').click()
+  const strategyCard = page.locator('[data-vr-settings-card="strategy"]')
+  async function exposeDepthCap(card) {
+    const header = card.locator('.vr-ia-plugin-card-header')
+    if (await header.getAttribute('aria-expanded') !== 'true') await header.click()
+    const expert = card.locator('[data-vr-strategy-expert]')
+    if (await expert.count() && await expert.getAttribute('open') === null) await expert.locator('summary').click()
+  }
+  await exposeDepthCap(strategyCard)
   const depthToggle = strategyCard.locator('[data-vr-depth-cap-toggle="1"]')
   await depthToggle.waitFor({ state: 'visible', timeout: 5000 })
   const originalChecked = await depthToggle.isChecked()
@@ -1318,11 +1326,7 @@ try {
   const save = strategyCard.locator('.vr-ia-save')
   await save.click()
   await strategyCard.locator('.vr-ia-plugin-card-header').waitFor({ state: 'visible' })
-  await page.waitForFunction(() => {
-    const card = [...document.querySelectorAll('.vr-ia-plugin-card')]
-      .find((node) => /识图策略|Vision strategy/i.test(node.textContent || ''))
-    return card?.querySelector('.vr-ia-plugin-card-header')?.getAttribute('aria-expanded') === 'false'
-  })
+  await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
 
   await page.getByRole('button', { name: /关闭|Close/i }).first().click()
   await accountMenu.click()
@@ -1333,8 +1337,8 @@ try {
   if (/远程设置未启用|Remote settings (?:are )?disabled/i.test(settingsText)) {
     throw new Error('Desktop Settings regressed to remote permission warning after reopen')
   }
-  const reopenedCard = page.locator('.vr-ia-plugin-card').filter({ hasText: /识图策略|Vision strategy/i })
-  await reopenedCard.locator('.vr-ia-plugin-card-header').click()
+  const reopenedCard = page.locator('[data-vr-settings-card="strategy"]')
+  await exposeDepthCap(reopenedCard)
   const reopenedToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await reopenedToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await reopenedToggle.isChecked() !== expectedChecked) throw new Error('Desktop Settings save did not survive reopen')
@@ -1342,16 +1346,13 @@ try {
   // Restore the fixture's original value and require the same durable save path.
   await reopenedToggle.click()
   await reopenedCard.locator('.vr-ia-save').click()
-  await page.waitForFunction(() => {
-    const card = [...document.querySelectorAll('.vr-ia-plugin-card')]
-      .find((node) => /识图策略|Vision strategy/i.test(node.textContent || ''))
-    return card?.querySelector('.vr-ia-plugin-card-header')?.getAttribute('aria-expanded') === 'false'
-  })
+  await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
   // Re-open once more to verify the restoration survived the same save path.
-  await reopenedCard.locator('.vr-ia-plugin-card-header').click()
+  await exposeDepthCap(reopenedCard)
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) await page.screenshot({ path: process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, fullPage: true })
   if (exactNativeOcr) {
     exactNativeRecognition = await exactNativeOcrModule.exerciseExactDesktopOcr(page, exactNativeOcr)
     reportPhase('exact-native-ocr-gui-installed')

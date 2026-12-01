@@ -57,6 +57,20 @@ jobs:
           tests/bundle-defaults.test.js
           tests/dsh-host-compat.test.js
           tests/architecture-contract-baseline.test.js
+          tests/settings-card-race-safety.test.js
+          tests/settings-scroll-jank-regression.test.js
+          tests/settings-section-order.test.js
+          tests/settings-migration.test.js
+          tests/alpha1-settings-factory-lifecycle.test.js
+          tests/dsh017-root-settings-transport.cases.js
+          tests/dsh017-settings-session-compat.cases.js
+          tests/live-model-client-stability.test.js
+          tests/live-model-discovery.test.js
+          tests/model-catalog-policy.test.js
+          tests/local-only-vision.test.js
+          tests/runtime-i18n.test.js
+      - name: Full project regression suite
+        run: pnpm test
       - name: Resolve Chrome executable
         shell: bash
         run: |

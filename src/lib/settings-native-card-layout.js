@@ -71,7 +71,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
   next = replaceRequired(
     next,
     "card([h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},",
-    `card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('第 2 步 · 准备开始识图','Step 2 · Ready to try vision')),h('p',{className:'vr-guide-callout-body'},tx('无需注册或添加模型即可使用内置免费兜底，但图片及提示词可能发送到云端。也可以添加自己的视觉模型或启用仅本地视觉。可以在上方选择识图方式。若已有自定义模型，可在模型行中选择测评；没有模型也可以直接跳过。请先保存所需设置，再继续到聊天中尝试。','The built-in free fallback needs no account or added model, but images and prompts may go to the cloud. You may add your own model or enable Local-only vision. Choose your vision mode above. If you have custom models, you can test them in their rows, or skip. Save any desired changes before continuing to try vision in chat.')),h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:cardDirty||saving,onClick:function(){if(cardDirty||saving)return;try{if(typeof helpers.continueVisionSettingsGuide==='function'){if(helpers.continueVisionSettingsGuide()!==true)return;}else if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('继续体验识图','Try vision in chat'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},`,
+    `card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('第 2 步 · 准备开始识图','Step 2 · Ready to try vision')),h('p',{className:'vr-guide-callout-body'},tx('无需注册或添加模型即可使用内置免费兜底，但图片及提示词可能发送到云端。也可以添加自己的视觉模型或启用仅本地视觉。可以在上方选择识图方式。若已有自定义模型，可在模型行中选择测评；没有模型也可以直接跳过。请先保存所需设置，再继续到聊天中尝试。','The built-in free fallback needs no account or added model, but images and prompts may go to the cloud. You may add your own model or enable Local-only vision. Choose your vision mode above. If you have custom models, you can test them in their rows, or skip. Save any desired changes before continuing to try vision in chat.')),configured.length?h('div',{className:'vr-ia-guide-models'},h('strong',null,tx('可选：了解已配置模型的能力','Optional: test configured models')),h('p',{className:'vr-hint'},tx('每个模型约 6 次请求，云端可能产生费用。不测也可以继续。','About 6 requests per model; cloud usage may incur costs. You can continue without testing.')),configured.filter(function(row){return splitChain(saved.providers).users.some(function(old){return old.provider===row.provider&&old.model===row.model;});}).map(function(row){return h('button',{type:'button',className:'vr-btn',key:row.provider+'/'+row.model,disabled:cardDirty||saving,onClick:function(){openModelOffer(row);}},row.model+' · '+tx('测评','Test'));})):null,h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:cardDirty||saving,onClick:function(){if(cardDirty||saving)return;try{if(typeof helpers.continueVisionSettingsGuide==='function'){if(helpers.continueVisionSettingsGuide()!==true)return;}else if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('继续体验识图','Try vision in chat'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},`,
     'guide completion callout',
   )
 
@@ -82,8 +82,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       var pageKeys={
         general:new Set(['providers','localOnlyVision','freeFallback','routingMode']),
         strategy:new Set(['tool','structuredVisionBootstrap','visionDepth','visionDepthMaxCalls','guidanceOverrides']),
-        local:new Set(['localOllama','localLmStudio','desktopScreenshot']),
-        advanced:new Set(['wrappedProviders','downscale','downscaleMaxPixels','cache','cacheTtlSeconds','cacheMaxEntries','timeoutMs','visionTaskTimeoutMs','ocrTimeoutMs','ocrEngine','visionTurnBudgetMs','freeCloudFirst','autoWrapProviders','allowRemoteSettings','proxy','proxyHosts','rewriteImages','routing','reverseRouting','textProvider','progressiveTools','stealth','wrapperRoute','chainRoute','extraVisionModels']),
+        local:new Set(['localOllama','localLmStudio','desktopScreenshot','ocrEngine']),
+        advanced:new Set(['wrappedProviders','downscale','downscaleMaxPixels','cache','cacheTtlSeconds','cacheMaxEntries','timeoutMs','visionTaskTimeoutMs','ocrTimeoutMs','visionTurnBudgetMs','freeCloudFirst','autoWrapProviders','allowRemoteSettings','proxy','proxyHosts','rewriteImages','routing','reverseRouting','textProvider','progressiveTools','stealth','wrapperRoute','chainRoute','extraVisionModels']),
         diagnostics:new Set([])
       };
       var invalidChainDraft=chainDraft!==undefined&&!validChain(chainRows());
@@ -168,8 +168,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
   const newRender = `      var pages=[
         ['strategy',tx('识图方式','Vision mode'),tx('按需识图或深度识图（1+x）','On-demand or deep vision (1+x)')],
         ['general',tx('视觉模型与隐私','Vision models & privacy'),tx('展开以添加、排序和测评模型','Expand to add, order and test models')],
-        ['local',tx('本地与设备','Local & device'),tx('Ollama、LM Studio 和桌面截图','Ollama, LM Studio, and desktop capture')],
-        ['advanced',tx('高级','Advanced'),tx('性能、路由、网络与兼容设置','Performance, routing, network, and compatibility')],
+        ['local',tx('本地与设备','Local & device'),tx('本地模型、OCR 和桌面截图','Local models, OCR, and desktop capture')],
+        ['advanced',tx('高级','Advanced'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
       ];
       function pageContent(id,opened){return id==='strategy'?strategyPage():id==='local'?localPageContent():id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage(!opened);}
@@ -178,7 +178,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       function pageCard(item){
         var id=item[0],opened=!!(cardsOpen&&cardsOpen[id]===true),pending=pageDirty(id),cardValid=pageValid(id);
         var pageState=saveState&&((saveState.page===undefined)||saveState.page===id)?saveState:{status:'idle'};
-        return h('li',{className:'vr-ia-plugin-card'+(opened?' vr-ia-plugin-card-open':''),key:id},
+        return h('li',{className:'vr-ia-plugin-card'+(opened?' vr-ia-plugin-card-open':''),key:id,'data-vr-settings-card':id},
           h('button',{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+item[1],onClick:function(){toggleCard(id);}},
             h('span',{className:'vr-ia-plugin-card-headtext'},
               h('span',{className:'vr-ia-plugin-card-name'},item[1]),
@@ -262,6 +262,7 @@ export const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-ia-discard:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-dimmed)}
 .vr-ia-save{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3);border-color:transparent}
 .vr-guide-callout{margin:2px 0 12px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:11px;background:var(--dsw-alias-bg-layer-3)}
+.vr-ia-guide-models{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.vr-ia-guide-models>strong,.vr-ia-guide-models>p{flex-basis:100%;margin:0}.vr-ia-guide-models>button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .vr-guide-callout-title{margin:0 0 6px;font-size:14px;font-weight:650;color:var(--dsw-alias-label-primary)}
 .vr-guide-callout-body{margin:0 0 10px;font-size:12.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .vr-ia-toggle-row,.vr-ia-backend-head,.vr-ia-diag-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:10px 0}

@@ -114,7 +114,7 @@ async function openVisionRouterSettings(page) {
 }
 
 async function openStrategyCard(root) {
-  const card = root.locator('li.vr-ia-plugin-card').filter({ hasText: 'Vision strategy' }).first()
+  const card = root.locator('[data-vr-settings-card="strategy"], li.vr-ia-plugin-card:has-text("Vision strategy")').first()
   await card.waitFor({ state: 'visible', timeout: 15_000 })
   const header = card.locator('button.vr-ia-plugin-card-header')
   if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
@@ -123,9 +123,7 @@ async function openStrategyCard(root) {
 }
 
 async function strategyControls(card) {
-  const structuredRow = card.locator('.vr-ia-toggle-row').filter({ hasText: 'Structured pre-scan (1+x)' }).first()
-  await structuredRow.waitFor({ state: 'visible', timeout: 10_000 })
-  const structured = structuredRow.locator('input[type="checkbox"]').first()
+  const structured = card.locator('[data-vr-vision-mode-choice="structured"], .vr-ia-toggle-row:has-text("Structured pre-scan (1+x)") input[type="checkbox"]').first()
   await structured.waitFor({ state: 'attached', timeout: 10_000 })
 
   return {
@@ -257,7 +255,11 @@ try {
     const mounted = document.querySelector('[data-vr-settings-ia="1"]')
     return mounted?.getAttribute('data-vr-dirty') === '0'
   }, undefined, { timeout: 15_000 })
-  assert.equal(await strategy.locator('button.vr-ia-plugin-card-header').getAttribute('aria-expanded'), 'false')
+  // The new homepage keeps vision mode visible after save. A legacy card may collapse.
+  if (await strategy.getAttribute('data-vr-settings-card') === 'strategy') {
+    assert.equal(await strategy.locator('button.vr-ia-plugin-card-header').getAttribute('aria-expanded'), 'true')
+    assert.equal(await controls.structured.isChecked(), true)
+  } else assert.equal(await strategy.locator('button.vr-ia-plugin-card-header').getAttribute('aria-expanded'), 'false')
 
   stage = 'settings-reload'
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
@@ -274,6 +276,7 @@ try {
   assert.equal(await root.getAttribute('data-vr-dirty'), '0')
   assert.equal(await root.getAttribute('data-vr-invalid'), '0')
 
+  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) await page.screenshot({ path: process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, fullPage: true })
   const pageErrors = diagnostics.filter((line) => line.startsWith('pageerror:'))
   assert.deepEqual(pageErrors, [], `Settings lifecycle emitted browser page errors:\n${pageErrors.join('\n')}`)
   const localSettingsGets = diagnostics.filter((line) => line.startsWith('settings request: GET '))
