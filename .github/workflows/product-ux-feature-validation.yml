@@ -128,11 +128,18 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-      - name: Install Chromium
+      - name: Resolve trusted runner Chromium
         working-directory: dsh-host
+        shell: bash
         run: |
-          bash ../dvr/scripts/ci-prefer-ubuntu-archive.sh
-          pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -n "$CHROME" ]; then
+            "$CHROME" --version
+            echo "DVR_SMOKE_CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
+          else
+            bash ../dvr/scripts/ci-prefer-ubuntu-archive.sh
+            pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+          fi
       - name: Real settings mount, save, reload and readback
         working-directory: dsh-host
         env:

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { captureProductUxReview } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -1357,7 +1358,16 @@ try {
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
-  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) await page.screenshot({ path: process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, fullPage: true })
+  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) {
+    await captureProductUxReview(page, process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, async () => {
+      if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
+        await accountMenu.click()
+        await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
+      }
+      await page.getByText('Vision Router', { exact: true }).last().click()
+      await page.locator('[data-vr-settings-ia="1"]').waitFor({ state: 'visible' })
+    })
+  }
   if (exactNativeOcr) {
     exactNativeRecognition = await exactNativeOcrModule.exerciseExactDesktopOcr(page, exactNativeOcr)
     reportPhase('exact-native-ocr-gui-installed')

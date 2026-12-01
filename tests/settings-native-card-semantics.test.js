@@ -542,3 +542,8 @@ test('vision mode remains on the home page and smart routing precedes the model 
   findOne(tree,node=>node.props?.['data-vr-vision-mode-choice']==='structured');
   assert.equal(harness.commits.length,0);
 })
+
+
+test('editing saved DSH model targets its own row, and local edit selects only its backend',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'a',fallbacks:[]},{provider:'demo',model:'b',fallbacks:[]}],localOllama:{enabled:true,model:'local-a'}})});const tree=harness.registeredComponent({scope:harness.scope});const edits=[];walk(tree,n=>{if(n.props?.className==='vr-btn vr-ia-model-edit')edits.push(n)});assert.equal(edits.length,3);edits[1].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).editIndex===1));edits[2].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).localKey==='localOllama'));assert.equal(harness.commits.length,0);
+});

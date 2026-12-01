@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { captureProductUxReview } from './product-ux-review-capture.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -117,7 +118,7 @@ async function openStrategyCard(root) {
   const card = root.locator('[data-vr-settings-card="strategy"], li.vr-ia-plugin-card:has-text("Vision strategy")').first()
   await card.waitFor({ state: 'visible', timeout: 15_000 })
   const header = card.locator('button.vr-ia-plugin-card-header')
-  if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
+  if (await header.count() && (await header.getAttribute('aria-expanded')) !== 'true') await header.click()
   await card.locator('.vr-ia-plugin-card-body').waitFor({ state: 'visible', timeout: 10_000 })
   return card
 }
@@ -189,8 +190,9 @@ try {
   if (!chromium || typeof chromium.launch !== 'function' || typeof chromium.executablePath !== 'function') {
     throw new Error('Playwright chromium API is unavailable from @deepseek-ai/dsh-web-frontend')
   }
-  if (!existsSync(chromium.executablePath())) {
-    throw new Error(`Playwright Chromium executable does not exist: ${chromium.executablePath()}`)
+  const chromiumPath = process.env.DVR_SMOKE_CHROMIUM_PATH || chromium.executablePath()
+  if (!existsSync(chromiumPath)) {
+    throw new Error(`Chromium executable does not exist: ${chromiumPath}`)
   }
 
   stage = 'plugin-install'
@@ -210,7 +212,7 @@ try {
   const readyUrl = await waitForReadyLine(child)
 
   stage = 'browser-launch'
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({ headless: true, executablePath: chromiumPath })
   const context = await browser.newContext({ locale: 'en-US' })
   page = await context.newPage()
   page.on('pageerror', (error) => diagnostics.push(`pageerror: ${error.message}`))
@@ -257,7 +259,7 @@ try {
   }, undefined, { timeout: 15_000 })
   // The new homepage keeps vision mode visible after save. A legacy card may collapse.
   if (await strategy.getAttribute('data-vr-settings-card') === 'strategy') {
-    assert.equal(await strategy.locator('button.vr-ia-plugin-card-header').getAttribute('aria-expanded'), 'true')
+    assert.equal(await strategy.locator('.vr-ia-plugin-card-header').getAttribute('aria-expanded'), 'true')
     assert.equal(await controls.structured.isChecked(), true)
   } else assert.equal(await strategy.locator('button.vr-ia-plugin-card-header').getAttribute('aria-expanded'), 'false')
 
@@ -276,7 +278,15 @@ try {
   assert.equal(await root.getAttribute('data-vr-dirty'), '0')
   assert.equal(await root.getAttribute('data-vr-invalid'), '0')
 
-  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) await page.screenshot({ path: process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, fullPage: true })
+  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) {
+    await captureProductUxReview(page, process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, async () => {
+      const settingsDialog=page.getByRole('dialog', {name:'Settings'})
+      if (await settingsDialog.isVisible()) {
+        await settingsDialog.getByRole('button', {name:'Vision Router',exact:true}).click()
+        await settingsDialog.locator('[data-vr-settings-ia="1"]').waitFor({state:'visible'})
+      } else await openVisionRouterSettings(page)
+    })
+  }
   const pageErrors = diagnostics.filter((line) => line.startsWith('pageerror:'))
   assert.deepEqual(pageErrors, [], `Settings lifecycle emitted browser page errors:\n${pageErrors.join('\n')}`)
   const localSettingsGets = diagnostics.filter((line) => line.startsWith('settings request: GET '))

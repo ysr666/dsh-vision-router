@@ -66,3 +66,7 @@ Always show the vision-mode selector before the model area, including after sett
 ## Capability profile and composer preview
 
 Render measured model strengths on saved home cards via a single coalesced read-only snapshot when cards mount, without a catalog listing, connection test, or benchmark POST. Exact saved candidates are resolved by the existing service; repeat polling only follows active work. On modal open, the radar uses real coverage: a polygon is permitted only for all five measured axes, partial records show measured points and an explicit missing-data note. Detailed numerical scores remain accessible. Page four uses a localized noninteractive composer preview, highlighting the real Vision control location. Verify with real Chromium, including the missing-axis and no-POST contracts.
+
+## Visual refinement after actual Desktop screenshot review
+
+Previous macOS and Windows screenshots revealed duplicated mode labels, excessive vertical spacing, and screenshots captured with expert disclosure expanded. Compact the top-level layout, use Host palette tokens for progress and switches, keep the add entry unique, focus the exact DSH model row, and open only the selected local backend when editing. Preserve explicit save and provider-order semantics. Do not treat the new implementation as visually accepted until three-platform evidence is available.
