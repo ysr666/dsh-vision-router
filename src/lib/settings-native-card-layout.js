@@ -37,15 +37,21 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
             if(typeof event.stopImmediatePropagation==='function')event.stopImmediatePropagation();
           }
         };
+        var cancelNative=function(event){
+          event.preventDefault();
+          var cancel=dialog.querySelector('[data-vr-picker-cancel]');
+          if(cancel)cancel.click();
+        };
         try{
           if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
           else if(!dialog.open)dialog.setAttribute('open','');
           dialog.addEventListener('keydown',stopHostEscape);
+          dialog.addEventListener('cancel',cancelNative);
           var search=dialog.querySelector('[data-vr-model-search]');
           if(search)search.focus();
         }catch(_){dialog.setAttribute('open','');}
         return function(){
-          try{dialog.removeEventListener('keydown',stopHostEscape);}catch(_){}
+          try{dialog.removeEventListener('keydown',stopHostEscape);dialog.removeEventListener('cancel',cancelNative);}catch(_){}
           try{if(dialog.open&&typeof dialog.close==='function')dialog.close();}catch(_){}
           // React may replace the trigger during the same commit. Restore focus
           // on the next frame to a visible live trigger, not a detached/hidden node.
