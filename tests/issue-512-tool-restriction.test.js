@@ -5,7 +5,7 @@ import { installSessionVisionModeBoundary } from '../lib/session-vision-mode-bou
 
 const OWNER = Symbol.for('dsh-vision-router.adapter-owner')
 
-function makeHarness({ failRestriction = false, sessionVisionPolicyStore, hostGetRequiresExplicitScope = false } = {}) {
+function makeHarness({ failRestriction = false, sessionVisionPolicyStore, hostGetRequiresExplicitScope = false, rootRegistry = false } = {}) {
   const handlers = new Map()
   const eventOptions = new Map()
   const definitions = new Map()
@@ -42,7 +42,15 @@ function makeHarness({ failRestriction = false, sessionVisionPolicyStore, hostGe
     },
   }
   const tools = {
+    ...(rootRegistry ? {
+      setRoot() {},
+      getAll: () => [{ name: 'run_code' }],
+      [Symbol.for('dsh-vision-router.mounted-tool-names')]: () =>
+        [...definitions].filter(([, definition]) =>
+          definition[Symbol.for('dsh-vision-router.tool-owner')] === true).map(([name]) => name),
+    } : {}),
     get(name) {
+      if (rootRegistry) return name === 'run_code' ? { name: 'run_code' } : undefined
       return definitions.get(name)
     },
     register(definition) {
@@ -106,6 +114,7 @@ function makeHarness({ failRestriction = false, sessionVisionPolicyStore, hostGe
         get(name, scope) {
           // DSH 0.2.1-rc.3 defaults an omitted scope to the global view,
           // even when called via agent.ctx.tools. Older test Hosts did not.
+          if (rootRegistry) return name === 'run_code' ? { name: 'run_code' } : undefined
           if (hostGetRequiresExplicitScope && scope !== agent) return definitions.get(name)
           if (scopedDefinitions.has(name)) return scopedDefinitions.get(name)
           if (activeRestrictions.some((deny) => deny.has(name))) return undefined
@@ -115,7 +124,7 @@ function makeHarness({ failRestriction = false, sessionVisionPolicyStore, hostGe
           const deny = Array.isArray(filter?.deny) ? [...filter.deny] : []
           restrictCalls.push(deny)
           const unknown = deny.filter((name) => !definitions.has(name))
-          if (failRestriction || unknown.length > 0) {
+          if (failRestriction || (!rootRegistry && unknown.length > 0)) {
             throw new Error(
               `tools.restrict() names unknown global tool; known global tools: ${[
                 ...definitions.keys(),
@@ -720,4 +729,40 @@ test('unverified persisted policy masks and denies owned tools without materiali
   h.mode.reconcileExistingAgents()
   assert.ok(agent.ctx.tools.get('vision_describe'), 'verified absence preserves ordinary route fallback')
   assert.equal(await h.definitions.get('vision_describe').execute({}, { agent }), 'ok')
+})
+
+test('root-based PTC get/getAll show only run_code, but OFF masks mounted DVR bindings', async () => {
+  const harness = makeHarness({ rootRegistry: true })
+  let executions = 0
+  harness.mode.ctx.tools.register({ name: 'vision_describe', async execute() { executions++; return 'ok' } })
+  harness.mode.ctx.tools.register({ name: 'vision_screenshot', async execute() {} })
+  const off = harness.makeAgent('deepseek-official', 'off')
+  const on = harness.makeAgent('deepseek-vision', 'on')
+  assert.equal(harness.ctx.tools.get('vision_describe'), undefined)
+  assert.deepEqual(harness.ctx.tools.getAll().map(x => x.name), ['run_code'])
+  harness.handlers.get('agent/created')?.({ agent: off })
+  harness.handlers.get('agent/created')?.({ agent: on })
+  assert.deepEqual(harness.restrictCalls, [['vision_describe']])
+  harness.mountScreenshot()
+  harness.handlers.get('agent/status')?.({ agent: off, status: 'running' })
+  assert.deepEqual(harness.restrictCalls.at(-1), ['vision_describe', 'vision_screenshot'])
+  const definition = harness.definitions.get('vision_describe')
+  await assert.rejects(definition.execute({}, { agent: off }), { code: 'VISION_MODE_DISABLED' })
+  await assert.rejects(definition.execute({}, {}), { code: 'VISION_MODE_DISABLED' })
+  assert.equal(await definition.execute({}, { agent: on }), 'ok')
+  assert.equal(executions, 1)
+  const assembly = { tools: [{ name: 'run_code' }] }
+  assert.deepEqual(await harness.handlers.get('system-prompt/assemble')(assembly, { agent: off }, async () => assembly), assembly)
+  harness.config.tool = false
+  await assert.rejects(definition.execute({}, { agent: on }), { code: 'VISION_MODE_DISABLED' })
+  harness.disposeBoundaryEffects()
+})
+
+test('modern registry does not mask a foreign unmounted conditional name', () => {
+  const harness = makeHarness({ rootRegistry: true })
+  harness.mode.ctx.tools.register({ name: 'vision_describe', async execute() {} })
+  harness.mode.ctx.tools.register({ name: 'vision_screenshot', async execute() {} })
+  harness.definitions.set('vision_screenshot', { name: 'vision_screenshot', async execute() {} })
+  harness.handlers.get('agent/created')?.({ agent: harness.makeAgent() })
+  assert.deepEqual(harness.restrictCalls, [['vision_describe']])
 })
