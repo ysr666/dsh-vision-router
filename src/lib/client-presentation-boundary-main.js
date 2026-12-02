@@ -1060,12 +1060,12 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
             if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          });
+          }, { allowLegacyFallback: !props.confirmedSubagent });
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
-        }, [nativeMount, props.sessionId, props.available, props.session && props.session.removed,
+        }, [nativeMount, props.sessionId, props.available, props.confirmedSubagent, props.session && props.session.removed,
           directory, nativeProvider, nativeModel]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
