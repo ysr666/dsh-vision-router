@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { writeArtifactFile } from './artifact-boundary.js'
+import { publishWorkspaceArtifact } from './workspace-artifact-writer.js'
 import {
   createGroundingFrame,
   groundingFrameBoxToSource,
@@ -125,7 +125,8 @@ async function executeInGroundingFrame({
   const workspace = workspaceOf(exec)
   const artifactsDir = artifactsDirOf(config)
   const internalName = `.grounding-frame-${randomUUID()}.png`
-  const framePath = await writeArtifactFile(workspace, artifactsDir, internalName, framed)
+  const publication = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, internalName, framed, { temporary: true })
+  const framePath = typeof publication === 'string' ? publication : publication.path
 
   try {
     const raw = await execute(
@@ -163,7 +164,7 @@ async function executeInGroundingFrame({
         }
         const annotated = await core.annotateBoxBuffer(bytes, mapped)
         const stem = core?.artifactStemOf?.(source, 'ground') ?? `image-ground-${Date.now()}`
-        result.annotatedPath = await writeArtifactFile(workspace, artifactsDir, `${stem}.png`, annotated)
+        result.annotatedPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, `${stem}.png`, annotated)
       }
       return JSON.stringify(result)
     }
@@ -185,11 +186,12 @@ async function executeInGroundingFrame({
       }
       const annotated = await core.annotateBoxesBuffer(bytes, elements.map((item) => item.box))
       const stem = core?.artifactStemOf?.(source, 'detect') ?? `image-detect-${Date.now()}`
-      result.annotatedPath = await writeArtifactFile(workspace, artifactsDir, `${stem}.png`, annotated)
+      result.annotatedPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, `${stem}.png`, annotated)
     }
     return JSON.stringify(result)
   } finally {
-    await removeInternalFrame(workspace, framePath)
+    if (typeof publication === 'string') await removeInternalFrame(workspace, framePath)
+    else await publication.dispose()
   }
 }
 
