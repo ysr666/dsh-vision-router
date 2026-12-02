@@ -358,7 +358,6 @@ function createNativeClientActivation(ctx, { remote, fetchImpl, confirmImpl, ale
     dispose: () => scope?.dispose(),
   }
 }
-
 function createNativePresentation(ctx, React, primitives) {
   var VISION_MODE_NS = 'vision-router-mode';
   var VISION_MODE_WRAPPER_SOURCE = 'deepseek-official';
