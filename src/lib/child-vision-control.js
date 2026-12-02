@@ -119,7 +119,8 @@ export function createChildVisionControl(ctx, store, options) {
       if (store.get(id) === undefined && typeof store.hydrate === 'function') await store.hydrate(id)
       const policy = sessionVisionPolicyForAuthority(store, id)
       if (policy === UNVERIFIED_SESSION_VISION_POLICY) return unavailable('policy-read-failed')
-      const fresh = await coldTarget(ctx, id, signal)
+      let fresh
+      try { fresh = await coldTarget(ctx, id, signal) } catch { return unavailable('stale-selection') }
       if (!sameColdAuthority(resolved.target, fresh, id) ||
           registeredControlAdapter(ctx, fresh.route.provider) !== resolved.adapter || signal?.aborted) {
         return unavailable('stale-selection')
