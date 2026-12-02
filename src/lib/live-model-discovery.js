@@ -1,3 +1,5 @@
+import { resolveNamedProviderCredential as resolveCredential } from './provider-credential-resolution.js'
+import { effectivePiProfilesState as piProfilesState, isMaterializedProviderProfile, readRegisteredProviderProfile, providerProfilePair } from './provider-profile-authority.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -174,59 +176,6 @@ async function saveCache(file, providers, fsOps) {
   await fsOps.rename(temporary, file)
 }
 
-function plainProviderMap(value) {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined
-}
-
-/**
- * Host-side provider profiles have two possible homes on a real DSH host:
- *  - the settings service (some Host lines mirror a plugin's config there), and
- *  - the profile configuration owned by the Host config editor, which is where
- *    DSH 0.2.0-rc.2 keeps `llm-pi-ai.providers` (the Models page writes them
- *    back to the profile patch, never to a settings section).
- * Reading only the settings section made live discovery a dead path on that
- * Host: `configuredProviderTransports()` returned `[]` and no `/models` probe
- * could ever run.
- */
-function configEditorProviders(ctx) {
-  try {
-    const editor = ctx?.get?.('configEditor')
-    if (editor === undefined || typeof editor.configuration !== 'function') return undefined
-    const rows = editor.configuration()
-    if (!Array.isArray(rows)) return undefined
-    const row = rows.find((candidate) => {
-      const options = candidate?.entry?.options
-      return options?.id === 'llm-pi-ai' || options?.name === '@deepseek-ai/dsh-llm-pi-ai'
-    })
-    if (row === undefined) return undefined
-    // The row exists, so an absent/empty providers map means "no providers are
-    // configured" — authoritative, which lets the cache drop removed entries.
-    // Only a missing row or an unavailable editor stays non-authoritative, so a
-    // transient read can never delete evidence.
-    const inherited = plainProviderMap(row.inherited?.providers) ?? {}
-    const override = plainProviderMap(row.override?.providers) ?? {}
-    return { ...inherited, ...override }
-  } catch {
-    return undefined
-  }
-}
-
-function piProfilesState(ctx) {
-  try {
-    const settings = ctx?.get?.('settings')
-    if (settings && typeof settings.get === 'function') {
-      const value = settings.get('llm-pi-ai')
-      const providers = plainProviderMap(value?.providers)
-      if (providers !== undefined) return { authoritative: true, providers }
-    }
-  } catch {
-    // Fall through to the profile-configuration source below.
-  }
-  const fromEditor = configEditorProviders(ctx)
-  if (fromEditor !== undefined) return { authoritative: true, providers: fromEditor }
-  return { authoritative: false, providers: {} }
-}
-
 function rawPiProfiles(ctx) {
   return piProfilesState(ctx).providers
 }
@@ -234,7 +183,7 @@ function rawPiProfiles(ctx) {
 function providerConfigurationToken(provider, raw) {
   return JSON.stringify([
     provider,
-    normalizeBaseURL(raw?.baseURL) ?? '',
+    normalizeBaseURL(raw?.baseURL ?? raw?.piProvider?.baseUrl) ?? '',
     nonEmpty(raw?.api) ?? '',
     nonEmpty(raw?.apiKeyEnv) ?? '',
   ])
@@ -274,23 +223,20 @@ function visionProviderPriority(ctx, fallbackConfig = {}) {
   return preferred
 }
 
-function resolvedPiProfile(ctx, provider) {
-  try {
-    const registration = ctx?.llm?.registration?.(provider)
-    const profiles = registration?.adapter?.config?.profiles
-    const map = typeof profiles === 'function' ? profiles.call(registration.adapter.config) : undefined
-    return map?.get?.(provider)
-  } catch {
-    return undefined
-  }
-}
-
 function firstString(...values) {
   return values.find((value) => typeof value === 'string' && value.trim() !== '')?.trim()
 }
 
 function transportForProvider(ctx, provider, rawProfile, options = {}) {
-  const resolved = resolvedPiProfile(ctx, provider)
+  const materialized = isMaterializedProviderProfile(rawProfile, provider)
+  const resolved = materialized ? rawProfile : readRegisteredProviderProfile(ctx?.llm, provider)
+  if (isMaterializedProviderProfile(resolved, provider)) {
+    return {
+      baseURL: normalizeBaseURL(firstString(resolved.baseURL, resolved.piProvider?.baseUrl), options),
+      api: firstString(resolved.api),
+      apiKeyEnv: firstString(resolved.apiKeyEnv),
+    }
+  }
   const baseURL = normalizeBaseURL(firstString(
     rawProfile?.baseURL,
     resolved?.baseURL,
@@ -318,7 +264,9 @@ function transportFromProfiles(ctx, provider, profiles, options = {}) {
 
 export function providerTransportFor(ctx, provider, options = {}) {
   if (nonEmpty(provider) === undefined) return undefined
-  return transportFromProfiles(ctx, provider, rawPiProfiles(ctx), options)
+  const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
+  const profile = isMaterializedProviderProfile(resolvedProfile, provider) ? resolvedProfile : rawProfile
+  return transportFromProfiles(ctx, provider, { [provider]: profile }, options)
 }
 
 export function configuredProviderTransports(ctx, options = {}) {
@@ -328,60 +276,6 @@ export function configuredProviderTransports(ctx, options = {}) {
   return Object.keys(profiles)
     .map((provider) => transportFromProfiles(ctx, provider, profiles, options))
     .filter(Boolean)
-}
-
-function launchEnvironmentCredential(ctx, ref) {
-  try {
-    const launchEnvironment = ctx?.get?.('launchEnvironment')
-    if (launchEnvironment !== undefined) {
-      const hit = launchEnvironment?.get?.(ref)
-      return hit && typeof hit.value === 'string' && hit.value.length > 0 ? hit.value : undefined
-    }
-  } catch {
-    return undefined
-  }
-  // Compositions that did not boot through the DSH launcher have no immutable
-  // launch-environment snapshot. In that legacy/test posture, process.env is
-  // the launch environment just as DSH's launchEnvironmentOf(ctx) fallback is.
-  const ambient = process.env[ref]
-  return typeof ambient === 'string' && ambient.length > 0 ? ambient : undefined
-}
-
-async function resolveCredential(ctx, ref) {
-  if (typeof ref !== 'string' || ref === '') {
-    return { required: false, value: undefined, source: 'none' }
-  }
-
-  let credentials
-  try {
-    credentials = ctx?.get?.('credentials')
-  } catch {
-    credentials = undefined
-  }
-
-  // Match llm-pi-ai's credential ownership exactly. Once the credentials seam
-  // exists, a named ref belongs to it: a miss/error must NOT fall through to a
-  // possibly unrelated ambient key. This also keeps live discovery from
-  // probing an authenticated endpoint anonymously while the service is still
-  // mounting during startup.
-  if (credentials !== undefined) {
-    try {
-      const hit = await credentials?.resolve?.(ref)
-      if (hit && typeof hit.value === 'string' && hit.value.length > 0) {
-        return { required: true, value: hit.value, source: 'credentials' }
-      }
-      return { required: true, value: undefined, source: 'credentials-miss' }
-    } catch {
-      return { required: true, value: undefined, source: 'credentials-error' }
-    }
-  }
-
-  const value = launchEnvironmentCredential(ctx, ref)
-  return {
-    required: true,
-    value,
-    source: value === undefined ? 'launch-environment-miss' : 'launch-environment',
-  }
 }
 
 async function providerPlan(ctx, provider, profiles) {
@@ -450,6 +344,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
   let evidenceGeneration = 0
   let configuredProviders
   let configuredTokens = new Map()
+  let materializedTokens = new Map()
   let providerGenerations = new Map()
   let providerGenerationSequence = 0
   let active = 0
@@ -518,8 +413,20 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
       } else {
         providerGenerationSequence += 1
         nextGenerations.set(provider, providerGenerationSequence)
+        if (configuredProviders?.has(provider)) {
+          backoffUntil.delete(provider)
+          const entry = providers.get(provider)
+          if (entry) {
+            providers.set(provider, { ...entry, routeMismatch: true, evidenceGeneration: -1, lastError: undefined })
+            version += 1
+          }
+          try { activeControllers.get(provider)?.abort() } catch {}
+        }
       }
     }
+    materializedTokens = new Map([...next].filter(provider =>
+      isMaterializedProviderProfile(state.providers[provider], provider),
+    ).map(provider => [provider, nextTokens.get(provider)]))
     configuredProviders = next
     configuredTokens = nextTokens
     providerGenerations = nextGenerations
@@ -530,6 +437,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
   const currentDiscoveryAuthority = (provider) => ({
     providerGeneration: providerGenerations.get(provider) ?? 0,
     evidenceGeneration,
+    materializedToken: materializedTokens.get(provider),
   })
 
   const sameDiscoveryAuthority = (left, right) => (
@@ -537,10 +445,18 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
     left?.evidenceGeneration === right?.evidenceGeneration
   )
 
-  const discoveryStillCurrent = (provider, authority) => (
-    sameDiscoveryAuthority(authority, currentDiscoveryAuthority(provider)) &&
-    (!(configuredProviders instanceof Set) || configuredProviders.has(provider))
-  )
+  const discoveryStillCurrent = (provider, authority) => {
+    if (!sameDiscoveryAuthority(authority, currentDiscoveryAuthority(provider)) ||
+        (configuredProviders instanceof Set && !configuredProviders.has(provider))) return false
+    if (authority.materializedToken !== undefined) {
+      // The registered adapter can change before its notification arrives.
+      // Recheck the cheap materialized profile, never the settings document.
+      const current = readRegisteredProviderProfile(ctx?.llm, provider)
+      if (!isMaterializedProviderProfile(current, provider) ||
+          providerConfigurationToken(provider, current) !== authority.materializedToken) return false
+    }
+    return true
+  }
 
   const cacheReady = loadCache(cacheFile, fsOps).then((loaded) => {
     if (disposed) return
@@ -550,7 +466,9 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
 
   const visibleEntry = (entry, at = now()) => {
     if (!entry || entry.routeMismatch === true || at - entry.discoveredAt > staleMs) return undefined
-    const currentEvidence = entry.evidenceGeneration === evidenceGeneration
+    const currentEvidence = discoveryStillCurrent(entry.provider, entry)
+    if (entry.materializedToken !== undefined && !currentEvidence &&
+        entry.evidenceGeneration === evidenceGeneration) return undefined
     return {
       provider: entry.provider,
       models: entry.models,
@@ -581,7 +499,8 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
     const previous = providers.get(provider)
     const at = now()
     const sameRoute = previous?.fingerprint === plan.fingerprint
-    const currentEvidence = previous?.evidenceGeneration === generationAtStart
+    const currentEvidence = previous !== undefined && previous.routeMismatch !== true &&
+      sameDiscoveryAuthority(previous, authorityAtStart)
 
     if (sameRoute && currentEvidence && at - previous.discoveredAt <= freshMs) return
     if ((backoffUntil.get(provider) ?? 0) > at) return
@@ -626,7 +545,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
         fingerprint: plan.fingerprint,
         discoveredAt: now(),
         models,
-        evidenceGeneration: generationAtStart,
+        ...authorityAtStart,
         routeMismatch: false,
       })
       backoffUntil.delete(provider)
@@ -662,15 +581,15 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
             (candidate.priority === picked.priority && candidate.order < picked.order)) picked = candidate
       }
       if (!picked) return
+      if (profiles === undefined || profilesGeneration !== evidenceGeneration) {
+        profilesGeneration = evidenceGeneration
+        profiles = reconcileConfiguredProviders()
+        if (disposed || deferredInvalidation || profilesGeneration !== evidenceGeneration) return
+        if (!queued.has(picked.provider)) continue
+      }
       queued.delete(picked.provider)
       active += 1
       const authorityAtStart = currentDiscoveryAuthority(picked.provider)
-      if (profiles === undefined || profilesGeneration !== evidenceGeneration) {
-        profilesGeneration = evidenceGeneration
-        profiles = rawPiProfiles(ctx)
-      }
-      // Capture authority before the Host read: if it synchronously invalidates,
-      // discover() must reject the old plan rather than certify it as current.
       const task = discover(picked.provider, authorityAtStart, profiles)
         .catch(() => {})
         .finally(() => {
@@ -731,7 +650,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
     if (
       !entry ||
       entry.routeMismatch === true ||
-      entry.evidenceGeneration !== evidenceGeneration ||
+      !discoveryStillCurrent(provider, entry) ||
       now() - entry.discoveredAt > staleMs
     ) return false
     return entry.models.some((candidate) => candidate.id === model)

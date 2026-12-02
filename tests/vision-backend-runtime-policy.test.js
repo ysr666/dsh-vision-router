@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 
 import {
   adapterAttemptBudgetMs,
@@ -22,7 +23,7 @@ async function collect(iterable) {
   return chunks
 }
 
-function fixture({ inputModalities, bridgeSupported = true, providerApi = 'openai-completions', messages, localOnlyVision = false, providerTransport } = {}) {
+function fixture({ inputModalities, bridgeSupported = true, providerApi = 'openai-completions', messages, localOnlyVision = false, providerTransport, apiKeyEnv, credentials, launchEnvironment, nativeAuth, materialized = false, beforeImageRead } = {}) {
   let adapterCalls = 0
   let directCalls = 0
   let directSessionId
@@ -30,8 +31,10 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
   let imageReads = 0
   let directMessages
   let registered
-  const profile = {
+  let profile = {
+    ...(materialized ? { provider: 'bg' } : {}),
     piProvider: {
+      auth: { apiKey: { resolve: nativeAuth } },
       getModels() {
         return [{
           id: 'glm-4.6v',
@@ -90,10 +93,13 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
     },
     get(name) {
       if (name === 'settings') return settings
+      if (name === 'credentials') return credentials
+      if (name === 'launchEnvironment') return launchEnvironment
       if (name === 'attachments') {
         return {
           async readImage() {
             imageReads += 1
+            await beforeImageRead?.()
             return { data: Buffer.from('png'), mediaType: 'image/png' }
           },
         }
@@ -113,7 +119,7 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
     },
     resolveChannelBridgeTransport() {
       return bridgeSupported
-        ? { api: providerApi, baseURL: 'https://example.invalid/v1' }
+        ? { api: providerApi, baseURL: 'https://example.invalid/v1', apiKeyEnv }
         : { api: 'websocket', baseURL: 'wss://example.invalid' }
     },
     isOpenAIHttpBridgeTransport(transport) {
@@ -155,6 +161,7 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
     directProviderTransport: () => directProviderTransport,
     imageReads: () => imageReads,
     directMessages: () => directMessages,
+    replaceProfile: () => { profile = { ...profile } },
   }
 }
 
@@ -311,4 +318,65 @@ test('backend runtime policy cache never pins generation-owned options after eff
   const first = contextWithVisionBackendRuntimePolicy(ctx, { config: { marker: 'first' } })
   const second = contextWithVisionBackendRuntimePolicy(ctx, { config: { marker: 'second' } })
   assert.notEqual(second, first)
+})
+
+
+test('explicit named channel credential miss or error never falls back to ambient or native auth', async (t) => {
+  const ref = 'DVR_TEST_ALPHA3_EXPLICIT_KEY'
+  const previous = process.env[ref]
+  process.env[ref] = randomUUID()
+  t.after(() => {
+    if (previous === undefined) delete process.env[ref]
+    else process.env[ref] = previous
+  })
+  for (const resolve of [async () => undefined, async () => { throw new Error('unavailable') }]) {
+    let nativeCalls = 0
+    const f = fixture({
+      inputModalities: ['text'],
+      apiKeyEnv: ref,
+      credentials: { resolve },
+      launchEnvironment: { get: () => ({ value: randomUUID() }) },
+      nativeAuth: async () => {
+        nativeCalls++
+        return { auth: { apiKey: randomUUID() } }
+      },
+    })
+    await assert.rejects(f.run(), /channel credential could not be resolved/)
+    assert.equal(f.directCalls(), 0)
+    assert.equal(f.adapterCalls(), 0)
+    assert.equal(f.imageReads(), 0)
+    assert.equal(nativeCalls, 0)
+  }
+})
+
+test('explicit named channel credential is accepted from host credential authority', async () => {
+  let nativeCalls = 0
+  const f = fixture({
+    inputModalities: ['text'],
+    apiKeyEnv: 'DVR_TEST_ALPHA3_KEY',
+    credentials: { resolve: async (ref) => {
+      assert.equal(ref, 'DVR_TEST_ALPHA3_KEY')
+      return { value: randomUUID() }
+    } },
+    nativeAuth: async () => {
+      nativeCalls++
+      return { auth: { apiKey: randomUUID() } }
+    },
+  })
+  await f.run()
+  assert.equal(f.directCalls(), 1)
+  assert.equal(nativeCalls, 0)
+})
+
+test('materialized route replaced while reading pixels cannot reach direct dispatch', async () => {
+  let f
+  f = fixture({
+    inputModalities: ['text'],
+    materialized: true,
+    beforeImageRead: async () => { f.replaceProfile() },
+  })
+  await assert.rejects(f.run(), /channel transport changed before dispatch/)
+  assert.equal(f.directCalls(), 0)
+  assert.equal(f.adapterCalls(), 0)
+  assert.equal(f.imageReads(), 1)
 })

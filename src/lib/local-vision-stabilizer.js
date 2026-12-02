@@ -58,6 +58,41 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
   const screenshotPermissionRoutes = new Map()
 
   const rawTools = ctx.tools
+  // Root-registry Hosts expose model entries, not necessarily the nested
+  // registrations (PTC exposes only run_code). Keep the actual successful DVR
+  // mounts at the boundary that owns conditional screenshot registration.
+  const mountedOwnedTools = new Map()
+  const registerMountedTool = (definition) => {
+    const visible = definition?.[Symbol.for('dsh-vision-router.tool-visibility')]
+    let handle
+    if (typeof visible === 'function') {
+      // Modern Host asks included sources for the viewing Agent, before
+      // applying its own inherited restrictions. DVR intent must not be
+      // represented as an ancestor deny that also masks independent children.
+      if (typeof rawTools.include !== 'function') throw new Error('DVR scoped tool inclusion unavailable')
+      if (definition.guidance) throw new Error('DVR scoped tool guidance requires explicit registration')
+      handle = rawTools.include({
+        get: (name, scope) => name === definition.name && visible(scope) ? definition : undefined,
+        getAll: scope => visible(scope) ? [definition] : [],
+      })
+    } else {
+      handle = rawTools.register(definition)
+    }
+    if (definition?.[Symbol.for('dsh-vision-router.tool-owner')] !== true) return handle
+    const token = {}
+    mountedOwnedTools.set(definition.name, token)
+    if (typeof handle !== 'function') return handle
+    let active = true
+    return () => {
+      if (!active) return
+      active = false
+      try {
+        return handle()
+      } finally {
+        if (mountedOwnedTools.get(definition.name) === token) mountedOwnedTools.delete(definition.name)
+      }
+    }
+  }
   const rawLlm = ctx.llm
   const rawInject = typeof ctx.inject === 'function' ? ctx.inject.bind(ctx) : undefined
   const rawOn = typeof ctx.on === 'function' ? ctx.on.bind(ctx) : undefined
@@ -123,7 +158,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
     }
     if (screenshotHandle && screenshotMountedDef === screenshotCandidate) return
     unmountScreenshot()
-    screenshotHandle = rawTools.register(screenshotCandidate)
+    screenshotHandle = registerMountedTool(screenshotCandidate)
     screenshotMountedDef = screenshotCandidate
   }
 
@@ -136,6 +171,9 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
   const tools = rawTools && typeof rawTools === 'object'
     ? new Proxy(rawTools, {
         get(target, property) {
+          if (property === Symbol.for('dsh-vision-router.mounted-tool-names')) {
+            return () => [...mountedOwnedTools.keys()]
+          }
           if (property !== 'register') {
             const value = Reflect.get(target, property, target)
             return typeof value === 'function' ? value.bind(target) : value
@@ -166,7 +204,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
                 if (screenshotMountedDef === candidate) unmountScreenshot()
               }
             }
-            return target.register(def)
+            return registerMountedTool(def)
           }
         },
       })

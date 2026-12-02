@@ -508,3 +508,22 @@ test('screenshot permission route is withdrawn when webServer child ownership is
     'caller-owned WebServer route must not survive a rejected child lifecycle owner',
   )
 })
+
+test('mounted-tool ledger distinguishes conditional definitions from successful Host registrations', () => {
+  const harness = makeHarness({ desktopScreenshot: false })
+  const { ctx } = installLocalVisionStabilizer(harness.ctx, {}, makeCore())
+  installSettingsLikeCore(ctx)
+  const owner = Symbol.for('dsh-vision-router.tool-owner')
+  const names = Symbol.for('dsh-vision-router.mounted-tool-names')
+  const dispose = ctx.tools.register({ name: 'vision_describe', [owner]: true, execute() {} })
+  const disposeScreenshot = ctx.tools.register({ name: 'vision_screenshot', [owner]: true, execute() {} })
+  ctx.tools.register({ name: 'vision_foreign', execute() {} })
+  assert.deepEqual(ctx.tools[names](), ['vision_describe'])
+  harness.setSettings({ desktopScreenshot: true })
+  assert.deepEqual(ctx.tools[names](), ['vision_describe', 'vision_screenshot'])
+  harness.setSettings({ desktopScreenshot: false })
+  assert.deepEqual(ctx.tools[names](), ['vision_describe'])
+  disposeScreenshot()
+  dispose()
+  assert.deepEqual(ctx.tools[names](), [])
+})

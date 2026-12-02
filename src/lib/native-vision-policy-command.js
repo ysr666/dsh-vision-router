@@ -1,5 +1,5 @@
 import { userSessionVisionPolicy } from './session-vision-policy.js'
-import { resolveNativeControlTarget, nativeControlTargetCurrent } from './native-vision-control-state.js'
+import { resolveNativeControlTarget, nativeControlTargetCurrent, nativeControlUserAuthority } from './native-vision-control-state.js'
 
 const NAME = 'vision-router'
 
@@ -40,7 +40,7 @@ export function createNativeVisionPolicyMutator(ctx, store, { toolEnabled = () =
     if (typeof sessionId !== 'string' || !sessionId || agent?.id !== sessionId || typeof enabled !== 'boolean') {
       return result('error', 'Vision mode requires an authorized, active Session Agent.')
     }
-    if (retiredAgents.has(agent)) return result('error', 'Vision-mode Agent is no longer active.')
+    if (retiredAgents.has(agent) || !nativeControlUserAuthority(ctx, agent)) return result('error', 'Vision-mode Agent is not an authorized interactive Session.')
     const session = agent.session
     const generation = routeGenerations.get(session)
     const routeStillCurrent = () => !retiredAgents.has(agent) && agent.session === session &&
@@ -144,7 +144,8 @@ export function installNativeVisionPolicyCommand(ctx, store, options = {}) {
           return result('error', 'Vision mode commands cannot carry attachments.')
         }
         const sessionId = agent?.session?.id
-        if (typeof sessionId !== 'string' || sessionId === '' || agent?.id !== sessionId) {
+        if (typeof sessionId !== 'string' || sessionId === '' || agent?.id !== sessionId ||
+            !nativeControlUserAuthority(ctx, agent)) {
           return result('error', 'Vision mode requires an authorized, active Session Agent.')
         }
         const selection = modelSelection(agent)

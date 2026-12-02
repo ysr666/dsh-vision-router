@@ -143,6 +143,8 @@ import {
   callAnthropicCompatible,
 } from './lib/catalog-corrections.js'
 import { providerTransportFor } from './lib/live-model-discovery.js'
+import { resolveChannelProviderCredential, resolveNamedProviderCredential } from './lib/provider-credential-resolution.js'
+import { providerProfilePair, readRegisteredProviderProfile, sameChannelTransportAuthority } from './lib/provider-profile-authority.js'
 import { getOfficialDeepSeekCatalog } from './lib/official-deepseek-catalog.js'
 import {
   classifyVisionFailure,
@@ -162,6 +164,7 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
 import {
@@ -187,8 +190,6 @@ import {
   ARTIFACT_HANDOFF_RUN_ID,
   ARTIFACT_RUNS_DIR,
   normalizeArtifactsDir,
-  writeArtifactFile,
-  writePersistentArtifactFile,
 } from './lib/artifact-boundary.js'
 import { visionDescribeSuccessContext } from './lib/vision-evidence-guidance.js'
 import { visionRouterMessageSource } from './lib/session-message-source-compat.js'
@@ -908,10 +909,10 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
     const provider = backend && backend.provider
     if (typeof provider !== 'string' || provider === '') return 'unresolved'
-    const raw = rawChannelProfileOf(provider)
-    const ref = raw && typeof raw.apiKeyEnv === 'string' ? raw.apiKeyEnv : ''
-    if (ref === '') return 'unresolved'
-    return credentialFingerprintOf(await resolveCredential(ref))
+    const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
+    const ref = resolveChannelBridgeTransport(rawProfile, resolvedProfile).apiKeyEnv
+    if (!ref) return 'unresolved'
+    return credentialFingerprintOf((await resolveNamedProviderCredential(ctx, ref)).value)
   }
 
   // Build the structured, agent-visible failure for a finished task attempt.
@@ -1687,31 +1688,7 @@ export function apply(ctx, config = {}, runtime = {}) {
   // reads only: if the channel settings section, the baseURL, or the
   // credential cannot be resolved, the bridge is simply unavailable and the
   // adapter's own error is reported.
-  const rawChannelProfileOf = (provider) => {
-    try {
-      const settings = ctx.get('settings')
-      const section =
-        settings && typeof settings.get === 'function' ? settings.get('llm-pi-ai') : undefined
-      return section && section.providers ? section.providers[provider] : undefined
-    } catch {
-      return undefined
-    }
-  }
-  // DSH's public model metadata intentionally omits endpoint/protocol
-  // details. PiAiAdapter has already materialized those facts in its
-  // resolved profile, so feature-detect that shape as a compatibility
-  // shim. If upstream changes it, this fails closed to the normal chain.
-  const resolvedPiAiProfileOf = (provider) => {
-    try {
-      const registration = ctx.llm.registration(provider)
-      const adapter = registration && registration.adapter
-      const config = adapter && adapter.config
-      const profiles = config && typeof config.profiles === 'function' ? config.profiles() : undefined
-      return profiles && typeof profiles.get === 'function' ? profiles.get(provider) : undefined
-    } catch {
-      return undefined
-    }
-  }
+  const resolvedPiAiProfileOf = (provider) => readRegisteredProviderProfile(ctx.llm, provider)
   // Wire facts of one resolved catalog entry — the fingerprint a routing
   // correction is checked against ({ api, baseUrl }). Undefined when the
   // provider is not owned by the pi-ai adapter or the entry cannot be read:
@@ -1734,8 +1711,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
   const channelBridgePlan = (provider, model) => {
-    const rawProfile = rawChannelProfileOf(provider)
-    const resolvedProfile = resolvedPiAiProfileOf(provider)
+    const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
     const transport = resolveChannelBridgeTransport(rawProfile, resolvedProfile, model)
     if (!transport.baseURL) {
       return { ok: false, reason: 'no resolved channel baseURL', rawProfile, resolvedProfile, transport }
@@ -1767,37 +1743,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     openCodeSessionAffinityHeaderForUrl(baseURL, sessionId)
   }
 
-  const resolveChannelApiKey = async (plan) => {
-    const ref = plan && plan.transport && plan.transport.apiKeyEnv
-    if (typeof ref === 'string' && ref !== '') {
-      try {
-        const credentials = ctx.get('credentials')
-        if (credentials !== undefined) {
-          const hit = await credentials.resolve(ref)
-          if (hit && typeof hit.value === 'string' && hit.value.length > 0) return hit.value
-        }
-      } catch {
-        /* fall through to the ambient environment */
-      }
-      if (typeof process !== 'undefined' && process.env && typeof process.env[ref] === 'string') {
-        return process.env[ref]
-      }
-    }
-    // Catalog routes may use provider-native environment discovery and
-    // therefore carry no explicit Harness credential reference.
-    try {
-      const auth = plan && plan.resolvedProfile && plan.resolvedProfile.piProvider
-        && plan.resolvedProfile.piProvider.auth && plan.resolvedProfile.piProvider.auth.apiKey
-      if (auth && typeof auth.resolve === 'function') {
-        const hit = await auth.resolve({ credential: undefined })
-        const value = hit && hit.auth && hit.auth.apiKey
-        if (typeof value === 'string' && value.length > 0) return value
-      }
-    } catch {
-      /* unavailable native auth */
-    }
-    return undefined
-  }
+  const resolveChannelApiKey = (plan) => resolveChannelProviderCredential(ctx, plan)
   const directChannelVisionAnswer = async (provider, model, blocks, instruction, options = {}) => {
     const plan = channelBridgePlan(provider, model)
     if (!plan.ok) throw new Error(`vision bridge unavailable: ${plan.reason}`)
@@ -1815,6 +1761,9 @@ export function apply(ctx, config = {}, runtime = {}) {
       const stored = await attachments.readImage(block.attachment, options.signal)
       throwIfVisionTaskAborted(options.signal)
       content.push(...toOpenAIContent([block], () => stored.data))
+    }
+    if (!sameChannelTransportAuthority(plan, channelBridgePlan(provider, model), provider)) {
+      throw new Error('vision bridge unavailable: channel transport changed before dispatch')
     }
     return callOpenAIWithProviderTransport(
       {
@@ -1850,8 +1799,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       pair.model,
     )
     if (correction === undefined) return undefined
-    const rawProfile = rawChannelProfileOf(pair.provider)
-    const resolvedProfile = resolvedPiAiProfileOf(pair.provider)
+    const { rawProfile, resolvedProfile } = providerProfilePair(ctx, pair.provider)
     // A built-in pi-ai catalog fact is not proof that the user's actual
     // DSH provider config still uses the official gateway. Refuse to reroute
     // another gateway's credentials into the hard-coded official endpoint.
@@ -1871,9 +1819,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       // protocol string. Only use its baseUrl as optional transport evidence.
       { baseUrl: resolvedProfile?.piProvider?.baseUrl },
     )) return undefined
-    const apiKeyEnv = [rawProfile, resolvedProfile]
-      .map((profile) => (profile && typeof profile.apiKeyEnv === 'string' ? profile.apiKeyEnv : ''))
-      .find((ref) => ref !== '')
+    const apiKeyEnv = resolveChannelBridgeTransport(rawProfile, resolvedProfile, pair.model).apiKeyEnv
     return {
       ...correction,
       plan: {
@@ -1924,6 +1870,11 @@ export function apply(ctx, config = {}, runtime = {}) {
     if (anthropic.messages.length === 0) {
       throw new Error(`corrected route "${pair.provider}/${pair.model}": no representable content to send`)
     }
+    const freshCorrection = await routingCorrectionForPair(pair)
+    if (!sameChannelTransportAuthority({ ...correction.plan, ok: true }, freshCorrection && { ...freshCorrection.plan, ok: true }, pair.provider)) {
+      throw new Error('corrected route: channel transport changed before dispatch')
+    }
+    throwIfVisionTaskAborted(options.signal)
     return callAnthropicWithProviderTransport(
       { name: pair.provider, baseURL: correction.baseURL, model: pair.model, apiKeyEnv: '' },
       anthropic.messages,
@@ -3639,9 +3590,9 @@ ctx.logger?.info(
     }
 
     const saveArtifact = async (exec, relPath, data) =>
-      writeArtifactFile(workspaceOf(exec), artifactsRel, relPath, data)
+      publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), artifactsRel, relPath, data)
     const savePersistentArtifact = async (exec, relPath, data) =>
-      writePersistentArtifactFile(workspaceOf(exec), artifactsRel, relPath, data)
+      publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), artifactsRel, relPath, data, { persistent: true })
 
     const artifactStem = (imagePath, suffix) => artifactStemOf(imagePath, suffix)
 
@@ -4819,7 +4770,7 @@ ctx.logger?.info(
           }
           throwIfVisionTaskAborted(taskSignal)
           const chunkRel = `chunk-${String(i + 1).padStart(2, '0')}.png`
-          await writeArtifactFile(workspace, artifactsRel, path.join(stem, chunkRel), chunk)
+          await publishWorkspaceArtifact(ctx, exec, workspace, artifactsRel, path.join(stem, chunkRel), chunk)
           throwIfVisionTaskAborted(taskSignal)
           let text = ''
           let used = 'none'
@@ -4937,14 +4888,14 @@ ctx.logger?.info(
           perChunk: results.map(({ text, ...rest }) => rest),
         }
         throwIfVisionTaskAborted(taskSignal)
-        const manifestPath = await writeArtifactFile(
-          workspace,
+        const manifestPath = await publishWorkspaceArtifact(
+          ctx, exec, workspace,
           artifactsRel,
           path.join(stem, 'manifest.json'),
           JSON.stringify(manifest, null, 2),
         )
         throwIfVisionTaskAborted(taskSignal)
-        const mdPath = await writeArtifactFile(workspace, artifactsRel, path.join(stem, 'ocr.md'), joined)
+        const mdPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsRel, path.join(stem, 'ocr.md'), joined)
         throwIfVisionTaskAborted(taskSignal)
         const dir = path.dirname(mdPath)
         return JSON.stringify({

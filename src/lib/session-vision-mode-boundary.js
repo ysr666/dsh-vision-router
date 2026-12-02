@@ -16,6 +16,9 @@ import {
 
 const MODE_SYNC_VARIABLE = 'vision_router_mode_sync'
 const VISION_ROUTER_TOOL_OWNER = Symbol.for('dsh-vision-router.tool-owner')
+const SCOPED_VISIBILITY = Symbol.for('dsh-vision-router.tool-visibility')
+const supportsScopedInclusion = tools => typeof tools?.setRoot === 'function' && typeof tools?.include === 'function'
+const MOUNTED_TOOL_NAMES = Symbol.for('dsh-vision-router.mounted-tool-names')
 
 function isObject(value) {
   return value !== null && typeof value === 'object'
@@ -68,6 +71,22 @@ function ownedVisionToolNames(owned) {
 
 function restrictableOwnedVisionToolNames(tools, owned) {
   const names = ownedVisionToolNames(owned)
+  // New Host roots distinguish inherited registrations from model entries.
+  // A PTC root returns only run_code from get/getAll; testing get(name)
+  // for each nested tool would silently skip every permission restriction.
+  if (typeof tools?.setRoot === 'function') {
+    const mounted = tools[MOUNTED_TOOL_NAMES]
+    if (typeof mounted === 'function') {
+      try {
+        const actual = new Set(mounted.call(tools))
+        return names.filter(name => actual.has(name))
+      } catch {
+        // Preserve the conservative restriction if the local mount ledger
+        // cannot be read. Modern Host permits denies of future names.
+      }
+    }
+    return names
+  }
   const get = tools?.get
   if (typeof get !== 'function') return names
 
@@ -305,15 +324,30 @@ function wrapTools(tools, ctx, config, owned, sessionPolicyForAgent) {
         const registered = register.call(target, {
           ...definition,
           [VISION_ROUTER_TOOL_OWNER]: true,
+          ...(supportsScopedInclusion(target) ? {
+            [SCOPED_VISIBILITY]: agent => {
+              if (agent === undefined) return true
+              if (!agent?.session || typeof agent.id !== 'string') return false
+              return visionToolSurfaceEnabled(ctx, config, resolveSessionVisionModeAuthority(
+                ctx, agent, liveConfig(ctx, config), { sessionPolicy: sessionPolicyForAgent(agent) },
+              ))
+            },
+          } : {}),
           async execute(args, exec) {
+            const current = liveConfig(ctx, config)
+            // Direct or nested tool dispatch through the modern Host must
+            // carry an Agent. Never infer Session authority from a global
+            // root or the presence of a program entry. Older embeddings
+            // retain the historical direct-call contract.
             if (
-              exec?.agent &&
-              !visionModeEnabledForAgent(
+              current.tool === false ||
+              (typeof target.setRoot === 'function' && !exec?.agent) ||
+              (exec?.agent && !visionModeEnabledForAgent(
                 ctx,
                 exec.agent,
-                liveConfig(ctx, config),
+                current,
                 { sessionPolicy: sessionPolicyForAgent(exec.agent) },
-              )
+              ))
             ) {
               throw visionModeDisabledError(definition.name)
             }
@@ -379,7 +413,7 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
   let toolsView
   let generationActive = true
   const syncRestriction = (...args) => {
-    if (generationActive) syncAgentToolRestriction(...args, () => generationActive)
+    if (generationActive && !supportsScopedInclusion(ctx?.tools)) syncAgentToolRestriction(...args, () => generationActive)
   }
 
   // This boundary can install Agent-scoped restrictions whose lifetime exceeds
