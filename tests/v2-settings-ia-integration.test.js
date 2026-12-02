@@ -86,10 +86,10 @@ test('Auto introduction, Benchmark modal, and no-automatic-remote-prompt remain 
   assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /authorizeAndRefresh/)
 })
 
-test('legacy explicit authorize endpoint remains available for compatible Host callers', async () => {
+test('legacy authorize is read-only after local opt-in and normal remote settings remain editable', async () => {
   let revision = 10
   const value = {
-    [REMOTE_SETTINGS_PERMISSION]: false,
+    [REMOTE_SETTINGS_PERMISSION]: true,
     routingMode: 'ordered',
     routingPreference: 'balanced',
     backgroundBenchmarking: 'off',
@@ -133,13 +133,16 @@ test('legacy explicit authorize endpoint remains available for compatible Host c
 
   const handler = createVisionRouterRemoteSettingsHandler(settings)
   const before = await handler('describe', {})
-  assert.deepEqual(before.value, { enabled: false, reason: 'permission-disabled', writable: false })
+  assert.equal(before.value.enabled, true)
+  assert.equal(before.value.reason, 'enabled')
+  assert.equal(before.value.writable, true)
 
   const authorized = await handler(REMOTE_SETTINGS_AUTHORIZE_ENDPOINT, { acceptedRisk: true })
   assert.equal(authorized.ok, true)
   assert.equal(authorized.value.enabled, true)
   assert.equal(authorized.value.writable, true)
-  assert.equal(authorized.value.view.revision, 11)
+  assert.equal(authorized.value.view.revision, 10)
+  assert.equal(revision, 10, 'legacy authorize must not mutate the local permission')
 
   let expectedRevision = authorized.value.view.revision
   for (const [field, next] of [
