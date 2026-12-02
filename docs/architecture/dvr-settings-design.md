@@ -1,0 +1,26 @@
+# DVR settings design contract
+
+Status: maintainer-approved composition, native-density refinement; visual acceptance pending.
+This is a project-specific review rubric, not a claim that an external CLI has run.
+
+## Sources and priority
+1. DSH native SettingsRoot, GeneralSection and ModelsSection CSS are authoritative for the host shell, typography, theme and native affordances.
+2. The maintainer-approved settings mockup defines the composition: mode, model management, privacy, disclosure rows. Example model identities are not defaults.
+3. [Impeccable typeset](https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/reference/typeset.md) and [layout](https://github.com/pbakaus/impeccable/blob/main/.agent/skills/impeccable/reference/layout.md): inspect rendered hierarchy, grouping, rhythm and localization before scanning code.
+4. [Vercel Web Interface Guidelines](https://vercel.com/design/guidelines): optical alignment, content extremes, responsive and accessible interaction.
+5. [Carbon spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview): use a deliberate shared scale rather than arbitrary margins.
+6. [Apple typography](https://developer.apple.com/design/human-interface-guidelines/typography): maintain readability and platform fit.
+
+## Native role scale (CSS px)
+- Page title: 18/28, 500.
+- Section heading: 14/22, 600; body/model identity: 14/22, 400–500.
+- Caption, metadata and compact actions: 12/18. Compact controls: 28px minimum.
+- Spacing: 4, 8, 12, 16; use 2 only for optical or tiny inner adjustments. Related elements 4–8; groups 12–16. No uniform compression.
+- Icons: 16px for rows, 18px for page identity; consistent stroke and optical alignment. Use native surface tokens, approved blue for selected controls.
+- Keep model actions aligned. Avoid duplicating explanatory copy; preserve warnings, real measured data and explicit save behavior. Advanced depth and reset controls belong in the strategy disclosure.
+
+## Screenshot-first review of 7383635 (Web, dark, English)
+The title and section labels were visually close; gaps and baseline rhythm were inconsistent; depth tuning and separate override row consumed space; long option copy wrapped unnecessarily. Model list had little visual prominence. Review latest commit independently, not this obsolete capture.
+
+## Acceptance
+Capture actual Host settings in light/dark and zh/en, with free-only, configured DSH/local, long model IDs, pending drafts, both vision modes and expanded disclosures. Compare to approved composition and native settings at the same viewport. Measure title/body/metadata roles, row heights, column alignment, overflow, visible panel height and diagnostics bottom. Verify default sparse state fits typical native window where possible; report any clipping and scroll distance, never crop or globally zoom the Host. Many models or smaller windows may require scrolling. Do not claim success from syntax or CI alone. Check keyboard focus, contrast, status and saved behavior separately. Retain screenshots and measured JSON with commit identity. No third-party skill or detector was installed or executed; these references were used as a manual rubric.

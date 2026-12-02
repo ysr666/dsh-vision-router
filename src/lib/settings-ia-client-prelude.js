@@ -439,19 +439,19 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
         return h(React.Fragment,null,
           title(tx('识图策略','Vision strategy'),tx('只有想改变识图方式或质量时才需要来这里。','Change these only when you want different vision behavior or quality.')),
           card([
-            userHas('structuredVisionBootstrap')?h('div',{className:'vr-ia-mode-header'},override('structuredVisionBootstrap')):null,
             h('div',{className:'vr-ia-mode-options',role:'radiogroup','aria-label':tx('识图方式','Vision mode')},
               [false,true].map(function(choice){
                 var info=choice?tx('先整体观察，再按问题调用 OCR、裁剪和定位。适合复杂图片；至少增加一次视觉调用。','Scan once, then use OCR, cropping or localization to investigate. Better for complex images; adds at least one vision call.'):tx('聊天模型按需调用视觉工具，不强制首遍扫描。','The chat model calls vision tools only when needed; no forced first scan.');
                 return h('div',{className:'vr-ia-mode-option'+(structured===choice?' vr-ia-mode-selected':''),key:String(choice)},h('label',{className:'vr-ia-mode-select'},
                   h('input',{type:'radio',name:'vr-vision-mode',checked:structured===choice,disabled:!writable||saving,'data-vr-vision-mode-choice':choice?'structured':'on-demand',onChange:function(){setValue('structuredVisionBootstrap',choice);}}),
                   h('span',{className:'vr-ia-mode-copy'},h('strong',null,choice?tx('深度识图（1+x）','Deep vision (1+x)'):tx('按需识图','On-demand vision')),
-                    h('span',{className:'vr-hint'},choice?tx('先整体观察，再深入查证。','See the whole image, then investigate details.'):tx('需要时调用工具，减少额外请求。','Use tools when needed; fewer extra requests.'))
+                    h('span',{className:'vr-hint'},choice?tx('先看整体，再深入查证。','Scan first, then inspect details.'):tx('按需调用，减少额外请求。','Inspect only when needed.'))
                   )),h('div',{className:'vr-ia-mode-help','data-vr-mode-help':choice?'structured':'on-demand'},h('button',{type:'button','aria-describedby':choice?'vr-mode-tip-deep':'vr-mode-tip-demand','aria-label':choice?tx('了解深度识图','About deep vision'):tx('了解按需识图','About on-demand vision')},'ⓘ'),h('div',{className:'vr-ia-mode-tooltip',id:choice?'vr-mode-tip-deep':'vr-mode-tip-demand',role:'tooltip'},info)));
               }))
           ]),
           h('details',{className:'vr-ia-subcard','data-vr-strategy-expert':'1'},
             h('summary',{className:'vr-label'},tx('高级识图设置','Advanced vision settings')),
+            userHas('structuredVisionBootstrap')?h('div',{className:'vr-ia-mode-header'},override('structuredVisionBootstrap')):null,
           structured?card([
             h('div',{className:'vr-field',key:'depth'},
               fieldHead('visionDepth',tx('看图深度','Vision depth')),
