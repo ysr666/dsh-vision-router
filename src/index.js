@@ -162,6 +162,7 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
 import {
@@ -3639,9 +3640,9 @@ ctx.logger?.info(
     }
 
     const saveArtifact = async (exec, relPath, data) =>
-      writeArtifactFile(workspaceOf(exec), artifactsRel, relPath, data)
+      publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), artifactsRel, relPath, data)
     const savePersistentArtifact = async (exec, relPath, data) =>
-      writePersistentArtifactFile(workspaceOf(exec), artifactsRel, relPath, data)
+      publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), artifactsRel, relPath, data, { persistent: true })
 
     const artifactStem = (imagePath, suffix) => artifactStemOf(imagePath, suffix)
 
