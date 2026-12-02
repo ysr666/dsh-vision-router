@@ -1,7 +1,7 @@
 // Host-owned workspace artifact publication. The plugin's cache, OCR install
 // tree, policy sidecars and native worker temp files are NOT workspace files.
 import path from 'node:path'
-import { realpath } from 'node:fs/promises'
+import { realpath, lstat, utimes } from 'node:fs/promises'
 import { writeArtifactFile, writePersistentArtifactFile, normalizeArtifactsDir, ARTIFACT_RUNS_DIR, ARTIFACT_HANDOFF_RUN_ID } from './artifact-boundary.js'
 import { currentVisionTurnBudget, currentVisionTurnBudgetSignal } from './turn-budget-context.js'
 import { isManagedArtifactRunName, scheduleArtifactRetention } from './artifact-retention.js'
@@ -15,7 +15,7 @@ function components(value) {
   return parts
 }
 function get(ctx, key) { return typeof ctx?.get === 'function' ? ctx.get(key) : undefined }
-function scopeOf(ctx, exec) {
+export function workspaceFilesystemOf(ctx, exec) {
   // A scoped execution world wins over a root service. Never use a different
   // filesystem on failure of an explicitly scoped provider.
   const scope = exec?.agent?.ctx
@@ -56,13 +56,25 @@ async function prepareTarget(fs, cwd, baseParts, parts, signal) {
   if (existing && existing.type !== 'file') throw Error('vision-router: artifact target is not a regular file')
   return { root, base, target, existing }
 }
-async function scheduleLocalRetention(fs, cwd, baseParts, runId) {
+async function scheduleLocalRetention(fs, cwd, baseParts, runId, policy) {
   if (!runId || typeof fs.processPathFromHostPath !== 'function') return
   try {
     const localRoot = await realpath(cwd)
     const mapped = fs.processPathFromHostPath(localRoot)
     if (mapped !== localRoot) return
-    const root = await realpath(path.join(localRoot, ...baseParts))
+    if (policy && policy.mode !== 'danger-full-access' && policy.mode !== 'workspace-write') return
+    if (policy?.mode === 'workspace-write' && await realpath(policy.workspaceRoot) !== localRoot) return
+    const lexical = path.join(localRoot, ...baseParts)
+    const root = await realpath(lexical)
+    if (root !== lexical) return
+    const runs = path.join(root, ARTIFACT_RUNS_DIR)
+    if (!(await lstat(runs)).isDirectory() || await realpath(runs) !== runs) return
+    if (runId === ARTIFACT_HANDOFF_RUN_ID) {
+      const handoff = path.join(runs, runId)
+      if ((await lstat(handoff)).isDirectory() && await realpath(handoff) === handoff) {
+        const now = new Date(); await utimes(handoff, now, now)
+      }
+    }
     const relative = path.relative(localRoot, root)
     if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return
     scheduleArtifactRetention(path.join(root, ARTIFACT_RUNS_DIR), { protectRunId: runId })
@@ -76,8 +88,11 @@ async function scheduleLocalRetention(fs, cwd, baseParts, runId) {
  * previous hardened writer, including atomic publication and retention.
  */
 export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, relativePath, data, { persistent = false, temporary = false } = {}) {
-  const { fs, scope } = scopeOf(ctx, exec)
+  const { fs, scope } = workspaceFilesystemOf(ctx, exec)
   if (typeof fs?.writeBytes !== 'function') {
+    // A confined backend without byte-write support cannot authorize a raw
+    // Node mutation. Only legacy unconfined local hosts retain this fallback.
+    if (fs?.sandboxMode !== undefined) throw Error('vision-router: confined Host has no byte-write capability')
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
   }
   if (typeof fs.contains !== 'function' || typeof fs.lstat !== 'function' ||
@@ -100,7 +115,7 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   if (!outcome || !['create', 'update'].includes(outcome.operation) || outcome.version === undefined) {
     throw Error('vision-router: Host did not confirm workspace artifact publication')
   }
-  await scheduleLocalRetention(fs, cwd, baseParts, runId)
+  await scheduleLocalRetention(fs, cwd, baseParts, runId, policy)
   const result = fs.processPath(target)
   if (temporary) {
     // The caller owns this specific published version. Cleanup uses the same
