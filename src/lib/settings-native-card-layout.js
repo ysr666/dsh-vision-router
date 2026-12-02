@@ -330,7 +330,7 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{min-height:0;padding:6px;border:0;background:none;display:flex;white-space:nowrap;font-weight:500}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:first-child{grid-column:1/-1;justify-content:flex-start;align-items:flex-start;min-height:64px;white-space:normal;padding:8px;color:var(--vr-solid-muted)}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(2){grid-column:1}
-.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3){grid-column:2;color:var(--vr-solid-muted)}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3){grid-column:2;color:var(--vr-solid-muted);border:0}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){grid-column:4;border:1px solid var(--vr-ux-accent);color:var(--vr-solid-text);background:var(--vr-solid-panel)}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(5){grid-column:5}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6){grid-column:6;font-size:0;padding:4px}
@@ -351,7 +351,8 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-ia-mode-help>button{appearance:none;background:none;border:0;padding:2px;color:var(--dsw-alias-label-secondary);font:inherit;cursor:help}
 .vr-ia-mode-help>button:focus-visible{outline:2px solid var(--vr-ux-accent);border-radius:4px}
 .vr-ia-mode-help .vr-ia-mode-tooltip{display:none;top:auto;bottom:calc(100% + 6px);pointer-events:none}
-.vr-ia-mode-help:hover .vr-ia-mode-tooltip,.vr-ia-mode-help:focus-within .vr-ia-mode-tooltip{display:block}
+.vr-ia-mode-help:hover .vr-ia-mode-tooltip,.vr-ia-mode-help:has(button:focus-visible) .vr-ia-mode-tooltip{display:block}
+@media(hover:none){.vr-ia-mode-help:focus-within .vr-ia-mode-tooltip{display:block}}
 .vr-ia-mode-option:focus-within{outline:none}.vr-ia-mode-option:has(input:focus-visible){outline:2px solid var(--vr-ux-accent);outline-offset:2px}
 /* The native card UI already mounts collapsed editors lazily. Avoid the
    legacy offscreen-paint heuristic in this surface: its estimated intrinsic
@@ -359,6 +360,30 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-settings-ia-root .vr-field,.vr-settings-ia-root .vr-group{content-visibility:visible;contain-intrinsic-size:none}
 .vr-ia-plugin-card{transition:none}.vr-ia-mode-option{border-radius:10px}.vr-ia-mode-selected{border-color:var(--vr-ux-accent);box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
 
+/* A flat task-first home instead of nesting disclosure cards in cards. */
+.vr-ia-card-list{gap:0}
+.vr-settings-ia-root .vr-ia-plugin-card{border:0;border-radius:0;background:transparent}
+.vr-settings-ia-root .vr-ia-plugin-card+.vr-ia-plugin-card{border-top:1px solid var(--dsw-alias-border-l2);padding-top:6px;margin-top:12px}
+.vr-settings-ia-root .vr-ia-plugin-card-header{padding:12px 0}
+.vr-settings-ia-root .vr-ia-plugin-card-body{margin:0;border-top:0}
+.vr-settings-ia-root .vr-ia-plugin-card-name{font-size:15px}
+.vr-ia-mode-option{border-color:transparent;background:var(--dsw-alias-bg-module-platform);padding:14px 12px}
+.vr-ia-mode-option.vr-ia-mode-selected{border-color:var(--vr-ux-accent);background:color-mix(in srgb,var(--vr-ux-accent) 9%,transparent);box-shadow:none}
+.vr-ia-mode-option .vr-ia-mode-copy strong{font-size:15px}
+.vr-ia-model-summary{padding:11px 12px;border:0;background:var(--dsw-alias-bg-module-platform)}
+.vr-ia-model-summary .vr-btn{border:0;padding:6px 9px}
+.vr-ia-add-model>summary{border:0;background:var(--dsw-alias-bg-module-platform);text-align:left;color:var(--dsw-alias-label-primary)}
+.vr-ia-egress-flow{display:flex;flex-direction:column;gap:7px;padding:10px 12px;margin:12px 0;border-radius:10px;background:var(--dsw-alias-bg-module-platform)}
+.vr-ia-flow-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;font-weight:600}
+.vr-ia-flow-node{display:flex;align-items:center;gap:6px}
+.vr-ia-flow-node::before{content:"";display:block;width:17px;height:17px;background:currentColor;mask:var(--vr-flow-icon) center/contain no-repeat}
+.vr-ia-flow-image{--vr-flow-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Cpath d='m3 17 6-6 4 4 3-3 5 5'/%3E%3Ccircle cx='15.5' cy='8' r='1.5'/%3E%3C/svg%3E")}
+.vr-ia-flow-cloud{--vr-flow-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Cpath d='M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0 0 9Z'/%3E%3C/svg%3E")}
+.vr-ia-flow-local{--vr-flow-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Crect x='3' y='4' width='18' height='13' rx='2'/%3E%3Cpath d='M8 21h8m-4-4v4'/%3E%3C/svg%3E")}
+.vr-ia-flow-arrow{color:var(--dsw-alias-label-tertiary)}
+.vr-ia-egress-flow p{margin:0!important}
+.vr-ia-flow-details>summary{font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.vr-ia-flow-details[open]>p{margin-top:8px!important}
 @media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{gap:3px;padding:6px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{padding:3px;font-size:10px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6){font-size:0}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3){border:0}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}
 `
