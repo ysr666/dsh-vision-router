@@ -862,3 +862,33 @@ test('cold child mutation denies one-shot, inherited identity, withdrawn root an
   assert.equal(f.policies.get(id).enabled, true)
   assert.equal(f.policies.has(root.id), false)
 })
+
+test('cold child controls reject descriptors beyond the observation cut and changed persistence revisions', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  let identity = { mode: 'continuable', seq: 12 }, cursor = 20, revision = 'revision-1'
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor, revision, projections: { values: {
+          subagent: identity, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = { durable: true, get: () => undefined, async hydrate() {}, async set() {} }
+  const child = createChildVisionControl(f.ctx, store, {})
+  identity = { mode: 'continuable', seq: 21 }
+  assert.equal((await child.read(id)).kind, 'unavailable', 'descriptor must belong to the observed event cut')
+  identity = { mode: 'continuable', seq: 12 }
+  f.ctx.llm.resolveModelInfo = async () => {
+    revision = 'revision-2'
+    return { inputModalities: ['text', 'image'] }
+  }
+  assert.deepEqual(await child.read(id), { kind: 'unavailable', reason: 'stale-selection' })
+})
