@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
+import sharp from 'sharp'
 
 // Only used with disposable real DSH Host profiles. Do not emulate palette CSS;
 // use the Host's own Appearance control and verify the resulting palette.
@@ -105,6 +106,20 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     finally{if(cdp)await cdp.detach().catch(()=>{});}
     assert.equal(captureError,undefined,'Chromium compositor screencast must complete');
     assert.ok(frames.length>=8,'real wheel scrolling must yield at least eight compositor frames');
+    const viewport=page.viewportSize(),dialogBox=await dialog.boundingBox();
+    assert.ok(viewport&&dialogBox,'settings viewport geometry is required for flash analysis');
+    const firstMeta=await sharp(Buffer.from(frames[0].data,'base64')).metadata();
+    const scaleX=firstMeta.width/viewport.width,scaleY=firstMeta.height/viewport.height;
+    const crop={left:Math.max(0,Math.floor(dialogBox.x*scaleX)),top:Math.max(0,Math.floor(dialogBox.y*scaleY)),width:Math.min(firstMeta.width-Math.max(0,Math.floor(dialogBox.x*scaleX)),Math.max(1,Math.ceil(dialogBox.width*scaleX))),height:Math.min(firstMeta.height-Math.max(0,Math.floor(dialogBox.y*scaleY)),Math.max(1,Math.ceil(dialogBox.height*scaleY)))};
+    const blankFrames=[];
+    for(let i=0;i<frames.length;i++){
+      const pixels=await sharp(Buffer.from(frames[i].data,'base64')).extract(crop).resize({width:128}).removeAlpha().raw().toBuffer();
+      let sum=0,sum2=0,white=0,count=pixels.length/3;
+      for(let j=0;j<pixels.length;j+=3){const y=.2126*pixels[j]+.7152*pixels[j+1]+.0722*pixels[j+2];sum+=y;sum2+=y*y;if(y>=248)white++;}
+      const mean=sum/count,variance=Math.max(0,sum2/count-mean*mean),whiteRatio=white/count;
+      if(mean>=248&&variance<=20&&whiteRatio>=.99)blankFrames.push({index:i,mean:Number(mean.toFixed(2)),variance:Number(variance.toFixed(2)),whiteRatio:Number(whiteRatio.toFixed(3))});
+    }
+    assert.deepEqual(blankFrames,[],'settings surface must not collapse into a blank white compositor frame');
     for(let i=0;i<frames.length;i++)await writeFile(prefix+'-'+palette+'-scroll-frame-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i].data,'base64'));
     await writeFile(prefix+'-'+palette+'-scroll-frames.json',JSON.stringify({count:frames.length,captureError,timestamps:frames.map(x=>x.timestamp)},null,2));
     console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
