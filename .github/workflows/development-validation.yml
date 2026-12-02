@@ -7,6 +7,7 @@ on:
       - 'dev/**'
       - 'review/host/**'
       - 'review/web/**'
+      - 'review/web-cache/**'
   workflow_dispatch:
     inputs:
       tier:
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   quick:
     name: development / full DVR regression
-    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/') || startsWith(github.ref, 'refs/heads/review/web/')
+    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/') || startsWith(github.ref, 'refs/heads/review/web/') || startsWith(github.ref, 'refs/heads/review/web-cache/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -62,7 +63,7 @@ jobs:
       contents: read
   current-web:
     name: development / current Host Web stage
-    if: startsWith(github.ref, 'refs/heads/review/web/') || (startsWith(github.ref, 'refs/heads/dev/') && github.event_name == 'workflow_dispatch' && inputs.tier == 'web')
+    if: startsWith(github.ref, 'refs/heads/review/web/') || startsWith(github.ref, 'refs/heads/review/web-cache/') || (startsWith(github.ref, 'refs/heads/dev/') && github.event_name == 'workflow_dispatch' && inputs.tier == 'web')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -102,14 +103,50 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(node -p "require('./package.json').version")" = "$EXPECTED_VERSION"
-      - name: Build reviewed Host
+      - name: Install reviewed Host dependencies
         working-directory: dsh-current-host
         env:
           CI: 'true'
           LEFTHOOK: '0'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
+        run: pnpm install --frozen-lockfile
+      - name: Compute isolated development cache identity
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/web-cache/') }}
+        id: host-cache-key
+        working-directory: dsh-current-host
+        env:
+          CI: 'true'
+          LEFTHOOK: '0'
+        run: node ../dvr/scripts/ci-development-host-cache-key.mjs
+      - name: Restore exact development-only Host outputs
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/web-cache/') && steps.host-cache-key.outputs.key != '' }}
+        id: host-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            dsh-current-host/lib
+            dsh-current-host/packages/*/*/lib
+            dsh-current-host/vendor/*/lib
+            dsh-current-host/apps/*/lib
+            dsh-current-host/apps/web/dist
+            dsh-current-host/apps/desktop/.desktop-build
+            dsh-current-host/apps/cli/docs
+            dsh-current-host/native/system/packages/*/lib
+            dsh-current-host/native/system/packages/*/bin
+            dsh-current-host/.dsh-build
+          key: ${{ steps.host-cache-key.outputs.key }}
+      - name: Build reviewed Host
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        working-directory: dsh-current-host
+        run: pnpm run build
+      - name: Verify restored or newly built client artifact record
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/web-cache/') }}
+        working-directory: dsh-current-host
+        run: >-
+          pnpm exec tsx -e "import { readClientBuildRecord, repositoryClientBuildEnvironment, resolveClientBuildEnvironment } from './scripts/client-build-environment.ts'; const root=process.cwd(); const record=readClientBuildRecord(root,resolveClientBuildEnvironment(repositoryClientBuildEnvironment(root))); console.log('Verified client artifact digest',record.artifacts.sha256)"
+      - name: Report Host build mode
+        env:
+          CACHE_HIT: ${{ steps.host-cache.outputs.cache-hit }}
+        run: echo "Development Host cache hit = ${CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
       - name: Install exact Chromium
         working-directory: dsh-current-host
         shell: bash
@@ -127,6 +164,30 @@ jobs:
           node ../dvr/scripts/alpha-browser-cold-toggle-smoke.mjs
           node ../dvr/scripts/dsh-preview-mixed-attachment-paste-smoke.mjs
           node ../dvr/scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs
+      - name: Verify clean Host and unchanged client artifacts before saving
+        if: ${{ success() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/web-cache/') && steps.host-cache-key.outputs.key != '' && steps.host-cache.outputs.cache-hit != 'true' }}
+        working-directory: dsh-current-host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain=v1 --untracked-files=normal)"
+          pnpm exec tsx -e "import { readClientBuildRecord } from './scripts/client-build-environment.ts'; readClientBuildRecord(process.cwd())"
+      - name: Save verified development-only Host outputs
+        if: ${{ success() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/web-cache/') && steps.host-cache-key.outputs.key != '' && steps.host-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            dsh-current-host/lib
+            dsh-current-host/packages/*/*/lib
+            dsh-current-host/vendor/*/lib
+            dsh-current-host/apps/*/lib
+            dsh-current-host/apps/web/dist
+            dsh-current-host/apps/desktop/.desktop-build
+            dsh-current-host/apps/cli/docs
+            dsh-current-host/native/system/packages/*/lib
+            dsh-current-host/native/system/packages/*/bin
+            dsh-current-host/.dsh-build
+          key: ${{ steps.host-cache-key.outputs.key }}
       - name: Retain Web failure diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
