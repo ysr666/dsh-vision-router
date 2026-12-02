@@ -29,19 +29,34 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         var dialog=document.querySelector('[data-vr-model-picker]');
         if(!dialog)return;
         var previous=document.activeElement;
+        var stopHostEscape=function(event){
+          if(event&&event.key==='Escape'){
+            // The picker is nested inside DSH Settings. Keep Escape scoped to
+            // this top-layer dialog so the Host's outer dialog stays mounted.
+            event.stopPropagation();
+            if(typeof event.stopImmediatePropagation==='function')event.stopImmediatePropagation();
+          }
+        };
         try{
           if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
           else if(!dialog.open)dialog.setAttribute('open','');
+          dialog.addEventListener('keydown',stopHostEscape);
           var search=dialog.querySelector('[data-vr-model-search]');
           if(search)search.focus();
         }catch(_){dialog.setAttribute('open','');}
         return function(){
+          try{dialog.removeEventListener('keydown',stopHostEscape);}catch(_){}
           try{if(dialog.open&&typeof dialog.close==='function')dialog.close();}catch(_){}
           // React may replace the trigger during the same commit. Restore focus
-          // on the next frame to the live trigger, not a detached old node.
+          // on the next frame to a visible live trigger, not a detached/hidden node.
           var restore=function(){
             try{
-              var target=document.querySelector('[data-vr-home-add-dsh]')||document.querySelector('[data-vr-home-add-model]')||previous;
+              var candidates=Array.prototype.slice.call(document.querySelectorAll('[data-vr-home-add-dsh]'));
+              var target=candidates.find(function(node){return node.isConnected&&!node.disabled&&node.getClientRects().length>0;});
+              if(!target){
+                var summary=document.querySelector('[data-vr-home-add-model]');
+                target=summary&&summary.isConnected&&summary.getClientRects().length>0?summary:previous;
+              }
               if(target&&target.isConnected&&typeof target.focus==='function')target.focus({preventScroll:true});
             }catch(_){}
           };
