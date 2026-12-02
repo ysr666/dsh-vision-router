@@ -96,4 +96,13 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
     /Host has no authorized byte-write capability/,
     'a policy-aware Host with no filesystem provider cannot be bypassed with Node fs',
   )
+
+  const scopedPolicyOnly = { get: key => key === 'sandboxPolicy' ? { resolve: () => f.policy } : undefined }
+  const noPolicyRoot = { get: () => undefined }
+  const scopedPolicyExec = { agent: { ctx: scopedPolicyOnly, session: { header: { cwd: f.root } } } }
+  await assert.rejects(
+    publishWorkspaceArtifact(noPolicyRoot, scopedPolicyExec, f.root, 'artifacts', 'scoped-policy-bypass.png', Buffer.from('x')),
+    /Host has no authorized byte-write capability/,
+    'a scoped sandbox policy remains authoritative even if the root has no fs or policy service',
+  )
 })
