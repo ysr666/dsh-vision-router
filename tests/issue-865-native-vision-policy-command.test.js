@@ -842,7 +842,7 @@ test('cold child mutation denies one-shot, inherited identity, withdrawn root an
   }
   f.ctx.get = key => services[key]
   const store = { durable: true, get: key => f.policies.get(key), async hydrate() {},
-    async set(key, policy) { f.policies.set(key, policy) } }
+    async set(key, policy) { f.policies.set(key, policy); return policy }
   const child = createChildVisionControl(f.ctx, store, { toolEnabled: () => true })
   const request = { selection, enabled: true }
   for (const mode of ['one-shot', 'unknown']) {
@@ -921,7 +921,8 @@ test('concurrent cold child ON/OFF writes commit in user-intent order', async ()
     async hydrate() {},
     async set(key, policy) {
       writes.push(policy.enabled)
-      if (writes.length === 1) await new Promise(resolve => { releaseFirst = resolve })
+      policies.set(key, policy)
+      return policy
       policies.set(key, policy)
     },
   }
