@@ -178,7 +178,7 @@ openLogFolder,
       onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
       onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
-      onboardingVisual4: '上传图片，提出你的问题…|＋|权限 ⌄|👁 识图|当前模型 ⌄|♩|↑',
+      onboardingVisual4: '上传图片，提出你的问题…|＋|权限 ⌄|识图|当前模型 ⌄|♩|↑',
       onboardingStep4Title: "开始第一次识图",
       onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
       onboardingLater: '暂不需要',
@@ -472,7 +472,7 @@ openLogFolder,
       onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
       onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
-      onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|👁 Vision|Current model ⌄|♩|↑',
+      onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
       onboardingStep4Title: "Try your first image",
       onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
       onboardingLater: 'Skip for now',
@@ -1612,6 +1612,7 @@ openLogFolder,
       COMPLETE: 'complete',
     })
 
+    let guideService=0
     let guideSessionState = GUIDE_STATE.IDLE
     let guideTranslator
     let onboardingSeenMemory = false
@@ -2440,7 +2441,8 @@ openLogFolder,
       syncVisionGuidePrompt(guideTranslator)
     }
 
-    function startVisionSettingsGuide(t) {
+    function startVisionSettingsGuide(t,service=0) {
+      guideService=service
       guideTranslator = t || guideTranslator
       guideSettingsPanelSeen = false
       cancelGuidePanelCloseCheck()
@@ -2542,7 +2544,7 @@ openLogFolder,
       primary.textContent = t('onboardingGuide')
       primary.addEventListener('click', () => {
         dismissOnboarding(false)
-        if (service) return startVisionSettingsGuide(t)
+        if (service) return startVisionSettingsGuide(t,service)
         dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
         if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
       })
@@ -4986,12 +4988,10 @@ openLogFolder,
     exports.guideState = guideState
     exports.readOnboardingDisposition = readOnboardingDisposition
     exports.showVisionOnboarding = () => { if (guideTranslator) showOnboarding(guideTranslator, { auto: false, focus: true }) }
+    exports.readVisionGuideService=()=>guideService
     exports.startVisionSettingsGuide = startVisionSettingsGuide
     exports.finishVisionSettingsGuide = finishVisionSettingsGuide
     exports.continueVisionSettingsGuide = continueVisionSettingsGuide
-    // Guide lifecycle hooks for behavioral tests: the idle-path layout-cost
-    // gate and the per-frame sync coalescing are the exact regression guards
-    // against settings panel scroll stutter.
     exports.syncVisionGuidePrompt = syncVisionGuidePrompt
     exports.installVisionSettingsGuide = installVisionSettingsGuide
     exports.stopGuideSync = stopGuideSync
