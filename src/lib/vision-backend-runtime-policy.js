@@ -1,4 +1,5 @@
 import { resolveChannelProviderCredential as resolveCredential } from './provider-credential-resolution.js'
+import { providerProfilePair } from './provider-profile-authority.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
@@ -68,32 +69,11 @@ function safeLog(logger, level, ...args) {
   try { method.apply(logger, args) } catch { /* diagnostics must not affect routing */ }
 }
 
-function rawChannelProfileOf(ctx, provider) {
-  try {
-    const settings = ctx?.get?.('settings')
-    const section = settings?.get?.('llm-pi-ai')
-    return section?.providers?.[provider]
-  } catch {
-    return undefined
-  }
-}
-
-function resolvedChannelProfileOf(llm, provider) {
-  try {
-    const registration = llm?.registration?.(provider)
-    const profiles = registration?.adapter?.config?.profiles?.()
-    return typeof profiles?.get === 'function' ? profiles.get(provider) : undefined
-  } catch {
-    return undefined
-  }
-}
-
 function bridgePlan(ctx, llm, core, provider, model) {
   if (typeof core?.resolveChannelBridgeTransport !== 'function') {
     return { ok: false, reason: 'bridge transport resolver unavailable' }
   }
-  const rawProfile = rawChannelProfileOf(ctx, provider)
-  const resolvedProfile = resolvedChannelProfileOf(llm, provider)
+  const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider, llm)
   const transport = core.resolveChannelBridgeTransport(rawProfile, resolvedProfile, model)
   const supported = typeof core?.isOpenAIHttpBridgeTransport === 'function'
     ? core.isOpenAIHttpBridgeTransport(transport)
