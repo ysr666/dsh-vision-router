@@ -158,6 +158,8 @@ jobs:
           name: product-ux-web-${{ matrix.version }}
           path: |
             ${{ runner.temp }}/product-ux*.png
+            ${{ runner.temp }}/product-ux*-scroll-frame-*.jpg
+            ${{ runner.temp }}/product-ux*-scroll-frames.json
             ${{ runner.temp }}/product-ux-failure.json
           if-no-files-found: ignore
           retention-days: 7
@@ -231,6 +233,8 @@ jobs:
           name: product-ux-desktop-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/product-ux*.png
+            ${{ runner.temp }}/product-ux*-scroll-frame-*.jpg
+            ${{ runner.temp }}/product-ux*-scroll-frames.json
             ${{ runner.temp }}/product-ux-failure.json
           if-no-files-found: ignore
           retention-days: 7
