@@ -57,7 +57,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
       onboardingStep1Body:'无需更换正在使用的聊天模型。纯文本模型可以借助 Vision Router 理解图片；原本能看图的模型也能获得 OCR、定位、裁剪等额外视觉工具。',
       onboardingStep2Title:'选择适合你的识图方式',
       onboardingStep2Body:'按需识图：需要时才调用视觉工具，减少额外请求。深度识图（1+x）：先整体观察，再围绕问题深入查证，可能增加耗时和用量。可随时在设置首页切换。',
-      onboardingStep3Title:'选择视觉服务，了解数据流向',
+      onboardingStep3Title:'选择视觉服务与数据流向',
       onboardingStep3Body:'可直接使用内置免费云端服务，也可添加 DSH 中的模型或连接 Ollama / LM Studio，三者可以共存。云端服务会将图片、裁剪内容和提示词发送到互联网；敏感材料请先确认仅本地视觉已生效；识图结果文字仍可能发送给云端聊天模型。',
       onboardingStep4Title:'开始第一次识图',
       onboardingStep4Body:'点击聊天输入框旁的「👁 识图」，上传一张非敏感图片并提问。添加自己的模型后可选做综合能力测评；智能选择默认开启，可随时关闭。不测评也能直接使用。',
