@@ -52,3 +52,39 @@ test('symlink, traversal, cancellation and Host denial never fall back', async (
   f.fs.writeBytes=async()=>{throw Error('host denied')}
   await assert.rejects(f.publish('denied.png'),/host denied/)
 })
+
+test('explicit scoped execution never borrows root fs or falls back to process-local writes', async () => {
+  const f = fixture()
+  let rootWrites = 0
+  let rootLookups = 0
+  const rootFs = {
+    ...f.fs,
+    sandboxMode: undefined,
+    async writeBytes(...args) { rootWrites++; return f.fs.writeBytes(...args) },
+  }
+  const root = {
+    get(key) {
+      rootLookups++
+      if (key === 'fs') return rootFs
+      if (key === 'sandboxPolicy') return { resolve: () => f.policy }
+      return undefined
+    },
+  }
+  const noScopedFs = { get: () => undefined }
+  const noScopedExec = { agent: { ctx: noScopedFs, session: { header: { cwd: f.root } } } }
+  await assert.rejects(
+    publishWorkspaceArtifact(root, noScopedExec, f.root, 'artifacts', 'escape.png', Buffer.from('x')),
+    /scoped Host filesystem is unavailable/,
+  )
+  assert.equal(rootLookups, 0, 'root Host must not be consulted when a scoped Context exists')
+  assert.equal(rootWrites, 0)
+
+  const scopedWithoutByteWrite = { get: key => key === 'fs' ? { sandboxMode: undefined } : undefined }
+  const incompleteExec = { agent: { ctx: scopedWithoutByteWrite, session: { header: { cwd: f.root } } } }
+  await assert.rejects(
+    publishWorkspaceArtifact(root, incompleteExec, f.root, 'artifacts', 'escape.png', Buffer.from('x')),
+    /Host has no authorized byte-write capability/,
+  )
+  assert.equal(rootLookups, 0, 'missing scoped write capability must not borrow root permissions')
+  assert.equal(rootWrites, 0, 'no root or Node fallback may publish the artifact')
+})
