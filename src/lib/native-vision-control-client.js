@@ -87,7 +87,10 @@ export function createNativeVisionClientBridge(scope, child = false) {
     getSnapshot() { return snapshot },
   }
   let remote, typert
-  try { remote = scope.get?.('remote'); typert = scope.get?.('typert') } catch {}
+  try {
+    if (child && typeof scope.get?.('remote.subagents')?.selectModelByUser !== 'function') return bridge
+    remote = scope.get?.('remote'); typert = scope.get?.('typert')
+  } catch {}
   if (typeof remote?.$mount !== 'function' || !typert ||
       typeof scope.inject !== 'function' || typeof scope.effect !== 'function') return bridge
   publish({ kind: 'waiting' })
@@ -123,7 +126,7 @@ export function createNativeVisionClientBridge(scope, child = false) {
 // Each active composer Session owns one observation. Never reuse a previous
 // Session or connection's value; retirement is synchronous even if the
 // transport refuses cancellation. No polling or optimistic toggle state.
-export function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000] } = {}) {
+export function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], allowLegacyFallback = true } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
@@ -201,7 +204,7 @@ export function startNativeVisionClientObservation(api, sessionId, publish, { re
         // permanently label it legacy on the first racing lookup. Probe only
         // a bounded number of READs (no SRC call, no model mutation), then
         // report legacy compatibility if the endpoint truly stays absent.
-        const tentativeLegacy = !seen && reason === 'gateway/invocation-unavailable'
+        const tentativeLegacy = allowLegacyFallback && !seen && reason === 'gateway/invocation-unavailable'
         if (tentativeLegacy && attempt >= Math.min(3, retryDelays.length)) {
           latest = undefined
           update({ kind: 'legacy', reason })
