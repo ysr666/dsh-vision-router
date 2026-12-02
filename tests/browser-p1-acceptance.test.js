@@ -223,7 +223,7 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
         advance()
         if (currentPage() !== '4') throw new Error('page 4 not shown')
         const composer = [...document.querySelectorAll('.vr-onboarding-steps > div')].map(node=>node.textContent)
-        if (composer.length !== 7 || !composer[2].includes('权限') || !composer[3].includes('👁 识图') || !composer[4].includes('当前模型')) throw new Error('composer preview control order differs from Desktop')
+        if (composer.length !== 7 || !composer[2].includes('权限') || composer[3]!=='识图' || !composer[4].includes('当前模型')) throw new Error('composer preview control order differs from Desktop')
       }
       if (writes.some(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen')) throw new Error('navigation persisted completion early')
       const prompt = document.querySelector(firstAction === 'direct' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
