@@ -647,9 +647,11 @@ function createNativePresentation(ctx, React, primitives) {
   var VISION_MODE_NS = 'vision-router-mode';
   var VISION_MODE_WRAPPER_SOURCE = 'deepseek-official';
 
-  function createNativeVisionControlContribution(schemas) {
-  const NATIVE_VISION_REMOTE = 'dvrNativeVision'
-  const PACKAGE = 'dsh-vision-router-native-control'
+  function createNativeVisionControlContribution(schemas, child = false) {
+  const NATIVE_VISION_REMOTE = child ? 'dvrChildVision' : 'dvrNativeVision'
+  const PACKAGE = child ? 'dsh-vision-router-child-control' : 'dsh-vision-router-native-control'
+  const target = child ? { name: 'child', wire: 'childId', source: 'lookup', lookup: 'dvrVisionChild' } :
+    { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent' }
   const SESSION_TYPE = '@deepseek-ai/dsh-session/types#SessionId'
   const codec = (typeSymbol, schema) => ({ mode: 'strict', typeSymbol, create: () => schema })
   return {
@@ -661,7 +663,7 @@ function createNativePresentation(ctx, React, primitives) {
       method: 'observe',
       mode: 'stream',
       invocation: { kind: 'direct' },
-      parameters: [{ name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+      parameters: [{ ...target,
         codec: codec(SESSION_TYPE, schemas.id) }],
       cancellation: { parameter: 'signal' },
       result: codec(PACKAGE + '#NativeVisionControlView', schemas.view),
@@ -672,7 +674,7 @@ function createNativePresentation(ctx, React, primitives) {
       method: 'set',
       invocation: { kind: 'direct' },
       parameters: [
-        { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+        { ...target,
           codec: codec(SESSION_TYPE, schemas.id) },
         { name: 'request', wire: 'request', source: 'json',
           codec: codec(PACKAGE + '#NativeVisionMutationRequest', schemas.request) },
@@ -711,8 +713,9 @@ function createNativeVisionClientSchemas() {
 function nativeVisionSameRoute(a, b) {
   return !!a && !!b && a.provider === b.provider && a.model === b.model
 }
-function createNativeVisionClientBridge(scope) {
-  let snapshot = { kind: 'legacy' }
+function createNativeVisionClientBridge(scope, child = false) {
+  const namespace = child ? 'dvrChildVision' : 'dvrNativeVision'
+  let snapshot = { kind: child ? 'failed' : 'legacy' }
   const listeners = new Set()
   const publish = state => {
     snapshot = state
@@ -732,10 +735,10 @@ function createNativeVisionClientBridge(scope) {
       let closed = false
       let dispose
       try {
-        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas()))
-        owner.inject(['remote.dvrNativeVision'], caller => {
+        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas(), child))
+        owner.inject(['remote.' + namespace], caller => {
           if (closed) return
-          const api = caller.remote.dvrNativeVision
+          const api = caller.remote[namespace]
           const ready = () => publish({ kind: 'ready', api })
           ready()
           caller.on?.('connection/reset', ready)
@@ -1810,7 +1813,8 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         models = undefined;
       }
       if (!models || typeof models.directoryFor !== 'function') return;
-      var nativeBridge = createNativeVisionClientBridge(scope);
+      var ordinaryBridge = createNativeVisionClientBridge(scope);
+      var childBridge = createNativeVisionClientBridge(scope, true);
 
       function fallbackTranslate(active) {
         return function(key, params) {
@@ -1823,6 +1827,7 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
       }
 
       function VisionModeToggle(props) {
+        var nativeBridge = props.confirmedSubagent ? childBridge : ordinaryBridge;
         var directory = props.directory;
         var store = directory && directory.store;
         var fallbackState = { current: null, groups: [], status: 'idle', error: null };
