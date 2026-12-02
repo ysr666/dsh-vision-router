@@ -232,7 +232,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
           const box=el.getBoundingClientRect(),items=[...el.children].map(x=>x.getBoundingClientRect());
           return {length:items.length,gap:items[3]?.left-items[2]?.right,modelWidth:items[4]?.width,total:box.width,visionRight:items[3]?.right,modelLeft:items[4]?.left};
         });
-        assert.equal(layout.length,7);assert.ok(layout.gap>=0&&layout.modelWidth<layout.total/2&&layout.visionRight<=layout.modelLeft,'composer must keep a flexible middle gap and compact model control');
+        assert.equal(layout.length,7);assert.ok(layout.gap>=layout.total*0.1&&layout.modelWidth<layout.total/2&&layout.visionRight<=layout.modelLeft,'composer must keep a visibly empty flexible middle gap and compact model control');
       }
       await snap(palette+'-guide-'+i,guide)
       if(i<4)await guide.locator('.vr-onboarding-next').click()
