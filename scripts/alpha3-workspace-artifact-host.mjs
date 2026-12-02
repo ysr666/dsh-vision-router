@@ -2,7 +2,7 @@
 // against the real LocalFileSystem and SandboxedFileSystem, not a mock writer.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdtemp, mkdir, readFile, symlink, stat, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, symlink, stat, rm, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +12,7 @@ const root = resolve(process.env.DSH_SOURCE_ROOT)
 const requireHost = createRequire(join(root, 'packages/fs/fs-local/package.json'))
 const { Context } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href)
 const { default: SandboxedFileSystem } = await import(pathToFileURL(join(root, 'packages/fs/fs-sandbox/src/index.ts')).href)
-const temp = await mkdtemp(join(tmpdir(), 'dvr-alpha3-fs-'))
+const temp = await realpath(await mkdtemp(join(tmpdir(), 'dvr-alpha3-fs-')))
 const workspace = join(temp, 'workspace')
 const outside = join(temp, 'outside')
 await mkdir(workspace)
@@ -61,6 +61,5 @@ try {
     guardedCleanup: true, nestedCreation: true, handoff: true, deniedNoFallback: true,
     symlinkRejected: true, cancelled: true, workspaceNotHostCwd: true }))
 } finally {
-  await ctx.dispose()
-  await rm(temp, { recursive: true, force: true })
+  try { await ctx.fiber.dispose() } finally { await rm(temp, { recursive: true, force: true }) }
 }
