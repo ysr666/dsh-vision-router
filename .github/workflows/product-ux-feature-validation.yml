@@ -5,19 +5,28 @@ name: Product UX feature validation
 # Only screenshots from disposable synthetic profiles are retained for UX review.
 on:
   push:
-    branches: [feature/product-ux-refinement]
+    branches:
+      - feature/product-ux-refinement
+      - 'review/product-ux-stage/**'
+      - 'review/product-ux-final/**'
   workflow_dispatch:
+    inputs:
+      tier:
+        description: Validation scope
+        type: choice
+        options: [quick, stage, final]
+        default: quick
 
 permissions:
   contents: read
 
 concurrency:
-  group: dvr-product-ux-feature-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: dvr-product-ux-feature-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feature/product-ux-refinement' && (github.event_name != 'workflow_dispatch' || inputs.tier == 'quick') }}
 
 jobs:
   settings-and-browser:
-    if: github.ref == 'refs/heads/feature/product-ux-refinement'
+    if: (github.ref == 'refs/heads/feature/product-ux-refinement' || startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || startsWith(github.ref, 'refs/heads/review/product-ux-final/'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -34,44 +43,16 @@ jobs:
       - run: pnpm build
       - run: pnpm build:check
       - run: pnpm client:check
-      - name: Settings, guide, privacy, and capability regressions
+      - name: Additional UI and Host contract regressions
         run: >-
           node --test
-          tests/settings-native-card-semantics.test.js
-          tests/settings-native-card-lazy-data.test.js
-          tests/settings-invalid-staged-dirty.test.js
-          tests/settings-guide-replay-safety.test.js
-          tests/settings-ia-client-prelude.test.js
-          tests/settings-ia-fj.test.js
-          tests/settings-ia-acceptance-regression.test.js
-          tests/settings-ia-targeted-adversarial.test.js
-          tests/v2-settings-ia-integration.test.js
-          tests/client.test.js
-          tests/guide-scroll-gate.test.js
-          tests/vision-capability-benchmark-client.test.js
-          tests/vision-capability-benchmark-client-productization.test.js
-          tests/vision-routing-settings-prelude.test.js
-          tests/remote-settings-bridge.test.js
-          tests/remote-settings-risk-confirmation.test.js
-          tests/local-remote-settings-permission.test.js
-          tests/remote-settings-v2-contract.test.js
-          tests/bundle-defaults.test.js
-          tests/dsh-host-compat.test.js
           tests/architecture-contract-baseline.test.js
-          tests/settings-card-race-safety.test.js
-          tests/settings-scroll-jank-regression.test.js
-          tests/settings-section-order.test.js
-          tests/settings-migration.test.js
           tests/alpha1-settings-factory-lifecycle.test.js
-          tests/dsh017-root-settings-transport.cases.js
           tests/dsh017-settings-session-compat.cases.js
-          tests/live-model-client-stability.test.js
-          tests/live-model-discovery.test.js
-          tests/model-catalog-policy.test.js
-          tests/local-only-vision.test.js
-          tests/runtime-i18n.test.js
       - name: Full project regression suite
         run: pnpm test
+      - name: Explain scope
+        run: echo 'Fast checks are not a real Host visual qualification. Stage or final review runs are separate.' >> "$GITHUB_STEP_SUMMARY"
       - name: Resolve Chrome executable
         shell: bash
         run: |
@@ -83,20 +64,15 @@ jobs:
         run: node --test tests/browser-p1-acceptance.test.js
 
   exact-host-settings:
-    if: github.ref == 'refs/heads/feature/product-ux-refinement'
+    if: (github.ref == 'refs/heads/feature/product-ux-refinement' || startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || startsWith(github.ref, 'refs/heads/review/product-ux-final/')) && ((startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'stage')) || (startsWith(github.ref, 'refs/heads/review/product-ux-final/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'final')))
     name: Real Web settings / ${{ matrix.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - version: 0.2.2-rc.5
-            node: '24.9.0'
-            host: 9c2670d3bce5275e0d1610272958121af87787bb
-          - version: 0.2.3-alpha.2
-            node: '24.22.3'
-            host: 4b399c39a6d1479cd84ca591b4d7c88e24d38a96
+        include: >-
+          ${{ fromJSON((startsWith(github.ref, 'refs/heads/review/product-ux-final/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'final')) && '[{"version":"0.2.2-rc.5","node":"24.9.0","host":"9c2670d3bce5275e0d1610272958121af87787bb"},{"version":"0.2.3-alpha.2","node":"24.22.3","host":"4b399c39a6d1479cd84ca591b4d7c88e24d38a96"}]' || '[{"version":"0.2.2-rc.5","node":"24.9.0","host":"9c2670d3bce5275e0d1610272958121af87787bb"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -169,7 +145,7 @@ jobs:
           retention-days: 7
 
   exact-desktop-settings:
-    if: github.ref == 'refs/heads/feature/product-ux-refinement'
+    if: (github.ref == 'refs/heads/feature/product-ux-refinement' || startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || startsWith(github.ref, 'refs/heads/review/product-ux-final/')) && (startsWith(github.ref, 'refs/heads/review/product-ux-final/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'final'))
     name: Real Desktop / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
