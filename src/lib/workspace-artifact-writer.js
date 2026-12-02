@@ -16,11 +16,11 @@ function components(value) {
 }
 function get(ctx, key) { return typeof ctx?.get === 'function' ? ctx.get(key) : undefined }
 export function workspaceFilesystemOf(ctx, exec) {
-  // A scoped execution world wins over a root service. Never use a different
-  // filesystem on failure of an explicitly scoped provider.
+  // Presence of an execution Context is an authority boundary, not a hint.
+  // An absent scoped filesystem must never borrow the root Host filesystem.
   const scope = exec?.agent?.ctx
-  const fs = get(scope, 'fs')
-  return fs === undefined ? { scope: ctx, fs: get(ctx, 'fs') } : { scope, fs }
+  if (scope !== undefined && scope !== null) return { scope, fs: get(scope, 'fs'), scoped: true }
+  return { scope: ctx, fs: get(ctx, 'fs'), scoped: false }
 }
 function policyOf(scope, fs, exec) {
   const service = get(scope, 'sandboxPolicy')
@@ -88,11 +88,15 @@ async function scheduleLocalRetention(fs, cwd, baseParts, runId, policy) {
  * previous hardened writer, including atomic publication and retention.
  */
 export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, relativePath, data, { persistent = false, temporary = false } = {}) {
-  const { fs, scope } = workspaceFilesystemOf(ctx, exec)
-  if (typeof fs?.writeBytes !== 'function') {
-    // A confined backend without byte-write support cannot authorize a raw
-    // Node mutation. Only legacy unconfined local hosts retain this fallback.
-    if (fs?.sandboxMode !== undefined) throw Error('vision-router: confined Host has no byte-write capability')
+  const { fs, scope, scoped } = workspaceFilesystemOf(ctx, exec)
+  if (!fs) {
+    if (scoped) throw Error('vision-router: scoped Host filesystem is unavailable')
+    throw Error('vision-router: the fs service is not available')
+  }
+  if (typeof fs.writeBytes !== 'function') {
+    // A scoped execution world cannot fall back to a root or process-local
+    // writer: it has no authority to publish outside its own filesystem API.
+    if (scoped || fs.sandboxMode !== undefined) throw Error('vision-router: Host has no authorized byte-write capability')
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
   }
   if (typeof fs.contains !== 'function' || typeof fs.lstat !== 'function' ||
