@@ -378,13 +378,19 @@ export async function initializeNewNativeVisionPolicy(ctx, store, event, {
     session.header?.origin === undefined && session.header?.parentSession === undefined &&
     (session.header?.delegationDepth ?? 0) === 0 &&
     session.firstLiveSeq === 0 && session.inheritedEventCount === 0 &&
-    ctx.agents?.get?.(id) === agent && store?.durable === true &&
+    (ctx.get?.('agents') ?? ctx.agents)?.get?.(id) === agent && store?.durable === true &&
     typeof store.isUnverified === 'function' && store.isUnverified(id) === false &&
     store.get(id) === undefined
+  // Log only bounded lifecycle facts when an explicitly opted-in initialization
+  // is refused. Never include provider/model identifiers, session IDs or content.
+  const refused = reason => {
+    try { ctx.logger?.debug?.('new native Vision default not applied: %s', reason) } catch {}
+    return false
+  }
   let cancel
   let capabilitySignal
   try {
-    if (!fresh() || session.requestHeader?.() !== undefined) return false
+    if (!fresh() || session.requestHeader?.() !== undefined) return refused('creation-or-policy-precondition')
     // Do not hold up creation indefinitely when metadata lookup ignores abort.
     capabilitySignal = AbortSignal.any([signal, AbortSignal.timeout(3000)])
     const stopped = new Promise(resolve => {
@@ -397,7 +403,7 @@ export async function initializeNewNativeVisionPolicy(ctx, store, event, {
     ])
     if (capabilitySignal.aborted || result?.kind !== 'native' || !fresh() ||
         !nativeControlTargetCurrent(ctx, agent, result.target) ||
-        session.requestHeader?.() !== undefined) return false
+        session.requestHeader?.() !== undefined) return refused('capability-or-identity-changed')
     // Persist once at the creation edge. The authority resolver never reads
     // the default. This also leaves legacy route selection and delegation alone.
     const written = await store.set(id, userSessionVisionPolicy(true))
@@ -405,11 +411,11 @@ export async function initializeNewNativeVisionPolicy(ctx, store, event, {
       // The domain can degrade to volatile on an I/O error. Revoke only our
       // own still-current write; do not overwrite a concurrent manual choice.
       if (store.get(id) === written) await store.delete(id)
-      return false
+      return refused('durability-lost')
     }
     return true
   } catch {
-    return false
+    return refused('initialization-error')
   } finally {
     if (cancel) capabilitySignal?.removeEventListener('abort', cancel)
   }

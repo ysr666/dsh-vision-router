@@ -96,10 +96,23 @@ try {
     assert.equal((actual.tools ?? []).some(t => t.name === 'vision_describe'), expected)
   }
   assert.equal((await view(prior.agent)).enabled, false, 'existing empty session must not be enabled by plugin startup')
+  let lifecycle
+  const detach = ctx.on('agent/created', ({ agent, source, signal }) => {
+    if (agent.id !== 'dvr-fresh-native') return
+    lifecycle = { source, signalPresent: signal != null, aborted: signal?.aborted,
+      firstLiveSeq: agent.session.firstLiveSeq, inheritedEventCount: agent.session.inheritedEventCount,
+      header: { isSeeded: agent.session.header.isSeeded, origin: agent.session.header.origin,
+        parentPresent: agent.session.header.parentSession !== undefined, delegationDepth: agent.session.header.delegationDepth },
+      sameRegistryIdentity: ctx.agents.get(agent.id) === agent,
+      selectionPresent: agent.model.current() !== undefined,
+      requestHeaderPresent: agent.session.requestHeader() !== undefined }
+  }, { global: true })
   const fresh = await create('dvr-fresh-native')
+  detach?.()
+  console.log(JSON.stringify({ scenario: 'actual creation boundary', lifecycle }))
   const initial = await view(fresh.agent)
   assert.equal(initial.kind, 'native', JSON.stringify(initial))
-  assert.equal(initial.enabled, true, 'new native Session must be initialized before publication completes')
+  assert.equal(initial.enabled, true, 'new native Session must be initialized before publication completes: ' + JSON.stringify({ initial, lifecycle }))
   assert.equal(initial.durable, true)
   assert.equal(fresh.agent.model.current().model, 'native')
   await turn(fresh.agent, true)
