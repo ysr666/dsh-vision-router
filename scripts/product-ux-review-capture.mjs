@@ -151,6 +151,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await snap(palette+'-dsh-search',picker)
     await page.keyboard.press('Escape')
     await picker.waitFor({state:'hidden'})
+    assert.equal(await dialog.isVisible(),true,'Escape must close only the nested model picker, not the Host Settings dialog')
     await page.waitForFunction(()=>document.activeElement?.matches('[data-vr-home-add-dsh]'))
     assert.equal(await root.getAttribute('data-vr-dirty'),'0','cancel picker must not stage settings')
     await general.locator('[data-vr-home-add-dsh]').click()
