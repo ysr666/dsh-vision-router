@@ -74,7 +74,7 @@ test('segmented routing controls expose selection state to assistive technology'
   assert.match(V2_SETTINGS_IA_CLIENT, /setAttribute\('aria-pressed'/)
 })
 
-test('Auto introduction, Benchmark modal, and remote-risk confirmation remain product contracts', () => {
+test('Auto introduction, Benchmark modal, and no-automatic-remote-prompt remain product contracts', () => {
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /AUTO_INTRO_ATTR/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /showAutoIntroOnce/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /已开启 Auto/)
@@ -82,12 +82,11 @@ test('Auto introduction, Benchmark modal, and remote-risk confirmation remain pr
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /MODAL_ATTR/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
-  assert.match(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /window\.confirm/)
-  assert.match(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /trustedHosts/)
-  assert.match(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /AUTHORIZE_ENDPOINT/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /window\.confirm/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /authorizeAndRefresh/)
 })
 
-test('remote confirmation immediately unlocks v2 settings writes with authoritative readback', async () => {
+test('legacy explicit authorize endpoint remains available for compatible Host callers', async () => {
   let revision = 10
   const value = {
     [REMOTE_SETTINGS_PERMISSION]: false,
