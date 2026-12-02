@@ -82,7 +82,7 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
   assert.equal(result, f.root + '/artifacts/fallback.png')
   assert.equal(rootWrites, 1)
   assert.equal(f.writes[0].p, f.policy, 'shared Host backend must receive this Session’s policy')
-  assert.deepEqual(lookups, ['fs', 'sandboxPolicy'], 'root policy lookup must fall through to the scoped Session policy')
+  assert.deepEqual(lookups, ['fs', 'sandboxPolicy', 'fs', 'sandboxPolicy'], 'root FS and Session policy are revalidated immediately before writing')
 
   const scopedWithoutByteWrite = {
     get: key => key === 'fs' ? { sandboxMode: 'workspace' } : undefined,
