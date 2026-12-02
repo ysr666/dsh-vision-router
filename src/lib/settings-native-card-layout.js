@@ -520,7 +520,7 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-settings-ia-root .vr-ia-privacy-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-egress-flow{margin:0;padding:0}
 .vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{padding:0 0 0 14px;border-left:1px solid var(--dsw-alias-border-l2);align-items:flex-start}
-@container dvr-settings (max-width:540px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1fr) minmax(0,1fr) auto auto}.vr-settings-ia-root .vr-ia-table-head{display:none}.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{grid-column:1/3}.vr-settings-ia-root .vr-ia-model-origin{grid-column:1;grid-row:2}.vr-settings-ia-root .vr-ia-capability-placeholder,.vr-settings-ia-root .vr-ia-free-status,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{grid-column:2/5;grid-row:2}.vr-settings-ia-root .vr-ia-model-edit{grid-column:4}.vr-settings-ia-root .vr-ia-model-test,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{grid-column:3}.vr-settings-ia-root .vr-ia-free-actions{grid-column:3/5}.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-progress]{grid-row:3}.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:1fr;gap:10px}.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{border-left:0;padding:4px 0}}
+@container dvr-settings (max-width:540px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1.2fr) minmax(0,1fr) 72px 48px}.vr-settings-ia-root .vr-ia-table-head{display:none}.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{grid-column:1/3}.vr-settings-ia-root .vr-ia-model-origin{grid-column:1;grid-row:2}.vr-settings-ia-root .vr-ia-capability-placeholder,.vr-settings-ia-root .vr-ia-free-status,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{grid-column:2/5;grid-row:2}.vr-settings-ia-root .vr-ia-model-edit{grid-column:4}.vr-settings-ia-root .vr-ia-model-test,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{grid-column:3}.vr-settings-ia-root .vr-ia-free-actions{grid-column:3/5}.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-progress]{grid-row:3}.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:1fr;gap:10px}.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{border-left:0;padding:4px 0}}
 
 
 /* Final approved home details. Container width matters inside the Host settings dialog. */
@@ -534,10 +534,10 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-settings-ia-root [data-vr-settings-card="local"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="advanced"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="diagnostics"] .vr-ia-plugin-card-header{min-height:40px;padding:10px 1px}
 .vr-settings-ia-root .vr-ia-flow-node{padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-module-platform)}
 .vr-settings-ia-root .vr-ia-table-head,.vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary{grid-template-columns:var(--vr-table-columns)}
-.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr) 76px 58px}
+.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr) 76px 52px}
 .vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary>.vr-btn{justify-self:stretch}
 .vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{justify-self:stretch}
-@container dvr-settings (max-width:540px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1fr) minmax(0,1fr) auto auto}.vr-settings-ia-root .vr-ia-mode-options{gap:6px}.vr-settings-ia-root .vr-ia-mode-option{padding:9px 7px}}
+@container dvr-settings (max-width:540px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1.2fr) minmax(0,1fr) 72px 48px}.vr-settings-ia-root .vr-ia-mode-options{gap:6px}.vr-settings-ia-root .vr-ia-mode-option{padding:9px 7px}}
 @container dvr-settings (max-width:370px){.vr-settings-ia-root .vr-ia-mode-options{grid-template-columns:1fr}.vr-settings-ia-root .vr-ia-page-title{font-size:18px}.vr-settings-ia-root .vr-ia-page-title>.vr-ia-section-icon{width:20px;height:20px}}
 
 
@@ -601,9 +601,9 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root .vr-ia-section-toolbar>.vr-ia-add-model>summary{box-sizing:border-box;height:var(--vr-action-height);padding:var(--vr-space-1) var(--vr-space-2);font-size:var(--vr-type-caption);line-height:var(--vr-line-caption);font-weight:500}
 .vr-settings-ia-root .vr-ia-table-head{padding:var(--vr-space-1) var(--vr-space-2);font-size:var(--vr-type-caption);line-height:var(--vr-line-caption);font-weight:500;gap:var(--vr-space-2)}
 .vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary{padding:var(--vr-space-1) var(--vr-space-2);gap:var(--vr-space-2);min-height:36px;box-sizing:border-box}
-.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{gap:var(--vr-space-2)}
+.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{gap:var(--vr-space-2);min-width:0}
 .vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow::before{flex-basis:16px;height:16px;mask-size:16px 16px}
-.vr-settings-ia-root .vr-ia-model-summary strong{font-size:var(--vr-type-body);line-height:var(--vr-line-body);font-weight:500}
+.vr-settings-ia-root .vr-ia-model-summary strong{font-size:var(--vr-type-body);line-height:var(--vr-line-body);font-weight:500;min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .vr-settings-ia-root .vr-ia-model-origin,.vr-settings-ia-root .vr-ia-free-status,.vr-settings-ia-root .vr-ia-capability-placeholder,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{font-size:var(--vr-type-caption);line-height:var(--vr-line-caption)}
 .vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary>.vr-btn,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{box-sizing:border-box;min-height:var(--vr-action-height);font-size:var(--vr-type-caption);line-height:var(--vr-line-caption);padding:var(--vr-space-1) var(--vr-space-1)!important;font-weight:400}
 .vr-settings-ia-root .vr-ia-privacy{margin-top:var(--vr-space-3);padding:var(--vr-space-2) 0 0}
@@ -617,6 +617,12 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root .vr-ia-privacy-grid .vr-ia-field-head{margin:0}
 .vr-settings-ia-root .vr-ia-privacy-grid .vr-hint{font-size:var(--vr-type-caption);line-height:var(--vr-line-caption);margin:0}
 .vr-settings-ia-root .vr-ia-flow-details>summary{line-height:var(--vr-line-caption)}
+.vr-settings-ia-root .vr-ia-model-origin{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{max-width:100%;overflow-wrap:anywhere}
+.vr-settings-ia-root [data-vr-model-table] .vr-ia-free-actions{justify-content:flex-start;flex-wrap:wrap;min-width:0;gap:var(--vr-space-1)}
+.vr-settings-ia-root [data-vr-model-table] .vr-ia-free-actions .vr-ia-badges{flex-basis:100%;order:1;gap:var(--vr-space-1);font-size:11px}
+.vr-settings-ia-root .vr-ia-mode-help>button{width:24px;height:24px}
+@container dvr-settings (max-width:340px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1.2fr) minmax(0,1fr) 60px 42px}}
 .vr-settings-ia-root [data-vr-settings-card="local"],.vr-settings-ia-root [data-vr-settings-card="advanced"],.vr-settings-ia-root [data-vr-settings-card="diagnostics"]{margin:0;padding:0}
 .vr-settings-ia-root [data-vr-settings-card="local"]{margin-top:var(--vr-space-3)}
 .vr-settings-ia-root [data-vr-settings-card="local"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="advanced"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="diagnostics"] .vr-ia-plugin-card-header{min-height:32px;padding:var(--vr-space-1) 0;gap:var(--vr-space-2)}

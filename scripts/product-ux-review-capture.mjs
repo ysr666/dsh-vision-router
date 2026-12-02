@@ -57,8 +57,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const measure=n=>{if(!n)return null;const s=getComputedStyle(n),b=bounds(n);return {fontSize:parseFloat(s.fontSize),lineHeight:parseFloat(s.lineHeight),weight:Number(s.fontWeight),x:Math.round(b.left),y:Math.round(b.top),h:Math.round(b.height),w:Math.round(b.width)};};
       const typography={title:measure(title),sections:[...el.querySelectorAll('.vr-ia-plugin-card-name,.vr-ia-privacy-heading')].map(measure),modelNames:[...table.querySelectorAll('.vr-ia-model-summary strong')].map(measure),captions:[...table.querySelectorAll('.vr-ia-model-origin')].map(measure)};
       const columnOffsets=[...table.querySelectorAll('.vr-ia-model-summary')].map(row=>[row.querySelector('.vr-ia-grow'),row.querySelector('.vr-ia-model-origin')].map(n=>Math.round(bounds(n).left)));
-      const fit={remainingPx:density.visibleBottom-density.diagnosticsBottom,modelCount:columnOffsets.length};
-      return {density,typography,columnOffsets,fit,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
+      const fit={remainingPx:density.visibleBottom-density.diagnosticsBottom,modelCount:columnOffsets.length,horizontalOverflow:Math.max(0,el.scrollWidth-el.clientWidth),tableOverflow:Math.max(0,table.scrollWidth-table.clientWidth)};
+      const actions=[...table.querySelectorAll('.vr-ia-model-summary')].map(row=>{const primary=row.querySelector('[data-vr-capability-primary]:not([hidden]), .vr-ia-model-test, .vr-ia-free-actions');const edit=row.querySelector('.vr-ia-model-edit');return {primary:primary&&getComputedStyle(primary).display!=='none'?measure(primary):null,edit:measure(edit)};});
+      return {density,typography,columnOffsets,fit,actions,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
     });
     assert.ok(layout.table&&layout.add&&layout.privacy&&layout.modes===2&&layout.footerIcons===3,'approved settings composition must be present');
     assert.ok(layout.addTop<layout.tableTop&&layout.privacyTop>=layout.tableBottom,'add control must precede model table and privacy must follow it');
@@ -69,6 +70,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.typography.modelNames.every(s=>s.fontSize===14&&s.lineHeight===22),'model text role must be consistent');
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
     assert.ok(layout.columnOffsets.every(row=>row.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=1)),'model identity and source columns must align');
+    assert.ok(layout.fit.horizontalOverflow<=2&&layout.fit.tableOverflow<=2,'settings and model table must not overflow horizontally');
+    const edits=layout.actions.map(row=>row.edit).filter(Boolean);
+    assert.ok(edits.every(action=>Math.abs(action.x-edits[0].x)<=1),'edit actions must share the same column');
     const depthControl=root.locator('[data-vr-depth-strategy]');
     if(await depthControl.count())assert.equal(await depthControl.isVisible(),false,'depth tuning belongs in collapsed advanced vision settings');
     assert.ok(layout.density.modeHeights.every(h=>h<=84),'default strategy cards must remain compact');
