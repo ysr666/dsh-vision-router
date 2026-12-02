@@ -1,5 +1,5 @@
 import { resolveChannelProviderCredential as resolveCredential } from './provider-credential-resolution.js'
-import { providerProfilePair } from './provider-profile-authority.js'
+import { providerProfilePair, sameChannelTransportAuthority } from './provider-profile-authority.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
@@ -173,7 +173,7 @@ function failureStream(message, code = 'VISION_IMAGE_DELIVERY_UNAVAILABLE') {
   }
 }
 
-function directStream(ctx, core, plan, call, logger, source, providerTransport) {
+function directStream(ctx, llm, core, plan, call, logger, source, providerTransport) {
   return {
     async *[Symbol.asyncIterator]() {
       const started = Date.now()
@@ -196,6 +196,9 @@ function directStream(ctx, core, plan, call, logger, source, providerTransport) 
         const messages = await toOpenAIMessages(ctx, call.messages, call.signal)
         if (messages.length === 0) {
           throw new Error('vision preflight bridge unavailable: no representable image request content')
+        }
+        if (!sameChannelTransportAuthority(plan, bridgePlan(ctx, llm, core, call.provider, call.model), call.provider)) {
+          throw new Error('vision preflight bridge unavailable: channel transport changed before dispatch')
         }
         const keyRef = apiKey ? '__vision-router-preflight-channel__' : ''
         const text = await core.callOpenAICompatible(
@@ -308,7 +311,7 @@ function llmWithRuntimePolicy(ctx, llm, options) {
                 )
                 return
               }
-              yield* directStream(ctx, core, plan, call, logger, source, options.providerTransport)
+              yield* directStream(ctx, target, core, plan, call, logger, source, options.providerTransport)
               return
             }
 
