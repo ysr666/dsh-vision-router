@@ -1829,11 +1829,12 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         };
       }
 
+      // useSyncExternalStore requires stable snapshots even before directory mount.
+      var fallbackState = { current: null, groups: [], status: 'idle', error: null };
       function VisionModeToggle(props) {
         var nativeBridge = props.confirmedSubagent ? childBridge : ordinaryBridge;
         var directory = props.directory;
         var store = directory && directory.store;
-        var fallbackState = { current: null, groups: [], status: 'idle', error: null };
         var state = React.useSyncExternalStore(
           store && typeof store.subscribe === 'function' ? function(listener){ return store.subscribe(listener); } : function(){ return function(){}; },
           store && typeof store.getSnapshot === 'function' ? function(){ return store.getSnapshot(); } : function(){ return fallbackState; }
