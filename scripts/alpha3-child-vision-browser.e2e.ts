@@ -17,7 +17,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
   const page = await newEnglishPage(browser)
   const requests: any[] = []
   const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = []
-  let hold = false
+  let holdSession: string | undefined
   class Fixture extends LlmAdapter {
     providerInfo(id: string) { return { id, name: 'DVR fixture' } }
     async listModels(provider: string) { return Promise.all(['initial', 'selected'].map(id => this.resolveModel(provider, id))) }
@@ -26,7 +26,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     }
     async *stream(options: any) {
       requests.push(options)
-      if (hold) {
+      if (holdSession !== undefined && options.sessionId === holdSession) {
         const gate = Promise.withResolvers<void>()
         gates.push(gate)
         await gate.promise
@@ -63,7 +63,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     await parentToggle.waitFor({ timeout: 30000 })
     const bootEntries = await page.evaluate(() => (window as any).__DSH_BOOT__?.entries ?? [])
     for (const name of ['ui-slots', 'ui-primitives', 'ui-dockkit']) {
-      expect(bootEntries.some((entry: any) => entry.name === '@deepseek-ai/dsh-client-' + name && entry.immediately === true)).toBe(true)
+      expect(bootEntries.some((entry: any) => entry.id === '@deepseek-ai/dsh-client-' + name && entry.immediately === true)).toBe(true)
     }
     await expect.poll(() => parentToggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('false')
     const label = 'DVR interactive child'
@@ -74,10 +74,14 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     })
     const id = childRun.childId
     await expect.poll(() => scaffold.ctx.agents.get(id), { timeout: 15000 }).toBeUndefined()
+    await parent.whenIdle()
     const before = requests.length
+    const childRequests = () => requests.filter(request => request.sessionId === id)
+    const childBefore = childRequests().length
+    expect(childBefore).toBeGreaterThan(0)
     await page.reload({ waitUntil: 'load' })
     const panel = await showSessionPanel(page)
-    await panel.getByRole('treeitem', { name: new RegExp(label) }).click()
+    await panel.locator('[data-session-panel-section="subagents"]').getByRole('treeitem', { name: new RegExp(label) }).getByText(label, { exact: true }).click()
     await dismissSessionPanel(page)
     const toggle = page.locator('[data-vision-router-mode-toggle="true"]').first()
     await toggle.waitFor({ timeout: 30000 })
@@ -116,21 +120,21 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     expect(scaffold.ctx.agents.get(id)).toBeUndefined()
     expect(requests.length).toBe(before)
     // A real UI send resumes the child; it receives the cold policy and model.
-    hold = true
+    holdSession = id
     const input = page.locator('[data-composer-input][contenteditable="true"]').first()
     await input.fill('resume with Vision')
     await input.press('Enter')
-    await expect.poll(() => requests.length, { timeout: 20000 }).toBe(before + 1)
-    expect(requests.at(-1).model).toBe('selected')
-    expect((requests.at(-1).tools ?? []).some((t: any) => t.name === 'vision_describe')).toBe(true)
+    await expect.poll(() => childRequests().length, { timeout: 20000 }).toBe(childBefore + 1)
+    expect(childRequests().at(-1).model).toBe('selected')
+    expect((childRequests().at(-1).tools ?? []).some((t: any) => t.name === 'vision_describe')).toBe(true)
     gates.at(-1)?.resolve()
-    hold = false
+    holdSession = undefined
     await expect.poll(() => scaffold.ctx.agents.get(id), { timeout: 15000 }).toBeUndefined()
     await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
     await toggle.focus()
     await page.keyboard.press('Space')
     await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('false')
-    expect(requests.length).toBe(before + 1)
+    expect(childRequests().length).toBe(childBefore + 1)
     expect(calls).toContain('/api/subagents/selectModelByUser')
     expect(calls).not.toContain('/api/session/selectModel')
     expect(tripwire.pageErrors).toEqual([])
