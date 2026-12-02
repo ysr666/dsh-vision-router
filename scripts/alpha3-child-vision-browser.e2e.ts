@@ -141,14 +141,23 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     const callsBeforeSend = calls.length
     await writeComposerDraft(page, input, 'resume with Vision')
     await expect.poll(() => input.innerText(), { timeout: 10000 }).toContain('resume with Vision')
+    const promptResponse = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/subagents/prompt', { timeout: 15000 })
     await page.keyboard.press('Enter')
+    const response = await promptResponse
+    const receipt = await response.json()
+    expect(response.ok(), JSON.stringify(receipt)).toBe(true)
+    expect(receipt.result?.ok, 'Host prompt admission: ' + JSON.stringify(receipt)).toBe(true)
     try {
       await expect.poll(() => childRequests().length, { timeout: 20000 }).toBe(childBefore + 1)
     } catch {
       throw new Error('child follow-up did not reach the selected child Session; observed requests: ' +
         JSON.stringify(requests.slice(before)) + '; GUI requests after send: ' +
         JSON.stringify(calls.slice(callsBeforeSend)) + '; page errors: ' +
-        JSON.stringify(tripwire.pageErrors))
+        JSON.stringify(tripwire.pageErrors) + '; admission: ' + JSON.stringify(receipt) +
+        '; live child: ' + JSON.stringify({ status: scaffold.ctx.agents.get(id)?.status,
+          model: scaffold.ctx.agents.get(id)?.model.current() }) +
+        '; persisted child tail: ' + JSON.stringify((await readPersistedEvents(scaffold, id)).slice(-20)))
     }
     expect(requests.slice(before).every(request => request.sessionId === id)).toBe(true)
     expect(childRequests().at(-1).model).toBe('selected')
