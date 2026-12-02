@@ -989,7 +989,8 @@ test('cold child read tolerates a durable policy store without a hydration metho
     } },
   }
   f.ctx.get = key => services[key]
-  const store = { durable: true, get: () => undefined }
+  const policyReads = []
+  const store = { durable: true, get: key => { policyReads.push(key); return undefined } }
   const child = createChildVisionControl(f.ctx, store, {})
   const state = await child.read(id)
   assert.equal(state.kind, 'native')
@@ -997,4 +998,5 @@ test('cold child read tolerates a durable policy store without a hydration metho
   assert.equal(state.requestedEnabled, false)
   assert.equal(f.policies.size, 0)
   assert.equal(services.agents.get(id), undefined, 'reading a cold child never activates it')
+  assert.deepEqual(policyReads, [id], 'a cold child read never inspects its parent Session policy')
 })
