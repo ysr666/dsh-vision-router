@@ -63,7 +63,21 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
   // mounts at the boundary that owns conditional screenshot registration.
   const mountedOwnedTools = new Map()
   const registerMountedTool = (definition) => {
-    const handle = rawTools.register(definition)
+    const visible = definition?.[Symbol.for('dsh-vision-router.tool-visibility')]
+    let handle
+    if (typeof visible === 'function') {
+      // Modern Host asks included sources for the viewing Agent, before
+      // applying its own inherited restrictions. DVR intent must not be
+      // represented as an ancestor deny that also masks independent children.
+      if (typeof rawTools.include !== 'function') throw new Error('DVR scoped tool inclusion unavailable')
+      if (definition.guidance) throw new Error('DVR scoped tool guidance requires explicit registration')
+      handle = rawTools.include({
+        get: (name, scope) => name === definition.name && visible(scope) ? definition : undefined,
+        getAll: scope => visible(scope) ? [definition] : [],
+      })
+    } else {
+      handle = rawTools.register(definition)
+    }
     if (definition?.[Symbol.for('dsh-vision-router.tool-owner')] !== true) return handle
     const token = {}
     mountedOwnedTools.set(definition.name, token)
