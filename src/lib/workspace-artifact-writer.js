@@ -117,9 +117,8 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   const parts = [...baseParts, ...(runId ? [ARTIFACT_RUNS_DIR, runId] : []), ...components(relativePath)]
   const { target, existing } = await prepareTarget(fs, cwd, baseParts, parts, signal)
   checkAbort(signal)
-  // The path walk is asynchronous. Recheck the provider and Session policy at
-  // the mutation boundary so a mid-preflight authority change cannot reuse an
-  // obsolete policy snapshot.
+  // The path walk is asynchronous. Re-resolve the Session policy and confirm
+  // sandbox enforcement at the mutation boundary, not before the path walk.
   const currentSandboxPolicy = get(scope, 'sandboxPolicy') ?? get(scopedContext, 'sandboxPolicy')
   if (fs.sandboxMode === undefined && currentSandboxPolicy !== undefined) {
     throw Error('vision-router: Host filesystem does not enforce the available sandbox policy')
