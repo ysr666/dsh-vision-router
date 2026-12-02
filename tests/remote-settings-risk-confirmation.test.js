@@ -48,25 +48,16 @@ function settingsFixture() {
   return { settings, value, user, calls }
 }
 
-test('legacy authorize cannot enable remote settings without local owner opt-in', async () => {
-  const fixture = settingsFixture()
-  const handler = createVisionRouterRemoteSettingsHandler(fixture.settings)
-
-  const before = await handler('describe', {})
-  assert.deepEqual(before.value, { enabled: false, reason: 'permission-disabled', writable: false })
-
-  const rejected = await handler(REMOTE_SETTINGS_AUTHORIZE_ENDPOINT, { acceptedRisk: false })
-  assert.equal(rejected.ok, false)
-  assert.equal(rejected.error.code, 'bad-request')
-  assert.equal(fixture.calls.length, 0)
-
-  const legacy = await handler(REMOTE_SETTINGS_AUTHORIZE_ENDPOINT, { acceptedRisk: true })
-  assert.equal(legacy.ok, false)
-  assert.equal(legacy.error.code, 'settings-rejected')
-  assert.match(legacy.error.message,/enabled locally by the device owner/)
-  assert.equal(fixture.value.allowRemoteSettings, false)
-  assert.equal(fixture.user.allowRemoteSettings, undefined)
-  assert.equal(fixture.calls.length, 0)
+test('legacy authorize returns Host access without writing retired flag', async () => {
+  const fixture=settingsFixture()
+  const handler=createVisionRouterRemoteSettingsHandler(fixture.settings)
+  assert.equal((await handler('describe',{})).value.enabled,true)
+  const rejected=await handler(REMOTE_SETTINGS_AUTHORIZE_ENDPOINT,{acceptedRisk:false})
+  assert.equal(rejected.error.code,'bad-request')
+  const allowed=await handler(REMOTE_SETTINGS_AUTHORIZE_ENDPOINT,{acceptedRisk:true})
+  assert.equal(allowed.value.enabled,true)
+  assert.equal(fixture.value.allowRemoteSettings,false)
+  assert.equal(fixture.calls.length,0)
 })
 
 test('concurrent remote Settings reads remain read-only without local opt-in', async () => {

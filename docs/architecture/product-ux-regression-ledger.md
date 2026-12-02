@@ -15,7 +15,7 @@ contracts on the same commit.
 | #569 | Permanent cloud disclosure; local-only is not a claim of fully offline chat | local-only-vision, IA acceptance |
 | #576 | No eager settings directory scans or hot scroll observer churn | settings-native-card-lazy-data, settings-scroll-jank-regression |
 | #582 / #619 / #827 | Local Desktop and local Web settings must not enter remote permission gate; persisted edits read back | root transport, Desktop injection + renderer, exact Host browser |
-| #680 | Host/Origin/Peer admission; no unauthenticated or non-owner settings access; explicit opt-out cannot be bypassed | remote-settings-bridge, local permission, root transport |
+| #680 | Host/Origin/Peer admission; no unauthenticated or non-owner settings access; retired DVR opt-out must not gate owner access | remote-settings-bridge, local permission, root transport |
 | #881 | Alpha2 root settings without removed Host configForms/requestRejection | root transport, exact 0.2.3-alpha.2 browser |
 | #893 | Batch config-editor reads, no eager catalog, 404/hot-reload recovery, deletion fencing | live-model-discovery including #893, lazy-data, exact Host |
 
@@ -30,7 +30,7 @@ do not count a queued run as success.
 Product changes deliberately preserve old settings keys and save/readback
 semantics, background benchmark consent, native model permission isolation,
 free fallback disclosure and old profile records. OCR engine selection belongs
-with Local & device; remote explicit local opt-out remains a local policy.
+with Local & device; remote access is governed by DSH alone.
 
 ## Audit at 2b97cfda (2026-12-01)
 

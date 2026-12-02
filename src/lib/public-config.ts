@@ -54,8 +54,8 @@ export function composePublicVisionConfig<T extends Schemastery>(coreConfig: T):
     z.union(['local-free', 'all', 'off']).default('off'),
   )
 
-  // Supported Hosts supply an authenticated owner Peer on every remote RPC.
-  // Preserve explicit local/profile false as an opt-out; no extra browser consent.
+  // Retired, inert schema entry: accept old configuration documents without
+  // interpreting this value as authority. DSH owns remote access.
   coreConfig.set('allowRemoteSettings', z.boolean().default(true))
 
   coreConfig.set(

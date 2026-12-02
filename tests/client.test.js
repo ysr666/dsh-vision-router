@@ -1018,12 +1018,12 @@ test('beginner guide teaches only the first-class Vision Router settings path', 
   assert.equal(source.includes('openPlugins()'), false)
 })
 
-test('remote settings UI is opt-in, first-class-only, and keeps permission local', () => {
+test('remote settings UI delegates authorization to DSH', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("const REMOTE_SETTINGS_CHANNEL = '/vision-router-settings'"), true)
   assert.equal(source.includes("const useRemoteSettings = shouldUseRemoteSettings(getConnection)"), true)
   assert.equal(source.includes('function shouldUseRemoteSettings(getConnection, locationLike)'), true)
-  assert.equal(source.includes("toggleField('allowRemoteSettings')"), true)
+  assert.equal(source.includes("toggleField('allowRemoteSettings')"), false)
   assert.equal(source.includes("!remoteMode ? h('div', { className: 'vr-group' }"), true)
   assert.equal(source.includes("scope: primaryScope, surface: 'section'"), true)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)

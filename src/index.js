@@ -335,6 +335,7 @@ export const Config = z.object({
   // The supported Host authenticates owner RPC requests. The same Host-owned
   // config namespace and schema apply remotely; the local opt-out is retained
   // and cannot be overridden by an ordinary remote write.
+  // Retired input only; remote access is determined by DSH, not this value.
   allowRemoteSettings: z.boolean().default(true),
   // Privacy policy switch: when enabled, Vision Router executes image-model
   // requests only against loopback visual endpoints (Ollama, LM Studio, or

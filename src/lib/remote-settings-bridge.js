@@ -1,4 +1,3 @@
-import { installLocalRemoteSettingsPermissionBridge } from './local-remote-settings-permission.js'
 import { installSettingsIaClientPrelude } from './settings-ia-client-prelude.js'
 import { installLegacySettingsMigration } from './settings-migration.js'
 import { installV2SettingsIaIntegration } from './v2-settings-ia-integration.js'
@@ -10,11 +9,8 @@ export const REMOTE_SETTINGS_CHANNEL = '/vision-router-settings'
 export const REMOTE_SETTINGS_PERMISSION = 'allowRemoteSettings'
 export const REMOTE_SETTINGS_AUTHORIZE_ENDPOINT = 'authorize'
 
-// Remote settings are an opt-in view of the *same* Host-owned DVR namespace.
-// No second field allow-list: Host owner admission and the device owner's
-// local/profile permission control remote writes. Opening Settings remotely
-// never prompts or changes permission. The permission flag itself remains a
-// local-only setting, not an ordinary remote mutation.
+// DSH-authenticated owner access is the only remote admission policy.
+// The retired configuration field is inert and never exposed for editing.
 const REDACTED = '[REDACTED]'
 const SECRET_KEY = /(?:password|passwd|private.?key|(?:api|access|refresh).?token|token|secret|credential|api.?key|authorization)/i
 
@@ -112,9 +108,6 @@ function namespaceDescriptor(settings) {
 function accessSnapshot(settings, ownerAuthority = false) {
   const descriptor = namespaceDescriptor(settings)
   if (!descriptor) return { enabled: false, reason: 'namespace-unavailable', writable: false }
-  const value = descriptor.value
-  const enabled = !!value && typeof value === 'object' && value[REMOTE_SETTINGS_PERMISSION] === true
-  if (!enabled) return { enabled: false, reason: ownerAuthority ? 'local-policy-disabled' : 'permission-disabled', writable: false }
   return { enabled: true, reason: 'enabled', writable: settings.writable === true, view: publicView(descriptor) }
 }
 
@@ -129,7 +122,7 @@ function validateMutation(payload, descriptor) {
   if (!Array.isArray(op.path) || op.path.length !== 1 || typeof op.path[0] !== 'string' || op.path[0] === '') return { error: 'remote settings may edit one top-level field at a time' }
   const field = op.path[0]
   if (field === '__proto__' || field === 'prototype' || field === 'constructor') return { error: 'unsafe settings field name' }
-  if (field === REMOTE_SETTINGS_PERMISSION) return { error: 'Remote permission is managed only by the device owner in local settings' }
+  if (field === REMOTE_SETTINGS_PERMISSION) return { error: 'The retired remote settings flag is not editable' }
   const value = descriptor && descriptor.value
   if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.prototype.hasOwnProperty.call(value, field)) return { error: 'unknown Vision Router settings field ' + JSON.stringify(field) }
   if (op.op === 'set') {
@@ -160,8 +153,7 @@ function conflictResult(error) {
 
 /**
  * Legacy RPC retained for older clients. It is deliberately read-only:
- * remote consent cannot enable remote writes. The device owner must opt in
- * through local/profile settings; DSH Connection admission remains mandatory.
+ * remote consent cannot grant access; DSH Connection admission remains mandatory.
  * The historical endpoint name and acceptedRisk field are compatibility only.
  */
 export async function authorizeRemoteSettingsAfterRiskConfirmation(settings, payload, logger) {
@@ -177,9 +169,6 @@ export async function authorizeRemoteSettingsAfterRiskConfirmation(settings, pay
   }
   if (!descriptor) return settingsRejected('Vision Router settings namespace is unavailable')
   if (settings.writable !== true) return settingsRejected('Vision Router settings provider is read-only')
-  if (descriptor.value?.[REMOTE_SETTINGS_PERMISSION] !== true) {
-    return settingsRejected('Remote settings must be enabled locally by the device owner')
-  }
   return { ok: true, value: accessSnapshot(settings) }
 }
 
@@ -217,7 +206,7 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger, { owne
     }
     if (endpoint === REMOTE_SETTINGS_AUTHORIZE_ENDPOINT) {
       // Mixed-generation clients may still call the historical endpoint. It
-      // cannot change a locally disabled policy in the supported Host path.
+      // is a read-only compatibility endpoint; it cannot grant access.
       if (ownerAuthority) {
         try { return { ok: true, value: accessSnapshot(settings, true) } }
         catch { return settingsRejected('Vision Router settings could not be read') }
@@ -231,8 +220,6 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger, { owne
     try {
       descriptor = namespaceDescriptor(settings)
       if (!descriptor) return { ok: true, value: { enabled: false, reason: 'namespace-unavailable', writable: false } }
-      const enabled = !!descriptor.value && typeof descriptor.value === 'object' && descriptor.value[REMOTE_SETTINGS_PERMISSION] === true
-      if (!enabled) return { ok: true, value: { enabled: false, reason: ownerAuthority ? 'local-policy-disabled' : 'permission-disabled', writable: false } }
       access = { enabled: true, reason: 'enabled', writable: settings.writable === true, view: publicView(descriptor) }
     } catch {
       return settingsRejected('Vision Router settings could not be read before the write')
@@ -241,9 +228,8 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger, { owne
 
     const validated = validateMutation(payload, descriptor)
     if (validated.error) return badRequest(validated.error)
-    // Bind admission to the exact revision whose permission was checked. A
-    // caller must not guess a future revision that could become current after
-    // a concurrent local opt-out while the Host serializes the mutation.
+    // Bind validation to the exact descriptor revision; do not accept a
+    // guessed future revision while the Host serializes a settings mutation.
     if (validated.expectedRevision !== descriptor.revision) {
       return {
         ok: false,
@@ -293,7 +279,6 @@ export function installVisionRouterRemoteSettingsBridge(ctx, logger) {
       'vision-router: authenticated owner remote settings channel',
     )
   })
-  installLocalRemoteSettingsPermissionBridge(ctx, logger)
   installV2SettingsIaIntegration(ctx)
   installSettingsIaClientPrelude(ctx)
   installLegacySettingsMigration(ctx, logger)

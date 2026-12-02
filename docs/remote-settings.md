@@ -26,13 +26,7 @@ privacy switch is visible remotely, so take special care when changing it:
 disabling it can permit image traffic to cloud vision providers. A remote change
 does not itself grant operating-system screen-recording permission.
 
-`allowRemoteSettings` itself is **not** an ordinary remote mutation: it is
-a local/profile opt-out retained for compatibility. It defaults to true for
-Host-authenticated owners; explicitly saved false remains authoritative.
-Revocation takes effect on the next RPC request. The historical `authorize`
-endpoint cannot bypass the opt-out. DSH `trustedHosts` alone is *not* authentication.
-Browser-session authentication, Host/Origin policy, and the Connection RPC
-contract are the actual access controls.
+DVR no longer exposes a remote access switch or interprets historical `allowRemoteSettings` values. DSH-authenticated owner access and Host writability govern settings; the retired field is accepted only to avoid invalidating existing configuration documents. The historical `authorize` RPC is read-only. DSH `trustedHosts` alone is not authentication; BrowserAuth, Host/Origin policy and the Connection RPC contract remain the actual access controls.
 
 ## Sensitive information and remaining local capabilities
 
@@ -79,8 +73,7 @@ See [Issue #680](https://github.com/ysr666/dsh-vision-router/issues/680).
 
 The settings contract tests cover both compatibility-wrapper load orders
 (Issue #822), local ConfigEditor read/write/reconciliation, request-origin and
-BrowserAuth rejection, remote permission-disabled and explicit local owner opt-in flows, live
-permission revocation, full configuration admission, prototype/resource guards,
+BrowserAuth rejection, authenticated owner admission regardless of historical flag, full configuration admission, prototype/resource guards,
 secret redaction, and independent local-only system operations.
 
 Historical release and architecture notes describing a remote field allow-list
