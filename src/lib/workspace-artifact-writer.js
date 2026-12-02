@@ -25,8 +25,7 @@ export function workspaceFilesystemOf(ctx, exec) {
     ? { scope: ctx, fs: get(ctx, 'fs'), scopedContext }
     : { scope: scopedContext, fs, scopedContext }
 }
-function policyOf(scope, fs, exec) {
-  const service = get(scope, 'sandboxPolicy')
+function policyOf(scope, fs, exec, scopedContext, service) {
   if (fs.sandboxMode !== undefined && typeof service?.resolve !== 'function') {
     throw Error('vision-router: sandboxPolicy is required for workspace artifact writes')
   }
@@ -97,8 +96,7 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
     // A policy-aware Host without the byte-write seam cannot safely authorize
     // a process-local mutation. Truly legacy, unconfined Hosts retain the
     // previous hardened writer.
-    if (fs?.sandboxMode !== undefined || get(scope, 'sandboxPolicy') !== undefined ||
-        get(scopedContext, 'sandboxPolicy') !== undefined) {
+    if (fs?.sandboxMode !== undefined || sandboxPolicy !== undefined) {
       throw Error('vision-router: Host has no authorized byte-write capability')
     }
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
