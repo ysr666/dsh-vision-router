@@ -64,7 +64,7 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
     ...f.fs,
     async writeBytes(...args) { rootWrites++; return f.fs.writeBytes(...args) },
   }
-  const rootPolicyService = { resolve: ({ session }) => {
+  const scopedPolicyService = { resolve: ({ session }) => {
     assert.equal(session, noScopedExec.agent.session)
     return f.policy
   } }
@@ -72,11 +72,10 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
     get(key) {
       lookups.push(key)
       if (key === 'fs') return rootFs
-      if (key === 'sandboxPolicy') return rootPolicyService
       return undefined
     },
   }
-  const noScopedFs = { get: () => undefined }
+  const noScopedFs = { get: key => key === 'sandboxPolicy' ? scopedPolicyService : undefined }
   const noScopedExec = { agent: { ctx: noScopedFs, session: { header: { cwd: f.root } } } }
   const result = await publishWorkspaceArtifact(root, noScopedExec, f.root, 'artifacts', 'fallback.png', Buffer.from('x'))
   assert.equal(result, f.root + '/artifacts/fallback.png')
