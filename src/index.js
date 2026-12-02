@@ -188,8 +188,6 @@ import {
   ARTIFACT_HANDOFF_RUN_ID,
   ARTIFACT_RUNS_DIR,
   normalizeArtifactsDir,
-  writeArtifactFile,
-  writePersistentArtifactFile,
 } from './lib/artifact-boundary.js'
 import { visionDescribeSuccessContext } from './lib/vision-evidence-guidance.js'
 import { visionRouterMessageSource } from './lib/session-message-source-compat.js'
@@ -4820,7 +4818,7 @@ ctx.logger?.info(
           }
           throwIfVisionTaskAborted(taskSignal)
           const chunkRel = `chunk-${String(i + 1).padStart(2, '0')}.png`
-          await writeArtifactFile(workspace, artifactsRel, path.join(stem, chunkRel), chunk)
+          await publishWorkspaceArtifact(ctx, exec, workspace, artifactsRel, path.join(stem, chunkRel), chunk)
           throwIfVisionTaskAborted(taskSignal)
           let text = ''
           let used = 'none'
@@ -4938,14 +4936,14 @@ ctx.logger?.info(
           perChunk: results.map(({ text, ...rest }) => rest),
         }
         throwIfVisionTaskAborted(taskSignal)
-        const manifestPath = await writeArtifactFile(
-          workspace,
+        const manifestPath = await publishWorkspaceArtifact(
+          ctx, exec, workspace,
           artifactsRel,
           path.join(stem, 'manifest.json'),
           JSON.stringify(manifest, null, 2),
         )
         throwIfVisionTaskAborted(taskSignal)
-        const mdPath = await writeArtifactFile(workspace, artifactsRel, path.join(stem, 'ocr.md'), joined)
+        const mdPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsRel, path.join(stem, 'ocr.md'), joined)
         throwIfVisionTaskAborted(taskSignal)
         const dir = path.dirname(mdPath)
         return JSON.stringify({
