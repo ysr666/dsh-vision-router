@@ -51,8 +51,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     // Scroll the real Settings container, not a standalone fixture. Track
     // root identity and computed visibility on every sampled animation frame.
     // This detects DOM/remount blanking, not a compositor-only flash.
-    const scroll=await root.evaluate(async el=>{
-      let scroller=el.parentElement;
+    const sampleScroll=()=>root.evaluate(async el=>{
+      let scroller=el;
       while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+8&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
       if(!scroller)return {sampled:0,blank:0,reason:'no-scrollable-ancestor'};
       const start=scroller.scrollTop,max=scroller.scrollHeight-scroller.clientHeight;
@@ -66,6 +66,15 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       }
       scroller.scrollTop=start;return {sampled,blank};
     });
+    let scroll=await sampleScroll();
+    if(!scroll.sampled){
+      const advanced=root.locator('[data-vr-settings-card="advanced"] button.vr-ia-plugin-card-header');
+      const wasOpen=await advanced.getAttribute('aria-expanded')==='true';
+      if(!wasOpen)await advanced.click();
+      scroll=await sampleScroll();
+      if(!wasOpen)await advanced.click();
+    }
+    assert.equal(scroll.sampled,48,'real settings scroll must actually be sampled');
     assert.equal(scroll.blank,0,'settings root must stay mounted and visible during scroll');
     console.log('Product UX scroll samples',JSON.stringify(scroll));
     observed.push(await root.evaluate(el=>getComputedStyle(el).color))
