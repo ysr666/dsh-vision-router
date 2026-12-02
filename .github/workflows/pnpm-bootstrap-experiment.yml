@@ -3,7 +3,17 @@ name: pnpm bootstrap cold comparison (experiment only)
 on:
   pull_request:
     paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/ci-pnpm-native-bootstrap-experiment.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.github/workflows/pnpm-bootstrap-experiment.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,41 +30,30 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         installer: [legacy, native]
     steps:
-      # Bootstrap before checkout so no project lockfile can supply a verification cache.
-      - name: Native pnpm bootstrap
-        if: matrix.installer == 'native' && !(runner.os == 'macOS' && runner.arch == 'X64')
-        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        timeout-minutes: 4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          version: 11.20.0
-          node-version-file: false
-          install: false
-          cache: false
-          save-cache: false
-          cache-dependency-path: pnpm-lock.yaml
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.9.0'
+          package-manager-cache: false
       - name: Explain unsupported native platform
         if: matrix.installer == 'native' && runner.os == 'macOS' && runner.arch == 'X64'
         shell: bash
-        run: |
-          echo "::notice::pnpm 11 does not publish a native binary for Intel macOS; this cell is not a native success."
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: matrix.installer == 'legacy' || !(runner.os == 'macOS' && runner.arch == 'X64')
-        with:
-          persist-credentials: false
+        run: echo "::notice::pnpm 11 does not publish a native binary for Intel macOS; this cell is not a native success."
+      - name: Native pnpm bootstrap (pinned official release archive)
+        if: matrix.installer == 'native' && (runner.os != 'macOS' || runner.arch != 'X64')
+        timeout-minutes: 4
+        run: node scripts/ci-pnpm-native-bootstrap-experiment.mjs
       - name: Legacy pnpm bootstrap
         if: matrix.installer == 'legacy'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         timeout-minutes: 4
         with:
-          version: 11.20.0
+          version: '11.20.0'
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: matrix.installer == 'legacy' || !(runner.os == 'macOS' && runner.arch == 'X64')
-        with:
-          node-version: 24.9.0
-          package-manager-cache: false
       - name: Check exact versions and runner architecture
-        if: matrix.installer == 'legacy' || !(runner.os == 'macOS' && runner.arch == 'X64')
+        if: matrix.installer == 'legacy' || runner.os != 'macOS' || runner.arch != 'X64'
         shell: bash
         run: |
           set -euo pipefail
@@ -62,9 +61,9 @@ jobs:
           test "$(node --version)" = v24.9.0
           test "$(pnpm --version)" = 11.20.0
       - name: Frozen dependency install with unchanged supply-chain policy
-        if: matrix.installer == 'legacy' || !(runner.os == 'macOS' && runner.arch == 'X64')
+        if: matrix.installer == 'legacy' || runner.os != 'macOS' || runner.arch != 'X64'
         timeout-minutes: 8
         run: pnpm install --frozen-lockfile
       - name: Existing fetch composition regression
-        if: matrix.installer == 'legacy' || !(runner.os == 'macOS' && runner.arch == 'X64')
+        if: matrix.installer == 'legacy' || runner.os != 'macOS' || runner.arch != 'X64'
         run: node --test tests/fetch-wrapper-lifecycle.test.js tests/fetch-wrapper-composition.test.js tests/pi-ai-bridge-wire-compat.test.js tests/legacy-global-proxy-boundary.test.js
