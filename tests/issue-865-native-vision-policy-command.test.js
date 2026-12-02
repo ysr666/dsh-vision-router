@@ -834,7 +834,7 @@ test('cold child mutation denies one-shot, inherited identity, withdrawn root an
     sessionQuery: { async observeSession(key) {
       if (key !== id) throw Error('no ancestor')
       return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
-        inheritedEventCount: 10, cursor, projections: { values: {
+        inheritedEventCount: 10, cursor, revision: 'revision-1', projections: { values: {
           subagent: identity, modelSelection: { next: selection },
         } }, [Symbol.dispose]() {} }
     } },
