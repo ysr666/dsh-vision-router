@@ -113,7 +113,7 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   const signal = combineSignals(currentVisionTurnBudgetSignal(), exec?.signal)
   const cwd = exec?.agent?.session?.header?.cwd
   if (typeof cwd !== 'string' || !cwd) throw Error('vision-router: workspace artifacts require a Session workspace')
-  const policy = policyOf(scope, fs, exec, scopedContext)
+  const policy = policyOf(scope, fs, exec, scopedContext, sandboxPolicy)
   const baseParts = components(normalizeArtifactsDir(artifactsDir))
   const run = currentVisionTurnBudget()?.artifactRunId
   const runId = persistent ? ARTIFACT_HANDOFF_RUN_ID : isManagedArtifactRunName(run) ? run : undefined
