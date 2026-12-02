@@ -20,13 +20,16 @@ async function observationOf(query, id, signal) {
     if (header?.id !== id || header.origin !== 'subagent' ||
         typeof header.parentSession !== 'string' || !header.parentSession ||
         identity?.mode !== 'continuable' || !Number.isSafeInteger(identity.seq) ||
-        identity.seq < observation.inheritedEventCount) return undefined
+        !Number.isSafeInteger(observation.cursor) ||
+        identity.seq < observation.inheritedEventCount || identity.seq > observation.cursor ||
+        typeof observation.revision !== 'string' || !observation.revision) return undefined
     return {
       parent: header.parentSession, identitySeq: identity.seq,
       route: typeof route?.provider === 'string' && route.provider &&
         typeof route?.model === 'string' && route.model ? { provider: route.provider, model: route.model } : undefined,
       source: observation.source,
       cursor: observation.cursor,
+      revision: observation.revision,
     }
   } finally { observation[Symbol.dispose]() }
 }
@@ -62,6 +65,12 @@ async function coldTarget(ctx, id, signal) {
 function stillCold(target, id) {
   return !!target && !target.agents.get(id) && target.agents.get(target.root.id) === target.root
 }
+function sameColdAuthority(before, after, id) {
+  return !!before && !!after && stillCold(before, id) && stillCold(after, id) &&
+    before.root === after.root && before.parent === after.parent &&
+    before.identitySeq === after.identitySeq && before.cursor === after.cursor &&
+    before.revision === after.revision && sameRoute(before.route, after.route)
+}
 
 async function resolveCold(ctx, id, signal) {
   try {
@@ -77,8 +86,13 @@ async function resolveCold(ctx, id, signal) {
     if (!Array.isArray(info?.inputModalities) ||
         (info.provider !== undefined && info.provider !== target.route.provider) ||
         (info.id !== undefined && info.id !== target.route.model)) return { view: unavailable('metadata-unavailable') }
-    if (!info.inputModalities.includes('image')) return { view: { kind: 'legacy', reason: 'text-only', selection: target.route } }
-    return { target, adapter }
+    const fresh = await coldTarget(ctx, id, signal)
+    if (!sameColdAuthority(target, fresh, id) ||
+        registeredControlAdapter(ctx, fresh.route.provider) !== adapter || signal?.aborted) {
+      return { view: unavailable('stale-selection') }
+    }
+    if (!info.inputModalities.includes('image')) return { view: { kind: 'legacy', reason: 'text-only', selection: fresh.route } }
+    return { target: fresh, adapter }
   } catch { return { view: unavailable('inactive-session') } }
 }
 
@@ -104,9 +118,13 @@ export function createChildVisionControl(ctx, store, options) {
       if (store.get(id) === undefined) await store.hydrate(id)
       const policy = sessionVisionPolicyForAuthority(store, id)
       if (policy === UNVERIFIED_SESSION_VISION_POLICY) return unavailable('policy-read-failed')
-      if (!stillCold(resolved.target, id) || signal?.aborted) return unavailable('stale-selection')
+      const fresh = await coldTarget(ctx, id, signal)
+      if (!sameColdAuthority(resolved.target, fresh, id) ||
+          registeredControlAdapter(ctx, fresh.route.provider) !== resolved.adapter || signal?.aborted) {
+        return unavailable('stale-selection')
+      }
       const allowed = options.toolEnabled?.() !== false
-      return { kind: 'native', selection: resolved.target.route,
+      return { kind: 'native', selection: fresh.route,
         enabled: allowed && policy?.enabled === true, requestedEnabled: policy?.enabled === true,
         canEnable: allowed, durable: true }
     } catch { return unavailable('policy-read-failed') }
@@ -129,9 +147,8 @@ export function createChildVisionControl(ctx, store, options) {
       // Re-read the official observation after capability/credential waits.
       const fresh = await coldTarget(ctx, id, signal)
       if (!fresh || fresh.root !== resolved.target.root ||
-          fresh.identitySeq !== resolved.target.identitySeq ||
-          fresh.parent !== resolved.target.parent || fresh.cursor !== resolved.target.cursor ||
-          !sameRoute(fresh.route, request.selection) || !stillCold(fresh, id) ||
+          !sameColdAuthority(resolved.target, fresh, id) ||
+          !sameRoute(fresh.route, request.selection) ||
           registeredControlAdapter(ctx, fresh.route.provider) !== resolved.adapter ||
           intents.get(id) !== intent || signal?.aborted || !store.durable ||
           (request.enabled && options.toolEnabled?.() === false)) {
