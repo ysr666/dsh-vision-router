@@ -105,6 +105,7 @@ async function resolveCold(ctx, id, signal) {
  */
 export function createChildVisionControl(ctx, store, options) {
   const intents = new Map()
+  const mutationTails = new Map()
   const read = async (id, signal) => {
     const live = service(ctx, 'agents')?.get?.(id)
     if (live) {
@@ -141,24 +142,37 @@ export function createChildVisionControl(ctx, store, options) {
     }
     const intent = {}
     intents.set(id, intent)
+    let committed
     try {
       const resolved = await resolveCold(ctx, id, signal)
-      if (!resolved.target || !sameRoute(resolved.target.route, request.selection)) return error('Child route is unavailable or changed.')
-      // Re-read the official observation after capability/credential waits.
-      const fresh = await coldTarget(ctx, id, signal)
-      if (!fresh || fresh.root !== resolved.target.root ||
-          !sameColdAuthority(resolved.target, fresh, id) ||
-          !sameRoute(fresh.route, request.selection) ||
-          registeredControlAdapter(ctx, fresh.route.provider) !== resolved.adapter ||
-          intents.get(id) !== intent || signal?.aborted || !store.durable ||
-          (request.enabled && options.toolEnabled?.() === false)) {
-        return error('Child changed before Vision intent was admitted.')
+      if (!resolved.target || !sameRoute(resolved.target.route, request.selection)) {
+        return error('Child route is unavailable or changed.')
       }
-      await store.set(id, userSessionVisionPolicy(request.enabled))
-      if (!store.durable) return error('Child Vision policy durability could not be confirmed.')
+      // Serialize durable writes per cold Session. A newer intent supersedes
+      // older work before commit; if an older write is already in flight, the
+      // newer write commits after it and therefore remains authoritative.
+      const previous = mutationTails.get(id) ?? Promise.resolve()
+      committed = previous.catch(() => {}).then(async () => {
+        if (intents.get(id) !== intent || signal?.aborted || !store.durable ||
+            (request.enabled && options.toolEnabled?.() === false)) return false
+        const fresh = await coldTarget(ctx, id, signal)
+        if (!sameColdAuthority(resolved.target, fresh, id) ||
+            !sameRoute(fresh.route, request.selection) ||
+            registeredControlAdapter(ctx, fresh.route.provider) !== resolved.adapter ||
+            intents.get(id) !== intent || signal?.aborted || !store.durable ||
+            (request.enabled && options.toolEnabled?.() === false)) return false
+        await store.set(id, userSessionVisionPolicy(request.enabled))
+        return store.durable === true
+      })
+      mutationTails.set(id, committed)
+      const applied = await committed
+      if (!applied) return error('Child changed before Vision intent was admitted.')
       return { kind: 'success', text: 'Child Session Vision policy stored; model selection unchanged.' }
     } catch { return error('Child Vision policy could not be stored.') }
-    finally { if (intents.get(id) === intent) intents.delete(id) }
+    finally {
+      if (intents.get(id) === intent) intents.delete(id)
+      if (committed && mutationTails.get(id) === committed) mutationTails.delete(id)
+    }
   }
   const observe = (id, callerSignal) => {
     const lifetime = new AbortController()
