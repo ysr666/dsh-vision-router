@@ -441,7 +441,7 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
             userHas('structuredVisionBootstrap')?h('div',{className:'vr-ia-mode-header'},override('structuredVisionBootstrap')):null,
             h('div',{className:'vr-ia-mode-options',role:'radiogroup','aria-label':tx('识图方式','Vision mode')},
               [false,true].map(function(choice){
-                var info=choice?tx('先进行一次与任务无关的整体观察，再由聊天模型围绕你的问题继续查证，例如放大细节、OCR 或定位。适合复杂截图、图表和文档；至少增加一次视觉调用。','Build a task-independent visual baseline, then let the chat model investigate your question with tools such as cropping, OCR or localization. Useful for complex screenshots, charts and documents; adds at least one visual call.'):tx('聊天模型自己决定何时调用视觉工具，适合一般问答和简单图片；没有强制首遍预识别。','The chat model decides when to call vision tools. Useful for general questions and simple images; no mandatory first scan.');
+                var info=choice?tx('先整体观察，再按问题调用 OCR、裁剪和定位。适合复杂图片；至少增加一次视觉调用。','Scan once, then use OCR, cropping or localization to investigate. Better for complex images; adds at least one vision call.'):tx('聊天模型按需调用视觉工具，不强制首遍扫描。','The chat model calls vision tools only when needed; no forced first scan.');
                 return h('div',{className:'vr-ia-mode-option'+(structured===choice?' vr-ia-mode-selected':''),key:String(choice)},h('label',{className:'vr-ia-mode-select'},
                   h('input',{type:'radio',name:'vr-vision-mode',checked:structured===choice,disabled:!writable||saving,'data-vr-vision-mode-choice':choice?'structured':'on-demand',onChange:function(){setValue('structuredVisionBootstrap',choice);}}),
                   h('span',{className:'vr-ia-mode-copy'},h('strong',null,choice?tx('深度识图（1+x）','Deep vision (1+x)'):tx('按需识图','On-demand vision')),
