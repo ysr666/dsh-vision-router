@@ -53,38 +53,47 @@ test('symlink, traversal, cancellation and Host denial never fall back', async (
   await assert.rejects(f.publish('denied.png'),/host denied/)
 })
 
-test('explicit scoped execution never borrows root fs or falls back to process-local writes', async () => {
+test('Agent scope fallback uses the shared Host filesystem with the calling Session policy', async () => {
   const f = fixture()
   let rootWrites = 0
-  let rootLookups = 0
+  const lookups = []
   const rootFs = {
     ...f.fs,
-    sandboxMode: undefined,
     async writeBytes(...args) { rootWrites++; return f.fs.writeBytes(...args) },
   }
   const root = {
     get(key) {
-      rootLookups++
+      lookups.push(key)
       if (key === 'fs') return rootFs
-      if (key === 'sandboxPolicy') return { resolve: () => f.policy }
+      if (key === 'sandboxPolicy') return { resolve: ({ session }) => {
+        assert.equal(session, noScopedExec.agent.session)
+        return f.policy
+      } }
       return undefined
     },
   }
   const noScopedFs = { get: () => undefined }
   const noScopedExec = { agent: { ctx: noScopedFs, session: { header: { cwd: f.root } } } }
-  await assert.rejects(
-    publishWorkspaceArtifact(root, noScopedExec, f.root, 'artifacts', 'escape.png', Buffer.from('x')),
-    /scoped Host filesystem is unavailable/,
-  )
-  assert.equal(rootLookups, 1, 'only root fs presence may be checked; its filesystem is never borrowed')
-  assert.equal(rootWrites, 0)
+  const result = await publishWorkspaceArtifact(root, noScopedExec, f.root, 'artifacts', 'fallback.png', Buffer.from('x'))
+  assert.equal(result, f.root + '/artifacts/fallback.png')
+  assert.equal(rootWrites, 1)
+  assert.equal(f.writes[0].p, f.policy, 'shared Host backend must receive this Session’s policy')
+  assert.deepEqual(lookups, ['fs', 'sandboxPolicy'])
 
-  const scopedWithoutByteWrite = { get: key => key === 'fs' ? { sandboxMode: 'workspace' } : undefined }
+  const scopedWithoutByteWrite = {
+    get: key => key === 'fs' ? { sandboxMode: 'workspace' } : undefined,
+  }
   const incompleteExec = { agent: { ctx: scopedWithoutByteWrite, session: { header: { cwd: f.root } } } }
   await assert.rejects(
     publishWorkspaceArtifact(root, incompleteExec, f.root, 'artifacts', 'escape.png', Buffer.from('x')),
     /Host has no authorized byte-write capability/,
   )
-  assert.equal(rootLookups, 1, 'missing scoped write capability must not borrow root permissions')
-  assert.equal(rootWrites, 0, 'no root or Node fallback may publish the artifact')
+  assert.equal(rootWrites, 1, 'a scoped sandbox backend without writeBytes must not fall back to root or Node')
+
+  const noFsRoot = { get: key => key === 'sandboxPolicy' ? { resolve: () => f.policy } : undefined }
+  await assert.rejects(
+    publishWorkspaceArtifact(noFsRoot, noScopedExec, f.root, 'artifacts', 'unconfined-bypass.png', Buffer.from('x')),
+    /Host has no authorized byte-write capability/,
+    'a policy-aware Host with no filesystem provider cannot be bypassed with Node fs',
+  )
 })
