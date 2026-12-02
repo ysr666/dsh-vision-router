@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
 
 // Only used with disposable real DSH Host profiles. Do not emulate palette CSS;
 // use the Host's own Appearance control and verify the resulting palette.
@@ -77,6 +78,36 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.equal(scroll.sampled,48,'real settings scroll must actually be sampled');
     assert.equal(scroll.blank,0,'settings root must stay mounted and visible during scroll');
     console.log('Product UX scroll samples',JSON.stringify(scroll));
+    // Capture actual Chromium compositor output during real wheel input.
+    // Screenshots from the DOM-only test cannot detect a transient white frame.
+    const advanced=root.locator('[data-vr-settings-card="advanced"] button.vr-ia-plugin-card-header');
+    const wasOpen=await advanced.getAttribute('aria-expanded')==='true';
+    if(!wasOpen)await advanced.click();
+    const scrollBox=await root.evaluate(el=>{
+      let scroller=el;while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+8&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+      if(!scroller)return null;const r=scroller.getBoundingClientRect();
+      return {x:Math.max(0,Math.min(innerWidth-1,r.left+r.width/2)),y:Math.max(0,Math.min(innerHeight-1,r.top+r.height/2))};
+    });
+    assert.ok(scrollBox,'actual wheel capture needs a scrollable Settings viewport');
+    let cdp, frames=[],captureError;
+    try{
+      cdp=await page.context().newCDPSession(page);
+      cdp.on('Page.screencastFrame',event=>{
+        if(frames.length<120)frames.push({data:event.data,timestamp:event.metadata?.timestamp});
+        void cdp.send('Page.screencastFrameAck',{sessionId:event.sessionId}).catch(()=>{});
+      });
+      await cdp.send('Page.startScreencast',{format:'jpeg',quality:80,everyNthFrame:1,maxWidth:1280,maxHeight:900});
+      await page.mouse.move(scrollBox.x,scrollBox.y);
+      for(let i=0;i<16;i++){await page.mouse.wheel(0,i<8?360:-360);await page.waitForTimeout(75);}
+      await page.waitForTimeout(180);
+      await cdp.send('Page.stopScreencast');
+    }catch(error){captureError=String(error);}
+    finally{if(cdp)await cdp.detach().catch(()=>{});}
+    for(let i=0;i<frames.length;i++)await writeFile(prefix+'-'+palette+'-scroll-frame-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i].data,'base64'));
+    await writeFile(prefix+'-'+palette+'-scroll-frames.json',JSON.stringify({count:frames.length,captureError,timestamps:frames.map(x=>x.timestamp)},null,2));
+    console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
+    if(!wasOpen)await advanced.click();
+    await cleanHome();
     observed.push(await root.evaluate(el=>getComputedStyle(el).color))
     const existing=general.locator('.vr-ia-model-edit').first()
     if(await existing.count()){
