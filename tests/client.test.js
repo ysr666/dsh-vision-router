@@ -440,7 +440,7 @@ test('re-viewing the guide is explicit and first-run display waits for a real se
   assert.equal(source.includes("if (!snapshot || snapshot.status !== 'ready') return 'unknown'"), true)
   assert.equal(source.includes('onboardingAutoPresented'), true)
   assert.equal(source.includes('}, 650)'), false)
-  assert.equal(source.includes('dismissOnboarding(false)\n        startVisionSettingsGuide(t)'), true)
+  assert.equal(source.includes('dismissOnboarding(false)\n        if (service) return startVisionSettingsGuide(t,service)'), true)
 })
 
 test('walkthrough completion and Settings-close semantics are explicit state transitions', () => {
