@@ -2,9 +2,11 @@
 // prelude are self-contained or refer only to the other helpers in this file.
 export const NATIVE_VISION_REMOTE = 'dvrNativeVision'
 
-export function createNativeVisionControlContribution(schemas) {
-  const NATIVE_VISION_REMOTE = 'dvrNativeVision'
-  const PACKAGE = 'dsh-vision-router-native-control'
+export function createNativeVisionControlContribution(schemas, child = false) {
+  const NATIVE_VISION_REMOTE = child ? 'dvrChildVision' : 'dvrNativeVision'
+  const PACKAGE = child ? 'dsh-vision-router-child-control' : 'dsh-vision-router-native-control'
+  const target = child ? { name: 'child', wire: 'childId', source: 'lookup', lookup: 'dvrVisionChild' } :
+    { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent' }
   const SESSION_TYPE = '@deepseek-ai/dsh-session/types#SessionId'
   const codec = (typeSymbol, schema) => ({ mode: 'strict', typeSymbol, create: () => schema })
   return {
@@ -16,7 +18,7 @@ export function createNativeVisionControlContribution(schemas) {
       method: 'observe',
       mode: 'stream',
       invocation: { kind: 'direct' },
-      parameters: [{ name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+      parameters: [{ ...target,
         codec: codec(SESSION_TYPE, schemas.id) }],
       cancellation: { parameter: 'signal' },
       result: codec(PACKAGE + '#NativeVisionControlView', schemas.view),
@@ -27,7 +29,7 @@ export function createNativeVisionControlContribution(schemas) {
       method: 'set',
       invocation: { kind: 'direct' },
       parameters: [
-        { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+        { ...target,
           codec: codec(SESSION_TYPE, schemas.id) },
         { name: 'request', wire: 'request', source: 'json',
           codec: codec(PACKAGE + '#NativeVisionMutationRequest', schemas.request) },
@@ -72,8 +74,9 @@ export function nativeVisionSameRoute(a, b) {
 // One mount per client plugin fiber, not per conversation. The namespace is
 // consumed through its own injection scope. An old client without $mount
 // keeps its previously supported picker; a transport error is not OFF.
-export function createNativeVisionClientBridge(scope) {
-  let snapshot = { kind: 'legacy' }
+export function createNativeVisionClientBridge(scope, child = false) {
+  const namespace = child ? 'dvrChildVision' : 'dvrNativeVision'
+  let snapshot = { kind: child ? 'failed' : 'legacy' }
   const listeners = new Set()
   const publish = state => {
     snapshot = state
@@ -84,7 +87,10 @@ export function createNativeVisionClientBridge(scope) {
     getSnapshot() { return snapshot },
   }
   let remote, typert
-  try { remote = scope.get?.('remote'); typert = scope.get?.('typert') } catch {}
+  try {
+    if (child && typeof scope.get?.('remote.subagents')?.selectModelByUser !== 'function') return bridge
+    remote = scope.get?.('remote'); typert = scope.get?.('typert')
+  } catch {}
   if (typeof remote?.$mount !== 'function' || !typert ||
       typeof scope.inject !== 'function' || typeof scope.effect !== 'function') return bridge
   publish({ kind: 'waiting' })
@@ -93,10 +99,10 @@ export function createNativeVisionClientBridge(scope) {
       let closed = false
       let dispose
       try {
-        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas()))
-        owner.inject(['remote.dvrNativeVision'], caller => {
+        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas(), child))
+        owner.inject(['remote.' + namespace], caller => {
           if (closed) return
-          const api = caller.remote.dvrNativeVision
+          const api = caller.remote[namespace]
           const ready = () => publish({ kind: 'ready', api })
           ready()
           caller.on?.('connection/reset', ready)
@@ -120,7 +126,7 @@ export function createNativeVisionClientBridge(scope) {
 // Each active composer Session owns one observation. Never reuse a previous
 // Session or connection's value; retirement is synchronous even if the
 // transport refuses cancellation. No polling or optimistic toggle state.
-export function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000] } = {}) {
+export function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], allowLegacyFallback = true } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
@@ -198,7 +204,7 @@ export function startNativeVisionClientObservation(api, sessionId, publish, { re
         // permanently label it legacy on the first racing lookup. Probe only
         // a bounded number of READs (no SRC call, no model mutation), then
         // report legacy compatibility if the endpoint truly stays absent.
-        const tentativeLegacy = !seen && reason === 'gateway/invocation-unavailable'
+        const tentativeLegacy = allowLegacyFallback && !seen && reason === 'gateway/invocation-unavailable'
         if (tentativeLegacy && attempt >= Math.min(3, retryDelays.length)) {
           latest = undefined
           update({ kind: 'legacy', reason })
