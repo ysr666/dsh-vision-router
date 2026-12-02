@@ -164,6 +164,7 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
 import {
@@ -189,8 +190,6 @@ import {
   ARTIFACT_HANDOFF_RUN_ID,
   ARTIFACT_RUNS_DIR,
   normalizeArtifactsDir,
-  writeArtifactFile,
-  writePersistentArtifactFile,
 } from './lib/artifact-boundary.js'
 import { visionDescribeSuccessContext } from './lib/vision-evidence-guidance.js'
 import { visionRouterMessageSource } from './lib/session-message-source-compat.js'
@@ -3591,9 +3590,9 @@ ctx.logger?.info(
     }
 
     const saveArtifact = async (exec, relPath, data) =>
-      writeArtifactFile(workspaceOf(exec), artifactsRel, relPath, data)
+      publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), artifactsRel, relPath, data)
     const savePersistentArtifact = async (exec, relPath, data) =>
-      writePersistentArtifactFile(workspaceOf(exec), artifactsRel, relPath, data)
+      publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), artifactsRel, relPath, data, { persistent: true })
 
     const artifactStem = (imagePath, suffix) => artifactStemOf(imagePath, suffix)
 
@@ -4771,7 +4770,7 @@ ctx.logger?.info(
           }
           throwIfVisionTaskAborted(taskSignal)
           const chunkRel = `chunk-${String(i + 1).padStart(2, '0')}.png`
-          await writeArtifactFile(workspace, artifactsRel, path.join(stem, chunkRel), chunk)
+          await publishWorkspaceArtifact(ctx, exec, workspace, artifactsRel, path.join(stem, chunkRel), chunk)
           throwIfVisionTaskAborted(taskSignal)
           let text = ''
           let used = 'none'
@@ -4889,14 +4888,14 @@ ctx.logger?.info(
           perChunk: results.map(({ text, ...rest }) => rest),
         }
         throwIfVisionTaskAborted(taskSignal)
-        const manifestPath = await writeArtifactFile(
-          workspace,
+        const manifestPath = await publishWorkspaceArtifact(
+          ctx, exec, workspace,
           artifactsRel,
           path.join(stem, 'manifest.json'),
           JSON.stringify(manifest, null, 2),
         )
         throwIfVisionTaskAborted(taskSignal)
-        const mdPath = await writeArtifactFile(workspace, artifactsRel, path.join(stem, 'ocr.md'), joined)
+        const mdPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsRel, path.join(stem, 'ocr.md'), joined)
         throwIfVisionTaskAborted(taskSignal)
         const dir = path.dirname(mdPath)
         return JSON.stringify({
