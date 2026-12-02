@@ -40,7 +40,9 @@ export function nativeControlUserAuthority(ctx, agent) {
         typeof subagents?.rootOf !== 'function' ||
         typeof subagents?.selectModelByUser !== 'function' ||
         typeof session.isOwnSeq !== 'function') return false
-    const identity = projections?.stateOf?.(session, 'subagent')?.identity
+    const identity = typeof projections?.snapshot === 'function'
+      ? projections.snapshot(session, ['subagent'])?.values?.subagent
+      : projections?.stateOf?.(session, 'subagent')?.identity
     if (identity?.mode !== 'continuable' || !Number.isSafeInteger(identity.seq) ||
         session.isOwnSeq(identity.seq) !== true) return false
     const root = subagents.rootOf(agent)
