@@ -344,6 +344,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
   let evidenceGeneration = 0
   let configuredProviders
   let configuredTokens = new Map()
+  let materializedTokens = new Map()
   let providerGenerations = new Map()
   let providerGenerationSequence = 0
   let active = 0
@@ -412,8 +413,20 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
       } else {
         providerGenerationSequence += 1
         nextGenerations.set(provider, providerGenerationSequence)
+        if (configuredProviders?.has(provider)) {
+          backoffUntil.delete(provider)
+          const entry = providers.get(provider)
+          if (entry) {
+            providers.set(provider, { ...entry, routeMismatch: true, evidenceGeneration: -1, lastError: undefined })
+            version += 1
+          }
+          try { activeControllers.get(provider)?.abort() } catch {}
+        }
       }
     }
+    materializedTokens = new Map([...next].filter(provider =>
+      isMaterializedProviderProfile(state.providers[provider], provider),
+    ).map(provider => [provider, nextTokens.get(provider)]))
     configuredProviders = next
     configuredTokens = nextTokens
     providerGenerations = nextGenerations
@@ -424,6 +437,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
   const currentDiscoveryAuthority = (provider) => ({
     providerGeneration: providerGenerations.get(provider) ?? 0,
     evidenceGeneration,
+    materializedToken: materializedTokens.get(provider),
   })
 
   const sameDiscoveryAuthority = (left, right) => (
@@ -431,10 +445,18 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
     left?.evidenceGeneration === right?.evidenceGeneration
   )
 
-  const discoveryStillCurrent = (provider, authority) => (
-    sameDiscoveryAuthority(authority, currentDiscoveryAuthority(provider)) &&
-    (!(configuredProviders instanceof Set) || configuredProviders.has(provider))
-  )
+  const discoveryStillCurrent = (provider, authority) => {
+    if (!sameDiscoveryAuthority(authority, currentDiscoveryAuthority(provider)) ||
+        (configuredProviders instanceof Set && !configuredProviders.has(provider))) return false
+    if (authority.materializedToken !== undefined) {
+      // The registered adapter can change before its notification arrives.
+      // Recheck the cheap materialized profile, never the settings document.
+      const current = readRegisteredProviderProfile(ctx?.llm, provider)
+      if (!isMaterializedProviderProfile(current, provider) ||
+          providerConfigurationToken(provider, current) !== authority.materializedToken) return false
+    }
+    return true
+  }
 
   const cacheReady = loadCache(cacheFile, fsOps).then((loaded) => {
     if (disposed) return
@@ -444,7 +466,9 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
 
   const visibleEntry = (entry, at = now()) => {
     if (!entry || entry.routeMismatch === true || at - entry.discoveredAt > staleMs) return undefined
-    const currentEvidence = entry.evidenceGeneration === evidenceGeneration
+    const currentEvidence = discoveryStillCurrent(entry.provider, entry)
+    if (entry.materializedToken !== undefined && !currentEvidence &&
+        entry.evidenceGeneration === evidenceGeneration) return undefined
     return {
       provider: entry.provider,
       models: entry.models,
@@ -475,7 +499,8 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
     const previous = providers.get(provider)
     const at = now()
     const sameRoute = previous?.fingerprint === plan.fingerprint
-    const currentEvidence = previous?.evidenceGeneration === generationAtStart
+    const currentEvidence = previous !== undefined && previous.routeMismatch !== true &&
+      sameDiscoveryAuthority(previous, authorityAtStart)
 
     if (sameRoute && currentEvidence && at - previous.discoveredAt <= freshMs) return
     if ((backoffUntil.get(provider) ?? 0) > at) return
@@ -520,7 +545,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
         fingerprint: plan.fingerprint,
         discoveredAt: now(),
         models,
-        evidenceGeneration: generationAtStart,
+        ...authorityAtStart,
         routeMismatch: false,
       })
       backoffUntil.delete(provider)
@@ -556,15 +581,15 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
             (candidate.priority === picked.priority && candidate.order < picked.order)) picked = candidate
       }
       if (!picked) return
+      if (profiles === undefined || profilesGeneration !== evidenceGeneration) {
+        profilesGeneration = evidenceGeneration
+        profiles = reconcileConfiguredProviders()
+        if (disposed || deferredInvalidation || profilesGeneration !== evidenceGeneration) return
+        if (!queued.has(picked.provider)) continue
+      }
       queued.delete(picked.provider)
       active += 1
       const authorityAtStart = currentDiscoveryAuthority(picked.provider)
-      if (profiles === undefined || profilesGeneration !== evidenceGeneration) {
-        profilesGeneration = evidenceGeneration
-        profiles = rawPiProfiles(ctx)
-      }
-      // Capture authority before the Host read: if it synchronously invalidates,
-      // discover() must reject the old plan rather than certify it as current.
       const task = discover(picked.provider, authorityAtStart, profiles)
         .catch(() => {})
         .finally(() => {
@@ -625,7 +650,7 @@ export function createLiveModelDiscoveryManager(ctx, options = {}) {
     if (
       !entry ||
       entry.routeMismatch === true ||
-      entry.evidenceGeneration !== evidenceGeneration ||
+      !discoveryStillCurrent(provider, entry) ||
       now() - entry.discoveredAt > staleMs
     ) return false
     return entry.models.some((candidate) => candidate.id === model)
