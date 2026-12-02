@@ -111,6 +111,19 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
     screenshotMountedDef = undefined
   }
 
+  // The Host resolves includes for the viewing scope before applying its own
+  // restriction layers. DVR policy is not an inherited parent restriction.
+  const mountTool = (target, def) => {
+    const visible = def?.[Symbol.for('dsh-vision-router.tool-visibility')]
+    if (typeof visible !== 'function') return target.register(def)
+    if (typeof target.include !== 'function') throw new Error('DVR scoped tool inclusion unavailable')
+    if (def.guidance) throw new Error('DVR scoped tool guidance requires explicit registration')
+    return target.include({
+      get: (name, scope) => name === def.name && visible(scope) ? def : undefined,
+      getAll: scope => visible(scope) ? [def] : [],
+    })
+  }
+
   const syncScreenshot = () => {
     if (!screenshotCandidate || !rawTools || typeof rawTools.register !== 'function') return
     const current = actualConfig()
@@ -123,7 +136,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
     }
     if (screenshotHandle && screenshotMountedDef === screenshotCandidate) return
     unmountScreenshot()
-    screenshotHandle = rawTools.register(screenshotCandidate)
+    screenshotHandle = mountTool(rawTools, screenshotCandidate)
     screenshotMountedDef = screenshotCandidate
   }
 
@@ -166,7 +179,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
                 if (screenshotMountedDef === candidate) unmountScreenshot()
               }
             }
-            return target.register(def)
+            return mountTool(target, def)
           }
         },
       })
