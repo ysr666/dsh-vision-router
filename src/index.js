@@ -144,7 +144,7 @@ import {
 } from './lib/catalog-corrections.js'
 import { providerTransportFor } from './lib/live-model-discovery.js'
 import { resolveChannelProviderCredential, resolveNamedProviderCredential } from './lib/provider-credential-resolution.js'
-import { providerProfilePair, readRegisteredProviderProfile } from './lib/provider-profile-authority.js'
+import { providerProfilePair, readRegisteredProviderProfile, sameChannelTransportAuthority } from './lib/provider-profile-authority.js'
 import { getOfficialDeepSeekCatalog } from './lib/official-deepseek-catalog.js'
 import {
   classifyVisionFailure,
@@ -1763,6 +1763,9 @@ export function apply(ctx, config = {}, runtime = {}) {
       throwIfVisionTaskAborted(options.signal)
       content.push(...toOpenAIContent([block], () => stored.data))
     }
+    if (!sameChannelTransportAuthority(plan, channelBridgePlan(provider, model), provider)) {
+      throw new Error('vision bridge unavailable: channel transport changed before dispatch')
+    }
     return callOpenAIWithProviderTransport(
       {
         name: provider,
@@ -1868,6 +1871,11 @@ export function apply(ctx, config = {}, runtime = {}) {
     if (anthropic.messages.length === 0) {
       throw new Error(`corrected route "${pair.provider}/${pair.model}": no representable content to send`)
     }
+    const freshCorrection = await routingCorrectionForPair(pair)
+    if (!sameChannelTransportAuthority({ ...correction.plan, ok: true }, freshCorrection && { ...freshCorrection.plan, ok: true }, pair.provider)) {
+      throw new Error('corrected route: channel transport changed before dispatch')
+    }
+    throwIfVisionTaskAborted(options.signal)
     return callAnthropicWithProviderTransport(
       { name: pair.provider, baseURL: correction.baseURL, model: pair.model, apiKeyEnv: '' },
       anthropic.messages,
