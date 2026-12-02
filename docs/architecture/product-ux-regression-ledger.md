@@ -107,3 +107,7 @@ Keep strategy first and make the model list a single flat group with distinct DS
 ## Maintainer-approved visual target (2026-12-02)
 
 The maintainer approved the rendered dark settings mockup in chat: strategy cards, model/source/capability/actions table, add-model control in the section header, separate always-visible privacy/data-flow section, and lower disclosure sections. Example model names in the artwork are not product defaults. This implementation preserves the actual model catalog, capability controls and save semantics; narrow layouts stack the table rows. Screenshot comparison against the approved mockup on actual Host surfaces remains an independent acceptance gate.
+
+## Approved mockup finishing and real-host acceptance gate
+
+Add the title and bottom disclosure SVG icons, compact the three lower disclosure rows, expose the Local-only control as a labeled switch, and use the actual settings pane width for responsive model-table layout. The existing host configuration-file control remains host-owned. Repair stale string-based assertions while preserving guide and proxy semantics. Real-host captures now also record section ordering, model table containment, responsive header presence, and guide choice counts. No screenshot fidelity or CI success is claimed until artifacts are available.

@@ -229,21 +229,26 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         ['strategy',tx('识图方式','Vision mode'),tx('选择如何理解图片','Choose how to understand images')],
         ['general',tx('识图模型','Vision models'),tx('管理模型与基础顺序','Manage models and baseline order')],
         ['local',tx('OCR 与设备','OCR & device'),tx('文字识别和桌面截图','Text recognition and desktop capture')],
-        ['advanced',tx('高级','Advanced'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
+        ['advanced',tx('高级设置','Advanced settings'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
       ];
       function homeActions(){return {edit:function(index){setCardsOpen(function(previous){return Object.assign({},previous,{general:true,localModels:false,editIndex:index,editNonce:(previous.editNonce||0)+1});});},local:function(key){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:true,localKey:key});});},closeLocal:function(){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:false,localKey:undefined});});},pick:function(index){pickerRestoreFocus.current=true;setCardsOpen(function(previous){return Object.assign({},previous,{picker:true,pickerIndex:index});});},closePicker:function(restore){pickerRestoreFocus.current=restore!==false;setCardsOpen(function(previous){return Object.assign({},previous,{picker:false,pickerIndex:undefined});});},pickerOpen:cardsOpen.picker===true,pickerIndex:cardsOpen.pickerIndex,localOpen:cardsOpen.localModels===true,localKey:cardsOpen.localKey,editIndex:cardsOpen.editIndex};}
       function pageContent(id,opened){return id==='strategy'?strategyPage():id==='local'?localPageContent(false):id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage(!opened,homeActions());}
       function toggleCard(id){setCardsOpen(function(previous){var next=Object.assign({},previous);if(next[id]===true)delete next[id];else next[id]=true;return next;});}
       function chevron(opened){return h('svg',{className:'vr-ia-chevron'+(opened?' vr-ia-chevron-open':''),width:14,height:14,viewBox:'0 0 14 14',fill:'none','aria-hidden':'true'},h('path',{d:'M11.8486 5.5L11.4238 5.92383L8.69727 8.65137C8.44157 8.90706 8.21562 9.13382 8.01172 9.29785C7.79912 9.46883 7.55595 9.61756 7.25 9.66602C7.08435 9.69222 6.91565 9.69222 6.75 9.66602C6.44405 9.61756 6.20088 9.46883 5.98828 9.29785C5.78438 9.13382 5.55843 8.90706 5.30273 8.65137L2.57617 5.92383L2.15137 5.5L3 4.65137L3.42383 5.07617L6.15137 7.80273C6.42595 8.07732 6.59876 8.24849 6.74023 8.3623C6.87291 8.46904 6.92272 8.47813 6.9375 8.48047C6.97895 8.48703 7.02105 8.48703 7.0625 8.48047C7.07728 8.47813 7.12709 8.46904 7.25977 8.3623C7.40124 8.24849 7.57405 8.07732 7.84863 7.80273L10.5762 5.07617L11 4.65137L11.8486 5.5Z',fill:'currentColor'}));}
+      function sectionIcon(id){
+        var paths={local:['M8 3H4v4 M16 3h4v4 M20 17v4h-4 M8 21H4v-4 M8 12h8 M12 8v8'],advanced:['M3 6h18 M3 12h18 M3 18h18','M8 4v4 M16 10v4 M10 16v4'],diagnostics:['M2 12h4l3-8 5 16 3-8h5'],vision:['M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z']};
+        if(!paths[id])return null;
+        return h('svg',{className:'vr-ia-section-icon',viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},paths[id].map(function(d,i){return h('path',{key:i,d:d});}));
+      }
       function pageCard(item){
         var id=item[0],fixed=id==='strategy',opened=fixed||!!(cardsOpen&&cardsOpen[id]===true),pending=pageDirty(id),cardValid=pageValid(id);
         var pageState=saveState&&((saveState.page===undefined)||saveState.page===id)?saveState:{status:'idle'};
         return h('li',{className:'vr-ia-plugin-card'+(opened?' vr-ia-plugin-card-open':''),key:id,'data-vr-settings-card':id},
           h('div',{className:'vr-ia-section-toolbar'},h(fixed?'div':'button',fixed?{className:'vr-ia-plugin-card-header vr-ia-fixed-header','aria-expanded':true}:{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+item[1],onClick:function(){toggleCard(id);}},
-            h('span',{className:'vr-ia-plugin-card-headtext'},
+            sectionIcon(id),h('span',{className:'vr-ia-plugin-card-headtext'},
               h('span',{className:'vr-ia-plugin-card-name'},item[1]),
-              id==='general'||id==='strategy'?null:h('span',{className:'vr-ia-plugin-card-description'},item[2])
+              id==='general'||id==='strategy'||!opened?null:h('span',{className:'vr-ia-plugin-card-description'},item[2])
             ),
             pending?h('span',{className:'vr-ia-pending'},tx('未保存','Unsaved')):null,
             fixed?null:chevron(opened)
@@ -278,10 +283,9 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       return h('div',{className:'vr-settings-ia-root','data-vr-settings-ia':'1','data-vr-dirty':cardDirty?'1':'0','data-vr-invalid':valid?'0':'1'},
         h('div',{className:'vr-ia-page-head'},
           h('div',null,
-            h('h2',{className:'vr-ia-page-title'},'Vision Router'),
-            h('p',{className:'vr-hint'},tx('识图方式、视觉模型与数据流向','Vision mode, models and data flow'))
+            h('h2',{className:'vr-ia-page-title'},sectionIcon('vision'),'Vision Router')
           ),
-          h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('重新查看新手引导','Show beginner guide again'))
+          h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('新手引导','Beginner guide'))
         ),
         h('ul',{className:'vr-ia-card-list'},pages.map(pageCard)),
         actionState.status==='copied'?h('div',{className:'vr-ia-toast'},tx('诊断信息已复制','Diagnostics copied')):null
@@ -516,7 +520,25 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-settings-ia-root .vr-ia-privacy-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-egress-flow{margin:0;padding:0}
 .vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{padding:0 0 0 14px;border-left:1px solid var(--dsw-alias-border-l2);align-items:flex-start}
-@media(max-width:700px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1fr) minmax(0,1fr) auto auto}.vr-settings-ia-root .vr-ia-table-head{display:none}.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{grid-column:1/3}.vr-settings-ia-root .vr-ia-model-origin{grid-column:1;grid-row:2}.vr-settings-ia-root .vr-ia-capability-placeholder,.vr-settings-ia-root .vr-ia-free-status,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{grid-column:2/5;grid-row:2}.vr-settings-ia-root .vr-ia-model-edit{grid-column:4}.vr-settings-ia-root .vr-ia-model-test,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{grid-column:3}.vr-settings-ia-root .vr-ia-free-actions{grid-column:3/5}.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-progress]{grid-row:3}.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:1fr;gap:10px}.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{border-left:0;padding:4px 0}}
+@container dvr-settings (max-width:540px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1fr) minmax(0,1fr) auto auto}.vr-settings-ia-root .vr-ia-table-head{display:none}.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{grid-column:1/3}.vr-settings-ia-root .vr-ia-model-origin{grid-column:1;grid-row:2}.vr-settings-ia-root .vr-ia-capability-placeholder,.vr-settings-ia-root .vr-ia-free-status,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{grid-column:2/5;grid-row:2}.vr-settings-ia-root .vr-ia-model-edit{grid-column:4}.vr-settings-ia-root .vr-ia-model-test,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{grid-column:3}.vr-settings-ia-root .vr-ia-free-actions{grid-column:3/5}.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-progress]{grid-row:3}.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:1fr;gap:10px}.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{border-left:0;padding:4px 0}}
+
+
+/* Final approved home details. Container width matters inside the Host settings dialog. */
+.vr-settings-ia-root{container-type:inline-size;container-name:dvr-settings}
+.vr-settings-ia-root .vr-ia-page-title{display:flex;align-items:center;gap:9px;font-size:22px;line-height:1.25}
+.vr-settings-ia-root .vr-ia-page-title>.vr-ia-section-icon{width:25px;height:25px}
+.vr-settings-ia-root .vr-ia-section-icon{flex:none;color:var(--dsw-alias-label-primary)}
+.vr-settings-ia-root .vr-ia-guide-button{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:6px 10px}
+.vr-settings-ia-root [data-vr-settings-card="local"],.vr-settings-ia-root [data-vr-settings-card="advanced"],.vr-settings-ia-root [data-vr-settings-card="diagnostics"]{margin-top:0;padding-top:0}
+.vr-settings-ia-root [data-vr-settings-card="local"]{margin-top:9px}
+.vr-settings-ia-root [data-vr-settings-card="local"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="advanced"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="diagnostics"] .vr-ia-plugin-card-header{min-height:40px;padding:10px 1px}
+.vr-settings-ia-root .vr-ia-flow-node{padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-module-platform)}
+.vr-settings-ia-root .vr-ia-table-head,.vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary{grid-template-columns:var(--vr-table-columns)}
+.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr) 76px 58px}
+.vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary>.vr-btn{justify-self:stretch}
+.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{justify-self:stretch}
+@container dvr-settings (max-width:540px){.vr-settings-ia-root [data-vr-model-table]{--vr-table-columns:minmax(0,1fr) minmax(0,1fr) auto auto}.vr-settings-ia-root .vr-ia-mode-options{gap:6px}.vr-settings-ia-root .vr-ia-mode-option{padding:9px 7px}}
+@container dvr-settings (max-width:370px){.vr-settings-ia-root .vr-ia-mode-options{grid-template-columns:1fr}.vr-settings-ia-root .vr-ia-page-title{font-size:18px}.vr-settings-ia-root .vr-ia-page-title>.vr-ia-section-icon{width:20px;height:20px}}
 
 @media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{gap:4px;padding:10px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{font-size:11px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(2),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{font-size:0}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){padding:4px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3):before{display:none}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}

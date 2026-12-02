@@ -48,6 +48,16 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await snap(palette+'-mode-help')
     await root.locator('.vr-ia-page-title').hover()
     await root.locator('[data-vr-mode-help="structured"] [role="tooltip"]').waitFor({state:'hidden'})
+    const layout=await root.evaluate(el=>{
+      const table=el.querySelector('[data-vr-model-table]'), header=table?.querySelector('.vr-ia-table-head'), add=el.querySelector('[data-vr-home-add-model]'), privacy=el.querySelector('[data-vr-home-privacy]'), modes=el.querySelectorAll('[data-vr-vision-mode-choice]');
+      const bounds=n=>n?.getBoundingClientRect();
+      return {table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
+    });
+    assert.ok(layout.table&&layout.add&&layout.privacy&&layout.modes===2&&layout.footerIcons===3,'approved settings composition must be present');
+    assert.ok(layout.addTop<layout.tableTop&&layout.privacyTop>=layout.tableBottom,'add control must precede model table and privacy must follow it');
+    assert.ok(layout.tableWidth<=layout.contentWidth+2,'model table must fit the actual Settings pane');
+    if(layout.contentWidth>540)assert.equal(layout.headerVisible,true,'wide Settings pane must show the four-column table');
+    await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
     await snap(palette+'-home')
     await snap(palette+'-models',general)
     // Scroll the real Settings container, not a standalone fixture. Track
@@ -235,6 +245,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const copy=await guide.innerText()
       const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务与数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
       assert.match(copy,expected,'real Host must show the current four-page copy')
+      if(i<=2)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),2,'first two guide pages must have interactive choices');
       if(i===3)assert.match(copy,/云端会上传|发送到互联网|Cloud vision (?:uploads|sends)/,'cloud disclosure must appear on onboarding page three')
       if(i===4){
         const layout=await guide.locator('.vr-onboarding-steps').evaluate(el=>{

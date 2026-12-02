@@ -380,7 +380,7 @@ test('settings IA replaces the legacy section and exposes five second-level dest
   const tree = registeredComponent({ scope })
   const text = textOf(tree)
   for (const label of ['常规', '识图策略', '本地与设备', '高级', '诊断']) assert.match(text, new RegExp(label))
-  assert.match(text, /内置免费识图/)
+  assert.match(text, /免费服务已启用 · 未验证连接/)
 })
 
 test('general page keeps the happy path focused on model chain and free fallback', () => {
@@ -490,7 +490,8 @@ test('advanced page consolidates performance, wrapper scope, compatibility, netw
   assert.match(text, /不限制（推荐）/)
   assert.match(text, /识图模式范围/)
   assert.match(text, /自动允许已启用模型使用识图/)
-  assert.match(text, /网络与远程/)
+  assert.match(text, /视觉专用代理覆盖/)
+  assert.match(text, /默认沿用 DSH\/Host 的网络出口/)
   assert.match(text, /兼容模式/)
   assert.match(text, /整轮视觉路由（旧工作流）/)
   assert.match(text, /开发者设置/)

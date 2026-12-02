@@ -425,7 +425,7 @@ test('model-selection guide separates session and vision models and targets the 
   assert.equal(source.includes("GUIDE_STATE = Object.freeze"), true)
   assert.equal(source.includes("CHAT_MODEL: 'chat-model'"), true)
   assert.equal(source.includes("VISION_MODEL: 'vision-model'"), true)
-  assert.equal(source.includes('startVisionSettingsGuide(t)'), true)
+  assert.match(source,/startVisionSettingsGuide\(t,service,pendingMode\(\)\)/)
   assert.equal(source.includes("id: 'vr-vision-backend-chain'"), true)
   assert.equal(source.includes("'data-vr-guide-target': 'vision-backend'"), true)
   assert.equal(source.includes("target.scrollIntoView({ behavior: 'smooth', block: 'center' })"), true)
@@ -440,7 +440,7 @@ test('re-viewing the guide is explicit and first-run display waits for a real se
   assert.equal(source.includes("if (!snapshot || snapshot.status !== 'ready') return 'unknown'"), true)
   assert.equal(source.includes('onboardingAutoPresented'), true)
   assert.equal(source.includes('}, 650)'), false)
-  assert.equal(source.includes('dismissOnboarding(false)\n        if (service) return startVisionSettingsGuide(t,service)'), true)
+  assert.match(source,/dismissOnboarding\(false\)\s*if \(service \|\| pendingMode\(\)!==undefined\) return startVisionSettingsGuide\(t,service,pendingMode\(\)\)/)
 })
 
 test('walkthrough completion and Settings-close semantics are explicit state transitions', () => {
