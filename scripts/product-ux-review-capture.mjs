@@ -48,6 +48,26 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await root.locator('[data-vr-mode-help="structured"] [role="tooltip"]').waitFor({state:'hidden'})
     await snap(palette+'-home')
     await snap(palette+'-models',general)
+    // Scroll the real Settings container, not a standalone fixture. Track
+    // root identity and computed visibility on every sampled animation frame.
+    // This detects DOM/remount blanking, not a compositor-only flash.
+    const scroll=await root.evaluate(async el=>{
+      let scroller=el.parentElement;
+      while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+8&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+      if(!scroller)return {sampled:0,blank:0,reason:'no-scrollable-ancestor'};
+      const start=scroller.scrollTop,max=scroller.scrollHeight-scroller.clientHeight;
+      let blank=0,sampled=0;
+      for(let i=0;i<48;i++){
+        scroller.scrollTop=max*(i<24?i/23:(47-i)/23);
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        const current=document.querySelector('[data-vr-settings-ia]');
+        if(current!==el||!el.isConnected||getComputedStyle(el).visibility==='hidden'||getComputedStyle(el).display==='none'||Number(getComputedStyle(el).opacity)===0||el.getBoundingClientRect().height===0)blank++;
+        sampled++;
+      }
+      scroller.scrollTop=start;return {sampled,blank};
+    });
+    assert.equal(scroll.blank,0,'settings root must stay mounted and visible during scroll');
+    console.log('Product UX scroll samples',JSON.stringify(scroll));
     observed.push(await root.evaluate(el=>getComputedStyle(el).color))
     const existing=general.locator('.vr-ia-model-edit').first()
     if(await existing.count()){
@@ -146,9 +166,16 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     for(let i=1;i<=4;i++){
       await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
       const copy=await guide.innerText()
-      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务[，与]?(?:了解)?数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
+      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择识图服务|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
       assert.match(copy,expected,'real Host must show the current four-page copy')
       if(i===3)assert.match(copy,/云端会上传|发送到互联网|Cloud vision (?:uploads|sends)/,'cloud disclosure must appear on onboarding page three')
+      if(i===4){
+        const layout=await guide.locator('.vr-onboarding-steps').evaluate(el=>{
+          const box=el.getBoundingClientRect(),items=[...el.children].map(x=>x.getBoundingClientRect());
+          return {length:items.length,gap:items[3]?.left-items[2]?.right,modelWidth:items[4]?.width,total:box.width,visionRight:items[3]?.right,modelLeft:items[4]?.left};
+        });
+        assert.equal(layout.length,7);assert.ok(layout.gap>=0&&layout.modelWidth<layout.total/2&&layout.visionRight<=layout.modelLeft,'composer must keep a flexible middle gap and compact model control');
+      }
       await snap(palette+'-guide-'+i,guide)
       if(i<4)await guide.locator('.vr-onboarding-next').click()
     }
