@@ -29,7 +29,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       React.useEffect(function(){
         try{
           if(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2'){
-            setCardsOpen(function(previous){return previous&&previous.general===true?previous:Object.assign({},previous,{general:true});});
+            var service=typeof helpers.takeVisionGuideService==='function'?helpers.takeVisionGuideService():0;
+            setCardsOpen(function(previous){return Object.assign({},previous,{general:true},service===1?{picker:true}:service===2?{localModels:true}:{});});
           }
         }catch(_){}
       },[]);`,
