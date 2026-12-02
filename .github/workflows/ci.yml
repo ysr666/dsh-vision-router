@@ -130,26 +130,29 @@ jobs:
             --head-package "$RUNNER_TEMP/head-package.json" < "$RUNNER_TEMP/changed-paths.txt"
 
   # All three Host contracts are branch-protection obligations for runtime changes.
+  # First require the full two-Node DVR test matrix. A red or cancelled core
+  # suite must not spend expensive Host runner time; the contract below fails
+  # closed in that case, including for light-only changes.
   floor_qualification:
     name: exact minimum DSH Host acceptance
-    needs: host_impact
-    if: needs.host_impact.outputs.heavy == 'true'
+    needs: [host_impact, test]
+    if: needs.host_impact.outputs.heavy == 'true' && needs.test.result == 'success'
     uses: ./.github/workflows/dsh-021-rc5-validation.yml
     permissions:
       contents: read
 
   recommended_qualification:
     name: exact recommended DSH Host acceptance
-    needs: host_impact
-    if: needs.host_impact.outputs.heavy == 'true'
+    needs: [host_impact, test]
+    if: needs.host_impact.outputs.heavy == 'true' && needs.test.result == 'success'
     uses: ./.github/workflows/dsh-022-rc1-host-gate.yml
     permissions:
       contents: read
 
   host_qualification:
     name: current exact DSH Host acceptance
-    needs: host_impact
-    if: needs.host_impact.outputs.heavy == 'true'
+    needs: [host_impact, test]
+    if: needs.host_impact.outputs.heavy == 'true' && needs.test.result == 'success'
     uses: ./.github/workflows/dsh-current-host-gate.yml
     permissions:
       contents: read
@@ -160,7 +163,7 @@ jobs:
   # synthetic green statuses or paths-filtered jobs.
   contract:
     name: contract (${{ matrix.node }})
-    needs: [host_impact, floor_qualification, recommended_qualification, host_qualification]
+    needs: [test, host_impact, floor_qualification, recommended_qualification, host_qualification]
     # Non-success/unknown classification and skipped Host tests must fail closed.
     if: always()
     runs-on: ubuntu-latest
@@ -172,6 +175,7 @@ jobs:
       - name: Enforce trusted impact and all three exact Host results
         shell: bash
         env:
+          CORE_RESULT: ${{ needs.test.result }}
           CLASSIFIER_RESULT: ${{ needs.host_impact.result }}
           HOST_IMPACT: ${{ needs.host_impact.outputs.heavy }}
           FLOOR_RESULT: ${{ needs.floor_qualification.result }}
@@ -179,6 +183,10 @@ jobs:
           LATEST_RESULT: ${{ needs.host_qualification.result }}
         run: |
           set -euo pipefail
+          if [ "$CORE_RESULT" != success ]; then
+            echo "::error::Required core test matrix did not succeed: $CORE_RESULT"
+            exit 1
+          fi
           if [ "$CLASSIFIER_RESULT" != success ]; then
             echo "::error::Trusted impact classifier did not succeed: $CLASSIFIER_RESULT"
             exit 1
