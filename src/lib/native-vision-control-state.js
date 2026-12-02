@@ -31,7 +31,7 @@ export function registeredControlAdapter(ctx, provider) {
 export function nativeControlUserAuthority(ctx, agent) {
   const session = agent?.session
   const header = session?.header
-  if (header?.origin !== 'subagent') return header?.parentSession === undefined || header?.origin !== undefined
+  if (header?.origin !== 'subagent') return header?.origin === undefined || header.origin === 'side'
   try {
     const agents = ctx?.get?.('agents') ?? ctx?.agents
     const subagents = ctx?.get?.('subagents') ?? ctx?.subagents
