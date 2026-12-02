@@ -22,7 +22,12 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     providerInfo(id: string) { return { id, name: 'DVR fixture' } }
     async listModels(provider: string) { return Promise.all(['initial', 'selected'].map(id => this.resolveModel(provider, id))) }
     async resolveModel(provider: string, id: string) {
-      return { provider, id, name: 'DVR ' + id, inputModalities: ['text', 'image'], maxTokens: 1024 }
+      // Alpha.3's real compaction pre-step requires exact-route context metadata
+      // when a saved conversation switches model. Catalog contextWindow alone
+      // is not the resolved context contract; keep both surfaces accurate.
+      return { provider, id, name: 'DVR ' + id, inputModalities: ['text', 'image'],
+        contextWindow: 128_000, context: { contextWindow: 128_000 },
+        maxTokens: 1024, defaultMaxTokens: 1024 }
     }
     async *stream(options: any) {
       requests.push(options)
@@ -56,6 +61,10 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     }
   }
   try {
+    for (const model of ['initial', 'selected']) {
+      const info = await scaffold.ctx.llm.resolveModelInfo('dvr-gui-proof', model)
+      expect(info.context?.contextWindow, 'fixture must satisfy the Host model-switch compaction contract').toBe(128_000)
+    }
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await dismissFirstRunOverlays()
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
