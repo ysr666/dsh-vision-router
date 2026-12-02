@@ -1,11 +1,11 @@
-name: Product UX feature validation
+name: Chinese UX screenshots (review only)
 
 # Temporary feature-branch gate. Remove before final main integration.
 # No PR, release, native package upload, write token, or shared Actions cache.
 # Only screenshots from disposable synthetic profiles are retained for UX review.
 on:
   push:
-    branches: [feature/product-ux-refinement]
+    branches: [review/product-ux-zh-f25865c]
   workflow_dispatch:
 
 permissions:
@@ -16,74 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  settings-and-browser:
-    if: github.ref == 'refs/heads/feature/product-ux-refinement'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with:
-          version: 11.20.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.9.0'
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm build:check
-      - run: pnpm client:check
-      - name: Settings, guide, privacy, and capability regressions
-        run: >-
-          node --test
-          tests/settings-native-card-semantics.test.js
-          tests/settings-native-card-lazy-data.test.js
-          tests/settings-invalid-staged-dirty.test.js
-          tests/settings-guide-replay-safety.test.js
-          tests/settings-ia-client-prelude.test.js
-          tests/settings-ia-fj.test.js
-          tests/settings-ia-acceptance-regression.test.js
-          tests/settings-ia-targeted-adversarial.test.js
-          tests/v2-settings-ia-integration.test.js
-          tests/client.test.js
-          tests/guide-scroll-gate.test.js
-          tests/vision-capability-benchmark-client.test.js
-          tests/vision-capability-benchmark-client-productization.test.js
-          tests/vision-routing-settings-prelude.test.js
-          tests/remote-settings-bridge.test.js
-          tests/remote-settings-risk-confirmation.test.js
-          tests/local-remote-settings-permission.test.js
-          tests/remote-settings-v2-contract.test.js
-          tests/bundle-defaults.test.js
-          tests/dsh-host-compat.test.js
-          tests/architecture-contract-baseline.test.js
-          tests/settings-card-race-safety.test.js
-          tests/settings-scroll-jank-regression.test.js
-          tests/settings-section-order.test.js
-          tests/settings-migration.test.js
-          tests/alpha1-settings-factory-lifecycle.test.js
-          tests/dsh017-root-settings-transport.cases.js
-          tests/dsh017-settings-session-compat.cases.js
-          tests/live-model-client-stability.test.js
-          tests/live-model-discovery.test.js
-          tests/model-catalog-policy.test.js
-          tests/local-only-vision.test.js
-          tests/runtime-i18n.test.js
-      - name: Full project regression suite
-        run: pnpm test
-      - name: Resolve Chrome executable
-        shell: bash
-        run: |
-          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          test -n "$CHROME"
-          echo "PUPPETEER_EXECUTABLE_PATH=$CHROME" >> "$GITHUB_ENV"
-          "$CHROME" --version
-      - name: Real Chromium interaction
-        run: node --test tests/browser-p1-acceptance.test.js
-
   exact-host-settings:
-    if: github.ref == 'refs/heads/feature/product-ux-refinement'
+    if: github.ref == 'refs/heads/review/product-ux-zh-f25865c'
     name: Real Web settings / ${{ matrix.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -94,9 +28,6 @@ jobs:
           - version: 0.2.2-rc.5
             node: '24.9.0'
             host: 9c2670d3bce5275e0d1610272958121af87787bb
-          - version: 0.2.3-alpha.2
-            node: '24.22.3'
-            host: 4b399c39a6d1479cd84ca591b4d7c88e24d38a96
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -128,6 +59,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
+      - name: Install Chinese font fallback
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
       - name: Resolve trusted runner Chromium
         working-directory: dsh-host
         shell: bash
@@ -147,6 +80,7 @@ jobs:
           DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
           DSH_EXPECTED_VERSION: ${{ matrix.version }}
           DVR_EXPECT_NATIVE_SETTINGS_ICON: '1'
+          DVR_PRODUCT_UX_ZH_ONLY: '1'
           DVR_PRODUCT_UX_SCREENSHOT_PATH: ${{ runner.temp }}/product-ux.png
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/product-ux-failure.png
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/product-ux-failure.json
@@ -166,14 +100,14 @@ jobs:
           retention-days: 7
 
   exact-desktop-settings:
-    if: github.ref == 'refs/heads/feature/product-ux-refinement'
+    if: github.ref == 'refs/heads/review/product-ux-zh-f25865c'
     name: Real Desktop / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest]
         node: ['24.21.0']
         version: ['0.2.2-rc.5']
         host: ['9c2670d3bce5275e0d1610272958121af87787bb']
@@ -223,6 +157,7 @@ jobs:
           DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
           DSH_EXPECTED_VERSION: ${{ matrix.version }}
           DVR_DESKTOP_BASE_PORT: '19510'
+          DVR_PRODUCT_UX_ZH_ONLY: '1'
           DVR_PRODUCT_UX_SCREENSHOT_PATH: ${{ runner.temp }}/product-ux.png
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/product-ux-failure.png
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/product-ux-failure.json

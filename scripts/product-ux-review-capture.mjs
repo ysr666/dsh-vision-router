@@ -36,6 +36,64 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await openVisionSettings()
     await cleanHome()
   }
+  // Test-only Chinese capture: use the actual Host language menu, not DOM text replacement.
+  if(process.env.DVR_PRODUCT_UX_ZH_ONLY==='1'){
+    await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
+    if(!await page.evaluate(()=>document.documentElement.lang.toLowerCase().startsWith('zh'))){
+      await dialog.getByRole('button',{name:'English',exact:true}).click()
+      await page.getByText('中文',{exact:true}).filter({visible:true}).click()
+      await page.waitForFunction(()=>document.documentElement.lang.toLowerCase().startsWith('zh'))
+    }
+    const reopen=async()=>{await dialog.getByRole('button',{name:'Vision Router',exact:true}).click();await root.waitFor({state:'visible'});await cleanHome()}
+    for(const palette of ['light','dark']){
+      await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
+      await dialog.getByRole('button',{name:palette==='dark'?/^(Dark|深色)$/:/^(Light|浅色)$/}).click()
+      await page.waitForFunction(dark=>document.body.hasAttribute('data-ds-dark-theme')===dark,palette==='dark')
+      await reopen()
+      const copy=await root.innerText()
+      for(const text of ['识图方式','按需识图','深度识图','隐私与数据流向','诊断'])assert.ok(copy.includes(text),'missing Chinese UI: '+text)
+      const geo=await root.evaluate(el=>{
+        const rect=n=>n?.getBoundingClientRect();
+        let scroller=el.parentElement;while(scroller&&!/auto|scroll/.test(getComputedStyle(scroller).overflowY))scroller=scroller.parentElement;
+        const end=el.querySelector('[data-vr-settings-card="diagnostics"]'),table=el.querySelector('[data-vr-model-table]');
+        return {lang:document.documentElement.lang,viewport:[innerWidth,innerHeight],paneWidth:el.clientWidth,paneHeight:scroller?.clientHeight,contentHeight:Math.round(rect(el).height),remainingPx:Math.round((rect(scroller)?.bottom??0)-(rect(end)?.bottom??0)),horizontalOverflow:Math.max(0,el.scrollWidth-el.clientWidth),tableOverflow:Math.max(0,table.scrollWidth-table.clientWidth),rows:[...table.querySelectorAll('.vr-ia-model-summary')].map(n=>Math.round(rect(n).height))}
+      })
+      await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(geo,null,2))
+      await snap(palette+'-home')
+      assert.ok(geo.horizontalOverflow<=2&&geo.tableOverflow<=2,'Chinese home must not overflow horizontally')
+      await snap(palette+'-models',general)
+      await root.locator('[data-vr-home-add-model]').click()
+      await snap(palette+'-add-source')
+      await general.locator('[data-vr-home-add-dsh]').click()
+      const picker=root.locator('[data-vr-model-picker]')
+      await picker.waitFor({state:'visible'})
+      await snap(palette+'-dsh-picker',picker)
+      await picker.getByRole('button',{name:'关闭',exact:true}).click()
+      await cleanHome()
+      await root.locator('.vr-ia-guide-button').click()
+      const guide=page.locator('.vr-onboarding-dialog')
+      for(let i=1;i<=4;i++){
+        await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
+        const expected=[/让你的 AI 更好地看图/,/选择(?:适合你的)?识图方式/,/选择视觉服务与数据流向/,/开始第一次识图/][i-1]
+        assert.match(await guide.innerText(),expected)
+        if(i<4){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);await choices.first().click();assert.equal(await choices.first().getAttribute('aria-pressed'),'true')}
+        await snap(palette+'-guide-'+i,guide)
+        if(i<4)await guide.locator('.vr-onboarding-next').click()
+      }
+      await guide.locator('.vr-onboarding-secondary').first().click()
+      await guide.waitFor({state:'hidden'})
+      // Some onboarding dismissal paths close Settings.
+      if(!await dialog.isVisible())throw Error('Settings closed after Chinese guide; screenshots retained')
+      await reopen()
+    }
+    // Restore English in the disposable profile for the existing smoke's trailing English selectors.
+    await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
+    await dialog.getByRole('button',{name:'中文',exact:true}).click()
+    await page.getByText('English',{exact:true}).filter({visible:true}).click()
+    await page.waitForFunction(()=>document.documentElement.lang.toLowerCase().startsWith('en'))
+    await openVisionSettings()
+    return
+  }
   const initialDark=await page.evaluate(()=>document.body.hasAttribute('data-ds-dark-theme'))
   const observed=[],pickerColors=[]
   for(const palette of ['light','dark']){
