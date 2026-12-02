@@ -4724,7 +4724,9 @@ openLogFolder,
         const mount = (context, localScope) => {
           if (legacyGallery) return applyCore(context, localScope, legacyGallery)
           let primitives
-          try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
+          try { primitives = require('@deepseek-ai/dsh-client-ui-primitives/client') } catch {
+            try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
+          }
           const presentation = createNativePresentation(context, React, primitives)
           applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus)
           presentation.install()
