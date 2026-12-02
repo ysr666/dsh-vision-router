@@ -86,7 +86,7 @@ test('Auto introduction, Benchmark modal, and no-automatic-remote-prompt remain 
   assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /authorizeAndRefresh/)
 })
 
-test('legacy authorize is read-only after local opt-in and normal remote settings remain editable', async () => {
+test('legacy authorize is read-only and normal remote settings remain editable', async () => {
   let revision = 10
   const value = {
     [REMOTE_SETTINGS_PERMISSION]: true,

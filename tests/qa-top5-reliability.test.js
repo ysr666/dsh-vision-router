@@ -243,7 +243,7 @@ function settingsLoaderLifecycleHarness() {
   }
   let revision = 7
   const permissionFetches = []
-  let remoteEnabled = false
+  let remoteEnabled = true
   const rpcCalls = []
   let confirms = 0
   const rpc = {
@@ -294,12 +294,11 @@ function settingsLoaderLifecycleHarness() {
   return { appliedCtx, permissionFetches, rpcCalls, get confirms() { return confirms } }
 }
 
-test('settings queue-to-live transition preserves local permission without a remote risk popup', async () => {
+test('settings queue-to-live transition does not invoke retired permission endpoint or risk popup', async () => {
   const harness = settingsLoaderLifecycleHarness()
   const scope = harness.appliedCtx.settingsScope.bind({ namespace: 'vision-router' })
-  await scope.set('allowRemoteSettings', 'true')
-  assert.equal(harness.permissionFetches.length, 1)
-  assert.equal(harness.permissionFetches[0][1].value, true)
+  await scope.set('routing', true)
+  assert.equal(harness.permissionFetches.length, 0)
   const result = await harness.appliedCtx.get('connection').rpc.call('/vision-router-settings', 'describe', {})
   assert.equal(result.value.enabled, true)
   assert.equal(harness.confirms, 0)

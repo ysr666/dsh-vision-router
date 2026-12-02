@@ -1,9 +1,4 @@
 import { injectClientCarrierHtml, installClientScriptCarriers } from './client-script-carrier.js'
-import {
-  LOCAL_PERMISSION_CLIENT_BOUNDARY_SOURCE,
-  LOCAL_REMOTE_SETTINGS_PERMISSION_FIELD,
-  LOCAL_REMOTE_SETTINGS_PERMISSION_PATH,
-} from './local-remote-settings-permission.js'
 import { REMOTE_SETTINGS_RISK_CLIENT_BOUNDARY_SOURCE } from './remote-settings-risk-client-boundary.js'
 
 // Keep the legacy marker value so mixed-generation/HMR pages do not install
@@ -12,22 +7,12 @@ const SETTINGS_CLIENT_LOADER_LIFECYCLE_MARK = 'data-vision-router-settings-rc8-l
 
 /**
  * Supported Hosts can replace ModuleLoader.load() inside loader.create(). This
- * compatibility owner only re-attaches the local-permission and loopback
- * compatibility boundaries after that queue-to-live transition; remote write
- * permission remains controlled by the device owner's local/profile setting.
+ * compatibility owner only re-attaches loopback normalization after the
+ * queue-to-live transition. DSH owns remote access.
  */
 export const SETTINGS_CLIENT_LOADER_LIFECYCLE_PRELUDE = String.raw`(function(){
   'use strict';
   var TARGET = 'dsh-vision-router';
-  ${LOCAL_PERMISSION_CLIENT_BOUNDARY_SOURCE}
-  var localPermissionBoundary = createLocalRemoteSettingsPermissionClientBoundary({
-    endpoint: '${LOCAL_REMOTE_SETTINGS_PERMISSION_PATH}',
-    field: '${LOCAL_REMOTE_SETTINGS_PERMISSION_FIELD}',
-    fetchImpl: typeof fetch === 'function'
-      ? function(url, options) { return fetch(url, options); }
-      : undefined
-  });
-
   ${REMOTE_SETTINGS_RISK_CLIENT_BOUNDARY_SOURCE}
   var riskBoundary = createRemoteSettingsRiskClientBoundary({
     location: function() {
@@ -49,7 +34,7 @@ export const SETTINGS_CLIENT_LOADER_LIFECYCLE_PRELUDE = String.raw`(function(){
               var apply = exports.apply;
               var wrappedApply = function(ctx) {
                 var rest = Array.prototype.slice.call(arguments, 1);
-                var nextCtx = riskBoundary.wrapContext(localPermissionBoundary.wrapContext(ctx));
+                var nextCtx = riskBoundary.wrapContext(ctx);
                 return apply.apply(exports, [nextCtx].concat(rest));
               };
               Object.defineProperty(wrappedApply, '__visionRouterSettingsRc8Lifecycle', { value: true });

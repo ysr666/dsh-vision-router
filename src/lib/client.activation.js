@@ -270,205 +270,6 @@ function createClientImagePresentation(React) {
   return { ImageGallery: ImageGallery };
 }
 
-function createLocalRemoteSettingsPermissionClientBoundary(options = {}) {
-  var fetchImpl = options.fetchImpl
-  var ENDPOINT = options.endpoint
-  var FIELD = options.field
-  if (typeof ENDPOINT !== 'string' || ENDPOINT === '') throw new TypeError('local permission boundary requires endpoint')
-  if (typeof FIELD !== 'string' || FIELD === '') throw new TypeError('local permission boundary requires field')
-  var scopeCache = typeof WeakMap === 'function' ? new WeakMap() : undefined;
-  var binderCache = typeof WeakMap === 'function' ? new WeakMap() : undefined;
-  var contextCache = typeof WeakMap === 'function' ? new WeakMap() : undefined;
-
-  function normalizePermissionValue(value) {
-    if (typeof value === 'boolean') return value;
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return undefined;
-  }
-
-  async function writePermission(operation, value, revision) {
-    if (typeof fetchImpl !== 'function') throw new Error('Vision Router local settings transport is unavailable');
-    var payload = { operation: operation };
-    if (operation === 'set') payload.value = value;
-    if (Number.isInteger(revision) && revision >= 0) payload.expectedRevision = revision;
-    var response = await fetchImpl(ENDPOINT, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    var body;
-    try { body = await response.json(); } catch (_) { body = undefined; }
-    if (!response.ok || !body || body.ok !== true) {
-      var message = body && body.error && body.error.message ? body.error.message : ('HTTP ' + response.status);
-      var error = new Error(message);
-      if (body && body.error && body.error.code) error.code = body.error.code;
-      throw error;
-    }
-    return body.value;
-  }
-
-  function wrapScope(scope) {
-    if (!scope || (typeof scope !== 'object' && typeof scope !== 'function')) return scope;
-    if (scopeCache && scopeCache.has(scope)) return scopeCache.get(scope);
-    var overlay;
-    var cachedRawSnapshot;
-    var cachedOverlayKey;
-    var cachedClientSnapshot;
-
-    function overlayKey() {
-      if (!overlay) return 'none';
-      return (overlay.present ? '1' : '0') + ':' + String(overlay.value) + ':' + String(overlay.revision);
-    }
-
-    function rawSnapshot() {
-      try { return typeof scope.getSnapshot === 'function' ? scope.getSnapshot() : undefined; } catch (_) { return undefined; }
-    }
-
-    function snapshotWithOverlay(snapshot) {
-      if (!overlay || !snapshot || typeof snapshot !== 'object') return snapshot;
-      var user = snapshot.user && typeof snapshot.user === 'object' && !Array.isArray(snapshot.user) ? snapshot.user : {};
-      var present = Object.prototype.hasOwnProperty.call(user, FIELD);
-      var matches = overlay.present ? present && user[FIELD] === overlay.value : !present;
-      if (matches && (!Number.isInteger(overlay.revision) || !Number.isInteger(snapshot.revision) || snapshot.revision >= overlay.revision)) {
-        overlay = undefined;
-        return snapshot;
-      }
-      var nextUser = Object.assign({}, user);
-      if (overlay.present) nextUser[FIELD] = overlay.value;
-      else delete nextUser[FIELD];
-      var nextValue = snapshot.value && typeof snapshot.value === 'object' && !Array.isArray(snapshot.value)
-        ? Object.assign({}, snapshot.value)
-        : snapshot.value;
-      if (nextValue && typeof nextValue === 'object') nextValue[FIELD] = overlay.present ? overlay.value : (snapshot.base && Object.prototype.hasOwnProperty.call(snapshot.base, FIELD) ? snapshot.base[FIELD] : true);
-      return Object.assign({}, snapshot, {
-        user: nextUser,
-        value: nextValue,
-        revision: Number.isInteger(overlay.revision) ? overlay.revision : snapshot.revision
-      });
-    }
-
-    // v1.6.4 rendered allowRemoteSettings with toggleField(), but accidentally
-    // omitted it from ALL_TOGGLE_KEYS. Keep a client-only compatibility view,
-    // but memoize it by the underlying store snapshot and overlay state. React's
-    // external-store contract requires repeated getSnapshot() calls to return
-    // the same object until the store actually changes.
-    function snapshotForClient(snapshot) {
-      var keyBefore = overlayKey();
-      if (snapshot === cachedRawSnapshot && keyBefore === cachedOverlayKey) return cachedClientSnapshot;
-
-      var effective = snapshotWithOverlay(snapshot);
-      var keyAfter = overlayKey();
-      if (snapshot === cachedRawSnapshot && keyAfter === cachedOverlayKey) return cachedClientSnapshot;
-      if (!effective || typeof effective !== 'object' || effective.mode !== 'host') {
-        cachedRawSnapshot = snapshot;
-        cachedOverlayKey = keyAfter;
-        cachedClientSnapshot = effective;
-        return effective;
-      }
-
-      var next = effective;
-      var value = effective.value;
-      if (value && typeof value === 'object' && !Array.isArray(value)
-          && Object.prototype.hasOwnProperty.call(value, FIELD)
-          && typeof value[FIELD] === 'boolean') {
-        value = Object.assign({}, value, { [FIELD]: value[FIELD] ? 'true' : '' });
-        next = Object.assign({}, next, { value: value });
-      }
-      var user = effective.user;
-      if (user && typeof user === 'object' && !Array.isArray(user)
-          && Object.prototype.hasOwnProperty.call(user, FIELD)
-          && typeof user[FIELD] === 'boolean') {
-        user = Object.assign({}, user, { [FIELD]: user[FIELD] ? 'true' : 'false' });
-        next = Object.assign({}, next, { user: user });
-      }
-
-      cachedRawSnapshot = snapshot;
-      cachedOverlayKey = keyAfter;
-      cachedClientSnapshot = next;
-      return next;
-    }
-
-    var wrapped = new Proxy(scope, {
-      get: function(target, property) {
-        if (property === 'getSnapshot') return function(){ return snapshotForClient(rawSnapshot()); };
-        if (property === 'set') {
-          var set = Reflect.get(target, property, target);
-          return async function(field, value) {
-            var snapshot = rawSnapshot();
-            if (field === FIELD && snapshot && snapshot.mode === 'host') {
-              var normalized = normalizePermissionValue(value);
-              if (normalized === undefined) throw new TypeError('allowRemoteSettings must be boolean');
-              var result = await writePermission('set', normalized, snapshot.revision);
-              overlay = { present: true, value: normalized, revision: result && result.revision };
-              cachedRawSnapshot = undefined;
-              if (typeof target.load === 'function') await target.load();
-              return;
-            }
-            return typeof set === 'function' ? set.apply(target, arguments) : undefined;
-          };
-        }
-        if (property === 'unset') {
-          var unset = Reflect.get(target, property, target);
-          return async function(field) {
-            var snapshot = rawSnapshot();
-            if (field === FIELD && snapshot && snapshot.mode === 'host') {
-              var result = await writePermission('unset', undefined, snapshot.revision);
-              overlay = { present: false, revision: result && result.revision };
-              cachedRawSnapshot = undefined;
-              if (typeof target.load === 'function') await target.load();
-              return;
-            }
-            return typeof unset === 'function' ? unset.apply(target, arguments) : undefined;
-          };
-        }
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    if (scopeCache) scopeCache.set(scope, wrapped);
-    return wrapped;
-  }
-
-  function wrapBinder(binder) {
-    if (!binder || (typeof binder !== 'object' && typeof binder !== 'function')) return binder;
-    if (binderCache && binderCache.has(binder)) return binderCache.get(binder);
-    var wrapped = new Proxy(binder, {
-      get: function(target, property) {
-        if (property === 'bind') {
-          var bind = Reflect.get(target, property, target);
-          if (typeof bind !== 'function') return bind;
-          return function(spec) {
-            var scope = bind.apply(target, arguments);
-            return spec && spec.namespace === 'vision-router' ? wrapScope(scope) : scope;
-          };
-        }
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    if (binderCache) binderCache.set(binder, wrapped);
-    return wrapped;
-  }
-
-  function wrapContext(ctx) {
-    if (!ctx || typeof ctx !== 'object') return ctx;
-    if (contextCache && contextCache.has(ctx)) return contextCache.get(ctx);
-    var wrapped = new Proxy(ctx, {
-      get: function(target, property) {
-        if (property === 'settingsScope') return wrapBinder(Reflect.get(target, property, target));
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    if (contextCache) contextCache.set(ctx, wrapped);
-    return wrapped;
-  }
-
-
-  return { wrapContext: wrapContext }
-}
-
 function createRemoteSettingsRiskClientBoundary(rawOptions) {
   var options = rawOptions !== null && typeof rawOptions === 'object' ? rawOptions : {}
   var location = options.location
@@ -547,20 +348,17 @@ function createNativeClientActivation(ctx, { remote, fetchImpl, confirmImpl, ale
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
-  const permission = createLocalRemoteSettingsPermissionClientBoundary({
-    endpoint: '/_dsh/vision-router/remote-settings-permission',
-    field: 'allowRemoteSettings', fetchImpl,
-  })
   const risk = createRemoteSettingsRiskClientBoundary({
     confirmImpl, alertImpl, locale, location, normalizeLoopback: true,
   })
-  const wrapped = risk.wrapContext(permission.wrapContext(facade))
+  const wrapped = risk.wrapContext(facade)
   return {
     ctx: wrapped,
     localScope: scope ? wrapped.settingsScope.bind({ namespace: 'vision-router' }) : undefined,
     dispose: () => scope?.dispose(),
   }
 }
+
 function createNativePresentation(ctx, React, primitives) {
   var VISION_MODE_NS = 'vision-router-mode';
   var VISION_MODE_WRAPPER_SOURCE = 'deepseek-official';
