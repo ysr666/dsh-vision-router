@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { createChildVisionControl } from '../lib/child-vision-control.js'
 import assert from 'node:assert/strict'
 import { createNativeVisionPolicyMutator, installNativeVisionPolicyCommand } from '../lib/native-vision-policy-command.js'
 import { readNativeVisionControlState, observeNativeVisionControlState } from '../lib/native-vision-control-state.js'
@@ -797,4 +798,67 @@ test('human Vision mutation requires a live continuable child with its own descr
   assert.equal((await late).kind, 'error')
   assert.equal(f.policies.get(child.id).enabled, true)
   assert.equal(f.selectCount(), 0)
+})
+
+test('cold child observer returns promptly even if Host read ignores cancellation', { timeout: 1500 }, async () => {
+  let started, late
+  const entered = new Promise(resolve => { started = resolve })
+  const root = { id: 'root' }
+  const services = {
+    agents: { get: id => id === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { observeSession() {
+      started()
+      return new Promise(resolve => { late = resolve })
+    } },
+  }
+  const controller = createChildVisionControl({ get: key => services[key] }, {}, {})
+  const stream = controller.observe('cold-child')
+  const pending = stream.next()
+  await entered
+  assert.equal((await stream.return()).done, true)
+  assert.equal((await pending).done, true)
+  late({ header: { id: 'wrong' }, [Symbol.dispose]() {} })
+  assert.equal((await stream.next()).done, true)
+})
+
+test('cold child mutation denies one-shot, inherited identity, withdrawn root and stale cursor', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  let identity = { mode: 'continuable', seq: 12 }, cursor = 20, rootPresent = true
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id && rootPresent ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor, projections: { values: {
+          subagent: identity, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = { durable: true, get: key => f.policies.get(key), async hydrate() {},
+    async set(key, policy) { f.policies.set(key, policy) } }
+  const child = createChildVisionControl(f.ctx, store, { toolEnabled: () => true })
+  const request = { selection, enabled: true }
+  for (const mode of ['one-shot', 'unknown']) {
+    identity = { mode, seq: 12 }
+    assert.equal((await child.set(id, request)).kind, 'error')
+  }
+  identity = { mode: 'continuable', seq: 2 }
+  assert.equal((await child.set(id, request)).kind, 'error')
+  identity = { mode: 'continuable', seq: 12 }
+  rootPresent = false
+  assert.equal((await child.set(id, request)).kind, 'error')
+  rootPresent = true
+  f.ctx.llm.resolveModelInfo = async () => { cursor++; return { inputModalities: ['text', 'image'] } }
+  assert.equal((await child.set(id, request)).kind, 'error')
+  assert.equal(f.policies.size, 0)
+  f.ctx.llm.resolveModelInfo = async () => ({ inputModalities: ['text', 'image'] })
+  assert.equal((await child.set(id, request)).kind, 'success')
+  assert.equal(f.policies.get(id).enabled, true)
+  assert.equal(f.policies.has(root.id), false)
 })
