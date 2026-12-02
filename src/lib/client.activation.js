@@ -1791,8 +1791,15 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
       try {
         session = typeof scope.get === 'function' ? scope.get('remote.session') : undefined;
       } catch (_) {}
-      if (session) scope.inject(['remote.session'], installToggle);
-      else installToggle(scope);
+      function withSubagents(owner) {
+        var subagents;
+        try { subagents = owner.get && owner.get('remote.subagents'); } catch (_) {}
+        if (subagents && typeof subagents.selectModelByUser === 'function') {
+          owner.inject(['remote.subagents'], installToggle);
+        } else installToggle(owner);
+      }
+      if (session) scope.inject(['remote.session'], withSubagents);
+      else withSubagents(scope);
     });
 
     function installToggle(scope) {
@@ -1987,6 +1994,7 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
           'data-dimmed': disabled && !ownSettling && (unavailable || blockingLoad) ? 'true' : 'false',
           onClick: function() {
             if (disabled) { announceBlocked(blockedReason); return; }
+            if (typeof props.isAvailable === 'function' && !props.isAvailable()) { announceBlocked('scopeChanged'); return; }
             var clickScope = composerScope.current;
             if (!clickScope || !clickScope.available || clickScope.directory !== directory ||
                 clickScope.sessionId !== props.sessionId) { announceBlocked('scopeChanged'); return; }
@@ -2145,22 +2153,45 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
             inject: function(sessionId) {
               var directory = typeof models.rawDirectoryFor === 'function'
                 ? models.rawDirectoryFor(sessionId) : models.directoryFor(sessionId);
-              var available = true;
+              var available = false;
               var confirmedSubagent = false;
-              try {
-                confirmedSubagent = !!(scope.sessions && typeof scope.sessions.subagentAddress === 'function' &&
-                  scope.sessions.subagentAddress(sessionId) !== undefined);
-                available = !confirmedSubagent;
-              } catch (_) {
-                available = false;
+              var address;
+              var binding;
+              function addressOf() {
+                return typeof scope.sessions.subagentAddress === 'function'
+                  ? scope.sessions.subagentAddress(sessionId) : undefined;
               }
+              function interactive(value) {
+                if (value === undefined) return true;
+                var remote = scope.get && scope.get('remote.subagents');
+                return value && value.mode === 'continuable' && value.childSessionId === sessionId &&
+                  typeof value.parentSessionId === 'string' && value.parentSessionId !== sessionId &&
+                  value.parentSessionId.length > 0 && remote && typeof remote.selectModelByUser === 'function';
+              }
+              function stillAvailable() {
+                try {
+                  var now = addressOf();
+                  if ((address === undefined) !== (now === undefined)) return false;
+                  if (address && (!now || address.mode !== now.mode ||
+                      address.parentSessionId !== now.parentSessionId || address.childSessionId !== now.childSessionId)) return false;
+                  if (address && (!binding || scope.sessions.binding(sessionId) !== binding)) return false;
+                  return !!interactive(now);
+                } catch (_) { return false; }
+              }
+              try {
+                address = addressOf();
+                confirmedSubagent = address !== undefined;
+                if (confirmedSubagent && typeof scope.sessions.binding === 'function') binding = scope.sessions.binding(sessionId);
+                available = !!interactive(address) && (!confirmedSubagent || !!binding);
+              } catch (_) { available = false; }
               return {
                 directory: directory,
                 sessionId: sessionId,
                 available: available,
                 confirmedSubagent: confirmedSubagent,
+                isAvailable: function(){ return available && stillAvailable(); },
                 select: function(selection) {
-                  if (!available || !directory || typeof directory.select !== 'function') {
+                  if (!available || !stillAvailable() || !directory || typeof directory.select !== 'function') {
                     return Promise.resolve(false);
                   }
                   try {
