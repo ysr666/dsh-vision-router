@@ -227,7 +227,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
 
   const newRender = `      var pages=[
         ['strategy',tx('识图方式','Vision mode'),tx('选择如何理解图片','Choose how to understand images')],
-        ['general',tx('识图模型','Vision models'),tx('添加自己的模型，或直接使用内置免费服务','Add your models or use the built-in free service')],
+        ['general',tx('识图模型','Vision models'),tx('管理模型与基础顺序','Manage models and baseline order')],
         ['local',tx('OCR 与设备','OCR & device'),tx('文字识别和桌面截图','Text recognition and desktop capture')],
         ['advanced',tx('高级','Advanced'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
@@ -242,7 +242,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
           h(fixed?'div':'button',fixed?{className:'vr-ia-plugin-card-header vr-ia-fixed-header','aria-expanded':true}:{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+item[1],onClick:function(){toggleCard(id);}},
             h('span',{className:'vr-ia-plugin-card-headtext'},
               h('span',{className:'vr-ia-plugin-card-name'},item[1]),
-              h('span',{className:'vr-ia-plugin-card-description'},item[2])
+              id==='general'||id==='strategy'?null:h('span',{className:'vr-ia-plugin-card-description'},item[2])
             ),
             pending?h('span',{className:'vr-ia-pending'},tx('未保存','Unsaved')):null,
             fixed?null:chevron(opened)
@@ -278,7 +278,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         h('div',{className:'vr-ia-page-head'},
           h('div',null,
             h('h2',{className:'vr-ia-page-title'},'Vision Router'),
-            h('p',{className:'vr-hint'},tx('选择适合你的识图方式；需要时再配置视觉模型或高级选项。','Choose how to inspect images; configure vision models or advanced options only when needed.'))
+            h('p',{className:'vr-hint'},tx('识图方式、视觉模型与数据流向','Vision mode, models and data flow'))
           ),
           h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('重新查看新手引导','Show beginner guide again'))
         ),
@@ -456,6 +456,35 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-ia-egress-flow p{margin:0!important}
 .vr-ia-flow-details>summary{font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .vr-ia-flow-details[open]>p{margin-top:8px!important}
+
+/* Maintainer home hierarchy: a single model list with source icons, not stacked panels. */
+.vr-settings-ia-root .vr-ia-page-head{align-items:center;margin:0 0 14px}
+.vr-settings-ia-root .vr-ia-page-head .vr-hint{margin:3px 0 0}
+.vr-settings-ia-root .vr-ia-guide-button{min-height:28px;padding:4px 8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px}
+.vr-settings-ia-root .vr-ia-plugin-card+.vr-ia-plugin-card{padding-top:5px;margin-top:8px}
+.vr-settings-ia-root .vr-ia-plugin-card-header{padding:9px 0}
+.vr-settings-ia-root .vr-ia-subcard{padding:4px 0}
+.vr-settings-ia-root .vr-ia-mode-option{padding:12px;min-height:70px}
+.vr-settings-ia-root [data-vr-model-status]{margin:0 0 4px}
+.vr-settings-ia-root [data-vr-model-status] strong{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary)}
+.vr-settings-ia-root [data-vr-home-routing]{align-items:center;padding:8px 0 12px}
+.vr-settings-ia-root [data-vr-home-routing] .vr-hint{margin:2px 0 0}
+.vr-settings-ia-root [data-vr-home-model-list]{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:0 12px}
+.vr-settings-ia-root [data-vr-home-model-list] .vr-ia-model-summary{display:flex;align-items:center;gap:10px;margin:0;padding:12px 0;border:0;border-radius:0;background:transparent;min-width:0}
+.vr-settings-ia-root [data-vr-home-model-list] .vr-ia-model-summary+.vr-ia-model-summary{border-top:1px solid var(--dsw-alias-border-l2)}
+.vr-settings-ia-root [data-vr-model-source]::before{content:"";display:block;flex:0 0 30px;height:30px;border-radius:8px;background:var(--dsw-alias-label-secondary);mask:var(--vr-source-icon) center/22px 22px no-repeat}
+.vr-settings-ia-root [data-vr-model-source="dsh"]{--vr-source-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5Zm9 5v8l-9 5-9-5V8m9 5v8'/%3E%3C/svg%3E")}
+.vr-settings-ia-root [data-vr-model-source="local"]{--vr-source-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='3' y='4' width='18' height='13' rx='2'/%3E%3Cpath d='M8 21h8m-4-4v4'/%3E%3C/svg%3E")}
+.vr-settings-ia-root [data-vr-model-source="free"]{--vr-source-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0 0 9Z'/%3E%3C/svg%3E")}
+.vr-settings-ia-root [data-vr-home-model-list] .vr-ia-model-summary .vr-ia-grow{flex:1 1 100px}
+.vr-settings-ia-root .vr-ia-add-model{margin:0;border-top:1px solid var(--dsw-alias-border-l2)}
+.vr-settings-ia-root .vr-ia-add-model>summary{padding:11px 0;background:transparent;font-size:13px;border-radius:0;color:var(--dsw-alias-brand-primary)}
+.vr-settings-ia-root .vr-ia-add-model>summary:focus-visible{outline:2px solid var(--vr-ux-accent);outline-offset:2px}
+.vr-settings-ia-root .vr-ia-egress-flow[data-vr-egress-notice]{border:0;border-radius:0;background:transparent;padding:10px 0 2px;margin:8px 0 0}
+.vr-settings-ia-root .vr-ia-flow-row{font-size:12px}
+.vr-settings-ia-root .vr-ia-flow-details>summary,.vr-settings-ia-root .vr-ia-privacy>summary{font-size:12px}
+@media(max-width:480px){.vr-settings-ia-root [data-vr-home-model-list]{padding:0 8px}.vr-settings-ia-root [data-vr-model-source]::before{flex-basis:22px}.vr-settings-ia-root .vr-ia-page-head{align-items:flex-start}}
+
 @media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{gap:4px;padding:10px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{font-size:11px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(2),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{font-size:0}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){padding:4px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3):before{display:none}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}
 `

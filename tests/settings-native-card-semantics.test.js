@@ -602,3 +602,15 @@ test('mounted Settings consumes each guide handoff once and switches service wit
   harness.changeGuide(undefined)
   assert.equal(React.updates.length,disposed)
 })
+
+
+test('home presents all three source types in one model list with persistent privacy disclosure',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));
+ const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'vision-a',fallbacks:[]}],localOllama:{enabled:true,model:'vision-local'}})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ const list=findOne(tree,n=>n.props?.['data-vr-home-model-list']==='1');
+ const sources=[];walk(list,n=>{if(n.props?.['data-vr-model-source'])sources.push(n.props['data-vr-model-source']);});
+ assert.deepEqual(sources,['dsh','local','free']);
+ findOne(tree,n=>n.props?.['data-vr-egress-notice']==='visible');
+ assert.equal(harness.commits.length,0);
+});

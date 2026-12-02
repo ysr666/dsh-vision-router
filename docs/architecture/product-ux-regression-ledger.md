@@ -99,3 +99,7 @@ The real Host review captures wheel-driven Chromium screencast frames plus a tim
 ## Interactive first and second onboarding pages (2026-12-02)
 
 Page 1 lets users explore either model scenario without replacing the current chat model. Page 2 selects the vision strategy, initialized from saved settings; back/next retain both choices. An explicit changed strategy is carried to the existing Settings draft and must be saved there before continuing; skip/close does not write a strategy or start a model request. Page 3 remains an entry-path selection, not a mutually exclusive provider policy. Real Host acceptance and visual comparison remain required.
+
+## Model list hierarchy pass (2026-12-02)
+
+Keep strategy first and make the model list a single flat group with distinct DSH/local/cloud source icons, compact status, inline add entry and adjacent persistent data-flow disclosure. Do not change routing, model discovery, capability test consent, or settings save contracts. Actual mockup image was not recovered; this pass follows the confirmed layout constraints, not pixel-perfect acceptance. Real Host screenshots are required before approval.
