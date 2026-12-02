@@ -160,6 +160,7 @@ jobs:
             ${{ runner.temp }}/product-ux*.png
             ${{ runner.temp }}/product-ux*-scroll-frame-*.jpg
             ${{ runner.temp }}/product-ux*-scroll-frames.json
+            ${{ runner.temp }}/product-ux*-approved-layout.json
             ${{ runner.temp }}/product-ux-failure.json
           if-no-files-found: ignore
           retention-days: 7
@@ -235,6 +236,7 @@ jobs:
             ${{ runner.temp }}/product-ux*.png
             ${{ runner.temp }}/product-ux*-scroll-frame-*.jpg
             ${{ runner.temp }}/product-ux*-scroll-frames.json
+            ${{ runner.temp }}/product-ux*-approved-layout.json
             ${{ runner.temp }}/product-ux-failure.json
           if-no-files-found: ignore
           retention-days: 7

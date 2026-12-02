@@ -22,7 +22,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     if(await header.getAttribute('aria-expanded')==='true') await header.click()
     const add=general.locator('.vr-ia-add-model[open] > summary')
     if(await add.count())await add.click()
+    for(const lower of await root.locator('[data-vr-settings-card="local"] button.vr-ia-plugin-card-header[aria-expanded="true"], [data-vr-settings-card="advanced"] button.vr-ia-plugin-card-header[aria-expanded="true"], [data-vr-settings-card="diagnostics"] button.vr-ia-plugin-card-header[aria-expanded="true"]').all()) await lower.click()
     await root.locator('.vr-ia-page-head').scrollIntoViewIfNeeded()
+    await root.evaluate(el=>{let n=el.parentElement;while(n&&!/auto|scroll/.test(getComputedStyle(n).overflowY))n=n.parentElement;if(n)n.scrollTop=0;})
     assert.equal(await root.getAttribute('data-vr-dirty'),'0','review must use committed settings')
   }
   async function setPalette(palette){
@@ -57,15 +59,19 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const measure=n=>{if(!n)return null;const s=getComputedStyle(n),b=bounds(n);return {fontSize:parseFloat(s.fontSize),lineHeight:parseFloat(s.lineHeight),weight:Number(s.fontWeight),x:Math.round(b.left),y:Math.round(b.top),h:Math.round(b.height),w:Math.round(b.width)};};
       const typography={title:measure(title),sections:[...el.querySelectorAll('.vr-ia-plugin-card-name,.vr-ia-privacy-heading')].map(measure),modelNames:[...table.querySelectorAll('.vr-ia-model-summary strong')].map(measure),captions:[...table.querySelectorAll('.vr-ia-model-origin')].map(measure)};
       const columnOffsets=[...table.querySelectorAll('.vr-ia-model-summary')].map(row=>[row.querySelector('.vr-ia-grow'),row.querySelector('.vr-ia-model-origin')].map(n=>Math.round(bounds(n).left)));
-      const fit={remainingPx:density.visibleBottom-density.diagnosticsBottom,modelCount:columnOffsets.length,horizontalOverflow:Math.max(0,el.scrollWidth-el.clientWidth),tableOverflow:Math.max(0,table.scrollWidth-table.clientWidth)};
+      const footer=[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].map(n=>measure(n));
+      const fit={remainingPx:density.visibleBottom-density.diagnosticsBottom,modelCount:columnOffsets.length,horizontalOverflow:Math.max(0,el.scrollWidth-el.clientWidth),tableOverflow:Math.max(0,table.scrollWidth-table.clientWidth),footer};
       const actions=[...table.querySelectorAll('.vr-ia-model-summary')].map(row=>{const primary=row.querySelector('[data-vr-capability-primary]:not([hidden]), .vr-ia-model-test, .vr-ia-free-actions');const edit=row.querySelector('.vr-ia-model-edit');return {primary:primary&&getComputedStyle(primary).display!=='none'?measure(primary):null,edit:measure(edit)};});
       return {density,typography,columnOffsets,fit,actions,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
     });
+    await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
+    await snap(palette+'-home');
     assert.ok(layout.table&&layout.add&&layout.privacy&&layout.modes===2&&layout.footerIcons===3,'approved settings composition must be present');
     assert.ok(layout.addTop<layout.tableTop&&layout.privacyTop>=layout.tableBottom,'add control must precede model table and privacy must follow it');
     assert.ok(layout.tableWidth<=layout.contentWidth+2,'model table must fit the actual Settings pane');
     if(layout.contentWidth>540)assert.equal(layout.headerVisible,true,'wide Settings pane must show the four-column table');
     assert.ok(layout.density.titlePx<=18,'DVR title must match native Settings typography');
+    assert.ok(layout.fit.footer.every(row=>row.h<=40),'collapsed disclosure rows must not accumulate section padding');
     assert.ok(layout.typography.sections.every(s=>s.fontSize===14&&s.lineHeight===22&&s.weight>=500),'section role must use the shared hierarchy');
     assert.ok(layout.typography.modelNames.every(s=>s.fontSize===14&&s.lineHeight===22),'model text role must be consistent');
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
@@ -76,9 +82,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     const depthControl=root.locator('[data-vr-depth-strategy]');
     if(await depthControl.count())assert.equal(await depthControl.isVisible(),false,'depth tuning belongs in collapsed advanced vision settings');
     assert.ok(layout.density.modeHeights.every(h=>h<=84),'default strategy cards must remain compact');
-    await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
     console.log('Product UX home density',JSON.stringify(layout.density));
-    await snap(palette+'-home')
     await snap(palette+'-models',general)
     // Scroll the real Settings container, not a standalone fixture. Track
     // root identity and computed visibility on every sampled animation frame.
@@ -266,6 +270,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务与数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
       assert.match(copy,expected,'real Host must show the current four-page copy')
       if(i<=2)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),2,'first two guide pages must have interactive choices');
+      const guideStyle=await guide.locator('.vr-onboarding-title').evaluate(n=>({size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight}));
+      assert.equal(guideStyle.size,'18px');assert.equal(guideStyle.weight,'500');
+      if(i<4){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);const first=choices.first();await first.click();assert.equal(await first.getAttribute('aria-pressed'),'true');}
       if(i===3)assert.match(copy,/云端会上传|发送到互联网|Cloud vision (?:uploads|sends)/,'cloud disclosure must appear on onboarding page three')
       if(i===4){
         const layout=await guide.locator('.vr-onboarding-steps').evaluate(el=>{

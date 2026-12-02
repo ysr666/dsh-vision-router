@@ -130,6 +130,8 @@ async function strategyControls(card) {
   return {
     structured,
     depth: async () => {
+      const disclosure = card.locator('[data-vr-strategy-expert]')
+      if (await disclosure.count() && (await disclosure.getAttribute('open')) === null) await disclosure.locator('summary').click()
       const field = card.locator('.vr-field').filter({ hasText: 'Vision depth' }).first()
       await field.waitFor({ state: 'visible', timeout: 10_000 })
       const select = field.locator('select').first()
