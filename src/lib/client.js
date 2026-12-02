@@ -832,9 +832,7 @@ openLogFolder,
           const models = (Array.isArray(group.models) ? group.models : []).filter((model) => {
             if (!model || typeof model.id !== 'string' || model.id === '') return false
             const capability = caps[group.id] && caps[group.id][model.id]
-            // Missing/negative image metadata is advisory. Only a positive
-            // structural rejection (non-generative endpoint, generated wrapper,
-            // missing adapter) removes an entry from the picker.
+            // Image metadata is advisory; only structural rejection removes a picker entry.
             return !(capability && capability.attemptable === false)
           })
           return { ...group, models }
@@ -842,9 +840,7 @@ openLogFolder,
         .filter((group) => group.models.length > 0)
     }
 
-    // Retained for the optional capability-label override editor. These models
-    // are no longer hidden from the backend chain; they merely lack a positive
-    // image declaration/inference and can be explicitly relabelled by experts.
+    // Experts can relabel models lacking positive image metadata; keep them in the chain.
     function collectFilteredVisionBackends(groups, capabilities) {
       const caps = capabilities && typeof capabilities === 'object' ? capabilities : {}
       const uncertain = []
@@ -1365,9 +1361,7 @@ openLogFolder,
       const location = locationLike ?? (typeof window !== 'undefined' ? window.location : undefined)
       const hostname = typeof location?.hostname === 'string' ? location.hostname.toLowerCase().replace(/^\[|\]$/g, '') : ''
       const protocol = typeof location?.protocol === 'string' ? location.protocol.toLowerCase() : ''
-      // The official Desktop shell uses dsh-app://app instead of an HTTP
-      // loopback URL. Trust only that exact scheme/host pair: broad custom-
-      // protocol trust would let an unrelated embedded page gain local UI.
+      // Trust only the exact Desktop scheme/host, never arbitrary custom-protocol pages.
       if (protocol === 'dsh-app:' && hostname === 'app') return false
       if (hostname !== '') {
         if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '::1') return false
@@ -1639,9 +1633,7 @@ openLogFolder,
       at: 0,
     }
 
-    // Installed by apply(): a narrow, defensive view of the settings scope.
-    // Hidden onboarding durability is best-effort and idempotent. Guide
-    // progress no longer flows through this channel at all (#207).
+    // Best-effort idempotent onboarding persistence; never persist guide progress (#207).
     let settingsPersistence
     function installSettingsPersistence(scope) {
       const pending = new Map()
@@ -1746,9 +1738,7 @@ openLogFolder,
       return settingsPersistence
     }
 
-    // Tri-state by construction: "unknown" is not silently collapsed into
-    // "unseen" while the settings snapshot is still loading. This removes the
-    // old fixed 650ms guess and the late/flashy first-run race (#207).
+    // Preserve unknown vs unseen until the snapshot is ready; avoid the #207 race.
     function readOnboardingDisposition() {
       if (onboardingSeenMemory) return 'seen'
       try {
@@ -1795,8 +1785,7 @@ openLogFolder,
           : undefined
       if (!snapshot || snapshot.status !== 'ready') return
       legacyGuideCleanupDone = true
-      // v1.2-v1.6 persisted the current walkthrough step. New lifecycle state
-      // is session-owned, so remove the stale field once and never read it.
+      // Remove legacy persisted guide steps once; current state is session-owned.
       try {
         if (settingsPersistence) settingsPersistence.unset(LEGACY_VISION_GUIDE_SETTINGS_KEY)
       } catch {
@@ -1935,9 +1924,7 @@ openLogFolder,
       return setGuideState(GUIDE_STATE.IDLE, guideTranslator)
     }
 
-    // Host UI adapter boundary. The Escape fallback is still necessary because
-    // current DSH exposes no public close-settings API, but lifecycle/business
-    // state never depends on the key event itself.
+    // Escape is a Host UI fallback, never a guide state transition.
     function closeSettingsShell() {
       if (typeof document === 'undefined' || typeof window === 'undefined') return false
       try {
@@ -1954,15 +1941,13 @@ openLogFolder,
       '[aria-label^="选择模型"], [aria-label^="Select model"]',
       '[data-composer-card] button[aria-haspopup="menu"]',
     ]
-    // Settings is a modal, not a URL route: detect it purely by DOM. Exclude
-    // our own onboarding dialog (also aria-modal) from the panel lookup.
+    // Detect the Host Settings modal, excluding the onboarding dialog.
     function guideSettingsPanel() {
       if (typeof document === 'undefined') return undefined
       const dialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'))
       return dialogs.find((dialog) => !dialog.closest || !dialog.closest('.vr-onboarding-dialog'))
     }
-    // The settings modal can close by unmounting or by the host hiding it in
-    // place; a panel that is gone or not visibly rendered counts as closed.
+    // A missing or hidden Host Settings modal is closed.
     function guideSettingsPanelOpen() {
       return guideElementUsable(guideSettingsPanel())
     }
@@ -2048,9 +2033,7 @@ openLogFolder,
       )
       return match || nav
     }
-    // DOM details are isolated behind a narrow host adapter. A future DSH
-    // settings/navigation API can replace these selectors without touching the
-    // guide state machine.
+    // Keep Host DOM selectors behind an adapter, separate from guide state.
     const guideHostUi = Object.freeze({
       settingsPanel: guideSettingsPanel,
       settingsOpen: guideSettingsPanelOpen,
@@ -2079,9 +2062,7 @@ openLogFolder,
       },
     })
 
-    // Presentation phase is derived from the explicit session state. DOM
-    // presence may choose an anchor/fallback, but can no longer decide which
-    // business step the user is in.
+    // Guide state owns the phase; DOM only chooses the presentation anchor.
     function guidePhase(_step) {
       if (guideSessionState === GUIDE_STATE.IDLE) return 'none'
       if (guideSessionState === GUIDE_STATE.OVERVIEW) return 'suspend'
@@ -2270,9 +2251,7 @@ openLogFolder,
         const candidate = guideAnchorCandidate(side, rect, pw, ph, gap)
         const left = clampX(candidate.left)
         const top = clampY(candidate.top)
-        // Judge coverage on the CLAMPED box: clamping next to a viewport edge
-        // can push a prompt back over the target, which is exactly how step 1
-        // used to hide the model selector.
+        // Check overlap after clamping; otherwise the prompt may hide its target.
         const covers = left < hx + hw && left + pw > hx && top < hy + hh && top + ph > hy
         if (!covers) {
           picked = { side, left, top }
@@ -2288,9 +2267,7 @@ openLogFolder,
       prompt.style.right = 'auto'
       prompt.style.bottom = 'auto'
       if (arrow) {
-        // The arrow lives on the prompt's edge that FACES the target: a
-        // prompt placed above the target shows a bottom arrow pointing down,
-        // a prompt to the right of the target shows a left arrow, and so on.
+        // Put the arrow on the prompt edge facing the target.
         const arrowSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[picked.side]
         arrow.classList.add('vr-guide-arrow-' + arrowSide)
         const pos =
@@ -2370,9 +2347,7 @@ openLogFolder,
       const { phase, panelOpen, target } = refreshGuideResolution(step)
       const settingsPhase = state === GUIDE_STATE.SETTINGS || state === GUIDE_STATE.VISION_MODEL
 
-      // Only the settings/vision states care about the Settings panel. Step 1
-      // intentionally ignores a pre-existing panel, so closing Settings to get
-      // back to chat can never kill the guide (#207).
+      // Ignore Settings closure during step 1 so the user can return to chat (#207).
       if (settingsPhase && guideSettingsPanelSeen && !panelOpen) {
         clearGuidePromptUI()
         scheduleGuidePanelCloseCheck(t)
@@ -2417,9 +2392,7 @@ openLogFolder,
       if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) return
       if (t) guideTranslator = t
       const sync = () => scheduleGuideSync(guideTranslator)
-      // Structural host changes must bypass the short geometry cache. With the
-      // old 600ms keep-alive removed, swallowing the one mutation that opens or
-      // closes Settings could otherwise leave the guide stuck forever.
+      // Bypass geometry caching on structural mutations; no keep-alive will recover a missed event.
       const resolveSync = () => {
         visionGuideResolved.at = 0
         scheduleGuideSync(guideTranslator)
