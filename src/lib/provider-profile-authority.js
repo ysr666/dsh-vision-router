@@ -71,14 +71,22 @@ export function providerProfilePair(ctx, provider, llm = ctx?.llm) {
   let registration
   try { registration = llm?.registration?.(provider) } catch { /* unavailable route */ }
   let resolvedProfile
-  try { resolvedProfile = registration?.adapter?.config?.profiles?.()?.get?.(provider) } catch {}
+  let profileReader = false
+  try {
+    const config = registration?.adapter?.config
+    profileReader = typeof config?.profiles === 'function'
+    resolvedProfile = config?.profiles?.()?.get?.(provider)
+  } catch { /* a present but unreadable profile is not legacy authority */ profileReader = true }
+  if (typeof resolvedProfile?.provider === 'string' && resolvedProfile.provider !== provider) {
+    return { rawProfile: undefined, resolvedProfile: undefined }
+  }
   // A registry can expose a legacy adapter without private profile access.
   // Distinguish that case from a withdrawn route and a deliberate bridge denial.
   const registryAvailable = typeof llm?.listProviders === 'function' &&
     typeof llm?.registration === 'function'
   if (isMaterializedProviderProfile(resolvedProfile, provider) ||
       registration?.[Symbol.for('dsh-vision-router.private-transport-denied')] === true ||
-      (registryAvailable && !registration)) {
+      (registryAvailable && (!registration || (profileReader && resolvedProfile === undefined)))) {
     return { rawProfile: undefined, resolvedProfile }
   }
   const rawProfile = legacyPiProfilesState(ctx).providers[provider]
@@ -112,4 +120,17 @@ export function effectivePiProfilesState(ctx) {
     // Legacy hosts and incomplete compatibility surfaces use configuration.
   }
   return legacyPiProfilesState(ctx)
+}
+
+/** Reject a withdrawn/replaced materialized profile before sending pixels.
+ * Legacy profiles may be rebuilt per read: their transport facts, rather
+ * than object identity, are the compatibility comparison. */
+export function sameChannelTransportAuthority(previous, current, provider) {
+  if (!previous?.ok || !current?.ok) return false
+  const before = previous.resolvedProfile
+  const after = current.resolvedProfile
+  if (isMaterializedProviderProfile(before, provider) || isMaterializedProviderProfile(after, provider)) {
+    if (before !== after || !isMaterializedProviderProfile(after, provider)) return false
+  }
+  return ['baseURL', 'api', 'apiKeyEnv'].every(key => previous.transport?.[key] === current.transport?.[key])
 }
