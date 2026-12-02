@@ -558,6 +558,60 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 
 @media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{gap:4px;padding:10px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{font-size:11px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(2),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{font-size:0}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){padding:4px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3):before{display:none}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}
+
+/* Host-native density: SettingsRoot.module.css gives a 824px shell, 212px rail
+   and 24px content insets; GeneralSection / ModelsSection use 16–18/24–28
+   page titles, 13/20–22 group titles, 14/22 rows, 12/18 captions, 28px
+   compact actions. Match these sizes without scaling the host or its text. */
+.vr-settings-ia-root .vr-ia-page-head{flex-direction:row;align-items:center;gap:8px;margin:0 0 8px}
+.vr-settings-ia-root .vr-ia-page-title{font-size:16px;line-height:24px;font-weight:500;gap:6px}
+.vr-settings-ia-root .vr-ia-page-title>.vr-ia-section-icon{width:18px;height:18px}
+.vr-settings-ia-root .vr-ia-guide-button{box-sizing:border-box;height:28px;min-height:28px;padding:0 10px;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-sm,6px)}
+.vr-settings-ia-root .vr-ia-card-list{gap:0;padding:0;margin:0}
+.vr-settings-ia-root .vr-ia-plugin-card+.vr-ia-plugin-card{margin-top:6px;padding-top:4px}
+.vr-settings-ia-root .vr-ia-plugin-card-header{min-height:24px;padding:3px 0;gap:6px}
+.vr-settings-ia-root .vr-ia-plugin-card-name,.vr-settings-ia-root .vr-ia-privacy-heading{font-size:13px;line-height:20px;font-weight:500}
+.vr-settings-ia-root .vr-ia-plugin-card-body{padding:0;margin:0}
+.vr-settings-ia-root [data-vr-settings-card="strategy"] .vr-ia-subcard,.vr-settings-ia-root [data-vr-settings-card="general"] .vr-ia-subcard{margin:0;padding:0}
+.vr-settings-ia-root .vr-ia-mode-options{gap:6px}
+.vr-settings-ia-root .vr-ia-mode-option{min-height:48px;padding:6px 8px;gap:4px;border-radius:var(--dsw-radius-md,8px)}
+.vr-settings-ia-root .vr-ia-mode-select{gap:6px;align-items:flex-start}
+.vr-settings-ia-root .vr-ia-mode-option input{margin:3px 0 0}
+.vr-settings-ia-root .vr-ia-mode-copy{gap:0}
+.vr-settings-ia-root .vr-ia-mode-option .vr-ia-mode-copy strong{font-size:14px;line-height:20px;font-weight:500}
+.vr-settings-ia-root .vr-ia-mode-copy .vr-hint{font-size:12px;line-height:18px}
+.vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert]:not([open])>summary{padding:3px 0;font-size:12px;line-height:18px}
+.vr-settings-ia-root [data-vr-home-routing]{padding:3px 0 6px;gap:8px}
+.vr-settings-ia-root [data-vr-home-routing] .vr-ia-field-head{margin:0}
+.vr-settings-ia-root [data-vr-home-routing] .vr-label{font-size:13px;line-height:20px;font-weight:500}
+.vr-settings-ia-root [data-vr-home-routing] .vr-hint{margin:0;font-size:12px;line-height:18px}
+.vr-settings-ia-root .vr-ia-section-toolbar{gap:6px}
+.vr-settings-ia-root .vr-ia-section-toolbar>.vr-ia-add-model>summary{box-sizing:border-box;height:28px;padding:5px 10px;font-size:12px;line-height:18px;font-weight:500}
+.vr-settings-ia-root .vr-ia-table-head{padding:4px 8px;font-size:12px;line-height:18px}
+.vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary{padding:3px 8px;gap:5px;min-height:34px;box-sizing:border-box}
+.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow{gap:5px}
+.vr-settings-ia-root [data-vr-model-source]>.vr-ia-grow::before{flex-basis:16px;height:16px;mask-size:16px 16px}
+.vr-settings-ia-root .vr-ia-model-summary strong{font-size:14px;line-height:20px;font-weight:500}
+.vr-settings-ia-root .vr-ia-model-origin,.vr-settings-ia-root .vr-ia-free-status,.vr-settings-ia-root .vr-ia-capability-placeholder,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{font-size:12px;line-height:18px}
+.vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary>.vr-btn,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary]{box-sizing:border-box;min-height:28px;font-size:12px;line-height:18px;padding:4px 6px!important;font-weight:400}
+.vr-settings-ia-root .vr-ia-privacy{margin-top:8px;padding:6px 0 0}
+.vr-settings-ia-root .vr-ia-privacy-heading{margin:0 0 3px}
+.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:8px;align-items:start}
+.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-egress-flow{gap:3px}
+.vr-settings-ia-root .vr-ia-flow-row{gap:4px;font-size:12px;line-height:18px;font-weight:500}
+.vr-settings-ia-root .vr-ia-flow-node{padding:2px 5px;gap:4px}
+.vr-settings-ia-root .vr-ia-flow-node::before{width:14px;height:14px}
+.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{gap:6px;padding:0 0 0 8px}
+.vr-settings-ia-root .vr-ia-privacy-grid .vr-ia-field-head{margin:0}
+.vr-settings-ia-root .vr-ia-privacy-grid .vr-hint{font-size:12px;line-height:18px;margin:0}
+.vr-settings-ia-root .vr-ia-flow-details>summary{line-height:18px}
+.vr-settings-ia-root [data-vr-settings-card="local"],.vr-settings-ia-root [data-vr-settings-card="advanced"],.vr-settings-ia-root [data-vr-settings-card="diagnostics"]{margin:0;padding:0}
+.vr-settings-ia-root [data-vr-settings-card="local"]{margin-top:6px}
+.vr-settings-ia-root [data-vr-settings-card="local"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="advanced"] .vr-ia-plugin-card-header,.vr-settings-ia-root [data-vr-settings-card="diagnostics"] .vr-ia-plugin-card-header{min-height:30px;padding:5px 0;gap:8px}
+.vr-settings-ia-root .vr-ia-section-icon{width:16px;height:16px}
+@container dvr-settings (max-width:540px){.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:1fr;gap:4px}.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{border-left:0;padding:0}.vr-settings-ia-root .vr-ia-mode-option{padding:6px 7px}}
+@container dvr-settings (max-width:340px){.vr-settings-ia-root .vr-ia-page-head{flex-wrap:wrap}.vr-settings-ia-root .vr-ia-page-title{font-size:16px}}
+
 `
 
 export function injectSettingsNativeCardStyle(html) {

@@ -51,13 +51,19 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     const layout=await root.evaluate(el=>{
       const table=el.querySelector('[data-vr-model-table]'), header=table?.querySelector('.vr-ia-table-head'), add=el.querySelector('[data-vr-home-add-model]'), privacy=el.querySelector('[data-vr-home-privacy]'), modes=el.querySelectorAll('[data-vr-vision-mode-choice]');
       const bounds=n=>n?.getBoundingClientRect();
-      return {table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
+      let scroller=el.parentElement;while(scroller&&!/auto|scroll/.test(getComputedStyle(scroller).overflowY))scroller=scroller.parentElement;
+      const end=el.querySelector('[data-vr-settings-card="diagnostics"]'), title=el.querySelector('.vr-ia-page-title');
+      const density={rootHeight:Math.round(bounds(el).height),visibleHeight:scroller?.clientHeight??null,diagnosticsBottom:Math.round(bounds(end)?.bottom??0),visibleBottom:Math.round(bounds(scroller)?.bottom??0),titlePx:parseFloat(getComputedStyle(title).fontSize),modeHeights:[...el.querySelectorAll('.vr-ia-mode-option')].map(n=>Math.round(bounds(n).height)),modelRowHeights:[...el.querySelectorAll('[data-vr-model-table] .vr-ia-model-summary')].map(n=>Math.round(bounds(n).height))};
+      return {density,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
     });
     assert.ok(layout.table&&layout.add&&layout.privacy&&layout.modes===2&&layout.footerIcons===3,'approved settings composition must be present');
     assert.ok(layout.addTop<layout.tableTop&&layout.privacyTop>=layout.tableBottom,'add control must precede model table and privacy must follow it');
     assert.ok(layout.tableWidth<=layout.contentWidth+2,'model table must fit the actual Settings pane');
     if(layout.contentWidth>540)assert.equal(layout.headerVisible,true,'wide Settings pane must show the four-column table');
+    assert.ok(layout.density.titlePx<=18,'DVR title must match native Settings typography');
+    assert.ok(layout.density.modeHeights.every(h=>h<=84),'default strategy cards must remain compact');
     await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
+    console.log('Product UX home density',JSON.stringify(layout.density));
     await snap(palette+'-home')
     await snap(palette+'-models',general)
     // Scroll the real Settings container, not a standalone fixture. Track
