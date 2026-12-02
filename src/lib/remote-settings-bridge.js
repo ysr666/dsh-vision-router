@@ -241,6 +241,19 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger, { owne
 
     const validated = validateMutation(payload, descriptor)
     if (validated.error) return badRequest(validated.error)
+    // Bind admission to the exact revision whose permission was checked. A
+    // caller must not guess a future revision that could become current after
+    // a concurrent local opt-out while the Host serializes the mutation.
+    if (validated.expectedRevision !== descriptor.revision) {
+      return {
+        ok: false,
+        error: {
+          code: 'settings-conflict',
+          message: 'Vision Router settings changed before this write was admitted',
+          details: { ns: SETTINGS_NS, expected: validated.expectedRevision, actual: descriptor.revision },
+        },
+      }
+    }
     try { await settings.mutate(SETTINGS_NS, validated.ops, validated.expectedRevision) }
     catch (error) {
       const conflict = conflictResult(error)

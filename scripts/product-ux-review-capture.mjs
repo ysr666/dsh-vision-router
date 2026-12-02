@@ -87,9 +87,10 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     const scrollBox=await root.evaluate(el=>{
       let scroller=el;while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+8&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
       if(!scroller)return null;const r=scroller.getBoundingClientRect();
-      return {x:Math.max(0,Math.min(innerWidth-1,r.left+r.width/2)),y:Math.max(0,Math.min(innerHeight-1,r.top+r.height/2))};
+      const left=Math.max(0,r.left),top=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
+      return {x:(left+right)/2,y:(top+bottom)/2,left,top,right,bottom,viewportWidth:innerWidth,viewportHeight:innerHeight};
     });
-    assert.ok(scrollBox,'actual wheel capture needs a scrollable Settings viewport');
+    assert.ok(scrollBox&&scrollBox.right>scrollBox.left&&scrollBox.bottom>scrollBox.top&&scrollBox.viewportWidth>0&&scrollBox.viewportHeight>0,'actual wheel capture needs a visible scrollable Settings viewport');
     let cdp, frames=[],captureError;
     try{
       cdp=await page.context().newCDPSession(page);
@@ -104,24 +105,32 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       await cdp.send('Page.stopScreencast');
     }catch(error){captureError=String(error);}
     finally{if(cdp)await cdp.detach().catch(()=>{});}
+    // Keep failure evidence even if geometry or pixel analysis subsequently fails.
+    for(let i=0;i<frames.length;i++)await writeFile(prefix+'-'+palette+'-scroll-frame-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i].data,'base64'));
+    const manifestPath=prefix+'-'+palette+'-scroll-frames.json';
+    const manifest={count:frames.length,captureError,scrollBox,timestamps:frames.map(x=>x.timestamp)};
+    await writeFile(manifestPath,JSON.stringify(manifest,null,2));
     assert.equal(captureError,undefined,'Chromium compositor screencast must complete');
     assert.ok(frames.length>=8,'real wheel scrolling must yield at least eight compositor frames');
-    const viewport=page.viewportSize(),dialogBox=await dialog.boundingBox();
-    assert.ok(viewport&&dialogBox,'settings viewport geometry is required for flash analysis');
-    const firstMeta=await sharp(Buffer.from(frames[0].data,'base64')).metadata();
-    const scaleX=firstMeta.width/viewport.width,scaleY=firstMeta.height/viewport.height;
-    const crop={left:Math.max(0,Math.floor(dialogBox.x*scaleX)),top:Math.max(0,Math.floor(dialogBox.y*scaleY)),width:Math.min(firstMeta.width-Math.max(0,Math.floor(dialogBox.x*scaleX)),Math.max(1,Math.ceil(dialogBox.width*scaleX))),height:Math.min(firstMeta.height-Math.max(0,Math.floor(dialogBox.y*scaleY)),Math.max(1,Math.ceil(dialogBox.height*scaleY)))};
+    // Electron/CDP pages may have no Playwright viewport override. CSS viewport
+    // geometry is available from the real renderer. Crop the scrolling surface,
+    // not the outer dialog (its persistent navigation can mask a white content pane).
     const blankFrames=[];
     for(let i=0;i<frames.length;i++){
-      const pixels=await sharp(Buffer.from(frames[i].data,'base64')).extract(crop).resize({width:128}).removeAlpha().raw().toBuffer();
+      const frame=sharp(Buffer.from(frames[i].data,'base64'));
+      const meta=await frame.metadata();
+      const scaleX=meta.width/scrollBox.viewportWidth,scaleY=meta.height/scrollBox.viewportHeight;
+      const left=Math.max(0,Math.floor(scrollBox.left*scaleX)),top=Math.max(0,Math.floor(scrollBox.top*scaleY));
+      const right=Math.min(meta.width,Math.ceil(scrollBox.right*scaleX)),bottom=Math.min(meta.height,Math.ceil(scrollBox.bottom*scaleY));
+      assert.ok(right>left&&bottom>top,'scrolling content crop must lie inside the compositor frame');
+      const pixels=await frame.extract({left,top,width:right-left,height:bottom-top}).resize({width:128}).toColourspace('srgb').removeAlpha().raw().toBuffer();
       let sum=0,sum2=0,white=0,count=pixels.length/3;
       for(let j=0;j<pixels.length;j+=3){const y=.2126*pixels[j]+.7152*pixels[j+1]+.0722*pixels[j+2];sum+=y;sum2+=y*y;if(y>=248)white++;}
       const mean=sum/count,variance=Math.max(0,sum2/count-mean*mean),whiteRatio=white/count;
       if(mean>=248&&variance<=20&&whiteRatio>=.99)blankFrames.push({index:i,mean:Number(mean.toFixed(2)),variance:Number(variance.toFixed(2)),whiteRatio:Number(whiteRatio.toFixed(3))});
     }
+    await writeFile(manifestPath,JSON.stringify({...manifest,blankFrames},null,2));
     assert.deepEqual(blankFrames,[],'settings surface must not collapse into a blank white compositor frame');
-    for(let i=0;i<frames.length;i++)await writeFile(prefix+'-'+palette+'-scroll-frame-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i].data,'base64'));
-    await writeFile(prefix+'-'+palette+'-scroll-frames.json',JSON.stringify({count:frames.length,captureError,timestamps:frames.map(x=>x.timestamp)},null,2));
     console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
     if(!wasOpen)await advanced.click();
     await cleanHome();

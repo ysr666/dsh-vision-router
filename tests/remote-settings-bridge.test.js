@@ -228,6 +228,21 @@ test('remote mutation requires a revision and preserves conflict revisions', asy
   assert.deepEqual(result.error.details, { ns: 'vision-router', expected: 7, actual: 8 })
 })
 
+test('remote write cannot be admitted against a guessed future revision', async () => {
+  const { settings, calls } = makeSettings()
+  const handler = createVisionRouterRemoteSettingsHandler(settings, undefined, { ownerAuthority: true })
+  const owner = { principal: { kind: 'owner' } }
+  for (const revision of [6, 8]) {
+    const result = await handler('mutate', {
+      ops: [{ op: 'set', path: ['routing'], value: true }], expectedRevision: revision,
+    }, undefined, owner)
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'settings-conflict')
+    assert.deepEqual(result.error.details, { ns: 'vision-router', expected: revision, actual: 7 })
+  }
+  assert.equal(calls.some((entry) => entry[0] === 'mutate'), false)
+})
+
 test('local revocation blocks the next mutation without restart', async () => {
   const { settings, resolved, calls } = makeSettings()
   const handler = createVisionRouterRemoteSettingsHandler(settings)
