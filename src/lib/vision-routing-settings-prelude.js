@@ -116,7 +116,7 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
   }
 
   async function refreshBackground(state) {
-    if (state.disposed || state.backgroundFetch) return;
+    if (state.disposed || state.backgroundFetch || !state.panel || state.panel.isConnected === false) return;
     var settings = settingsOf(state);
     if (settings.mode !== 'auto' || settings.background === 'off') {
       if (state.backgroundStatus !== undefined) {
@@ -296,8 +296,9 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
 
   function setLine(node, value, visible) {
     if (!node) return;
-    node.textContent = visible ? (value || ' ') : ' ';
-    node.style.visibility = visible ? 'visible' : 'hidden';
+    var nextText=visible?(value||' '):' ', nextVisibility=visible?'visible':'hidden';
+    if(node.textContent!==nextText)node.textContent=nextText;
+    if(node.style.visibility!==nextVisibility)node.style.visibility=nextVisibility;
   }
 
   function render(state) {
@@ -307,35 +308,38 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
     if (!state.ui) return;
     var settings = settingsOf(state);
     var chain = panel.parentElement;
-    if (chain && chain.matches && chain.matches(CHAIN_ROOT)) chain.dataset.vrRoutingMode = settings.mode;
+    if (chain && chain.matches && chain.matches(CHAIN_ROOT) && chain.dataset.vrRoutingMode!==settings.mode) chain.dataset.vrRoutingMode = settings.mode;
     var ui = state.ui;
 
-    ui.badge.textContent = settings.mode === 'auto'
-      ? text('Auto · 执行已启用', 'Auto · execution active')
-      : text('固定顺序', 'Fixed order');
+    var badgeText=settings.mode==='auto'?(chain&&chain.closest&&chain.closest('.vr-settings-ia-root')?text('Auto 已开启','Auto enabled'):text('Auto · 执行已启用','Auto · execution active')):text('固定顺序','Fixed order');
+    if(ui.badge.textContent!==badgeText)ui.badge.textContent=badgeText;
 
     MODE_VALUES.forEach(function(value) {
       var node = ui.modeButtons[value];
-      node.dataset.active = settings.mode === value ? '1' : '0';
-      node.disabled = !settings.writable || !!state.saving;
+      var active=settings.mode===value?'1':'0',disabled=!settings.writable || !!state.saving;
+      if(node.dataset.active!==active)node.dataset.active=active;
+      if(node.disabled!==disabled)node.disabled=disabled;
     });
     PREFERENCE_VALUES.forEach(function(value) {
       var node = ui.preferenceButtons[value];
-      node.dataset.active = settings.preference === value ? '1' : '0';
-      node.disabled = settings.mode !== 'auto' || !settings.writable || !!state.saving;
+      var active=settings.preference===value?'1':'0',disabled=settings.mode !== 'auto' || !settings.writable || !!state.saving;
+      if(node.dataset.active!==active)node.dataset.active=active;
+      if(node.disabled!==disabled)node.disabled=disabled;
     });
     BACKGROUND_VALUES.forEach(function(value) {
       var node = ui.backgroundButtons[value];
-      node.dataset.active = settings.background === value ? '1' : '0';
-      node.disabled = settings.mode !== 'auto' || !settings.writable || !!state.saving;
+      var active=settings.background===value?'1':'0',disabled=settings.mode !== 'auto' || !settings.writable || !!state.saving;
+      if(node.dataset.active!==active)node.dataset.active=active;
+      if(node.disabled!==disabled)node.disabled=disabled;
     });
 
-    ui.backgroundNote.textContent = settings.background === 'all'
+    var note = settings.background === 'all'
       ? text('Auto开启时会在空闲时补测所有已配置模型；云端API可能产生费用。真实识图任务开始时，后台测评会立即让路。', 'When Auto is enabled, idle-time profiling may benchmark all configured models; cloud APIs may incur charges. Background work yields when a real vision task starts.')
       : settings.background === 'off'
         ? text('自动补测已关闭；未测模型仍按你的设置顺序执行，你仍可随时手动测评。', 'Automatic profiling is off. Unmeasured models keep your configured order, and manual benchmarks remain available.')
         : text('Auto开启时仅在空闲时补测本地或免费后端，不会自动消耗收费云API额度。真实识图任务开始时会立即让路。', 'When Auto is enabled, only local/free backends are profiled while idle, so paid cloud API credits are not spent automatically. Real vision work always takes priority.');
 
+    if(!(chain&&chain.closest&&chain.closest('.vr-settings-ia-root'))&&ui.backgroundNote.textContent!==note)ui.backgroundNote.textContent=note;
     var showRuntime = settings.mode === 'auto' && settings.background !== 'off';
     var bg = state.backgroundStatus;
     var runtimeText = '';
@@ -371,9 +375,11 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       panel.setAttribute(PANEL_ATTR, '1');
       chain.insertBefore(panel, chain.firstChild);
     }
-    if (state.panel !== panel) state.ui = undefined;
+    var changed=state.panel!==panel;
+    if (changed) state.ui = undefined;
     state.panel = panel;
     render(state);
+    if(changed)void refreshBackground(state);
   }
 
   function installRoutingSettings(ctx, helpers) {
@@ -443,11 +449,18 @@ export const VISION_ROUTING_SETTINGS_PRELUDE = String.raw`(function(){
       }
     } catch (_) {}
     if (typeof MutationObserver === 'function' && document.documentElement) {
-      state.observer = new MutationObserver(function() {
-        // React may rebuild the chain container. Reinstall only when our panel
-        // was actually detached; never schedule from mutations caused by our
-        // own in-place render(), which would create a self-refresh loop.
-        if (!state.panel || state.panel.isConnected === false) schedule();
+      state.observer = new MutationObserver(function(records) {
+        if(state.panel&&state.panel.isConnected!==false)return;
+        // A closed editor should not turn unrelated chat mutations into scans.
+        for(var i=0;i<records.length;i++){
+          var nodes=records[i].addedNodes||[];
+          for(var j=0;j<nodes.length;j++){
+            var n=nodes[j];
+            if(n&&n.nodeType===1&&((n.matches&&n.matches(CHAIN_ROOT))||(n.querySelector&&n.querySelector(CHAIN_ROOT))||(n.closest&&n.closest(CHAIN_ROOT)))){schedule();return;}
+          }
+          var removed=records[i].removedNodes||[];
+          for(var k=0;k<removed.length;k++)if(removed[k]===state.panel){schedule();return;}
+        }
       });
       state.observer.observe(document.documentElement, { childList: true, subtree: true });
     }
