@@ -197,6 +197,8 @@ When you need image input, explicitly click **“👁 Vision”** beside the com
 - turning it off switches back to the same ordinary model; choosing a different ordinary model turns Vision off;
 - changing only reasoning effort keeps Vision on.
 
+To enable DVR Vision by default for **new top-level sessions whose initial model is verified to accept native image input**, enable **Vision on by default for new native-image sessions** in Settings → Vision Router → General (off by default). The setting is applied once at creation, using the durable session policy. Existing or resumed sessions, forks, subagent inheritance, text-only model routes and manual choices are unchanged. If the initial route or policy storage cannot be verified, the default does not grant permission.
+
 > [!IMPORTANT]
 > **Pasting or uploading an image does not enable Vision automatically. Before sending an image, make sure the control shows `👁 Vision ✓`.**
 >
