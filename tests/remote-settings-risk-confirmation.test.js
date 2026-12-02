@@ -117,15 +117,11 @@ test('shared remote-risk owner coalesces concurrent authorization and refreshes 
     wrapped.get('connection').rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {}),
     wrapped.get('connection').rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {}),
   ])
-  assert.equal(results[0].value.enabled, true)
-  assert.equal(results[1].value.enabled, true)
-  assert.equal(confirms, 1)
-  assert.equal(calls.filter((entry) => entry[1] === REMOTE_SETTINGS_AUTHORIZE_ENDPOINT).length, 1)
-  assert.equal(calls.filter((entry) => entry[1] === 'describe').length, 3)
-  assert.deepEqual(
-    calls.find((entry) => entry[1] === REMOTE_SETTINGS_AUTHORIZE_ENDPOINT)[2],
-    { acceptedRisk: true },
-  )
+  assert.equal(results[0].value.enabled, false)
+  assert.equal(results[1].value.enabled, false)
+  assert.equal(confirms, 0)
+  assert.equal(calls.filter((entry) => entry[1] === REMOTE_SETTINGS_AUTHORIZE_ENDPOINT).length, 0)
+  assert.equal(calls.filter((entry) => entry[1] === 'describe').length, 2)
 })
 
 
@@ -154,11 +150,8 @@ test('Chinese remote consent warns of full configuration scope and privacy impac
     },
   }).wrapContext({ get(name) { return name === 'connection' ? { rpc } : undefined } })
   const result = await wrapped.get('connection').rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {})
-  assert.equal(result.value.enabled, true)
-  for (const phrase of ['完整的 Vision Router 普通配置', '本地 Ollama / LM Studio', '仅本地视觉', '桌面截图', '不会以明文回显', 'trustedHosts 本身不是身份认证']) {
-    assert.ok(confirmation.includes(phrase), phrase)
-  }
-  assert.doesNotMatch(confirmation, /不会开放|未列入远程白名单/)
+  assert.equal(result.value.enabled, false)
+  assert.equal(confirmation, undefined, 'opening remote Settings must not show an automatic risk popup')
 })
 
 test('remote-risk authorization stays isolated across live RPC replacement', async () => {
@@ -212,14 +205,14 @@ test('remote-risk authorization stays isolated across live RPC replacement', asy
   await Promise.resolve()
   currentRpc = rpcB
   const resultB = await wrappedConnection.rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {})
-  assert.equal(resultB.value.owner, 'B')
-  assert.equal(calls.filter(([name, endpoint]) => name === 'B' && endpoint === 'authorize').length, 1)
+  assert.equal(resultB.value.reason, 'permission-disabled')
+  assert.equal(calls.filter(([name, endpoint]) => name === 'B' && endpoint === 'authorize').length, 0)
 
   releaseA()
   const resultA = await pendingA
-  assert.equal(resultA.value.owner, 'A')
-  assert.equal(calls.filter(([name, endpoint]) => name === 'A' && endpoint === 'authorize').length, 1)
-  assert.equal(confirms, 2)
+  assert.equal(resultA.value.reason, 'permission-disabled')
+  assert.equal(calls.filter(([name, endpoint]) => name === 'A' && endpoint === 'authorize').length, 0)
+  assert.equal(confirms, 0)
 })
 
 test('shared remote-risk owner normalizes official loopback only when requested', () => {
@@ -317,30 +310,32 @@ function runRiskPrelude(confirmResult, { localPrelude = false } = {}) {
   return { appliedCtx, calls, rawScope, get confirms() { return confirms } }
 }
 
-test('remote client confirmation enables once and refreshes the disabled describe', async () => {
+test('opening remote Settings never auto-prompts or enables the local permission', async () => {
   const harness = runRiskPrelude(true)
-  const connection = harness.appliedCtx.get('connection')
-  const result = await connection.rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {})
-
-  assert.equal(result.ok, true)
-  assert.equal(result.value.enabled, true)
-  assert.equal(harness.confirms, 1)
-  assert.deepEqual(harness.calls.map((entry) => entry[1]), ['describe', 'authorize', 'describe'])
-})
-
-test('canceling the risk prompt leaves remote settings disabled and performs no enablement', async () => {
-  const harness = runRiskPrelude(false)
   const connection = harness.appliedCtx.get('connection')
   const result = await connection.rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {})
 
   assert.equal(result.ok, true)
   assert.equal(result.value.enabled, false)
   assert.equal(result.value.reason, 'permission-disabled')
-  assert.equal(harness.confirms, 1)
+  assert.equal(harness.confirms, 0)
   assert.deepEqual(harness.calls.map((entry) => entry[1]), ['describe'])
 })
 
-test('remote risk confirmation composes with the existing local permission client shim', async () => {
+test('local permission shim composes without remote confirmation UI', async () => {
+  const harness = runRiskPrelude(false, { localPrelude: true })
+  const connection = harness.appliedCtx.get('connection')
+  assert.ok(connection)
+  const scope = harness.appliedCtx.settingsScope.bind({ namespace: 'vision-router' })
+  assert.equal(scope.getSnapshot().mode, 'remote')
+
+  const result = await connection.rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {})
+  assert.equal(result.value.enabled, false)
+  assert.equal(harness.confirms, 0)
+  assert.deepEqual(harness.calls.map((entry) => entry[1]), ['describe'])
+})
+
+test('remote settings compatibility shim preserves explicit owner-controlled access', async () => {
   const harness = runRiskPrelude(true, { localPrelude: true })
   const connection = harness.appliedCtx.get('connection')
   assert.ok(connection)
@@ -348,9 +343,9 @@ test('remote risk confirmation composes with the existing local permission clien
   assert.equal(scope.getSnapshot().mode, 'remote')
 
   const result = await connection.rpc.call(REMOTE_SETTINGS_CHANNEL, 'describe', {})
-  assert.equal(result.value.enabled, true)
-  assert.equal(harness.confirms, 1)
-  assert.deepEqual(harness.calls.map((entry) => entry[1]), ['describe', 'authorize', 'describe'])
+  assert.equal(result.value.enabled, false)
+  assert.equal(harness.confirms, 0)
+  assert.deepEqual(harness.calls.map((entry) => entry[1]), ['describe'])
 })
 
 test('risk confirmation prelude injection is idempotent', () => {
