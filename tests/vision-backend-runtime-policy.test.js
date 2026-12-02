@@ -23,7 +23,7 @@ async function collect(iterable) {
   return chunks
 }
 
-function fixture({ inputModalities, bridgeSupported = true, providerApi = 'openai-completions', messages, localOnlyVision = false, providerTransport, apiKeyEnv, credentials, launchEnvironment, nativeAuth } = {}) {
+function fixture({ inputModalities, bridgeSupported = true, providerApi = 'openai-completions', messages, localOnlyVision = false, providerTransport, apiKeyEnv, credentials, launchEnvironment, nativeAuth, materialized = false, beforeImageRead } = {}) {
   let adapterCalls = 0
   let directCalls = 0
   let directSessionId
@@ -31,7 +31,8 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
   let imageReads = 0
   let directMessages
   let registered
-  const profile = {
+  let profile = {
+    ...(materialized ? { provider: 'bg' } : {}),
     piProvider: {
       auth: { apiKey: { resolve: nativeAuth } },
       getModels() {
@@ -98,6 +99,7 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
         return {
           async readImage() {
             imageReads += 1
+            await beforeImageRead?.()
             return { data: Buffer.from('png'), mediaType: 'image/png' }
           },
         }
@@ -159,6 +161,7 @@ function fixture({ inputModalities, bridgeSupported = true, providerApi = 'opena
     directProviderTransport: () => directProviderTransport,
     imageReads: () => imageReads,
     directMessages: () => directMessages,
+    replaceProfile: () => { profile = { ...profile } },
   }
 }
 
@@ -363,4 +366,17 @@ test('explicit named channel credential is accepted from host credential authori
   await f.run()
   assert.equal(f.directCalls(), 1)
   assert.equal(nativeCalls, 0)
+})
+
+test('materialized route replaced while reading pixels cannot reach direct dispatch', async () => {
+  let f
+  f = fixture({
+    inputModalities: ['text'],
+    materialized: true,
+    beforeImageRead: async () => { f.replaceProfile() },
+  })
+  await assert.rejects(f.run(), /channel transport changed before dispatch/)
+  assert.equal(f.directCalls(), 0)
+  assert.equal(f.adapterCalls(), 0)
+  assert.equal(f.imageReads(), 1)
 })
