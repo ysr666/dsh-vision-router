@@ -995,8 +995,15 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       try {
         session = typeof scope.get === 'function' ? scope.get('remote.session') : undefined;
       } catch (_) {}
-      if (session) scope.inject(['remote.session'], installToggle);
-      else installToggle(scope);
+      function withSubagents(owner) {
+        var subagents;
+        try { subagents = owner.get && owner.get('remote.subagents'); } catch (_) {}
+        if (subagents && typeof subagents.selectModelByUser === 'function') {
+          owner.inject(['remote.subagents'], installToggle);
+        } else installToggle(owner);
+      }
+      if (session) scope.inject(['remote.session'], withSubagents);
+      else withSubagents(scope);
     });
 
     function installToggle(scope) {
@@ -1007,7 +1014,8 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         models = undefined;
       }
       if (!models || typeof models.directoryFor !== 'function') return;
-      var nativeBridge = createNativeVisionClientBridge(scope);
+      var ordinaryBridge = createNativeVisionClientBridge(scope);
+      var childBridge = createNativeVisionClientBridge(scope, true);
 
       function fallbackTranslate(active) {
         return function(key, params) {
@@ -1019,10 +1027,12 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         };
       }
 
+      // useSyncExternalStore requires stable snapshots even before directory mount.
+      var fallbackState = { current: null, groups: [], status: 'idle', error: null };
       function VisionModeToggle(props) {
+        var nativeBridge = props.confirmedSubagent ? childBridge : ordinaryBridge;
         var directory = props.directory;
         var store = directory && directory.store;
-        var fallbackState = { current: null, groups: [], status: 'idle', error: null };
         var state = React.useSyncExternalStore(
           store && typeof store.subscribe === 'function' ? function(listener){ return store.subscribe(listener); } : function(){ return function(){}; },
           store && typeof store.getSnapshot === 'function' ? function(){ return store.getSnapshot(); } : function(){ return fallbackState; }
@@ -1051,12 +1061,12 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
             if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          });
+          }, { allowLegacyFallback: !props.confirmedSubagent });
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
-        }, [nativeMount, props.sessionId, props.available, props.session && props.session.removed,
+        }, [nativeMount, props.sessionId, props.available, props.confirmedSubagent, props.session && props.session.removed,
           directory, nativeProvider, nativeModel]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
@@ -1191,6 +1201,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
           'data-dimmed': disabled && !ownSettling && (unavailable || blockingLoad) ? 'true' : 'false',
           onClick: function() {
             if (disabled) { announceBlocked(blockedReason); return; }
+            if (typeof props.isAvailable === 'function' && !props.isAvailable()) { announceBlocked('scopeChanged'); return; }
             var clickScope = composerScope.current;
             if (!clickScope || !clickScope.available || clickScope.directory !== directory ||
                 clickScope.sessionId !== props.sessionId) { announceBlocked('scopeChanged'); return; }
@@ -1320,22 +1331,45 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
             inject: function(sessionId) {
               var directory = typeof models.rawDirectoryFor === 'function'
                 ? models.rawDirectoryFor(sessionId) : models.directoryFor(sessionId);
-              var available = true;
+              var available = false;
               var confirmedSubagent = false;
-              try {
-                confirmedSubagent = !!(scope.sessions && typeof scope.sessions.subagentAddress === 'function' &&
-                  scope.sessions.subagentAddress(sessionId) !== undefined);
-                available = !confirmedSubagent;
-              } catch (_) {
-                available = false;
+              var address;
+              var binding;
+              function addressOf() {
+                return typeof scope.sessions.subagentAddress === 'function'
+                  ? scope.sessions.subagentAddress(sessionId) : undefined;
               }
+              function interactive(value) {
+                if (value === undefined) return true;
+                var remote = scope.get && scope.get('remote.subagents');
+                return value && value.mode === 'continuable' && value.childSessionId === sessionId &&
+                  typeof value.parentSessionId === 'string' && value.parentSessionId !== sessionId &&
+                  value.parentSessionId.length > 0 && remote && typeof remote.selectModelByUser === 'function';
+              }
+              function stillAvailable() {
+                try {
+                  var now = addressOf();
+                  if ((address === undefined) !== (now === undefined)) return false;
+                  if (address && (!now || address.mode !== now.mode ||
+                      address.parentSessionId !== now.parentSessionId || address.childSessionId !== now.childSessionId)) return false;
+                  if (address && (!binding || scope.sessions.binding(sessionId) !== binding)) return false;
+                  return !!interactive(now);
+                } catch (_) { return false; }
+              }
+              try {
+                address = addressOf();
+                confirmedSubagent = address !== undefined;
+                if (confirmedSubagent && typeof scope.sessions.binding === 'function') binding = scope.sessions.binding(sessionId);
+                available = !!interactive(address) && (!confirmedSubagent || !!binding);
+              } catch (_) { available = false; }
               return {
                 directory: directory,
                 sessionId: sessionId,
                 available: available,
                 confirmedSubagent: confirmedSubagent,
+                isAvailable: function(){ return available && stillAvailable(); },
                 select: function(selection) {
-                  if (!available || !directory || typeof directory.select !== 'function') {
+                  if (!available || !stillAvailable() || !directory || typeof directory.select !== 'function') {
                     return Promise.resolve(false);
                   }
                   try {
@@ -1394,9 +1428,10 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               var React = require('react');
               var primitives;
               try {
-                primitives = require('@deepseek-ai/dsh-client-ui-primitives');
+                primitives = require('@deepseek-ai/dsh-client-ui-primitives/client');
               } catch (_) {
-                primitives = undefined;
+                try { primitives = require('@deepseek-ai/dsh-client-ui-primitives'); }
+                catch (_) { primitives = undefined; }
               }
               var presentation = createClientImagePresentation(React);
               function scopedRequire(id) {

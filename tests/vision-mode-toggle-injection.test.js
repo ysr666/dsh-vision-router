@@ -8,7 +8,7 @@ import { CLIENT_HOST_COMPAT_PRELUDE } from '../lib/client-host-compat-prelude.js
 // Execute the shipping preludes/loader/slot callback. The Host stand-in models
 // Cordis service tracing: a service's `ctx` is rebound to its caller, not its
 // constructor owner. A plain { directoryFor() {} } mock misses this failure.
-function createHarness({ legacy = false, delayed = false, warmed = false } = {}) {
+function createHarness({ legacy = false, delayed = false, warmed = false, interactive = false } = {}) {
   const directories = new Map()
   const reads = []
   const injections = []
@@ -19,15 +19,19 @@ function createHarness({ legacy = false, delayed = false, warmed = false } = {})
   let registeredPlugin
   let owner
   const hostSession = { modelCatalog() {} }
+  const childBinding = { session: {} }
+  let activeChildBinding = childBinding
+  let childAddress = interactive ? { mode: 'continuable', parentSessionId: 'parent', childSessionId: 'child' } : { parent: 'parent' }
   const services = {
     locale: { register() { return () => {} } },
     settingsScope: { bind() { return undefined } },
     sessions: {
       scope() { return {} },
-      binding() { return { session: {} } },
-      subagentAddress(id) { return id === 'child' ? { parent: 'parent' } : undefined },
+      binding(id) { return id === 'child' ? activeChildBinding : { session: {} } },
+      subagentAddress(id) { return id === 'child' ? childAddress : undefined },
     },
     remote: {},
+    ...(interactive ? { 'remote.subagents': { selectModelByUser() { throw new Error('DVR must use directory.select') } } } : {}),
     ...(!legacy && !delayed ? { 'remote.session': hostSession } : {}),
     slots: {
       inject(name, entries) {
@@ -129,6 +133,8 @@ function createHarness({ legacy = false, delayed = false, warmed = false } = {})
   return {
     directories, reads, injections, warnings, selections,
     get registration() { return registration },
+    changeChildAddress(value) { childAddress = value },
+    replaceChildBinding() { activeChildBinding = { session: {} } },
     nativeDirectory(id) { return owner.modelDirectories.directoryFor(id) },
     startModelService() {
       services['remote.session'] = hostSession
@@ -183,4 +189,27 @@ test('namespace detection waits for the model service rather than sampling plugi
   assert.equal(props.available, true)
   assert.ok(harness.reads.some((read) => read.name === 'remote.session' && read.label === 'toggle scope' && read.allowed))
   assert.deepEqual(harness.warnings, [])
+})
+
+test('verified continuable child reuses its own Host directory, not parent or ordinary Session remote', async () => {
+  const harness = createHarness({ interactive: true })
+  const parent = harness.registration.inject('parent')
+  const child = harness.registration.inject('child')
+  assert.equal(child.available, true)
+  assert.equal(child.confirmedSubagent, true)
+  assert.notEqual(child.directory, parent.directory)
+  assert.equal(child.directory, harness.nativeDirectory('child'))
+  assert.equal(harness.injections.some(({ dependencies }) => dependencies.includes('remote.subagents')), true)
+  assert.equal(await child.select({ provider: 'child-vision', model: 'm' }), true)
+  assert.equal(harness.selections.length, 1)
+  harness.replaceChildBinding()
+  assert.equal(child.isAvailable(), false)
+  assert.equal(await child.select({ provider: 'stale', model: 'm' }), false)
+  const fresh = harness.registration.inject('child')
+  harness.changeChildAddress({ mode: 'one-shot', parentSessionId: 'parent', childSessionId: 'child' })
+  assert.equal(await fresh.select({ provider: 'forbidden', model: 'm' }), false)
+  assert.equal(harness.registration.inject('child').available, false)
+  harness.changeChildAddress({ mode: 'unknown', parentSessionId: 'parent', childSessionId: 'child' })
+  assert.equal(harness.registration.inject('child').available, false)
+  assert.equal(harness.selections.length, 1)
 })

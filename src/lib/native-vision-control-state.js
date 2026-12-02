@@ -22,9 +22,40 @@ export function registeredControlAdapter(ctx, provider) {
   }
 }
 
+/**
+ * A Gateway-authorized child ID is not by itself proof that the child can
+ * accept human controls. Use the Host's own descriptor projection (not fork
+ * history or client-supplied mode) and live subagent-tree membership.
+ * Never activate or resume a child merely to read/write DVR policy.
+ */
+export function nativeControlUserAuthority(ctx, agent) {
+  const session = agent?.session
+  const header = session?.header
+  if (header?.origin !== 'subagent') return header?.origin === undefined || header.origin === 'side'
+  try {
+    const agents = ctx?.get?.('agents') ?? ctx?.agents
+    const subagents = ctx?.get?.('subagents') ?? ctx?.subagents
+    const projections = ctx?.get?.('sessionProjections') ?? ctx?.sessionProjections
+    if (agents?.get?.(agent.id) !== agent ||
+        typeof subagents?.rootOf !== 'function' ||
+        typeof subagents?.selectModelByUser !== 'function' ||
+        typeof session.isOwnSeq !== 'function') return false
+    const identity = typeof projections?.snapshot === 'function'
+      ? projections.snapshot(session, ['subagent'])?.values?.subagent
+      : projections?.stateOf?.(session, 'subagent')?.identity
+    if (identity?.mode !== 'continuable' || !Number.isSafeInteger(identity.seq) ||
+        session.isOwnSeq(identity.seq) !== true) return false
+    const root = subagents.rootOf(agent)
+    return !!root && root !== agent && agents.get(root.id) === root
+  } catch {
+    return false
+  }
+}
+
 export function nativeControlTargetCurrent(ctx, agent, target) {
   if (!target || !agent || agent.session !== target.session ||
-      agent.id !== target.sessionId || agent.session?.id !== target.sessionId) return false
+      agent.id !== target.sessionId || agent.session?.id !== target.sessionId ||
+      !nativeControlUserAuthority(ctx, agent)) return false
   const selection = nativeControlSelection(agent)
   if (!selection || selection.provider !== target.selection.provider ||
       selection.model !== target.selection.model) return false
@@ -41,7 +72,7 @@ export async function resolveNativeControlTarget(ctx, agent, signal) {
   const session = agent?.session
   const sessionId = session?.id
   if (signal?.aborted || typeof sessionId !== 'string' || !sessionId ||
-      agent.id !== sessionId) return { kind: 'unavailable', reason: 'inactive-session' }
+      agent.id !== sessionId || !nativeControlUserAuthority(ctx, agent)) return { kind: 'unavailable', reason: 'inactive-session' }
   // DSH 0.2.1-rc.5 owns the selection in ApiSessionAgentController,
   // and its Agent has no model.current API. Preserve the old picker ONLY for
   // this positive unsupported-Host shape, not arbitrary metadata failures.
