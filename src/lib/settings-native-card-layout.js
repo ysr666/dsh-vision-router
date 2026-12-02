@@ -23,9 +23,11 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
     next,
     "      var pagePair=React.useState('general'),page=pagePair[0],setPage=pagePair[1];",
     `      var cardsPair=React.useState({strategy:true}),cardsOpen=cardsPair[0],setCardsOpen=cardsPair[1];
+      var pickerRestoreFocus=React.useRef(true);
       var dataCardsOpen=!!(cardsOpen.general||cardsOpen.advanced||cardsOpen.diagnostics||cardsOpen.picker);
       React.useEffect(function(){
         if(!cardsOpen.picker||typeof document==='undefined')return;
+        pickerRestoreFocus.current=true;
         var dialog=document.querySelector('[data-vr-model-picker]');
         if(!dialog)return;
         var previous=document.activeElement;
@@ -53,6 +55,9 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         return function(){
           try{dialog.removeEventListener('keydown',stopHostEscape);dialog.removeEventListener('cancel',cancelNative);}catch(_){}
           try{if(dialog.open&&typeof dialog.close==='function')dialog.close();}catch(_){}
+          var shouldRestore=pickerRestoreFocus.current!==false;
+          pickerRestoreFocus.current=true;
+          if(!shouldRestore)return;
           // React may replace the trigger during the same commit. Restore focus
           // on the next frame to a visible live trigger, not a detached/hidden node.
           var restore=function(){
@@ -220,7 +225,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         ['advanced',tx('高级','Advanced'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
       ];
-      function pageContent(id,opened){return id==='strategy'?strategyPage():id==='local'?localPageContent(false):id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage(!opened,{edit:function(index){setCardsOpen(function(previous){return Object.assign({},previous,{general:true,localModels:false,editIndex:index,editNonce:(previous.editNonce||0)+1});});},local:function(key){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:true,localKey:key});});},closeLocal:function(){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:false,localKey:undefined});});},pick:function(index){setCardsOpen(function(previous){return Object.assign({},previous,{picker:true,pickerIndex:index});});},closePicker:function(){setCardsOpen(function(previous){return Object.assign({},previous,{picker:false,pickerIndex:undefined});});},pickerOpen:cardsOpen.picker===true,pickerIndex:cardsOpen.pickerIndex,localOpen:cardsOpen.localModels===true,localKey:cardsOpen.localKey,editIndex:cardsOpen.editIndex});}
+      function pageContent(id,opened){return id==='strategy'?strategyPage():id==='local'?localPageContent(false):id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage(!opened,{edit:function(index){setCardsOpen(function(previous){return Object.assign({},previous,{general:true,localModels:false,editIndex:index,editNonce:(previous.editNonce||0)+1});});},local:function(key){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:true,localKey:key});});},closeLocal:function(){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:false,localKey:undefined});});},pick:function(index){pickerRestoreFocus.current=true;setCardsOpen(function(previous){return Object.assign({},previous,{picker:true,pickerIndex:index});});},closePicker:function(restore){pickerRestoreFocus.current=restore!==false;setCardsOpen(function(previous){return Object.assign({},previous,{picker:false,pickerIndex:undefined});});},pickerOpen:cardsOpen.picker===true,pickerIndex:cardsOpen.pickerIndex,localOpen:cardsOpen.localModels===true,localKey:cardsOpen.localKey,editIndex:cardsOpen.editIndex});}
       function toggleCard(id){setCardsOpen(function(previous){var next=Object.assign({},previous);if(next[id]===true)delete next[id];else next[id]=true;return next;});}
       function chevron(opened){return h('svg',{className:'vr-ia-chevron'+(opened?' vr-ia-chevron-open':''),width:14,height:14,viewBox:'0 0 14 14',fill:'none','aria-hidden':'true'},h('path',{d:'M11.8486 5.5L11.4238 5.92383L8.69727 8.65137C8.44157 8.90706 8.21562 9.13382 8.01172 9.29785C7.79912 9.46883 7.55595 9.61756 7.25 9.66602C7.08435 9.69222 6.91565 9.69222 6.75 9.66602C6.44405 9.61756 6.20088 9.46883 5.98828 9.29785C5.78438 9.13382 5.55843 8.90706 5.30273 8.65137L2.57617 5.92383L2.15137 5.5L3 4.65137L3.42383 5.07617L6.15137 7.80273C6.42595 8.07732 6.59876 8.24849 6.74023 8.3623C6.87291 8.46904 6.92272 8.47813 6.9375 8.48047C6.97895 8.48703 7.02105 8.48703 7.0625 8.48047C7.07728 8.47813 7.12709 8.46904 7.25977 8.3623C7.40124 8.24849 7.57405 8.07732 7.84863 7.80273L10.5762 5.07617L11 4.65137L11.8486 5.5Z',fill:'currentColor'}));}
       function pageCard(item){
