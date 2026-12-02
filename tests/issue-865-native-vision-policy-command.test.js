@@ -775,7 +775,9 @@ test('human Vision mutation requires a live continuable child with its own descr
   }
   f.ctx.get = key => services[key]
   await f.call('on')
+  const parentPolicy = f.policies.get(root.id)
   assert.equal((await f.call('off', child)).kind, 'success')
+  assert.equal(f.policies.get(root.id), parentPolicy, 'child controls must never replace the parent policy object')
   assert.equal(f.policies.get(root.id).enabled, true)
   assert.equal(f.policies.get(child.id).enabled, false)
   const store = { get: id => f.policies.get(id) }
