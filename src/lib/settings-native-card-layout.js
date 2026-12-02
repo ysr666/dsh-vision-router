@@ -33,27 +33,24 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         var previous=document.activeElement;
         var stopHostEscape=function(event){
           if(event&&event.key==='Escape'){
-            // The picker is nested inside DSH Settings. Keep Escape scoped to
-            // this top-layer dialog so the Host's outer dialog stays mounted.
+            // Prevent the Host's outer Settings dialog from seeing Escape,
+            // then route cancellation through the picker's own React action.
+            event.preventDefault();
             event.stopPropagation();
             if(typeof event.stopImmediatePropagation==='function')event.stopImmediatePropagation();
+            var cancel=dialog.querySelector('[data-vr-picker-cancel]');
+            if(cancel)cancel.click();
           }
-        };
-        var cancelNative=function(event){
-          event.preventDefault();
-          var cancel=dialog.querySelector('[data-vr-picker-cancel]');
-          if(cancel)cancel.click();
         };
         try{
           if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
           else if(!dialog.open)dialog.setAttribute('open','');
           dialog.addEventListener('keydown',stopHostEscape);
-          dialog.addEventListener('cancel',cancelNative);
           var search=dialog.querySelector('[data-vr-model-search]');
           if(search)search.focus();
         }catch(_){dialog.setAttribute('open','');}
         return function(){
-          try{dialog.removeEventListener('keydown',stopHostEscape);dialog.removeEventListener('cancel',cancelNative);}catch(_){}
+          try{dialog.removeEventListener('keydown',stopHostEscape);}catch(_){}
           try{if(dialog.open&&typeof dialog.close==='function')dialog.close();}catch(_){}
           var shouldRestore=pickerRestoreFocus.current!==false;
           pickerRestoreFocus.current=true;
