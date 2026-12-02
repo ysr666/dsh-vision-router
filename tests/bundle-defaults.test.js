@@ -492,7 +492,7 @@ test('model visibility changes require minimum Host real browser validation', as
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const { classifyHeavyHostImpact } = await import('../scripts/ci-heavy-host-impact.mjs')
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client-host-compat-prelude.js'] }).heavy, true)
-  assert.match(ci, /needs: \[host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
+  assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
   assert.match(source, /Run cold Vision toggle/)
   assert.match(source, /name: real Host \+ Chromium/)
 })
