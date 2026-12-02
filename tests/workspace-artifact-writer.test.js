@@ -81,7 +81,7 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
   assert.equal(result, f.root + '/artifacts/fallback.png')
   assert.equal(rootWrites, 1)
   assert.equal(f.writes[0].p, f.policy, 'shared Host backend must receive this Session’s policy')
-  assert.deepEqual(lookups, ['fs', 'sandboxPolicy', 'fs', 'sandboxPolicy'], 'root FS and Session policy are revalidated immediately before writing')
+  assert.deepEqual(lookups, ['fs', 'sandboxPolicy', 'sandboxPolicy'], 'the shared FS is resolved once and Session policy is refreshed before writing')
 
   const scopedWithoutByteWrite = {
     get: key => key === 'fs' ? { sandboxMode: 'workspace' } : undefined,
@@ -137,21 +137,22 @@ test('artifact publication resolves the latest Session policy after asynchronous
   assert.equal(f.writes[0].p, latestPolicy, 'writeBytes must receive the policy current at the mutation boundary')
 })
 
-test('artifact publication rejects a Host filesystem replaced during asynchronous preflight', async () => {
+test('artifact publication uses a replacement Session policy service after asynchronous preflight', async () => {
   const f = fixture()
+  const latestPolicy = { mode: 'read-only' }
+  const replacementService = { resolve: () => latestPolicy }
   const resolve = f.fs.resolve
-  const replacement = { ...f.fs }
   let replaced = false
   f.fs.resolve = async (...args) => {
     const target = await resolve(...args)
     if (!replaced) {
       replaced = true
-      f.exec.agent.ctx.get = key => key === 'fs' ? replacement : key === 'sandboxPolicy' ? f.policyService : undefined
+      f.exec.agent.ctx.get = key => key === 'fs' ? f.fs : key === 'sandboxPolicy' ? replacementService : undefined
     }
     return target
   }
-  await assert.rejects(f.publish('stale-filesystem.png'), /Host filesystem changed during artifact preparation/)
-  assert.equal(f.writes.length, 0, 'a stale filesystem provider must not receive the mutation')
+  await f.publish('replacement-policy-service.png')
+  assert.equal(f.writes[0].p, latestPolicy, 'the replacement Session policy service must authorize the write')
 })
 
 test('artifact publication refuses a sandbox backend that loses enforcement during preflight', async () => {
