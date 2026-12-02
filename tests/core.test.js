@@ -3608,7 +3608,7 @@ test('channel bridge transport uses resolved pi-ai catalog model facts', () => {
     {
       baseURL: 'https://model.example/v1',
       api: 'openai-completions',
-      apiKeyEnv: 'RAW_KEY_ONLY',
+      apiKeyEnv: 'SILICONFLOW_API_KEY',
     },
   )
   assert.deepEqual(
@@ -4581,4 +4581,21 @@ test('issue #791 followup: listed composite visual model must not dispatch to of
   })) {}
   assert.equal(captured.streamCalls.at(-1).provider, 'deepseek-official',
     'ordinary DeepSeek mirrored models must still use the official delegate')
+})
+
+test('materialized channel profile never inherits endpoint or credential from a superseded row', () => {
+  const old = { baseURL: 'https://old.example/v1', api: 'anthropic-messages', apiKeyEnv: 'OLD_REF' }
+  const active = {
+    provider: 'gateway',
+    baseURL: 'https://active.example/v1',
+    api: 'openai-completions',
+    apiKeyEnv: 'ACTIVE_REF',
+  }
+  assert.deepEqual(resolveChannelBridgeTransport(old, active, 'm'), {
+    baseURL: 'https://active.example/v1',
+    api: 'openai-completions',
+    apiKeyEnv: 'ACTIVE_REF',
+  })
+  assert.equal(resolveChannelBridgeTransport(old, { ...active, apiKeyEnv: undefined }, 'm').apiKeyEnv, undefined)
+  assert.equal(resolveChannelBridgeTransport(old, { provider: 'gateway' }, 'm').baseURL, undefined)
 })

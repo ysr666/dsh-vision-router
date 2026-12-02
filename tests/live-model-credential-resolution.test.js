@@ -240,3 +240,21 @@ test('a partial launchEnvironment service defers instead of reading the ambient 
     await rm(dshHome, { recursive: true, force: true })
   }
 })
+
+test('credential service access errors fail closed even when launch environment has a key', async () => {
+  const { resolveNamedProviderCredential } = await import('../lib/provider-credential-resolution.js')
+  let launchReads = 0
+  const result = await resolveNamedProviderCredential({
+    get(name) {
+      if (name === 'credentials') throw new Error('unavailable')
+      if (name === 'launchEnvironment') {
+        launchReads++
+        return { get: () => ({ value: 'wrong-key' }) }
+      }
+    },
+  }, 'DVR_TEST_ALPHA3_KEY')
+  assert.equal(result.required, true)
+  assert.equal(result.value, undefined)
+  assert.equal(result.source, 'credentials-error')
+  assert.equal(launchReads, 0)
+})
