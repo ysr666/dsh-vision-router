@@ -101,6 +101,7 @@ jobs:
       - name: Prefer official Ubuntu apt mirror
         run: bash dvr/scripts/ci-prefer-ubuntu-archive.sh
       - name: Install Chromium
+        id: chromium
         working-directory: dsh-alpha3
         run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
       - name: Drive actual child GUI and cold controls
@@ -112,6 +113,7 @@ jobs:
           cp ../dvr/scripts/alpha3-child-vision-browser.e2e.ts apps/web/tests/
           pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/alpha3-child-vision-browser.e2e.ts
       - name: Ordinary composer React 19 and dynamic client compatibility
+        if: always() && steps.chromium.outcome == 'success'
         working-directory: dsh-alpha3
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha3
@@ -120,6 +122,12 @@ jobs:
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/alpha3-browser.json
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/alpha3-browser.png
         run: node ../dvr/scripts/alpha-browser-cold-toggle-smoke.mjs
+      - name: Verify dynamic module aliases and loader removal on the real Host
+        if: always() && steps.chromium.outcome == 'success'
+        working-directory: dsh-alpha3
+        env:
+          DSH_SNAPSHOT: replay
+        run: pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/client-package-specifiers.e2e.ts
       - name: Upload GUI evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
