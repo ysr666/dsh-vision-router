@@ -1,0 +1,61 @@
+name: Development validation
+# Opt-in branch lanes, not substitutes for protected PR or release checks.
+# A dev/* branch is intended for iteration before opening a PR.
+on:
+  push:
+    branches:
+      - 'dev/**'
+      - 'review/host/**'
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: Development validation scope (never a release qualification)
+        type: choice
+        options: [quick, host]
+        default: quick
+permissions:
+  contents: read
+concurrency:
+  group: development-validation-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/dev/') }}
+jobs:
+  quick:
+    name: development / full DVR regression
+    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.20.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.9.0'
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - run: pnpm client:check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Resolve runner browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME"
+          echo "PUPPETEER_EXECUTABLE_PATH=$CHROME" >> "$GITHUB_ENV"
+          "$CHROME" --version
+      - name: Real Chromium client interaction
+        run: node --test tests/browser-p1-acceptance.test.js
+      - name: Scope notice
+        run: echo 'Development-only result. Open a PR for all required Host, Node and cross-platform checks.' >> "$GITHUB_STEP_SUMMARY"
+  current-host:
+    name: development / current Host stage
+    if: startsWith(github.ref, 'refs/heads/review/host/') || (startsWith(github.ref, 'refs/heads/dev/') && github.event_name == 'workflow_dispatch' && inputs.tier == 'host')
+    uses: ./.github/workflows/dsh-current-host-gate.yml
+    permissions:
+      contents: read

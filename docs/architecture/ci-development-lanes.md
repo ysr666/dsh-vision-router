@@ -1,0 +1,20 @@
+# Development and qualification lanes
+
+Use this workflow across routing, caching, OCR integration, settings, diagnostics and other feature development. It does not replace the required checks on a PR or the release pipeline.
+
+| Lane | Trigger | Scope |
+| --- | --- | --- |
+| Quick | push to `dev/**` | build, generated-client check, typecheck, lint, complete DVR regression, real Chromium client interaction, Node 24.9 |
+| Stage | push exact candidate to a new `review/host/**` branch | quick plus existing current exact-source Host qualification |
+| Final | open/update PR | existing protected CI and all required applicable Host / platform checks |
+| Release | existing authorized release process | unchanged |
+
+Example: develop on `dev/<topic>`, batch changes, inspect quick results; once ready, stage the exact candidate on `review/host/<topic>-<sha>` or open the normal PR. Avoid keeping a PR open against the actively edited dev branch if the goal is to avoid duplicate runs. Do not treat a stage run as final release evidence. Use manual dispatch only where the workflow is available on the default branch; the push triggers work on the candidate branch itself.
+
+## Initial audit and safety
+
+- Core CI already has a trusted-base heavy-Host impact classifier and explicit fail-closed required contract checks. Those checks, names, Node versions and three exact Host qualification lanes remain unchanged.
+- The original complete test script invoked `tests/release-package-content-identity.test.js` twice, directly and through `test:regression-closure`. Keep the closure's copy; all 234 unique test files remain in the combined suite as of the audited main commit.
+- Exact Host gates dominate latency; recent UI run 46841886028 measured about 69s for DVR regression/Chromium, 5–8 minutes Web/Windows, and 17m33s macOS plus queueing. These are observations, not future runtime guarantees.
+- Do not add a shared writable Host build cache to the gates that deliberately prohibit it (see ci-risk-posture.md). Any future build reuse must be reviewed separately, keyed by immutable Host source, OS/arch, toolchain and lockfile, isolated from untrusted PRs, and verified against a clean build. Do not change release or branch-protection policy to gain speed.
+- No dependency or runtime changes. No changes to existing scheduled canaries, native OCR audit or publishing authorization.
