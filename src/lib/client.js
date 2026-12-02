@@ -167,11 +167,11 @@ openLogFolder,
       quickStartLive: '只想更换识图模型？直接修改下面的「识图模型」，不会影响当前聊天模型。',
       quickStartGuide: '重新查看新手引导',
       onboardingStep1Title: "让你的 AI 更好地看图",
-      onboardingStep1Body: "无需换聊天模型。纯文本模型获得识图能力；原生视觉模型获得 OCR、定位、裁剪等额外工具。",
+      onboardingStep1Body: "无需换聊天模型。获得识图、OCR、定位与裁剪能力。",
       onboardingStep2Title: "选择识图方式",
-      onboardingStep2Body: "按需识图减少额外请求；深度识图（1+x）先整体观察再深入查证，可能增加耗时与用量。",
-      onboardingStep3Title: "选择视觉服务与数据流向",
-      onboardingStep3Body: "免费云端、DSH 模型和本地模型可以共存。云端会上传图片、裁剪和提示词；敏感材料请先确认仅本地视觉已生效，结果文字仍可能出网。",
+      onboardingStep2Body: "深度识图（1+x）可能增加耗时与用量。",
+      onboardingStep3Title: "选择识图服务",
+      onboardingStep3Body: "仅选择上手方式，不修改配置。云端上传图片、裁剪及提示词；仅本地视觉仍可能向聊天模型发送结果文字。",
       onboardingGuide: '直接体验识图',
       onboardingSetup: '配置自己的模型',
       onboardingBack: '上一步',
@@ -180,7 +180,7 @@ openLogFolder,
       onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
       onboardingVisual4: '上传图片，提出你的问题…|＋|👁 识图|当前模型|↑',
       onboardingStep4Title: "开始第一次识图",
-      onboardingStep4Body: "开启「👁 识图」，上传非敏感图片并提问。智能选择默认开启，能力测评可选。",
+      onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
       onboardingLater: '暂不需要',
       onboardingClose: '关闭',
       guideStep1Title: '第 1 步 · 选择聊天模型',
@@ -195,7 +195,7 @@ openLogFolder,
       guideChainBody: "可保留免费服务，也可配置自己的模型或连接本地模型。保存修改后继续；测评可选。",
       guideDone: '完成引导',
       guideTryTitle: '试着识图',
-      guideTryBody: '回到聊天，点击输入框旁的「识图」，上传一张不含隐私的图片，再问一个与图片有关的问题。你可以现在试试，也可以稍后再用。引导不会替你发送图片或消息。',
+      guideTryBody: '开启识图，上传非敏感图片并提问。引导不会自动发送消息。',
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
       remoteSettingsDisabledTitle: '远程设置未启用',
@@ -461,11 +461,11 @@ openLogFolder,
       quickStartLive: 'To change only image understanding, edit “Vision model” below. Your current chat model will not change.',
       quickStartGuide: 'Show beginner guide again',
       onboardingStep1Title: "Help your AI see better",
-      onboardingStep1Body: "Keep your chat model. Text-only models gain vision; native vision models gain OCR, locating and cropping tools.",
+      onboardingStep1Body: "Keep your chat model. Add vision, OCR, locating and cropping.",
       onboardingStep2Title: "Choose how to inspect images",
-      onboardingStep2Body: "On-demand vision calls tools when needed. Deep vision (1+x) sees the whole image, then investigates details; it may add time and usage.",
+      onboardingStep2Body: "Deep vision (1+x) may add time and usage.",
       onboardingStep3Title: "Choose vision services and privacy",
-      onboardingStep3Body: "Free cloud, DSH and local models can coexist. Cloud vision uploads images, crops and prompts. For sensitive material verify Local-only vision is active; result text may still reach the cloud.",
+      onboardingStep3Body: "Choose a starting path, not settings. Cloud vision uploads images, crops and prompts. Local-only result text may still reach the chat model.",
       onboardingGuide: 'Try vision now',
       onboardingSetup: 'Set up my models',
       onboardingBack: 'Back',
@@ -474,7 +474,7 @@ openLogFolder,
       onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
       onboardingVisual4: 'Attach an image and ask…|＋|👁 Vision|Current model|↑',
       onboardingStep4Title: "Try your first image",
-      onboardingStep4Body: "Enable “👁 Vision”, attach a non-sensitive image and ask. Smart selection is on by default; capability testing is optional.",
+      onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
       onboardingLater: 'Skip for now',
       onboardingClose: 'Close',
       guideStep1Title: 'Step 1 · Choose your chat model',
@@ -489,7 +489,7 @@ openLogFolder,
       guideChainBody: "Keep free vision or add your own DSH or local models. Save changes before continuing; testing is optional.",
       guideDone: 'Finish guide',
       guideTryTitle: 'Try vision',
-      guideTryBody: 'In chat, enable Vision beside the composer, attach a non-sensitive image and ask a question about it. Try now or later. The guide never sends images or messages for you.',
+      guideTryBody: 'Enable Vision, attach a non-sensitive image and ask. The guide never sends a message.',
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
       remoteSettingsDisabledTitle: 'Remote settings are disabled',
@@ -2091,7 +2091,7 @@ openLogFolder,
     }
     function guideTarget(step, phase) {
       if (step === 'step1') return guideHostUi.chatModelTarget()
-      if (step === 'step3') return guideFindFirstUsable(['[data-vision-router-mode-toggle="true"]']) || guideHostUi.chatModelTarget()
+      if (step === 'step3') return guideFindFirstUsable(['[data-vision-router-mode-toggle="true"]'])
       if (phase === 'nav') return guideHostUi.visionRouterNav()
       if (phase === 'menu') return guideHostUi.settingsMenuItem()
       return guideHostUi.settingsLauncher()
@@ -2244,11 +2244,11 @@ openLogFolder,
         prompt.style.right = step === 'step1' ? 'auto' : margin + 'px'
         prompt.style.top = 'auto'
         prompt.style.bottom = margin + 'px'
-        if (arrow) arrow.classList.add(step === 'step1' ? 'vr-guide-arrow-corner-se' : 'vr-guide-arrow-corner-sw')
+        if (arrow && step !== 'step3') arrow.classList.add(step === 'step1' ? 'vr-guide-arrow-corner-se' : 'vr-guide-arrow-corner-sw')
         return
       }
       // The bottom-left Settings launcher reads best with the prompt above it.
-      const prefer = phase === 'launcher' ? ['top', 'right', 'bottom', 'left'] : ['right', 'top', 'bottom', 'left']
+      const prefer = phase === 'launcher' || step === 'step3' ? ['top', 'right', 'bottom', 'left'] : ['right', 'top', 'bottom', 'left']
       const clampX = (value) => Math.min(Math.max(value, margin), Math.max(margin, vw - pw - margin))
       const clampY = (value) => Math.min(Math.max(value, margin), Math.max(margin, vh - ph - margin))
       // Keep a small halo around the target clear so the prompt never sits
@@ -2515,7 +2515,7 @@ openLogFolder,
 
       const body = document.createElement('p')
       body.className = 'vr-onboarding-text'
-      let page = 1
+      let page = 1, service = 0
 
       const steps = document.createElement('div')
       steps.className = 'vr-onboarding-steps'
@@ -2543,6 +2543,7 @@ openLogFolder,
       primary.textContent = t('onboardingGuide')
       primary.addEventListener('click', () => {
         dismissOnboarding(false)
+        if (service) return startVisionSettingsGuide(t)
         dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
         if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
       })
@@ -2552,7 +2553,9 @@ openLogFolder,
       setup.textContent = t('onboardingSetup')
       setup.addEventListener('click', () => {
         dismissOnboarding(false)
-        startVisionSettingsGuide(t)
+        if (!service) return startVisionSettingsGuide(t)
+        dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
+        if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
       })
       const back = document.createElement('button')
       const next = document.createElement('button')
@@ -2565,11 +2568,16 @@ openLogFolder,
         dialog.setAttribute('data-vr-onboarding-page', String(page))
         title.textContent = t('onboardingStep' + page + 'Title')
         body.textContent = t('onboardingStep' + page + 'Body')
-        steps.replaceChildren(...t('onboardingVisual' + page).split('|').map(label => {
+        steps.replaceChildren(...t('onboardingVisual' + page).split('|').map((label,i) => {
           const tile = document.createElement('div')
-          tile.textContent = label
-          return tile
+          if (page!==3) { tile.textContent=label; return tile }
+          const b=document.createElement('button')
+          b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',String(service===i))
+          b.addEventListener('click',()=>{service=i; for(const el of steps.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b))})
+          tile.append(b); return tile
         }))
+        primary.textContent=t(service?'onboardingSetup':'onboardingGuide')
+        setup.textContent=t(service?'onboardingGuide':'onboardingSetup')
         progress.textContent = page + ' / 4'
         actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [setup, primary]))
         if (focus) title.focus()
