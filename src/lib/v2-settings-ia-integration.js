@@ -236,7 +236,23 @@ export const V2_SETTINGS_IA_CLIENT = String.raw`(function(){
       schedule();
     },true);
     if(typeof MutationObserver==='function'&&document.documentElement){
-      var observer=new MutationObserver(schedule);
+      // Ignore chat updates, wallpaper and unrelated Host settings churn.
+      // Detect insertion/removal of an actual DVR subtree as well as updates
+      // inside the routing panel. Do not treat our own text edits as triggers.
+      function elementOf(node){return node&&node.nodeType===1?node:node&&node.parentElement;}
+      function containsDvr(node){return node&&node.nodeType===1&&((node.matches&&node.matches(ROOT+','+CHAIN+','+PANEL))||(node.querySelector&&node.querySelector(ROOT+','+CHAIN+','+PANEL)));}
+      var observer=new MutationObserver(function(records){
+        for(var i=0;i<records.length;i++){
+          var record=records[i],target=elementOf(record.target);
+          if(record.type==='attributes'){
+            if(target&&target.closest&&target.closest(ROOT)){schedule();return;}
+            continue;
+          }
+          var nodes=Array.prototype.slice.call(record.addedNodes||[]).concat(Array.prototype.slice.call(record.removedNodes||[]));
+          if(nodes.some(containsDvr)){schedule();return;}
+          if(target&&target.closest&&target.closest(ROOT)&&!target.closest(PANEL)&&nodes.some(function(node){return node&&node.nodeType===1;})){schedule();return;}
+        }
+      });
       observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-vr-dirty','data-vr-routing-mode','data-active','disabled']});
     }
     schedule();
