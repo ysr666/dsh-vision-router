@@ -726,7 +726,10 @@ function createNativeVisionClientBridge(scope, child = false) {
     getSnapshot() { return snapshot },
   }
   let remote, typert
-  try { remote = scope.get?.('remote'); typert = scope.get?.('typert') } catch {}
+  try {
+    if (child && typeof scope.get?.('remote.subagents')?.selectModelByUser !== 'function') return bridge
+    remote = scope.get?.('remote'); typert = scope.get?.('typert')
+  } catch {}
   if (typeof remote?.$mount !== 'function' || !typert ||
       typeof scope.inject !== 'function' || typeof scope.effect !== 'function') return bridge
   publish({ kind: 'waiting' })
@@ -758,7 +761,7 @@ function createNativeVisionClientBridge(scope, child = false) {
   })
   return bridge
 }
-function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000] } = {}) {
+function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], allowLegacyFallback = true } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
@@ -836,7 +839,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
         // permanently label it legacy on the first racing lookup. Probe only
         // a bounded number of READs (no SRC call, no model mutation), then
         // report legacy compatibility if the endpoint truly stays absent.
-        const tentativeLegacy = !seen && reason === 'gateway/invocation-unavailable'
+        const tentativeLegacy = allowLegacyFallback && !seen && reason === 'gateway/invocation-unavailable'
         if (tentativeLegacy && attempt >= Math.min(3, retryDelays.length)) {
           latest = undefined
           update({ kind: 'legacy', reason })
@@ -1859,12 +1862,12 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
             if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          });
+          }, { allowLegacyFallback: !props.confirmedSubagent });
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
-        }, [nativeMount, props.sessionId, props.available, props.session && props.session.removed,
+        }, [nativeMount, props.sessionId, props.available, props.confirmedSubagent, props.session && props.session.removed,
           directory, nativeProvider, nativeModel]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
