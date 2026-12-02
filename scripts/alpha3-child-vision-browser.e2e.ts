@@ -60,6 +60,11 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     parent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'parent fixture' }] }))
     await parent.whenIdle()
     const parentToggle = page.locator('[data-vision-router-mode-toggle="true"]').first()
+    await parentToggle.waitFor({ timeout: 30000 })
+    const bootEntries = await page.evaluate(() => (window as any).__DSH_BOOT__?.entries ?? [])
+    for (const name of ['ui-slots', 'ui-primitives', 'ui-dockkit']) {
+      expect(bootEntries.some((entry: any) => entry.name === '@deepseek-ai/dsh-client-' + name && entry.immediately === true)).toBe(true)
+    }
     await expect.poll(() => parentToggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('false')
     const label = 'DVR interactive child'
     const childRun = await scaffold.ctx.subagents.startActivation({
@@ -79,8 +84,14 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     await expect.poll(() => toggle.getAttribute('data-native-vision-state'), { timeout: 20000 }).toBe('native')
     await expect.poll(() => toggle.getAttribute('aria-pressed')).toBe('false')
     await expect.poll(() => toggle.getAttribute('aria-disabled')).not.toBe('true')
+    const beforeSize = await toggle.boundingBox()
+    expect(beforeSize?.height).toBe(28)
+    expect(await page.locator('style[data-plugin-css="dsh-vision-router/mode-toggle"]').count()).toBe(1)
     await toggle.click()
     await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
+    const afterSize = await toggle.boundingBox()
+    expect(afterSize?.height).toBe(28)
+    expect(Math.abs((afterSize?.width ?? 0) - (beforeSize?.width ?? 0))).toBeLessThanOrEqual(1)
     expect(scaffold.ctx.agents.get(id)).toBeUndefined()
     expect(requests.length).toBe(before)
     await page.reload({ waitUntil: 'load' })
@@ -123,6 +134,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     expect(calls).toContain('/api/subagents/selectModelByUser')
     expect(calls).not.toContain('/api/session/selectModel')
     expect(tripwire.pageErrors).toEqual([])
+    expect(tripwire.warnings.filter(message => /getSnapshot.*cached|React.*(?:error|invalid|deprecated)|Invalid hook call|element\.ref/i.test(String(message)))).toEqual([])
     await saveFailureShot(page, 'dvr-alpha3-child-vision-success')
     console.log(JSON.stringify({ scenario: 'real Chromium child controls on React 19 Host',
       coldPointer: true, reloadPersisted: true, nativeModelPicker: true, resumedVision: true, coldKeyboard: true }))
