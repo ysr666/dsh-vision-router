@@ -41,18 +41,23 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
   const calls: string[] = []
   page.on('request', request => calls.push(new URL(request.url()).pathname))
   const tripwire = watchConsole(page)
-  try {
-    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    // Dismiss the shipped first-run modal through its actual UI, never force
-    // clicks through the backdrop or modify the application's DOM.
+  const dismissFirstRunOverlays = async () => {
+    // Every real reload may mount the first-run surface again in a fresh
+    // browser context. Dismiss it through its shipped controls, never by
+    // forcing clicks through the backdrop or editing the application DOM.
     const onboarding = page.locator('.vr-onboarding-backdrop')
-    await onboarding.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
-    if (await onboarding.isVisible()) {
+    if (await onboarding.isVisible().catch(() => false)) {
       await onboarding.locator('.vr-onboarding-secondary').click()
       await onboarding.waitFor({ state: 'hidden', timeout: 15000 })
     }
     const welcome = page.getByRole('dialog', { name: /^(?:Internal Testing Notice|Preview Notice)$/ }).first()
-    if (await welcome.isVisible()) await welcome.getByRole('button', { name: 'Continue', exact: true }).click()
+    if (await welcome.isVisible().catch(() => false)) {
+      await welcome.getByRole('button', { name: 'Continue', exact: true }).click()
+    }
+  }
+  try {
+    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await dismissFirstRunOverlays()
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     const parent = scaffold.ctx.agents.list().find(agent => agent.session.header.origin !== 'subagent')
     if (!parent) throw Error('workspace did not create parent')
@@ -80,6 +85,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     const childBefore = childRequests().length
     expect(childBefore).toBeGreaterThan(0)
     await page.reload({ waitUntil: 'load' })
+    await dismissFirstRunOverlays()
     const panel = await showSessionPanel(page)
     await panel.locator('[data-session-panel-section="subagents"]').getByRole('treeitem', { name: new RegExp(label) }).getByText(label, { exact: true }).click()
     await dismissSessionPanel(page)
@@ -99,6 +105,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     expect(scaffold.ctx.agents.get(id)).toBeUndefined()
     expect(requests.length).toBe(before)
     await page.reload({ waitUntil: 'load' })
+    await dismissFirstRunOverlays()
     await toggle.waitFor({ timeout: 30000 })
     await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
     // The ordinary Host model-picker seat uses subagents.selectModelByUser.
