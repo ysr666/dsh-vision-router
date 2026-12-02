@@ -162,7 +162,7 @@ export function createChildVisionControl(ctx, store, options) {
             intents.get(id) !== intent || signal?.aborted || !store.durable ||
             (request.enabled && options.toolEnabled?.() === false)) return false
         const saved = await store.set(id, userSessionVisionPolicy(request.enabled))
-        return store.durable === true && saved?.source === 'user' && saved.enabled === request.enabled
+        return store.durable === true && saved?.source === 'user' && saved.enabled === request.enabled && intents.get(id) === intent
       })
       mutationTails.set(id, committed)
       const applied = await committed
