@@ -111,3 +111,7 @@ The maintainer approved the rendered dark settings mockup in chat: strategy card
 ## Approved mockup finishing and real-host acceptance gate
 
 Add the title and bottom disclosure SVG icons, compact the three lower disclosure rows, expose the Local-only control as a labeled switch, and use the actual settings pane width for responsive model-table layout. The existing host configuration-file control remains host-owned. Repair stale string-based assertions while preserving guide and proxy semantics. Real-host captures now also record section ordering, model table containment, responsive header presence, and guide choice counts. No screenshot fidelity or CI success is claimed until artifacts are available.
+
+## Actual macOS screenshot review at 8b57d6e
+
+The real Desktop dark Home/model screenshots showed the new table and separate privacy section, but the add button and switches inherited the white Host brand token, and an outside-benchmark-pool status occupied six lines. Use a legible blue action accent, a compact no-capability-data label with the complete explanation retained, and suppress redundant healthy status on the home page. Keep warning states visible. The screenshot was from the preceding commit, not the latest head. The Host's fixed-height Settings dialog remains scrollable; the approved artwork is a larger viewport reference.

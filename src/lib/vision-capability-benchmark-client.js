@@ -175,7 +175,8 @@ export const CAPABILITY_BENCHMARK_CLIENT = String.raw`(function(){
     if(!candidate){
       setProgress(control,0,0);
       setData(control,'candidateKey',undefined);setData(control,'cloudCostWarning',undefined);
-      setStatus(control,text('当前选择尚未进入Auto测评候选池；测试识图仍可直接验证当前模型','This selection is not in the Auto benchmark pool yet; Test vision can still verify the exact model'));
+      var outsidePool=text('当前选择尚未进入Auto测评候选池；测试识图仍可直接验证当前模型','This selection is not in the Auto benchmark pool yet; Test vision can still verify the exact model');
+      setStatus(control,row.matches&&row.matches(HOME_SELECTOR)?text('暂无能力数据','No capability data'):outsidePool,outsidePool);
       setPrimary(control,text('测评','Benchmark'),'menu',false);return;
     }
     setData(control,'candidateKey',candidate.key||'');
