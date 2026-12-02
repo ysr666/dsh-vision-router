@@ -97,6 +97,19 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
     'a policy-aware Host with no filesystem provider cannot be bypassed with Node fs',
   )
 
+  const unconfinedWithPolicy = {
+    get(key) {
+      if (key === 'fs') return { ...f.fs, sandboxMode: undefined }
+      if (key === 'sandboxPolicy') return { resolve: () => f.policy }
+      return undefined
+    },
+  }
+  await assert.rejects(
+    publishWorkspaceArtifact(unconfinedWithPolicy, noScopedExec, f.root, 'artifacts', 'policy-bypass.png', Buffer.from('x')),
+    /does not enforce the available sandbox policy/,
+    'a plain filesystem must not silently ignore a mounted sandbox policy',
+  )
+
   const scopedPolicyOnly = { get: key => key === 'sandboxPolicy' ? { resolve: () => f.policy } : undefined }
   const noPolicyRoot = { get: () => undefined }
   const scopedPolicyExec = { agent: { ctx: scopedPolicyOnly, session: { header: { cwd: f.root } } } }
