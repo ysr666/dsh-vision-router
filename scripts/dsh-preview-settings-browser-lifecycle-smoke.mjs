@@ -274,6 +274,52 @@ try {
   assert.equal(await root.getAttribute('data-vr-dirty'), '0')
   assert.equal(await root.getAttribute('data-vr-invalid'), '0')
 
+  // Exercise the actual per-card Save path, not just the Host config schema.
+  // A new field must belong to the General card's save allowlist.
+  async function defaultVisionControls(root) {
+    const card = root.locator('li.vr-ia-plugin-card').filter({
+      has: page.locator('.vr-ia-plugin-card-name').filter({ hasText: /^General$/ }),
+    })
+    const header = card.locator('button.vr-ia-plugin-card-header')
+    await header.waitFor({ state: 'visible', timeout: 15_000 })
+    if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
+    const row = card.locator('.vr-ia-toggle-row').filter({ hasText: 'Vision on by default for new native-image sessions' })
+    await row.waitFor({ state: 'visible', timeout: 15_000 })
+    assert.equal(await row.count(), 1)
+    return { card, checkbox: row.locator('input[type="checkbox"]') }
+  }
+
+  stage = 'default-vision-setting-enable'
+  let general = await defaultVisionControls(root)
+  assert.equal(await general.checkbox.isChecked(), false, 'default Vision must be opt-in')
+  await general.checkbox.check()
+  assert.equal(await root.getAttribute('data-vr-dirty'), '1')
+  let generalSave = general.card.locator('button.vr-ia-save')
+  assert.equal(await generalSave.isEnabled(), true, 'General Save must own visionOnByDefault')
+  await generalSave.click()
+  await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0', undefined, { timeout: 15_000 })
+
+  stage = 'default-vision-setting-readback'
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await dismissFirstRunOverlays(page)
+  ;({ dialog, root } = await openVisionRouterSettings(page))
+  general = await defaultVisionControls(root)
+  assert.equal(await general.checkbox.isChecked(), true, 'saved default Vision must survive browser reload')
+  await general.checkbox.uncheck()
+  generalSave = general.card.locator('button.vr-ia-save')
+  assert.equal(await generalSave.isEnabled(), true)
+  await generalSave.click()
+  await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0', undefined, { timeout: 15_000 })
+
+  stage = 'default-vision-setting-disabled-readback'
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await dismissFirstRunOverlays(page)
+  ;({ dialog, root } = await openVisionRouterSettings(page))
+  general = await defaultVisionControls(root)
+  assert.equal(await general.checkbox.isChecked(), false, 'disabled default Vision must also persist')
+
   const pageErrors = diagnostics.filter((line) => line.startsWith('pageerror:'))
   assert.deepEqual(pageErrors, [], `Settings lifecycle emitted browser page errors:\n${pageErrors.join('\n')}`)
   const localSettingsGets = diagnostics.filter((line) => line.startsWith('settings request: GET '))
@@ -289,6 +335,7 @@ try {
     dsh: expectedDshVersion,
     settingsSection: 'vision-router',
     structuredVisionBootstrap: true,
+    defaultVisionSettingEnabledAndDisabledReadback: true,
     visionDepth: 'fast',
     reloaded: true,
     localSettingsGets: localSettingsGets.length,
