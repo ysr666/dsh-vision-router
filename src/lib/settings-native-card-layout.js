@@ -326,13 +326,16 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:center;appearance:none;font:inherit;color:inherit;cursor:pointer;padding:12px 6px;width:100%;min-height:110px;border:1px solid var(--vr-solid-line);border-radius:12px;background:var(--vr-solid-subtle)}
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button[aria-pressed="true"]{border-color:var(--vr-ux-accent);box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button:focus-visible{outline:2px solid var(--vr-ux-accent);outline-offset:2px}
-.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{grid-template-columns:auto minmax(0,1fr) auto auto auto;background:var(--vr-solid-subtle);border-color:var(--vr-solid-line);gap:7px}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto;background:var(--vr-solid-subtle);border-color:var(--vr-solid-line);gap:7px}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{min-height:0;padding:6px;border:0;background:none;display:flex;white-space:nowrap;font-weight:500}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:first-child{grid-column:1/-1;justify-content:flex-start;align-items:flex-start;min-height:64px;white-space:normal;padding:8px;color:var(--vr-solid-muted)}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(2){grid-column:1}
-.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3){grid-column:3;border:1px solid var(--vr-ux-accent);color:var(--vr-solid-text);background:var(--vr-solid-panel)}
-.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){grid-column:4}
-.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{grid-column:5;background:var(--vr-solid-text);color:var(--vr-solid-panel);width:26px;height:26px;box-sizing:border-box;border-radius:50%}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3){grid-column:2;color:var(--vr-solid-muted)}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){grid-column:4;border:1px solid var(--vr-ux-accent);color:var(--vr-solid-text);background:var(--vr-solid-panel)}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(5){grid-column:5}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6){grid-column:6;font-size:0;padding:4px}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6):before{content:"";display:block;width:16px;height:16px;background:var(--vr-solid-muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6'/%3E%3C/svg%3E") center/contain no-repeat}
+.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{grid-column:7;background:var(--vr-solid-text);color:var(--vr-solid-panel);width:26px;height:26px;box-sizing:border-box;border-radius:50%}
 .vr-onboarding-actions .vr-onboarding-secondary{border:0;padding:8px 10px;color:var(--vr-solid-muted)}
 .vr-onboarding-actions .vr-onboarding-primary,.vr-onboarding-actions .vr-onboarding-next,.vr-guide-prompt .vr-btn-save,.vr-settings-ia-root .vr-ia-save{background:var(--vr-solid-text);color:var(--vr-solid-panel);border:0}
 .vr-guide-prompt{border-radius:14px;padding:16px;transition:none}
@@ -350,9 +353,13 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-ia-mode-help .vr-ia-mode-tooltip{display:none;top:auto;bottom:calc(100% + 6px);pointer-events:none}
 .vr-ia-mode-help:hover .vr-ia-mode-tooltip,.vr-ia-mode-help:focus-within .vr-ia-mode-tooltip{display:block}
 .vr-ia-mode-option:focus-within{outline:none}.vr-ia-mode-option:has(input:focus-visible){outline:2px solid var(--vr-ux-accent);outline-offset:2px}
+/* The native card UI already mounts collapsed editors lazily. Avoid the
+   legacy offscreen-paint heuristic in this surface: its estimated intrinsic
+   height can shift when a field enters the viewport in Electron. */
+.vr-settings-ia-root .vr-field,.vr-settings-ia-root .vr-group{content-visibility:visible;contain-intrinsic-size:none}
 .vr-ia-plugin-card{transition:none}.vr-ia-mode-option{border-radius:10px}.vr-ia-mode-selected{border-color:var(--vr-ux-accent);box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
 
-@media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
+@media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{gap:3px;padding:6px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{padding:3px;font-size:10px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6){font-size:0}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3){border:0}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
 @media (max-width:760px){.vr-ia-page-head{align-items:stretch;flex-direction:column}.vr-ia-guide-button{align-self:flex-start}.vr-ia-subgrid{grid-template-columns:1fr}.vr-ia-card-footer{align-items:flex-start;flex-direction:column}.vr-ia-save-actions{width:100%;justify-content:flex-end}}
 `
 
