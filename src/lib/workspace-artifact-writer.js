@@ -125,6 +125,9 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   if (currentSandboxPolicy !== sandboxPolicy) {
     throw Error('vision-router: Session sandbox policy changed during artifact preparation')
   }
+  if (fs.sandboxMode === undefined && currentSandboxPolicy !== undefined) {
+    throw Error('vision-router: Host filesystem does not enforce the available sandbox policy')
+  }
   const policy = policyOf(fs, exec, currentSandboxPolicy)
   const expected = existing ? { kind: 'replaceIfVersion', version: existing.version } : { kind: 'createIfAbsent' }
   const bytes = typeof data === 'string' ? Buffer.from(data) : new Uint8Array(data)
