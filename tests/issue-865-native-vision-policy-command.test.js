@@ -996,5 +996,5 @@ test('cold child read tolerates a durable policy store without a hydration metho
   assert.equal(state.enabled, false)
   assert.equal(state.requestedEnabled, false)
   assert.equal(f.policies.size, 0)
-  assert.equal(f.ctx.agents?.get?.(id), undefined, 'reading a cold child never activates it')
+  assert.equal(services.agents.get(id), undefined, 'reading a cold child never activates it')
 })
