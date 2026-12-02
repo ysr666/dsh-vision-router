@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { publishWorkspaceArtifact } from './workspace-artifact-writer.js'
+import { publishWorkspaceArtifact, workspaceFilesystemOf } from './workspace-artifact-writer.js'
 import {
   createGroundingFrame,
   groundingFrameBoxToSource,
@@ -59,12 +59,14 @@ async function readSourceBytes(ctx, core, sessionVisionIndex, exec, image) {
     return Buffer.from(stored.data)
   }
 
-  const fs = contextService(ctx, 'fs')
+  const { fs } = workspaceFilesystemOf(ctx, exec)
   if (!fs || typeof fs.resolve !== 'function' || typeof fs.readBytes !== 'function') {
     throw new Error('vision-router: the fs service is not available')
   }
-  const target = await fs.resolve(source)
-  return Buffer.from(await fs.readBytes(target, undefined, 20 * 1024 * 1024))
+  const target = typeof fs.writeBytes === 'function'
+    ? await fs.resolve(source, { cwd: exec?.agent?.session?.header?.cwd, signal: exec?.signal })
+    : await fs.resolve(source)
+  return Buffer.from(await fs.readBytes(target, exec?.signal, 20 * 1024 * 1024))
 }
 
 async function buildGroundingFrame(bytes) {
