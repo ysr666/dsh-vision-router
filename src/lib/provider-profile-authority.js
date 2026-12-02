@@ -68,13 +68,17 @@ export function isMaterializedProviderProfile(profile, provider) {
 }
 
 export function providerProfilePair(ctx, provider, llm = ctx?.llm) {
-  const resolvedProfile = readRegisteredProviderProfile(llm, provider)
-  // With the live registry available, a missing/hidden private profile is
-  // not permission to resurrect an obsolete settings or editor route.
+  let registration
+  try { registration = llm?.registration?.(provider) } catch { /* unavailable route */ }
+  let resolvedProfile
+  try { resolvedProfile = registration?.adapter?.config?.profiles?.()?.get?.(provider) } catch {}
+  // A registry can expose a legacy adapter without private profile access.
+  // Distinguish that case from a withdrawn route and a deliberate bridge denial.
   const registryAvailable = typeof llm?.listProviders === 'function' &&
     typeof llm?.registration === 'function'
   if (isMaterializedProviderProfile(resolvedProfile, provider) ||
-      (registryAvailable && resolvedProfile === undefined)) {
+      registration?.[Symbol.for('dsh-vision-router.private-transport-denied')] === true ||
+      (registryAvailable && !registration)) {
     return { rawProfile: undefined, resolvedProfile }
   }
   const rawProfile = legacyPiProfilesState(ctx).providers[provider]
