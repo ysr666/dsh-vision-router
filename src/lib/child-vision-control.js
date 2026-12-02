@@ -116,7 +116,7 @@ export function createChildVisionControl(ctx, store, options) {
     if (resolved.view) return resolved.view
     try {
       if (!store.durable) return unavailable('policy-store-unavailable')
-      if (store.get(id) === undefined) await store.hydrate(id)
+      if (store.get(id) === undefined && typeof store.hydrate === 'function') await store.hydrate(id)
       const policy = sessionVisionPolicyForAuthority(store, id)
       if (policy === UNVERIFIED_SESSION_VISION_POLICY) return unavailable('policy-read-failed')
       const fresh = await coldTarget(ctx, id, signal)
@@ -161,8 +161,8 @@ export function createChildVisionControl(ctx, store, options) {
             registeredControlAdapter(ctx, fresh.route.provider) !== resolved.adapter ||
             intents.get(id) !== intent || signal?.aborted || !store.durable ||
             (request.enabled && options.toolEnabled?.() === false)) return false
-        await store.set(id, userSessionVisionPolicy(request.enabled))
-        return store.durable === true
+        const saved = await store.set(id, userSessionVisionPolicy(request.enabled))
+        return store.durable === true && saved?.source === 'user' && saved.enabled === request.enabled
       })
       mutationTails.set(id, committed)
       const applied = await committed
