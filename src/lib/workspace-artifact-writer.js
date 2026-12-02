@@ -111,13 +111,21 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   const signal = combineSignals(currentVisionTurnBudgetSignal(), exec?.signal)
   const cwd = exec?.agent?.session?.header?.cwd
   if (typeof cwd !== 'string' || !cwd) throw Error('vision-router: workspace artifacts require a Session workspace')
-  const policy = policyOf(fs, exec, sandboxPolicy)
   const baseParts = components(normalizeArtifactsDir(artifactsDir))
   const run = currentVisionTurnBudget()?.artifactRunId
   const runId = persistent ? ARTIFACT_HANDOFF_RUN_ID : isManagedArtifactRunName(run) ? run : undefined
   const parts = [...baseParts, ...(runId ? [ARTIFACT_RUNS_DIR, runId] : []), ...components(relativePath)]
   const { target, existing } = await prepareTarget(fs, cwd, baseParts, parts, signal)
   checkAbort(signal)
+  // The path walk is asynchronous. Recheck the provider and Session policy at
+  // the mutation boundary so a mid-preflight authority change cannot reuse an
+  // obsolete policy snapshot.
+  if (get(scope, 'fs') !== fs) throw Error('vision-router: Host filesystem changed during artifact preparation')
+  const currentSandboxPolicy = get(scope, 'sandboxPolicy') ?? get(scopedContext, 'sandboxPolicy')
+  if (currentSandboxPolicy !== sandboxPolicy) {
+    throw Error('vision-router: Session sandbox policy changed during artifact preparation')
+  }
+  const policy = policyOf(fs, exec, currentSandboxPolicy)
   const expected = existing ? { kind: 'replaceIfVersion', version: existing.version } : { kind: 'createIfAbsent' }
   const bytes = typeof data === 'string' ? Buffer.from(data) : new Uint8Array(data)
   const outcome = await fs.writeBytes(target, bytes, expected, signal, policy)
