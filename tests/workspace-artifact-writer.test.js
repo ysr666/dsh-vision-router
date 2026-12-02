@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { publishWorkspaceArtifact } from '../lib/workspace-artifact-writer.js'
+
+function fixture() {
+  const root = '/remote/session'
+  const writes = [], deletes = [], files = new Map()
+  const policy = { mode: 'workspace' }
+  const fs = {
+    sandboxMode: 'workspace',
+    resolve: async (p, { cwd }) => ({ targetKey: path.posix.resolve(cwd, p) }),
+    contains: (a,b) => b.targetKey === a.targetKey || b.targetKey.startsWith(a.targetKey + '/'),
+    lstat: async (p, { cwd }) => files.get(path.posix.resolve(cwd,p)),
+    stat: async t => t.targetKey === root ? { type:'directory' } : files.get(t.targetKey),
+    processPath: t => t.targetKey,
+    async writeBytes(t, bytes, expected, signal, p) {
+      writes.push({t,bytes,expected,signal,p})
+      files.set(t.targetKey, { type:'file',version:'v'+writes.length })
+      return {operation:'create',version:'v'+writes.length}
+    },
+    async deleteFile(...args) { deletes.push(args) },
+  }
+  const ctx = { get: () => { throw Error('must use scoped filesystem') } }
+  const exec = { agent: { ctx: { get: k => k==='fs'?fs:k==='sandboxPolicy'?{resolve:()=>policy}:undefined }, session:{header:{cwd:root}} } }
+  const publish = (name,options) => publishWorkspaceArtifact(ctx,exec,root,'artifacts',name,Buffer.from([0,255,1]),options)
+  return {fs,files,root,writes,deletes,policy,exec,publish}
+}
+test('scoped Host publication and version-bound temporary cleanup', async () => {
+  const f=fixture()
+  const temp=await f.publish('frame.png',{temporary:true})
+  assert.equal(temp.path,f.root+'/artifacts/frame.png')
+  assert.deepEqual([...f.writes[0].bytes],[0,255,1])
+  assert.deepEqual(f.writes[0].expected,{kind:'createIfAbsent'})
+  assert.equal(f.writes[0].p,f.policy)
+  await f.publish('frame.png')
+  assert.deepEqual(f.writes[1].expected,{kind:'replaceIfVersion',version:'v1'})
+  await temp.dispose()
+  assert.deepEqual(f.deletes[0][1],{version:'v1'})
+})
+test('symlink, traversal, cancellation and Host denial never fall back', async () => {
+  const f=fixture()
+  f.files.set(f.root+'/artifacts/link',{type:'symlink'})
+  await assert.rejects(f.publish('link/frame.png'),/symlink/)
+  await assert.rejects(f.publish('../escape.png'),/relative|inside/)
+  const ctrl=new AbortController()
+  ctrl.abort()
+  f.exec.signal=ctrl.signal
+  await assert.rejects(f.publish('cancel.png'),/abort/i)
+  delete f.exec.signal
+  assert.equal(f.writes.length,0)
+  f.fs.writeBytes=async()=>{throw Error('host denied')}
+  await assert.rejects(f.publish('denied.png'),/host denied/)
+})
