@@ -92,6 +92,7 @@ async function scheduleLocalRetention(fs, cwd, baseParts, runId, policy) {
  */
 export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, relativePath, data, { persistent = false, temporary = false } = {}) {
   const { fs, scope, scopedContext } = workspaceFilesystemOf(ctx, exec)
+  const sandboxPolicy = get(scope, 'sandboxPolicy') ?? get(scopedContext, 'sandboxPolicy')
   if (typeof fs?.writeBytes !== 'function') {
     // A policy-aware Host without the byte-write seam cannot safely authorize
     // a process-local mutation. Truly legacy, unconfined Hosts retain the
@@ -101,6 +102,9 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
       throw Error('vision-router: Host has no authorized byte-write capability')
     }
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
+  }
+  if (fs.sandboxMode === undefined && sandboxPolicy !== undefined) {
+    throw Error('vision-router: Host filesystem does not enforce the available sandbox policy')
   }
   if (typeof fs.contains !== 'function' || typeof fs.lstat !== 'function' ||
       typeof fs.stat !== 'function' || typeof fs.processPath !== 'function') {
