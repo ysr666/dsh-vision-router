@@ -182,6 +182,7 @@ function registrationForPolicy(registration, provider) {
   if (disposition !== 'deny') return registration
   return {
     ...registration,
+    [Symbol.for('dsh-vision-router.private-transport-denied')]: true,
     adapter: adapterWithoutPrivateTransport(registration.adapter),
   }
 }
