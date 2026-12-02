@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { writeArtifactFile } from './artifact-boundary.js'
+import { publishWorkspaceArtifact } from './workspace-artifact-writer.js'
 import { assertScreenshotSourceInWorkspace } from './screenshot-source-boundary.js'
 
 const DEFAULT_ARTIFACTS_DIR = '.dsh-vision-router/artifacts'
@@ -420,7 +420,7 @@ export function createSecureHtmlScreenshotExecute(ctx, core, config, deps = {}) 
     const fileName = `${core.artifactStemOf(source, stem)}.png`
     let target
     if (!injectedArtifactIo) {
-      target = await writeArtifactFile(workspaceOf(exec), config.artifactsDir, fileName, png)
+      target = await publishWorkspaceArtifact(ctx, exec, workspaceOf(exec), config.artifactsDir, fileName, png)
     } else {
       // Unit-test dependency injection keeps the old IO seam, but canonicalize
       // the completed directory before writing so even injected-path tests see
