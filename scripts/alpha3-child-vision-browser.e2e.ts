@@ -6,7 +6,6 @@ import { expect, it } from 'vitest'
 import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { launchWebScaffold, watchConsole, readPersistedEvents } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, showSessionPanel, dismissSessionPanel, saveFailureShot } from './support.ts'
-import { randomUUID } from 'node:crypto'
 
 it('DVR real GUI: cold child policy, native model picker and resumed tool authority', async () => {
   const dvr = process.env.DVR_SOURCE_ROOT
@@ -44,6 +43,16 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
   const tripwire = watchConsole(page)
   try {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    // Dismiss the shipped first-run modal through its actual UI, never force
+    // clicks through the backdrop or modify the application's DOM.
+    const onboarding = page.locator('.vr-onboarding-backdrop')
+    await onboarding.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+    if (await onboarding.isVisible()) {
+      await onboarding.locator('.vr-onboarding-secondary').click()
+      await onboarding.waitFor({ state: 'hidden', timeout: 15000 })
+    }
+    const welcome = page.getByRole('dialog', { name: /^(?:Internal Testing Notice|Preview Notice)$/ }).first()
+    if (await welcome.isVisible()) await welcome.getByRole('button', { name: 'Continue', exact: true }).click()
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     const parent = scaffold.ctx.agents.list().find(agent => agent.session.header.origin !== 'subagent')
     if (!parent) throw Error('workspace did not create parent')
@@ -87,6 +96,14 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     expect(parent.model.current()?.model).toBe('initial')
     expect(requests.length).toBe(before)
     expect((await readPersistedEvents(scaffold, id)).findLast(e => e.type === 'model/selection')?.data.model).toBe('selected')
+    // A deliberate route change may reset route-derived policy. Re-enable
+    // for the newly selected native route, rather than assuming old intent
+    // overrides the existing model-selection contract.
+    await expect.poll(() => toggle.getAttribute('aria-disabled'), { timeout: 20000 }).not.toBe('true')
+    if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
+    await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
+    expect(scaffold.ctx.agents.get(id)).toBeUndefined()
+    expect(requests.length).toBe(before)
     // A real UI send resumes the child; it receives the cold policy and model.
     hold = true
     const input = page.locator('[data-composer-input][contenteditable="true"]').first()
@@ -109,6 +126,9 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     await saveFailureShot(page, 'dvr-alpha3-child-vision-success')
     console.log(JSON.stringify({ scenario: 'real Chromium child controls on React 19 Host',
       coldPointer: true, reloadPersisted: true, nativeModelPicker: true, resumedVision: true, coldKeyboard: true }))
+  } catch (error) {
+    await saveFailureShot(page, 'dvr-alpha3-child-vision-failure').catch(() => {})
+    throw error
   } finally {
     for (const gate of gates) gate.resolve()
     await browser.close()
