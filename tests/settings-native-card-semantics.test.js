@@ -614,3 +614,18 @@ test('home presents all three source types in one model list with persistent pri
  findOne(tree,n=>n.props?.['data-vr-egress-notice']==='visible');
  assert.equal(harness.commits.length,0);
 });
+
+
+test('approved model table exposes source, capability and action columns with independent privacy section',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));
+ const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'vision-a',fallbacks:[]}]})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ const table=findOne(tree,n=>n.props?.['data-vr-model-table']==='1');
+ findOne(table,n=>n.props?.className==='vr-ia-table-head');
+ findOne(table,n=>n.props?.className==='vr-ia-model-origin'&&n.children?.includes('demo'));
+ findOne(tree,n=>n.props?.['data-vr-home-privacy']==='1');
+ const general=findOne(tree,n=>n.props?.['data-vr-settings-card']==='general');
+ const toolbar=findOne(general,n=>n.props?.className==='vr-ia-section-toolbar');
+ findOne(toolbar,n=>n.props?.['data-vr-home-add-model']==='1');
+ assert.equal(harness.commits.length,0);
+});

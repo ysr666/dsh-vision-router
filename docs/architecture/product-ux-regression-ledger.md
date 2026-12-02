@@ -103,3 +103,7 @@ Page 1 lets users explore either model scenario without replacing the current ch
 ## Model list hierarchy pass (2026-12-02)
 
 Keep strategy first and make the model list a single flat group with distinct DSH/local/cloud source icons, compact status, inline add entry and adjacent persistent data-flow disclosure. Do not change routing, model discovery, capability test consent, or settings save contracts. Actual mockup image was not recovered; this pass follows the confirmed layout constraints, not pixel-perfect acceptance. Real Host screenshots are required before approval.
+
+## Maintainer-approved visual target (2026-12-02)
+
+The maintainer approved the rendered dark settings mockup in chat: strategy cards, model/source/capability/actions table, add-model control in the section header, separate always-visible privacy/data-flow section, and lower disclosure sections. Example model names in the artwork are not product defaults. This implementation preserves the actual model catalog, capability controls and save semantics; narrow layouts stack the table rows. Screenshot comparison against the approved mockup on actual Host surfaces remains an independent acceptance gate.
