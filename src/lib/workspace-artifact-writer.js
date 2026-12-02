@@ -25,7 +25,7 @@ export function workspaceFilesystemOf(ctx, exec) {
     ? { scope: ctx, fs: get(ctx, 'fs'), scopedContext }
     : { scope: scopedContext, fs, scopedContext }
 }
-function policyOf(scope, fs, exec, scopedContext, service) {
+function policyOf(fs, exec, service) {
   if (fs.sandboxMode !== undefined && typeof service?.resolve !== 'function') {
     throw Error('vision-router: sandboxPolicy is required for workspace artifact writes')
   }
@@ -111,7 +111,7 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   const signal = combineSignals(currentVisionTurnBudgetSignal(), exec?.signal)
   const cwd = exec?.agent?.session?.header?.cwd
   if (typeof cwd !== 'string' || !cwd) throw Error('vision-router: workspace artifacts require a Session workspace')
-  const policy = policyOf(scope, fs, exec, scopedContext, sandboxPolicy)
+  const policy = policyOf(fs, exec, sandboxPolicy)
   const baseParts = components(normalizeArtifactsDir(artifactsDir))
   const run = currentVisionTurnBudget()?.artifactRunId
   const runId = persistent ? ARTIFACT_HANDOFF_RUN_ID : isManagedArtifactRunName(run) ? run : undefined
