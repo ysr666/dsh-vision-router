@@ -69,9 +69,15 @@ export function isMaterializedProviderProfile(profile, provider) {
 
 export function providerProfilePair(ctx, provider, llm = ctx?.llm) {
   const resolvedProfile = readRegisteredProviderProfile(llm, provider)
-  const rawProfile = isMaterializedProviderProfile(resolvedProfile, provider)
-    ? undefined
-    : legacyPiProfilesState(ctx).providers[provider]
+  // With the live registry available, a missing/hidden private profile is
+  // not permission to resurrect an obsolete settings or editor route.
+  const registryAvailable = typeof llm?.listProviders === 'function' &&
+    typeof llm?.registration === 'function'
+  if (isMaterializedProviderProfile(resolvedProfile, provider) ||
+      (registryAvailable && resolvedProfile === undefined)) {
+    return { rawProfile: undefined, resolvedProfile }
+  }
+  const rawProfile = legacyPiProfilesState(ctx).providers[provider]
   return { rawProfile, resolvedProfile }
 }
 
@@ -83,15 +89,20 @@ export function effectivePiProfilesState(ctx) {
     const entries = llm?.listProviders?.()
     if (Array.isArray(entries)) {
       const providers = Object.create(null)
-      let materialized = false
+      let legacy
       for (const entry of entries) {
         if (typeof entry?.id !== 'string') continue
         const profile = readRegisteredProviderProfile(llm, entry.id)
-        if (!isMaterializedProviderProfile(profile, entry.id)) continue
-        materialized = true
-        providers[entry.id] = profile
+        if (isMaterializedProviderProfile(profile, entry.id)) {
+          providers[entry.id] = profile
+        } else if (profile !== undefined) {
+          // Older incomplete profiles may still need the legacy dictionary.
+          legacy ??= legacyPiProfilesState(ctx)
+          const raw = legacy.providers[entry.id]
+          if (raw !== undefined) providers[entry.id] = raw
+        }
       }
-      if (materialized || entries.length === 0) return { authoritative: true, providers }
+      if (typeof llm?.registration === 'function') return { authoritative: true, providers }
     }
   } catch {
     // Legacy hosts and incomplete compatibility surfaces use configuration.
