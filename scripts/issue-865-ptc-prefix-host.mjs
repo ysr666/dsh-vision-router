@@ -126,9 +126,11 @@ await ctx.plugin(StorageDomain, { backend: 'json' })
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(Tools)
 await ctx.plugin(OfflinePtcRuntime)
+let ptcRoot
 if (typeof ctx.tools.setRoot === 'function') {
   const { PtcToolRegistry } = await host('packages/core/tool-registry-ptc/src/index.ts')
-  new PtcToolRegistry(ctx, { name: 'run_code' }).mountRoot()
+  ptcRoot = new PtcToolRegistry(ctx, { name: 'run_code' })
+  ptcRoot.mountRoot()
   assert.deepEqual(ctx.tools.getAll().map(tool => tool.name), ['run_code'])
 } else {
   const { PtcExecutor } = await host('packages/core/tool-executor-ptc/src/index.ts')
@@ -368,8 +370,11 @@ try {
   // Historical ON SDK text can be present; the new Session's actual SDK must
   // still be OFF until it has its own explicit authorization.
   await lifeTurn(fork.agent, 'Fork has its own OFF authority', false)
-  assert.ok(ctx.tools.get('vision_describe', life.agent))
-  assert.equal(ctx.tools.get('vision_describe', fork.agent), undefined)
+  const hasDescribe = agent => ptcRoot
+    ? ptcRoot.bindings(agent).some(tool => tool.name === 'vision_describe')
+    : ctx.tools.get('vision_describe', agent) !== undefined
+  assert.equal(hasDescribe(life.agent), true)
+  assert.equal(hasDescribe(fork.agent), false)
   await dvrFiber.dispose()
   dvrFiber = await mountDvr()
   const remounted = await lifeTurn(life.agent, 'After DVR fiber replacement', true, lifeOn)
