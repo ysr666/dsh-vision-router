@@ -86,7 +86,8 @@ async function resolveCold(ctx, id, signal) {
     if (!Array.isArray(info?.inputModalities) ||
         (info.provider !== undefined && info.provider !== target.route.provider) ||
         (info.id !== undefined && info.id !== target.route.model)) return { view: unavailable('metadata-unavailable') }
-    const fresh = await coldTarget(ctx, id, signal)
+    let fresh
+    try { fresh = await coldTarget(ctx, id, signal) } catch { return { view: unavailable('stale-selection') } }
     if (!sameColdAuthority(target, fresh, id) ||
         registeredControlAdapter(ctx, fresh.route.provider) !== adapter || signal?.aborted) {
       return { view: unavailable('stale-selection') }
