@@ -65,7 +65,7 @@ Neither case exposes unauthenticated remote configuration.
 
 If using Nginx/Caddy, forward `/vision-router-settings/*` to the same DSH origin
 as the rest of the app. A 404 on this channel means the proxy or plugin runtime
-has not registered/forwarded that route, **not** a request for additional consent.
+has not registered/forwarded that route, **not** a request for additional consent. Opening remote Settings does not show a risk popup or enable writes; if access is disabled, the device owner must change the local/profile permission.
 
 Follow the [official DSH reverse proxy deployment contract](https://github.com/deepseek-ai/deepseek-harness/blob/d743267388641bc76f17c45ce8b4c231aed1d32c/docs/user/guide/public-deployments.md):
 preserve the browser-facing `Host`, explicitly configure trusted hosts, and
@@ -79,7 +79,7 @@ See [Issue #680](https://github.com/ysr666/dsh-vision-router/issues/680).
 
 The settings contract tests cover both compatibility-wrapper load orders
 (Issue #822), local ConfigEditor read/write/reconciliation, request-origin and
-BrowserAuth rejection, remote permission-disabled and consented flows, live
+BrowserAuth rejection, remote permission-disabled and explicit local owner opt-in flows, live
 permission revocation, full configuration admission, prototype/resource guards,
 secret redaction, and independent local-only system operations.
 
