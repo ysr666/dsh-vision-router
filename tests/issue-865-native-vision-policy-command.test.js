@@ -921,6 +921,7 @@ test('concurrent cold child ON/OFF writes commit in user-intent order', async ()
     async hydrate() {},
     async set(key, policy) {
       writes.push(policy.enabled)
+      if (writes.length === 1) await new Promise(resolve => { releaseFirst = resolve })
       policies.set(key, policy)
       return policy
       policies.set(key, policy)
