@@ -126,12 +126,23 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
     expect(scaffold.ctx.agents.get(id)).toBeUndefined()
     expect(requests.length).toBe(before)
+    // Prove the main conversation is still the child (not the parent) after
+    // the model picker operation, then target the Host's accessible composer.
+    const hierarchy = page.getByRole('navigation', { name: 'Session hierarchy' })
+    await hierarchy.getByRole('button', { name: `Switch subagent: ${label}`, exact: true }).waitFor({ timeout: 15000 })
     // A real UI send resumes the child; it receives the cold policy and model.
     holdSession = id
-    const input = page.locator('[data-composer-input][contenteditable="true"]').first()
+    const input = page.getByRole('textbox', { name: 'Message or run a task, / commands, @ files or sessions' })
+    await input.waitFor({ timeout: 15000 })
     await input.fill('resume with Vision')
     await input.press('Enter')
-    await expect.poll(() => childRequests().length, { timeout: 20000 }).toBe(childBefore + 1)
+    try {
+      await expect.poll(() => childRequests().length, { timeout: 20000 }).toBe(childBefore + 1)
+    } catch {
+      throw new Error('child follow-up did not reach the selected child Session; observed requests: ' +
+        JSON.stringify(requests.slice(before)))
+    }
+    expect(requests.slice(before).every(request => request.sessionId === id)).toBe(true)
     expect(childRequests().at(-1).model).toBe('selected')
     expect((childRequests().at(-1).tools ?? []).some((t: any) => t.name === 'vision_describe')).toBe(true)
     gates.at(-1)?.resolve()
