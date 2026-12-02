@@ -223,7 +223,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     for(let i=1;i<=4;i++){
       await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
       const copy=await guide.innerText()
-      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择识图服务|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
+      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务与数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
       assert.match(copy,expected,'real Host must show the current four-page copy')
       if(i===3)assert.match(copy,/云端会上传|发送到互联网|Cloud vision (?:uploads|sends)/,'cloud disclosure must appear on onboarding page three')
       if(i===4){
