@@ -24,7 +24,31 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
     "      var pagePair=React.useState('general'),page=pagePair[0],setPage=pagePair[1];",
     `      var cardsPair=React.useState({strategy:true}),cardsOpen=cardsPair[0],setCardsOpen=cardsPair[1];
       var dataCardsOpen=!!(cardsOpen.general||cardsOpen.advanced||cardsOpen.diagnostics||cardsOpen.picker);
-      React.useEffect(function(){if(!cardsOpen.picker||typeof document==='undefined')return;var dialog=document.querySelector('[data-vr-model-picker]');if(!dialog)return;var previous=document.activeElement;try{if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();else dialog.setAttribute('open','');var search=dialog.querySelector('[data-vr-model-search]');if(search)search.focus();}catch(_){dialog.setAttribute('open','');}return function(){try{if(dialog.open&&typeof dialog.close==='function')dialog.close();if(previous&&previous.isConnected&&typeof previous.focus==='function')previous.focus({preventScroll:true});}catch(_){}};},[cardsOpen.picker]);
+      React.useEffect(function(){
+        if(!cardsOpen.picker||typeof document==='undefined')return;
+        var dialog=document.querySelector('[data-vr-model-picker]');
+        if(!dialog)return;
+        var previous=document.activeElement;
+        try{
+          if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
+          else if(!dialog.open)dialog.setAttribute('open','');
+          var search=dialog.querySelector('[data-vr-model-search]');
+          if(search)search.focus();
+        }catch(_){dialog.setAttribute('open','');}
+        return function(){
+          try{if(dialog.open&&typeof dialog.close==='function')dialog.close();}catch(_){}
+          // React may replace the trigger during the same commit. Restore focus
+          // on the next frame to the live trigger, not a detached old node.
+          var restore=function(){
+            try{
+              var target=document.querySelector('[data-vr-home-add-dsh]')||document.querySelector('[data-vr-home-add-model]')||previous;
+              if(target&&target.isConnected&&typeof target.focus==='function')target.focus({preventScroll:true});
+            }catch(_){}
+          };
+          if(typeof requestAnimationFrame==='function')requestAnimationFrame(restore);
+          else setTimeout(restore,0);
+        };
+      },[cardsOpen.picker]);
       React.useEffect(function(){if(typeof document==='undefined'||!cardsOpen.general||!Number.isInteger(cardsOpen.editIndex))return;var row=document.querySelector('#vr-vision-backend-chain [data-vr-edit-row="'+cardsOpen.editIndex+'"]');if(!row)return;try{row.scrollIntoView({block:'nearest'});var input=row.querySelector('select:not(:disabled),input:not(:disabled)');if(input)input.focus({preventScroll:true});}catch(_){}},[cardsOpen.general,cardsOpen.editIndex,cardsOpen.editNonce]);
       React.useEffect(function(){
         try{
