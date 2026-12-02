@@ -1,4 +1,5 @@
 import { resolveNamedProviderCredential as resolveCredential } from './provider-credential-resolution.js'
+import { effectivePiProfilesState as piProfilesState, isMaterializedProviderProfile, readRegisteredProviderProfile, providerProfilePair } from './provider-profile-authority.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -175,59 +176,6 @@ async function saveCache(file, providers, fsOps) {
   await fsOps.rename(temporary, file)
 }
 
-function plainProviderMap(value) {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined
-}
-
-/**
- * Host-side provider profiles have two possible homes on a real DSH host:
- *  - the settings service (some Host lines mirror a plugin's config there), and
- *  - the profile configuration owned by the Host config editor, which is where
- *    DSH 0.2.0-rc.2 keeps `llm-pi-ai.providers` (the Models page writes them
- *    back to the profile patch, never to a settings section).
- * Reading only the settings section made live discovery a dead path on that
- * Host: `configuredProviderTransports()` returned `[]` and no `/models` probe
- * could ever run.
- */
-function configEditorProviders(ctx) {
-  try {
-    const editor = ctx?.get?.('configEditor')
-    if (editor === undefined || typeof editor.configuration !== 'function') return undefined
-    const rows = editor.configuration()
-    if (!Array.isArray(rows)) return undefined
-    const row = rows.find((candidate) => {
-      const options = candidate?.entry?.options
-      return options?.id === 'llm-pi-ai' || options?.name === '@deepseek-ai/dsh-llm-pi-ai'
-    })
-    if (row === undefined) return undefined
-    // The row exists, so an absent/empty providers map means "no providers are
-    // configured" — authoritative, which lets the cache drop removed entries.
-    // Only a missing row or an unavailable editor stays non-authoritative, so a
-    // transient read can never delete evidence.
-    const inherited = plainProviderMap(row.inherited?.providers) ?? {}
-    const override = plainProviderMap(row.override?.providers) ?? {}
-    return { ...inherited, ...override }
-  } catch {
-    return undefined
-  }
-}
-
-function piProfilesState(ctx) {
-  try {
-    const settings = ctx?.get?.('settings')
-    if (settings && typeof settings.get === 'function') {
-      const value = settings.get('llm-pi-ai')
-      const providers = plainProviderMap(value?.providers)
-      if (providers !== undefined) return { authoritative: true, providers }
-    }
-  } catch {
-    // Fall through to the profile-configuration source below.
-  }
-  const fromEditor = configEditorProviders(ctx)
-  if (fromEditor !== undefined) return { authoritative: true, providers: fromEditor }
-  return { authoritative: false, providers: {} }
-}
-
 function rawPiProfiles(ctx) {
   return piProfilesState(ctx).providers
 }
@@ -235,7 +183,7 @@ function rawPiProfiles(ctx) {
 function providerConfigurationToken(provider, raw) {
   return JSON.stringify([
     provider,
-    normalizeBaseURL(raw?.baseURL) ?? '',
+    normalizeBaseURL(raw?.baseURL ?? raw?.piProvider?.baseUrl) ?? '',
     nonEmpty(raw?.api) ?? '',
     nonEmpty(raw?.apiKeyEnv) ?? '',
   ])
@@ -275,23 +223,20 @@ function visionProviderPriority(ctx, fallbackConfig = {}) {
   return preferred
 }
 
-function resolvedPiProfile(ctx, provider) {
-  try {
-    const registration = ctx?.llm?.registration?.(provider)
-    const profiles = registration?.adapter?.config?.profiles
-    const map = typeof profiles === 'function' ? profiles.call(registration.adapter.config) : undefined
-    return map?.get?.(provider)
-  } catch {
-    return undefined
-  }
-}
-
 function firstString(...values) {
   return values.find((value) => typeof value === 'string' && value.trim() !== '')?.trim()
 }
 
 function transportForProvider(ctx, provider, rawProfile, options = {}) {
-  const resolved = resolvedPiProfile(ctx, provider)
+  const materialized = isMaterializedProviderProfile(rawProfile, provider)
+  const resolved = materialized ? rawProfile : readRegisteredProviderProfile(ctx?.llm, provider)
+  if (isMaterializedProviderProfile(resolved, provider)) {
+    return {
+      baseURL: normalizeBaseURL(firstString(resolved.baseURL, resolved.piProvider?.baseUrl), options),
+      api: firstString(resolved.api),
+      apiKeyEnv: firstString(resolved.apiKeyEnv),
+    }
+  }
   const baseURL = normalizeBaseURL(firstString(
     rawProfile?.baseURL,
     resolved?.baseURL,
@@ -319,7 +264,9 @@ function transportFromProfiles(ctx, provider, profiles, options = {}) {
 
 export function providerTransportFor(ctx, provider, options = {}) {
   if (nonEmpty(provider) === undefined) return undefined
-  return transportFromProfiles(ctx, provider, rawPiProfiles(ctx), options)
+  const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
+  const profile = isMaterializedProviderProfile(resolvedProfile, provider) ? resolvedProfile : rawProfile
+  return transportFromProfiles(ctx, provider, { [provider]: profile }, options)
 }
 
 export function configuredProviderTransports(ctx, options = {}) {
