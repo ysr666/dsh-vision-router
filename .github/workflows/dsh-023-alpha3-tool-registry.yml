@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'cordis.patch.yml'
       - 'scripts/issue-865-ptc-prefix-host.mjs'
       - '.github/workflows/dsh-023-alpha3-tool-registry.yml'
   workflow_dispatch:
