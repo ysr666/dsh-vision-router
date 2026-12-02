@@ -85,7 +85,7 @@ function baseSettings(overrides = {}) {
   }
 }
 
-function createHarness(React, { value = baseSettings(), guideStep } = {}) {
+function createHarness(React, { value = baseSettings(), guideStep, guideService = 0 } = {}) {
   let captured
   let registeredComponent
   let guideStarts = 0
@@ -93,8 +93,9 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
   const finishCalls = []
   const commits = []
   const loader = { load(spec) { captured = spec; return spec } }
+  const events = new Map()
   const sandbox = {
-    window: { __ModuleLoader__: loader, location: { hostname: '127.0.0.1' } },
+    window: { __ModuleLoader__: loader, location: { hostname: '127.0.0.1' }, addEventListener(name,fn){events.set(name,fn)}, removeEventListener(name,fn){if(events.get(name)===fn)events.delete(name)} },
     document: { documentElement: { lang: 'zh-CN' } },
     navigator: {},
     Object,
@@ -125,6 +126,7 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
         startVisionSettingsGuide() { guideStarts += 1 },
         continueVisionSettingsGuide() { guideContinues += 1; return true },
         readVisionGuideStep() { return guideStep },
+        takeVisionGuideService() { const service=guideService; guideService=0; return service },
         finishVisionSettingsGuide(options) { finishCalls.push(options) },
         async commitSettingsPlan(_scope, items) {
           commits.push(items.map((item) => ({ key: item.key, run: item.run })))
@@ -165,6 +167,7 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
     scope,
     commits,
     registeredComponent,
+    changeGuide(step,service=0){guideStep=step;guideService=service;events.get('dsh-vision-router:vision-settings-guide')?.()},
     get guideStarts() { return guideStarts },
     get guideContinues() { return guideContinues },
     get finishCalls() { return finishCalls },
@@ -570,3 +573,32 @@ test('picker cancellation leaves chain and configuration untouched',()=>{
 test('picker disables duplicates and appends without replacing existing order',()=>{
  const state=stateValues({cardsOpen:{picker:true,editIndex:0}});state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'old'},{id:'new'}]}],failures:[]};const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});const tree=harness.registeredComponent({scope:harness.scope});const entries=[];walk(tree,n=>{if(n.props?.['data-vr-model-search-result'])entries.push(n)});assert.equal(entries.length,2);assert.equal(entries[0].props.disabled,true);entries[0].props.onClick();assert.equal(React.updates.some(([index])=>index===2),false);entries[1].props.onClick();const update=React.updates.find(([index,value])=>index===2&&Array.isArray(value));assert.deepEqual(Array.from(update[1],r=>r.model),['old','new']);assert.equal(harness.commits.length,0);
 });
+
+test('mounted Settings consumes each guide handoff once and switches service without saving', () => {
+  const React = reactStub()
+  let effect
+  React.useEffect = (fn) => { if(String(fn).includes('takeVisionGuideService')) effect=fn }
+  const harness = createHarness(React)
+  harness.registeredComponent({scope:harness.scope})
+  assert.equal(typeof effect,'function')
+  const dispose=effect()
+  assert.equal(React.updates.length,0)
+  harness.changeGuide('step2',1)
+  let state=React.updates.at(-1)[1]({})
+  assert.equal(state.general,true)
+  assert.equal(state.picker,true)
+  assert.equal(state.localModels,false)
+  const count=React.updates.length
+  harness.changeGuide('step2')
+  assert.equal(React.updates.length,count,'same step must not reopen a dismissed editor')
+  harness.changeGuide(undefined)
+  harness.changeGuide('step2',2)
+  state=React.updates.at(-1)[1](state)
+  assert.equal(state.picker,false)
+  assert.equal(state.localModels,true)
+  assert.equal(harness.commits.length,0)
+  dispose()
+  const disposed=React.updates.length
+  harness.changeGuide(undefined)
+  assert.equal(React.updates.length,disposed)
+})

@@ -1904,6 +1904,7 @@ openLogFolder,
         return guideSessionState
       }
       guideSessionState = next
+      if (next === GUIDE_STATE.IDLE || next === GUIDE_STATE.TRY_IMAGE) guideService=0
       if (next !== GUIDE_STATE.SETTINGS && next !== GUIDE_STATE.VISION_MODEL) {
         guideSettingsPanelSeen = false
         cancelGuidePanelCloseCheck()

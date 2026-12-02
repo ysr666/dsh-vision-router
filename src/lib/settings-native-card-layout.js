@@ -74,12 +74,20 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
       },[cardsOpen.picker]);
       React.useEffect(function(){if(typeof document==='undefined'||!cardsOpen.general||!Number.isInteger(cardsOpen.editIndex))return;var row=document.querySelector('#vr-vision-backend-chain [data-vr-edit-row="'+cardsOpen.editIndex+'"]');if(!row)return;try{row.scrollIntoView({block:'nearest'});var input=row.querySelector('select:not(:disabled),input:not(:disabled)');if(input)input.focus({preventScroll:true});}catch(_){}},[cardsOpen.general,cardsOpen.editIndex,cardsOpen.editNonce]);
       React.useEffect(function(){
-        try{
-          if(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2'){
+        var active=false,eventName='dsh-vision-router:vision-settings-guide';
+        function syncGuide(){
+          try{
+            var next=typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2';
+            if(next===active)return;
+            active=next;
+            if(!next){setCardsOpen(function(previous){return Object.assign({},previous);});return;}
             var service=typeof helpers.takeVisionGuideService==='function'?helpers.takeVisionGuideService():0;
-            setCardsOpen(function(previous){return Object.assign({},previous,{general:true},service===1?{picker:true}:service===2?{localModels:true}:{});});
-          }
-        }catch(_){}
+            setCardsOpen(function(previous){return Object.assign({},previous,{general:true,picker:service===1,pickerIndex:undefined,localModels:service===2,localKey:undefined});});
+          }catch(_){}
+        }
+        if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener(eventName,syncGuide);
+        syncGuide();
+        return function(){if(typeof window!=='undefined'&&typeof window.removeEventListener==='function')window.removeEventListener(eventName,syncGuide);};
       },[]);`,
     'card-local disclosure state',
   )
