@@ -106,6 +106,7 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     expect(requests.length).toBe(before)
     await page.reload({ waitUntil: 'load' })
     await dismissFirstRunOverlays()
+    await dismissSessionPanel(page)
     await toggle.waitFor({ timeout: 30000 })
     await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
     // The ordinary Host model-picker seat uses subagents.selectModelByUser.
