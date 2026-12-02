@@ -109,7 +109,7 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
   }
   await assert.rejects(
     publishWorkspaceArtifact(unconfinedWithPolicy, noScopedExec, f.root, 'artifacts', 'policy-bypass.png', Buffer.from('x')),
-    /does not enforce the available sandbox policy/,
+    /Host sandbox authority was withdrawn during artifact preparation/,
     'a plain filesystem must not silently ignore a mounted sandbox policy',
   )
 
