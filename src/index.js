@@ -143,7 +143,8 @@ import {
   callAnthropicCompatible,
 } from './lib/catalog-corrections.js'
 import { providerTransportFor } from './lib/live-model-discovery.js'
-import { resolveChannelProviderCredential } from './lib/provider-credential-resolution.js'
+import { resolveChannelProviderCredential, resolveNamedProviderCredential } from './lib/provider-credential-resolution.js'
+import { providerProfilePair, readRegisteredProviderProfile } from './lib/provider-profile-authority.js'
 import { getOfficialDeepSeekCatalog } from './lib/official-deepseek-catalog.js'
 import {
   classifyVisionFailure,
@@ -909,10 +910,10 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
     const provider = backend && backend.provider
     if (typeof provider !== 'string' || provider === '') return 'unresolved'
-    const raw = rawChannelProfileOf(provider)
-    const ref = raw && typeof raw.apiKeyEnv === 'string' ? raw.apiKeyEnv : ''
-    if (ref === '') return 'unresolved'
-    return credentialFingerprintOf(await resolveCredential(ref))
+    const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
+    const ref = resolveChannelBridgeTransport(rawProfile, resolvedProfile).apiKeyEnv
+    if (!ref) return 'unresolved'
+    return credentialFingerprintOf((await resolveNamedProviderCredential(ctx, ref)).value)
   }
 
   // Build the structured, agent-visible failure for a finished task attempt.
@@ -1688,31 +1689,7 @@ export function apply(ctx, config = {}, runtime = {}) {
   // reads only: if the channel settings section, the baseURL, or the
   // credential cannot be resolved, the bridge is simply unavailable and the
   // adapter's own error is reported.
-  const rawChannelProfileOf = (provider) => {
-    try {
-      const settings = ctx.get('settings')
-      const section =
-        settings && typeof settings.get === 'function' ? settings.get('llm-pi-ai') : undefined
-      return section && section.providers ? section.providers[provider] : undefined
-    } catch {
-      return undefined
-    }
-  }
-  // DSH's public model metadata intentionally omits endpoint/protocol
-  // details. PiAiAdapter has already materialized those facts in its
-  // resolved profile, so feature-detect that shape as a compatibility
-  // shim. If upstream changes it, this fails closed to the normal chain.
-  const resolvedPiAiProfileOf = (provider) => {
-    try {
-      const registration = ctx.llm.registration(provider)
-      const adapter = registration && registration.adapter
-      const config = adapter && adapter.config
-      const profiles = config && typeof config.profiles === 'function' ? config.profiles() : undefined
-      return profiles && typeof profiles.get === 'function' ? profiles.get(provider) : undefined
-    } catch {
-      return undefined
-    }
-  }
+  const resolvedPiAiProfileOf = (provider) => readRegisteredProviderProfile(ctx.llm, provider)
   // Wire facts of one resolved catalog entry — the fingerprint a routing
   // correction is checked against ({ api, baseUrl }). Undefined when the
   // provider is not owned by the pi-ai adapter or the entry cannot be read:
@@ -1735,8 +1712,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
   const channelBridgePlan = (provider, model) => {
-    const rawProfile = rawChannelProfileOf(provider)
-    const resolvedProfile = resolvedPiAiProfileOf(provider)
+    const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
     const transport = resolveChannelBridgeTransport(rawProfile, resolvedProfile, model)
     if (!transport.baseURL) {
       return { ok: false, reason: 'no resolved channel baseURL', rawProfile, resolvedProfile, transport }
@@ -1821,8 +1797,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       pair.model,
     )
     if (correction === undefined) return undefined
-    const rawProfile = rawChannelProfileOf(pair.provider)
-    const resolvedProfile = resolvedPiAiProfileOf(pair.provider)
+    const { rawProfile, resolvedProfile } = providerProfilePair(ctx, pair.provider)
     // A built-in pi-ai catalog fact is not proof that the user's actual
     // DSH provider config still uses the official gateway. Refuse to reroute
     // another gateway's credentials into the hard-coded official endpoint.
@@ -1842,9 +1817,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       // protocol string. Only use its baseUrl as optional transport evidence.
       { baseUrl: resolvedProfile?.piProvider?.baseUrl },
     )) return undefined
-    const apiKeyEnv = [rawProfile, resolvedProfile]
-      .map((profile) => (profile && typeof profile.apiKeyEnv === 'string' ? profile.apiKeyEnv : ''))
-      .find((ref) => ref !== '')
+    const apiKeyEnv = resolveChannelBridgeTransport(rawProfile, resolvedProfile, pair.model).apiKeyEnv
     return {
       ...correction,
       plan: {
