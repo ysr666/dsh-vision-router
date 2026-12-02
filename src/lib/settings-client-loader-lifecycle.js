@@ -12,9 +12,9 @@ const SETTINGS_CLIENT_LOADER_LIFECYCLE_MARK = 'data-vision-router-settings-rc8-l
 
 /**
  * Supported Hosts can replace ModuleLoader.load() inside loader.create(). This
- * compatibility owner only re-attaches the current local-permission and
- * remote-risk product boundaries after that queue-to-live transition; product
- * semantics stay in their capability owners.
+ * compatibility owner only re-attaches the local-permission and loopback
+ * compatibility boundaries after that queue-to-live transition; remote write
+ * permission remains controlled by the device owner's local/profile setting.
  */
 export const SETTINGS_CLIENT_LOADER_LIFECYCLE_PRELUDE = String.raw`(function(){
   'use strict';
@@ -30,18 +30,6 @@ export const SETTINGS_CLIENT_LOADER_LIFECYCLE_PRELUDE = String.raw`(function(){
 
   ${REMOTE_SETTINGS_RISK_CLIENT_BOUNDARY_SOURCE}
   var riskBoundary = createRemoteSettingsRiskClientBoundary({
-    confirmImpl: function(message) {
-      return typeof window.confirm === 'function' && window.confirm(message) === true;
-    },
-    alertImpl: function(message) {
-      try { if (typeof window.alert === 'function') window.alert(message); } catch (_) {}
-    },
-    locale: function() {
-      try {
-        return String((document && document.documentElement && document.documentElement.lang)
-          || (navigator && navigator.language) || '');
-      } catch (_) { return ''; }
-    },
     location: function() {
       try { return window && window.location; } catch (_) { return undefined; }
     },
