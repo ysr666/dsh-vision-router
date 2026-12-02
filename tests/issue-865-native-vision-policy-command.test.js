@@ -892,3 +892,45 @@ test('cold child controls reject descriptors beyond the observation cut and chan
   }
   assert.deepEqual(await child.read(id), { kind: 'unavailable', reason: 'stale-selection' })
 })
+
+test('concurrent cold child ON/OFF writes commit in user-intent order', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
+          subagent: { mode: 'continuable', seq: 12 }, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const writes = [], policies = new Map()
+  let releaseFirst
+  const store = {
+    durable: true,
+    get: key => policies.get(key),
+    async hydrate() {},
+    async set(key, policy) {
+      writes.push(policy.enabled)
+      if (writes.length === 1) await new Promise(resolve => { releaseFirst = resolve })
+      policies.set(key, policy)
+    },
+  }
+  const child = createChildVisionControl(f.ctx, store, { toolEnabled: () => true })
+  const on = child.set(id, { selection, enabled: true })
+  for (let i = 0; i < 100 && writes.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.deepEqual(writes, [true])
+  const off = child.set(id, { selection, enabled: false })
+  for (let i = 0; i < 100 && writes.length < 1; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  releaseFirst()
+  assert.equal((await on).kind, 'success')
+  assert.equal((await off).kind, 'success')
+  assert.deepEqual(writes, [true, false])
+  assert.equal(policies.get(id).enabled, false)
+})
