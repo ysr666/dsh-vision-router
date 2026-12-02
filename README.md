@@ -189,6 +189,12 @@ If you already installed the DSH CLI globally and `dsh` is on `PATH`, the shorte
 > [!NOTE]
 > If you install the plugin **into a Web process that was already running long-term**, let that DSH Web process reload once so the plugin bundle itself is discovered. After the plugin is loaded, adding/removing models or changing wrapper scope **hot-updates without further DSH restarts**.
 
+### Configure vision only when needed
+
+Open **Settings → Vision Router**. Choose On-demand vision or Deep vision (1+x); configure vision models separately from your chat model. Use **Add vision model** to select an existing DSH model or connect Ollama / LM Studio, then save the intended changes. Hover over the information icon for a brief explanation. The beginner guide can be replayed from this page. Selecting a service in the guide opens its setup path; it does not change settings or send images automatically.
+
+The free cloud service uploads image data and prompts. Review the data-flow disclosure and verify Local-only vision is active before using sensitive images; native Host image input and cloud chat result text remain outside this switch.
+
 ### 2. Pick your normal model, then enable “👁 Vision” when needed
 
 The stock model selector in the lower-right corner still chooses your **brain/conversation model** — DeepSeek, Qwen, or any other ordinary route. Vision Router’s generated “+ Auto Vision” wrappers remain real Host routes for image admission, but are hidden from the stock picker and `/model` when ownership can be established safely.
