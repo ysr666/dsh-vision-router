@@ -18,3 +18,7 @@ Example: develop on `dev/<topic>`, batch changes, inspect quick results; once re
 - Exact Host gates dominate latency; recent UI run 46841886028 measured about 69s for DVR regression/Chromium, 5–8 minutes Web/Windows, and 17m33s macOS plus queueing. These are observations, not future runtime guarantees.
 - Do not add a shared writable Host build cache to the gates that deliberately prohibit it (see ci-risk-posture.md). Any future build reuse must be reviewed separately, keyed by immutable Host source, OS/arch, toolchain and lockfile, isolated from untrusted PRs, and verified against a clean build. Do not change release or branch-protection policy to gain speed.
 - No dependency or runtime changes. No changes to existing scheduled canaries, native OCR audit or publishing authorization.
+
+## Closed-world manifest correction
+
+The first quick run caught a genuine manifest-audit limitation: it counted only literal files in scripts.test, not the unconditional standalone closure command. Expand precisely that command in the existing audit and check its shape, duplicates and missing tests. Eight closure files were also imported by the manifest itself; remove those redundant imports because the closure executes each independently. Retain the two other compatibility imports. This preserves the same set of test files while removing nine redundant executions in total. The first new quick run failed before this correction; rerun the actual full suite.
