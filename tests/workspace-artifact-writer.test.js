@@ -7,6 +7,8 @@ function fixture() {
   const root = '/remote/session'
   const writes = [], deletes = [], files = new Map()
   const policy = { mode: 'workspace' }
+  let currentPolicy = policy
+  const policyService = { resolve: () => currentPolicy }
   const fs = {
     sandboxMode: 'workspace',
     resolve: async (p, { cwd }) => ({ targetKey: path.posix.resolve(cwd, p) }),
@@ -22,9 +24,10 @@ function fixture() {
     async deleteFile(...args) { deletes.push(args) },
   }
   const ctx = { get: () => { throw Error('must use scoped filesystem') } }
-  const exec = { agent: { ctx: { get: k => k==='fs'?fs:k==='sandboxPolicy'?{resolve:()=>policy}:undefined }, session:{header:{cwd:root}} } }
+  const agentContext = { get: k => k === 'fs' ? fs : k === 'sandboxPolicy' ? policyService : undefined }
+  const exec = { agent: { ctx: agentContext, session:{header:{cwd:root}} } }
   const publish = (name,options) => publishWorkspaceArtifact(ctx,exec,root,'artifacts',name,Buffer.from([0,255,1]),options)
-  return {fs,files,root,writes,deletes,policy,exec,publish}
+  return {fs,files,root,writes,deletes,policy,policyService,exec,publish,setPolicy: value => { currentPolicy = value }}
 }
 test('scoped Host publication and version-bound temporary cleanup', async () => {
   const f=fixture()
