@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -1373,4 +1376,152 @@ test('client full settings demand survives passive in-flight, transient 404, and
   assert.deepEqual(requests.map(url => url.slice(-1)), ['0', '1', '1', '1'], 'same page remembers only the full-catalog intent')
   secondCtx.cleanup()
   assert.equal(timers.size, 0, 'generation disposal owns all retries')
+})
+
+function registeredDiscoveryContext(initial, legacy = {}) {
+  const state = { profiles: new Map(initial) }
+  const keys = new Map([['FIRST_REF', randomUUID()], ['SECOND_REF', randomUUID()]])
+  const ctx = {
+    llm: {
+      listProviders: () => [...state.profiles.keys()].map(id => ({ id, name: id })),
+      registration: id => state.profiles.has(id) ? {
+        adapter: { config: { profiles: () => state.profiles } },
+      } : undefined,
+    },
+    get(name) {
+      if (name === 'settings') return { get: ns => ns === 'llm-pi-ai' ? { providers: legacy } : undefined }
+      if (name === 'credentials') return { resolve: async ref => ({ value: keys.get(ref) }) }
+      return undefined
+    },
+  }
+  return { state, ctx, keys }
+}
+
+test('registered standalone and overriding provider rows own discovery transport and auth', async () => {
+  const requests = []
+  const listen = async label => {
+    const server = createServer((req, res) => {
+      requests.push({ label, url: req.url, auth: req.headers.authorization })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ data: [{ id: label }] }))
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    return { server, baseURL: 'http://127.0.0.1:' + server.address().port + '/v1' }
+  }
+  const first = await listen('first-model')
+  const second = await listen('second-model')
+  const provider = 'standalone'
+  const { ctx, state, keys } = registeredDiscoveryContext([
+    [provider, { provider, baseURL: second.baseURL, api: 'openai-completions', apiKeyEnv: 'SECOND_REF' }],
+  ], { [provider]: { baseURL: first.baseURL, api: 'openai-completions', apiKeyEnv: 'FIRST_REF' } })
+  const mem = memoryCacheFs()
+  const manager = createLiveModelDiscoveryManager(ctx, {
+    cacheFile: '/virtual/live-models-effective.json',
+    fsOps: mem.ops,
+    fetchImpl: globalThis.fetch.bind(globalThis),
+  })
+  try {
+    await manager.ready()
+    assert.equal(providerTransportFor(ctx, provider).baseURL, second.baseURL)
+    assert.deepEqual(configuredProviderTransports(ctx).map(x => x.provider), [provider])
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.deepEqual(requests, [{ label: 'second-model', url: '/v1/models', auth: 'Bearer ' + keys.get('SECOND_REF') }])
+    assert.equal(manager.hasModel(provider, 'second-model'), true)
+    state.profiles = new Map([[provider, { provider, baseURL: second.baseURL, api: 'openai-completions', apiKeyEnv: 'FIRST_REF' }]])
+    assert.equal(manager.hasModel(provider, 'second-model'), false, 'ref changes revoke live evidence even before notification')
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].auth, 'Bearer ' + keys.get('FIRST_REF'))
+    assert.equal(manager.hasModel(provider, 'second-model'), true)
+    state.profiles = new Map([[provider, { provider, baseURL: first.baseURL, api: 'openai-completions' }]])
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.deepEqual(requests[2], { label: 'first-model', url: '/v1/models', auth: undefined })
+    assert.equal(manager.hasModel(provider, 'second-model'), false)
+    assert.equal(manager.hasModel(provider, 'first-model'), true)
+  } finally {
+    await manager.dispose()
+    await Promise.all([first.server, second.server].map(server => new Promise(resolve => {
+      server.close(resolve)
+      server.closeAllConnections?.()
+    })))
+  }
+})
+
+test('independent registered provider is discoverable without a legacy settings row', async () => {
+  const provider = 'independent'
+  const { ctx } = registeredDiscoveryContext([[provider, {
+    provider, baseURL: 'https://independent.example/v1', api: 'openai-completions',
+  }]])
+  assert.equal(providerTransportFor(ctx, provider).baseURL, 'https://independent.example/v1')
+  assert.deepEqual(configuredProviderTransports(ctx).map(x => x.provider), [provider])
+})
+
+test('late discovery completion from a superseded registered route cannot certify evidence before an event', async () => {
+  const provider = 'standalone'
+  const { ctx, state } = registeredDiscoveryContext([[provider, {
+    provider, baseURL: 'https://old.example/v1', api: 'openai-completions',
+  }]])
+  let started
+  const startedPromise = new Promise(resolve => { started = resolve })
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const manager = createLiveModelDiscoveryManager(ctx, {
+    cacheFile: '/virtual/live-models-effective-race.json',
+    fsOps: memoryCacheFs().ops,
+    fetchImpl: async url => {
+      const old = String(url).includes('old.example')
+      if (old) {
+        started()
+        await gate
+      }
+      return new Response(JSON.stringify({ data: [{ id: old ? 'old-model' : 'new-model' }] }), { status: 200 })
+    },
+  })
+  try {
+    await manager.ready()
+    manager.queueConfigured()
+    await startedPromise
+    state.profiles = new Map([[provider, { provider, baseURL: 'https://new.example/v1', api: 'openai-completions' }]])
+    release()
+    const old = await waitForSettled(manager)
+    assert.equal(old.providers.some(entry => entry.provider === provider), false)
+    assert.equal(manager.hasModel(provider, 'old-model'), false)
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.equal(manager.hasModel(provider, 'new-model'), true)
+    assert.equal(manager.hasModel(provider, 'old-model'), false)
+  } finally {
+    release()
+    await manager.dispose()
+  }
+})
+
+test('withdrawn registered provider is not revived by a stale settings row', async () => {
+  const provider = 'withdrawn'
+  const raw = { baseURL: 'https://stale.example/v1', api: 'openai-completions', apiKeyEnv: 'FIRST_REF' }
+  const { ctx, state } = registeredDiscoveryContext([[provider, { provider, ...raw }]], { [provider]: raw })
+  const manager = createLiveModelDiscoveryManager(ctx, {
+    cacheFile: '/virtual/live-models-withdrawn.json',
+    fsOps: memoryCacheFs().ops,
+    fetchImpl: async () => new Response(JSON.stringify({ data: [{ id: 'model' }] }), { status: 200 }),
+  })
+  try {
+    await manager.ready()
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.equal(manager.hasModel(provider, 'model'), true)
+    state.profiles = new Map()
+    assert.equal(providerTransportFor(ctx, provider), undefined)
+    assert.equal(manager.hasModel(provider, 'model'), false)
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.deepEqual(configuredProviderTransports(ctx), [])
+    assert.deepEqual((await manager.snapshot()).providers, [])
+  } finally {
+    await manager.dispose()
+  }
 })
