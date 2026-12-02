@@ -387,7 +387,7 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-ia-model-search-results{overscroll-behavior:contain;max-height:min(320px,38vh);gap:2px}
 .vr-ia-model-search-results>.vr-btn{border:0;border-radius:8px;padding:10px 12px;color:var(--vr-solid-text);background:var(--vr-solid-panel)}
 .vr-ia-model-search-results>.vr-btn:hover,.vr-ia-model-search-results>.vr-btn:focus-visible{background:var(--vr-solid-subtle)}
-.vr-ia-mode-help>button{appearance:none;background:none;border:0;padding:2px;color:var(--dsw-alias-label-secondary);font:inherit;cursor:help}
+.vr-ia-mode-help>button{appearance:none;background:none;border:0;padding:2px;color:var(--dsw-alias-label-secondary);font:inherit;font-size:0;line-height:1;width:20px;height:20px;display:grid;place-items:center;cursor:help}.vr-ia-mode-help>button:before{content:"";display:block;width:16px;height:16px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%2011v5m0-8h.01%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
 .vr-ia-mode-help>button:focus-visible{outline:2px solid var(--vr-ux-accent);border-radius:4px}
 .vr-ia-mode-help .vr-ia-mode-tooltip{display:none;top:auto;bottom:calc(100% + 6px);pointer-events:none}
 .vr-ia-mode-help:hover .vr-ia-mode-tooltip,.vr-ia-mode-help:has(button:focus-visible) .vr-ia-mode-tooltip{display:block}
