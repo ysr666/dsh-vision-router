@@ -129,7 +129,7 @@ function validateMutation(payload, descriptor) {
   if (!Array.isArray(op.path) || op.path.length !== 1 || typeof op.path[0] !== 'string' || op.path[0] === '') return { error: 'remote settings may edit one top-level field at a time' }
   const field = op.path[0]
   if (field === '__proto__' || field === 'prototype' || field === 'constructor') return { error: 'unsafe settings field name' }
-  if (field === REMOTE_SETTINGS_PERMISSION) return { error: 'Remote permission is managed by risk confirmation and local revocation' }
+  if (field === REMOTE_SETTINGS_PERMISSION) return { error: 'Remote permission is managed only by the device owner in local settings' }
   const value = descriptor && descriptor.value
   if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.prototype.hasOwnProperty.call(value, field)) return { error: 'unknown Vision Router settings field ' + JSON.stringify(field) }
   if (op.op === 'set') {
@@ -159,59 +159,28 @@ function conflictResult(error) {
 }
 
 /**
- * PRODUCT CONTRACT (2.3+): remote-settings enablement is reminder-only.
- *
- * `acceptedRisk === true` is an acknowledgement bit for the UX flow, not an
- * authentication/authorization credential, proof of local presence, challenge
- * response, one-time secret, or administrator approval. Do not strengthen this
- * endpoint into a second authentication mechanism. Security is enforced by
- * the DSH-authenticated Connection carrier, the persisted opt-in, the Host
- * schema and resource bounds. Sensitive stored values are redacted on reads.
- * The historical RPC name "authorize" does not mean user authentication.
+ * Legacy RPC retained for older clients. It is deliberately read-only:
+ * remote consent cannot enable remote writes. The device owner must opt in
+ * through local/profile settings; DSH Connection admission remains mandatory.
+ * The historical endpoint name and acceptedRisk field are compatibility only.
  */
 export async function authorizeRemoteSettingsAfterRiskConfirmation(settings, payload, logger) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.acceptedRisk !== true) {
     return badRequest('acceptedRisk must be true')
   }
-
   let descriptor
   try {
     descriptor = namespaceDescriptor(settings)
   } catch (error) {
-    logger?.warn?.('vision-router: remote settings authorization describe failed: %s', error?.message ?? String(error))
+    logger?.warn?.('vision-router: remote settings compatibility check failed: %s', error?.message ?? String(error))
     return settingsRejected('Vision Router settings could not be read')
   }
   if (!descriptor) return settingsRejected('Vision Router settings namespace is unavailable')
   if (settings.writable !== true) return settingsRejected('Vision Router settings provider is read-only')
-
-  const value = descriptor.value
-  if (value && typeof value === 'object' && value[REMOTE_SETTINGS_PERMISSION] === true) {
-    return { ok: true, value: accessSnapshot(settings) }
+  if (descriptor.value?.[REMOTE_SETTINGS_PERMISSION] !== true) {
+    return settingsRejected('Remote settings must be enabled locally by the device owner')
   }
-  if (!Number.isInteger(descriptor.revision) || descriptor.revision < 0) {
-    return settingsRejected('Vision Router settings revision is unavailable')
-  }
-
-  try {
-    await settings.mutate(
-      SETTINGS_NS,
-      [{ op: 'set', path: [REMOTE_SETTINGS_PERMISSION], value: true }],
-      descriptor.revision,
-    )
-  } catch (error) {
-    const conflict = conflictResult(error)
-    if (conflict) return conflict
-    logger?.warn?.('vision-router: remote settings authorization rejected: %s', error?.message ?? String(error))
-    return settingsRejected(error?.message ?? 'Vision Router remote settings authorization was rejected')
-  }
-
-  try {
-    const access = accessSnapshot(settings)
-    if (access.enabled !== true) return settingsRejected('Vision Router remote settings authorization did not persist')
-    return { ok: true, value: access }
-  } catch {
-    return settingsRejected('Vision Router remote settings were enabled but could not be read back')
-  }
+  return { ok: true, value: accessSnapshot(settings) }
 }
 
 /**
