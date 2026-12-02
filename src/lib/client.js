@@ -167,18 +167,18 @@ openLogFolder,
       quickStartLive: '只想更换识图模型？直接修改下面的「识图模型」，不会影响当前聊天模型。',
       quickStartGuide: '重新查看新手引导',
       onboardingStep1Title: "让你的 AI 更好地看图",
-      onboardingStep1Body: "无需换聊天模型。获得识图、OCR、定位与裁剪能力。",
+      onboardingStep1Body: "无需换模型；原生视觉模型获得 OCR、定位、裁剪工具。",
       onboardingStep2Title: "选择识图方式",
-      onboardingStep2Body: "深度识图（1+x）可能增加耗时与用量。",
+      onboardingStep2Body: "按需识图更省；深度识图（1+x）可能增加耗时与用量。",
       onboardingStep3Title: "选择识图服务",
-      onboardingStep3Body: "仅选择上手方式，不修改配置。云端上传图片、裁剪及提示词；仅本地视觉仍可能向聊天模型发送结果文字。",
+      onboardingStep3Body: "仅选择上手方式，不改配置。云端会上传图片、裁剪及提示词；敏感图片先确认仅本地视觉生效，结果文字仍可能出网。",
       onboardingGuide: '直接体验识图',
       onboardingSetup: '配置自己的模型',
       onboardingBack: '上一步',
       onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
       onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
-      onboardingVisual4: '上传图片，提出你的问题…|＋|👁 识图|当前模型|↑',
+      onboardingVisual4: '上传图片，提出你的问题…|＋|权限 ⌄|👁 识图|当前模型 ⌄|♩|↑',
       onboardingStep4Title: "开始第一次识图",
       onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
       onboardingLater: '暂不需要',
@@ -465,14 +465,14 @@ openLogFolder,
       onboardingStep2Title: "Choose how to inspect images",
       onboardingStep2Body: "Deep vision (1+x) may add time and usage.",
       onboardingStep3Title: "Choose vision services and privacy",
-      onboardingStep3Body: "Choose a starting path, not settings. Cloud vision uploads images, crops and prompts. Local-only result text may still reach the chat model.",
+      onboardingStep3Body: "Choose a starting path. Cloud vision uploads images, crops and prompts. Verify Local-only vision for sensitive images; result text may still leave your device.",
       onboardingGuide: 'Try vision now',
       onboardingSetup: 'Set up my models',
       onboardingBack: 'Back',
       onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
       onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
-      onboardingVisual4: 'Attach an image and ask…|＋|👁 Vision|Current model|↑',
+      onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|👁 Vision|Current model ⌄|♩|↑',
       onboardingStep4Title: "Try your first image",
       onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
       onboardingLater: 'Skip for now',
@@ -2535,7 +2535,6 @@ openLogFolder,
       secondary.type = 'button'
       secondary.className = 'vr-onboarding-secondary'
       secondary.textContent = t('onboardingLater')
-      // #78: Persist skip across Desktop restarts.
       secondary.addEventListener('click', () => dismissOnboarding(true))
       const primary = document.createElement('button')
       primary.type = 'button'
@@ -2592,7 +2591,6 @@ openLogFolder,
       document.addEventListener('keydown', onKeyDown)
       onboardingOverlay = overlay
 
-      // Preserve active input focus unless manually replayed.
       const focusWhenSafe = () => {
         const active = document.activeElement
         const pageIdle = !active || active === document.body || active === document.documentElement
