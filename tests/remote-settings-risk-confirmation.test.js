@@ -75,7 +75,7 @@ test('remote enablement requires explicit risk acknowledgement and only enables 
   assert.equal(enabled.value.view.value.routing, false)
 })
 
-test('shared remote-risk owner coalesces concurrent authorization and refreshes once', async () => {
+test('concurrent remote Settings reads remain read-only without local opt-in', async () => {
   let enabled = false
   let confirms = 0
   const calls = []
@@ -125,7 +125,7 @@ test('shared remote-risk owner coalesces concurrent authorization and refreshes 
 })
 
 
-test('Chinese remote consent warns of full configuration scope and privacy impact', async () => {
+test('Chinese remote Settings reads do not display an automatic consent prompt', async () => {
   let enabled = false
   let confirmation
   const rpc = {
@@ -154,7 +154,7 @@ test('Chinese remote consent warns of full configuration scope and privacy impac
   assert.equal(confirmation, undefined, 'opening remote Settings must not show an automatic risk popup')
 })
 
-test('remote-risk authorization stays isolated across live RPC replacement', async () => {
+test('live RPC replacement never triggers automatic remote authorization', async () => {
   let releaseA
   const gateA = new Promise((resolve) => { releaseA = resolve })
   const calls = []
