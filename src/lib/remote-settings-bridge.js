@@ -1,5 +1,4 @@
 import { installLocalRemoteSettingsPermissionBridge } from './local-remote-settings-permission.js'
-import { installRemoteSettingsRiskConfirmationBridge } from './remote-settings-risk-confirmation.js'
 import { installSettingsIaClientPrelude } from './settings-ia-client-prelude.js'
 import { installLegacySettingsMigration } from './settings-migration.js'
 import { installV2SettingsIaIntegration } from './v2-settings-ia-integration.js'
@@ -12,10 +11,10 @@ export const REMOTE_SETTINGS_PERMISSION = 'allowRemoteSettings'
 export const REMOTE_SETTINGS_AUTHORIZE_ENDPOINT = 'authorize'
 
 // Remote settings are an opt-in view of the *same* Host-owned DVR namespace.
-// No second field allow-list: after the once-per-profile risk acknowledgement,
-// DSH-authenticated clients can edit any ordinary field admitted by the Host
-// schema. The permission flag itself is managed through the explicit
-// risk-confirmation/revocation flow, not as an ordinary settings mutation.
+// No second field allow-list: Host owner admission and the device owner's
+// local/profile permission control remote writes. Opening Settings remotely
+// never prompts or changes permission. The permission flag itself remains a
+// local-only setting, not an ordinary remote mutation.
 const REDACTED = '[REDACTED]'
 const SECRET_KEY = /(?:password|passwd|private.?key|(?:api|access|refresh).?token|token|secret|credential|api.?key|authorization)/i
 
@@ -312,7 +311,6 @@ export function installVisionRouterRemoteSettingsBridge(ctx, logger) {
       'vision-router: authenticated owner remote settings channel',
     )
   })
-  installRemoteSettingsRiskConfirmationBridge(ctx)
   installLocalRemoteSettingsPermissionBridge(ctx, logger)
   installV2SettingsIaIntegration(ctx)
   installSettingsIaClientPrelude(ctx)
