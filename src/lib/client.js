@@ -4988,7 +4988,7 @@ openLogFolder,
     exports.guideState = guideState
     exports.readOnboardingDisposition = readOnboardingDisposition
     exports.showVisionOnboarding = () => { if (guideTranslator) showOnboarding(guideTranslator, { auto: false, focus: true }) }
-    exports.readVisionGuideService=()=>guideService
+    exports.takeVisionGuideService=()=>{const v=guideService;guideService=0;return v}
     exports.startVisionSettingsGuide = startVisionSettingsGuide
     exports.finishVisionSettingsGuide = finishVisionSettingsGuide
     exports.continueVisionSettingsGuide = continueVisionSettingsGuide
