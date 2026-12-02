@@ -64,14 +64,15 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
     ...f.fs,
     async writeBytes(...args) { rootWrites++; return f.fs.writeBytes(...args) },
   }
+  const rootPolicyService = { resolve: ({ session }) => {
+    assert.equal(session, noScopedExec.agent.session)
+    return f.policy
+  } }
   const root = {
     get(key) {
       lookups.push(key)
       if (key === 'fs') return rootFs
-      if (key === 'sandboxPolicy') return { resolve: ({ session }) => {
-        assert.equal(session, noScopedExec.agent.session)
-        return f.policy
-      } }
+      if (key === 'sandboxPolicy') return rootPolicyService
       return undefined
     },
   }
