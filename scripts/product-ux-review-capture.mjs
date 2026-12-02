@@ -61,6 +61,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.tableWidth<=layout.contentWidth+2,'model table must fit the actual Settings pane');
     if(layout.contentWidth>540)assert.equal(layout.headerVisible,true,'wide Settings pane must show the four-column table');
     assert.ok(layout.density.titlePx<=18,'DVR title must match native Settings typography');
+    const depthControl=root.locator('[data-vr-depth-strategy]');
+    if(await depthControl.count())assert.equal(await depthControl.isVisible(),false,'depth tuning belongs in collapsed advanced vision settings');
     assert.ok(layout.density.modeHeights.every(h=>h<=84),'default strategy cards must remain compact');
     await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
     console.log('Product UX home density',JSON.stringify(layout.density));

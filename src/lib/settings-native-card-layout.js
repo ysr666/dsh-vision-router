@@ -612,6 +612,15 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 @container dvr-settings (max-width:540px){.vr-settings-ia-root .vr-ia-privacy-grid{grid-template-columns:1fr;gap:4px}.vr-settings-ia-root .vr-ia-privacy-grid>.vr-ia-toggle-row{border-left:0;padding:0}.vr-settings-ia-root .vr-ia-mode-option{padding:6px 7px}}
 @container dvr-settings (max-width:340px){.vr-settings-ia-root .vr-ia-page-head{flex-wrap:wrap}.vr-settings-ia-root .vr-ia-page-title{font-size:16px}}
 
+
+/* Keep secondary strategy controls inside their disclosure, not above the
+   model list. Retain reset access without adding a full-height header. */
+.vr-settings-ia-root [data-vr-settings-card="strategy"] .vr-ia-mode-header{justify-content:flex-end;min-height:0;margin:0 0 2px;line-height:16px}
+.vr-settings-ia-root [data-vr-settings-card="strategy"] .vr-ia-mode-header .vr-ia-badges{gap:5px;font-size:11px;line-height:16px}
+.vr-settings-ia-root [data-vr-settings-card="strategy"] .vr-ia-mode-header .vr-reset{font-size:11px;line-height:16px;padding:0 2px}
+.vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert][open]{padding:4px 0 6px}
+.vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert][open] .vr-ia-subcard{padding:4px 0}
+
 `
 
 export function injectSettingsNativeCardStyle(html) {

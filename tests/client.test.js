@@ -511,7 +511,7 @@ test('the walkthrough is an explicit state machine with visual fallbacks for all
   assert.equal(source.includes('guideHostUi.openVisionRouter()'), true)
   assert.equal(source.includes("phase === 'menu'"), true)
   assert.equal(source.includes('guidePromptGearBody'), false)
-  assert.equal(source.includes('Judge coverage on the CLAMPED box'), true)
+  assert.match(source, /const left = clampX\(candidate\.left\)\s+const top = clampY\(candidate\.top\)\s+(?:\/\/[^\n]*\n\s*)?const covers = left < hx \+ hw && left \+ pw > hx && top < hy \+ hh && top \+ ph > hy/)
   assert.equal(source.includes('const halo = 10'), true)
 })
 

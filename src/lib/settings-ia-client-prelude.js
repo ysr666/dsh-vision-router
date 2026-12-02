@@ -450,6 +450,8 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
                   )),h('div',{className:'vr-ia-mode-help','data-vr-mode-help':choice?'structured':'on-demand'},h('button',{type:'button','aria-describedby':choice?'vr-mode-tip-deep':'vr-mode-tip-demand','aria-label':choice?tx('了解深度识图','About deep vision'):tx('了解按需识图','About on-demand vision')},'ⓘ'),h('div',{className:'vr-ia-mode-tooltip',id:choice?'vr-mode-tip-deep':'vr-mode-tip-demand',role:'tooltip'},info)));
               }))
           ]),
+          h('details',{className:'vr-ia-subcard','data-vr-strategy-expert':'1'},
+            h('summary',{className:'vr-label'},tx('高级识图设置','Advanced vision settings')),
           structured?card([
             h('div',{className:'vr-field',key:'depth'},
               fieldHead('visionDepth',tx('看图深度','Vision depth')),
@@ -467,8 +469,6 @@ export const SETTINGS_IA_CLIENT_PRELUDE = String.raw`(function(){
               h('p',{className:'vr-hint'},tx('看图深度只决定识图策略，不限制调用次数。','Vision depth chooses the inspection strategy; it does not limit call count.'))
             ),
           ]):null,
-          h('details',{className:'vr-ia-subcard','data-vr-strategy-expert':'1'},
-            h('summary',{className:'vr-label'},tx('高级识图设置','Advanced vision settings')),
             card([toggle('tool',tx('Agent 按需使用识图工具','Let the agent use vision tools on demand'),tx('允许聊天模型根据任务继续细看、OCR、定位、裁剪和比较图片。建议开启。','Lets the chat model inspect, OCR, locate, crop, and compare images as needed. Recommended on.')),]),
             structured?card([h('div',{className:'vr-field',key:'guidance'},
               fieldHead('guidanceOverrides',tx('自定义识图引导','Custom vision guidance')),
