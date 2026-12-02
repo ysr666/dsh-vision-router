@@ -215,6 +215,11 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
       advance()
       if (currentPage() !== '3') throw new Error('page 3 not shown')
       if (firstAction === 'direct') {
+        const choices = [...document.querySelectorAll('.vr-onboarding-steps button')]
+        if (choices.length !== 3) throw new Error('missing interactive service choices')
+        choices[1].click()
+        if (choices[1].getAttribute('aria-pressed') !== 'true' || choices[0].getAttribute('aria-pressed') !== 'false') throw new Error('service choice did not update')
+        choices[0].click()
         advance()
         if (currentPage() !== '4') throw new Error('page 4 not shown')
         const composer = [...document.querySelectorAll('.vr-onboarding-steps > div')].map(node=>node.textContent)
