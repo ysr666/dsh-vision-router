@@ -971,3 +971,30 @@ test('cold child read is revoked if its live root disappears during policy hydra
   assert.equal(rootPresent, false)
   assert.equal(f.policies.size, 0, 'a cold read never activates the child or writes policy')
 })
+
+test('cold child read tolerates a durable policy store without a hydration method', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
+          subagent: { mode: 'continuable', seq: 12 }, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = { durable: true, get: () => undefined }
+  const child = createChildVisionControl(f.ctx, store, {})
+  const state = await child.read(id)
+  assert.equal(state.kind, 'native')
+  assert.equal(state.enabled, false)
+  assert.equal(state.requestedEnabled, false)
+  assert.equal(f.policies.size, 0)
+  assert.equal(f.ctx.agents?.get?.(id), undefined, 'reading a cold child never activates it')
+})
