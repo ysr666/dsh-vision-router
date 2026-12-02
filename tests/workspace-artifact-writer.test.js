@@ -154,3 +154,18 @@ test('artifact publication rejects a Host filesystem replaced during asynchronou
   await assert.rejects(f.publish('stale-filesystem.png'), /Host filesystem changed during artifact preparation/)
   assert.equal(f.writes.length, 0, 'a stale filesystem provider must not receive the mutation')
 })
+
+test('artifact publication refuses a sandbox backend that loses enforcement during preflight', async () => {
+  const f = fixture()
+  const resolve = f.fs.resolve
+  f.fs.resolve = async (...args) => {
+    const target = await resolve(...args)
+    f.fs.sandboxMode = undefined
+    return target
+  }
+  await assert.rejects(
+    f.publish('sandbox-disabled-during-preflight.png'),
+    /does not enforce the available sandbox policy/,
+  )
+  assert.equal(f.writes.length, 0)
+})
