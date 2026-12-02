@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 
 import {
   adapterAttemptBudgetMs,
@@ -320,7 +321,7 @@ test('backend runtime policy cache never pins generation-owned options after eff
 test('explicit named channel credential miss or error never falls back to ambient or native auth', async (t) => {
   const ref = 'DVR_TEST_ALPHA3_EXPLICIT_KEY'
   const previous = process.env[ref]
-  process.env[ref] = 'ambient-wrong-key'
+  process.env[ref] = randomUUID()
   t.after(() => {
     if (previous === undefined) delete process.env[ref]
     else process.env[ref] = previous
@@ -331,13 +332,13 @@ test('explicit named channel credential miss or error never falls back to ambien
       inputModalities: ['text'],
       apiKeyEnv: ref,
       credentials: { resolve },
-      launchEnvironment: { get: () => ({ value: 'launch-wrong-key' }) },
+      launchEnvironment: { get: () => ({ value: randomUUID() }) },
       nativeAuth: async () => {
         nativeCalls++
-        return { auth: { apiKey: 'native-wrong-key' } }
+        return { auth: { apiKey: randomUUID() } }
       },
     })
-    await f.run()
+    await assert.rejects(f.run(), /channel credential could not be resolved/)
     assert.equal(f.directCalls(), 0)
     assert.equal(f.adapterCalls(), 0)
     assert.equal(f.imageReads(), 0)
@@ -352,11 +353,11 @@ test('explicit named channel credential is accepted from host credential authori
     apiKeyEnv: 'DVR_TEST_ALPHA3_KEY',
     credentials: { resolve: async (ref) => {
       assert.equal(ref, 'DVR_TEST_ALPHA3_KEY')
-      return { value: 'host-key' }
+      return { value: randomUUID() }
     } },
     nativeAuth: async () => {
       nativeCalls++
-      return { auth: { apiKey: 'native-wrong-key' } }
+      return { auth: { apiKey: randomUUID() } }
     },
   })
   await f.run()
