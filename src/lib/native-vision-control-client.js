@@ -2,9 +2,11 @@
 // prelude are self-contained or refer only to the other helpers in this file.
 export const NATIVE_VISION_REMOTE = 'dvrNativeVision'
 
-export function createNativeVisionControlContribution(schemas) {
-  const NATIVE_VISION_REMOTE = 'dvrNativeVision'
-  const PACKAGE = 'dsh-vision-router-native-control'
+export function createNativeVisionControlContribution(schemas, child = false) {
+  const NATIVE_VISION_REMOTE = child ? 'dvrChildVision' : 'dvrNativeVision'
+  const PACKAGE = child ? 'dsh-vision-router-child-control' : 'dsh-vision-router-native-control'
+  const target = child ? { name: 'child', wire: 'childId', source: 'lookup', lookup: 'dvrVisionChild' } :
+    { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent' }
   const SESSION_TYPE = '@deepseek-ai/dsh-session/types#SessionId'
   const codec = (typeSymbol, schema) => ({ mode: 'strict', typeSymbol, create: () => schema })
   return {
@@ -16,7 +18,7 @@ export function createNativeVisionControlContribution(schemas) {
       method: 'observe',
       mode: 'stream',
       invocation: { kind: 'direct' },
-      parameters: [{ name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+      parameters: [{ ...target,
         codec: codec(SESSION_TYPE, schemas.id) }],
       cancellation: { parameter: 'signal' },
       result: codec(PACKAGE + '#NativeVisionControlView', schemas.view),
@@ -27,7 +29,7 @@ export function createNativeVisionControlContribution(schemas) {
       method: 'set',
       invocation: { kind: 'direct' },
       parameters: [
-        { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+        { ...target,
           codec: codec(SESSION_TYPE, schemas.id) },
         { name: 'request', wire: 'request', source: 'json',
           codec: codec(PACKAGE + '#NativeVisionMutationRequest', schemas.request) },
@@ -72,8 +74,9 @@ export function nativeVisionSameRoute(a, b) {
 // One mount per client plugin fiber, not per conversation. The namespace is
 // consumed through its own injection scope. An old client without $mount
 // keeps its previously supported picker; a transport error is not OFF.
-export function createNativeVisionClientBridge(scope) {
-  let snapshot = { kind: 'legacy' }
+export function createNativeVisionClientBridge(scope, child = false) {
+  const namespace = child ? 'dvrChildVision' : 'dvrNativeVision'
+  let snapshot = { kind: child ? 'failed' : 'legacy' }
   const listeners = new Set()
   const publish = state => {
     snapshot = state
@@ -93,10 +96,10 @@ export function createNativeVisionClientBridge(scope) {
       let closed = false
       let dispose
       try {
-        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas()))
-        owner.inject(['remote.dvrNativeVision'], caller => {
+        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas(), child))
+        owner.inject(['remote.' + namespace], caller => {
           if (closed) return
-          const api = caller.remote.dvrNativeVision
+          const api = caller.remote[namespace]
           const ready = () => publish({ kind: 'ready', api })
           ready()
           caller.on?.('connection/reset', ready)
