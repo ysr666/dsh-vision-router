@@ -86,3 +86,12 @@ All four real Host tasks failed on page one: the native presentation decorator o
 ## Positive picker acceptance gate
 
 The previous capture only checked a no-match search, cancellation and manual configuration. Require native modal focus, Escape focus restoration, actual Host catalog selection, staged dirty state, explicit save, Settings remount readback, editing the saved row, removal and persisted cleanup, plus computed foreground/background differences between actual Host palettes. Missing catalog candidates are an explicit acceptance failure. No benchmark is confirmed or model request deliberately initiated. Update remaining stale logging UI copy assertions.
+
+
+## Maintainer screenshot feedback — composer fidelity and scroll regression (2026-12-02)
+
+The maintainer approved the compact composer reference: attachment and access on the left, a flexible empty middle, Vision/model/mic/send on the right. The preview uses vector icons and compact natural-width controls instead of a stretched model tile. Source selection is interactive; DSH/local choices enter their own editor once, without persistence or automatic model calls. Keep the explicit save and privacy contracts.
+
+The old #576 performance report concerned ConfigEditor/composeEntries startup cost, not an established white-frame root cause. A separate historical scroll regression test fences guide-related class churn. This branch now also filters irrelevant Host mutations from routing IA reconciliation, avoids repeated identical DOM writes, and suppresses background-status requests while the editor is closed. The new native cards already avoid offscreen paint estimates. These are bounded candidate fixes, not proof of the reported compositor glitch.
+
+The real Host review captures wheel-driven Chromium screencast frames plus a timestamp manifest alongside DOM continuity samples. A compositor-only white flash cannot be excluded by DOM checks alone; inspect the dark/light frame sequences and repeat on the maintainer's macOS profile. Source parsing and the isolated mutation-fence behavior are checked locally in the review harness; full build, CI, actual Desktop rendering and visual acceptance remain separate gates.
