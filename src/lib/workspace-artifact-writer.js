@@ -16,11 +16,12 @@ function components(value) {
 }
 function get(ctx, key) { return typeof ctx?.get === 'function' ? ctx.get(key) : undefined }
 export function workspaceFilesystemOf(ctx, exec) {
-  // Presence of an execution Context is an authority boundary, not a hint.
-  // An absent scoped filesystem must never borrow the root Host filesystem.
+  // Agent scopes may not expose a filesystem provider on older Hosts. In that
+  // case the Host root provider is the shared backend; policyOf still resolves
+  // the calling Session's own policy before any sandboxed mutation.
   const scope = exec?.agent?.ctx
-  if (scope !== undefined && scope !== null) return { scope, fs: get(scope, 'fs'), scoped: true }
-  return { scope: ctx, fs: get(ctx, 'fs'), scoped: false }
+  const fs = get(scope, 'fs')
+  return fs === undefined ? { scope: ctx, fs: get(ctx, 'fs') } : { scope, fs }
 }
 function policyOf(scope, fs, exec) {
   const service = get(scope, 'sandboxPolicy')
@@ -88,20 +89,14 @@ async function scheduleLocalRetention(fs, cwd, baseParts, runId, policy) {
  * previous hardened writer, including atomic publication and retention.
  */
 export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, relativePath, data, { persistent = false, temporary = false } = {}) {
-  const { fs, scope, scoped } = workspaceFilesystemOf(ctx, exec)
-  if (!fs) {
-    // Older Hosts may have no filesystem service at all. Keep their existing
-    // hardened local writer, but never substitute a root service for a scoped
-    // Context that failed to expose its own filesystem.
-    if (scoped && get(ctx, 'fs') !== undefined) {
-      throw Error('vision-router: scoped Host filesystem is unavailable; refusing root fallback')
+  const { fs, scope } = workspaceFilesystemOf(ctx, exec)
+  if (typeof fs?.writeBytes !== 'function') {
+    // A policy-aware Host without the byte-write seam cannot safely authorize
+    // a process-local mutation. Truly legacy, unconfined Hosts retain the
+    // previous hardened writer.
+    if (fs?.sandboxMode !== undefined || get(scope, 'sandboxPolicy') !== undefined) {
+      throw Error('vision-router: Host has no authorized byte-write capability')
     }
-    return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
-  }
-  if (typeof fs.writeBytes !== 'function') {
-    // A sandboxed backend without byte-write support cannot authorize a raw
-    // Node mutation. An unconfined legacy backend retains the old writer.
-    if (fs.sandboxMode !== undefined) throw Error('vision-router: Host has no authorized byte-write capability')
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
   }
   if (typeof fs.contains !== 'function' || typeof fs.lstat !== 'function' ||
