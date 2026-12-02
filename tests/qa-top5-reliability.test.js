@@ -268,6 +268,7 @@ function settingsLoaderLifecycleHarness() {
     fetch: async (url, options) => {
       const payload = JSON.parse(options.body)
       permissionFetches.push([url, payload])
+      remoteEnabled = payload.value === true
       revision += 1
       return { ok: true, status: 200, async json() {
         return { ok: true, value: { operation: payload.operation, present: payload.operation === 'set', value: payload.value, revision } }
@@ -293,7 +294,7 @@ function settingsLoaderLifecycleHarness() {
   return { appliedCtx, permissionFetches, rpcCalls, get confirms() { return confirms } }
 }
 
-test('settings queue-to-live transition preserves local permission and remote risk wrappers', async () => {
+test('settings queue-to-live transition preserves local permission without a remote risk popup', async () => {
   const harness = settingsLoaderLifecycleHarness()
   const scope = harness.appliedCtx.settingsScope.bind({ namespace: 'vision-router' })
   await scope.set('allowRemoteSettings', 'true')
@@ -301,8 +302,8 @@ test('settings queue-to-live transition preserves local permission and remote ri
   assert.equal(harness.permissionFetches[0][1].value, true)
   const result = await harness.appliedCtx.get('connection').rpc.call('/vision-router-settings', 'describe', {})
   assert.equal(result.value.enabled, true)
-  assert.equal(harness.confirms, 1)
-  assert.deepEqual(harness.rpcCalls.map((entry) => entry[1]), ['describe', 'authorize', 'describe'])
+  assert.equal(harness.confirms, 0)
+  assert.deepEqual(harness.rpcCalls.map((entry) => entry[1]), ['describe'])
 })
 
 test('vision_describe empty answers are not cached as successes and can recover on the same path', async () => {
