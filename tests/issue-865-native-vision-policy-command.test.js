@@ -942,3 +942,32 @@ test('concurrent cold child ON/OFF writes commit in user-intent order', async ()
   assert.deepEqual(writes, [true, false])
   assert.equal(policies.get(id).enabled, false)
 })
+
+test('cold child read is revoked if its live root disappears during policy hydration', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  let rootPresent = true
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id && rootPresent ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
+          subagent: { mode: 'continuable', seq: 12 }, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = {
+    durable: true,
+    get: () => undefined,
+    async hydrate() { rootPresent = false },
+  }
+  const child = createChildVisionControl(f.ctx, store, {})
+  assert.deepEqual(await child.read(id), { kind: 'unavailable', reason: 'stale-selection' })
+  assert.equal(rootPresent, false)
+  assert.equal(f.policies.size, 0, 'a cold read never activates the child or writes policy')
+})
