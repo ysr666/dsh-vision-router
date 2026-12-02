@@ -91,7 +91,9 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   const { fs, scope, scoped } = workspaceFilesystemOf(ctx, exec)
   if (!fs) {
     if (scoped) throw Error('vision-router: scoped Host filesystem is unavailable')
-    throw Error('vision-router: the fs service is not available')
+    // Hosts predating the filesystem capability retain the historical
+    // hardened local writer only when no scoped execution world was supplied.
+    return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
   }
   if (typeof fs.writeBytes !== 'function') {
     // A scoped execution world cannot fall back to a root or process-local
