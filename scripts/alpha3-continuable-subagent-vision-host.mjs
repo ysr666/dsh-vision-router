@@ -150,7 +150,34 @@ try {
   gates[2].resolve()
   await wait(() => !ctx.agents.get(child.id), 'child settlement')
   await assert.rejects(set(owner, child.id, true, 'selected'))
-  console.log(JSON.stringify({ scenario: 'actual local child, Gateway permission and request isolation', requests: requests.length, childModel: 'selected', parentModel: 'initial', childVisionSequence: [false, true, false], parentOnlyGrantDenied: true, retiredChildDenied: true }))
+  const coldSet = (peer, enabled, model = 'selected') => ctx.typertGateway.invoke({
+    peer, namespace: 'dvrChildVision', method: 'set', signal,
+    args: { childId: child.id, request: { enabled, selection: { provider: 'dvr-child-proof', model } } },
+  })
+  const coldStream = await ctx.typertGateway.stream({
+    peer: owner, namespace: 'dvrChildVision', method: 'observe', signal, args: { childId: child.id },
+  })
+  const coldObserver = coldStream[Symbol.asyncIterator]()
+  try {
+    const before = requests.length
+    const initial = await coldObserver.next()
+    assert.equal(initial.value.kind, 'native', JSON.stringify(initial.value))
+    assert.equal(initial.value.enabled, false)
+    assert.equal((await coldSet(owner, true, 'initial')).kind, 'error')
+    await assert.rejects(coldSet(guest, true), error => error?.code === 'remote-access/denied')
+    assert.equal((await coldSet(owner, true)).kind, 'success')
+    assert.equal((await coldObserver.next()).value.enabled, true)
+    assert.equal(ctx.agents.get(child.id), undefined)
+    assert.equal(requests.length, before)
+  } finally { await coldObserver.return?.() }
+  await ctx.subagents.prompt({ requestId: 'dvr-alpha3-cold-policy-followup', childSessionId: child.id,
+    delivery: 'queue', content: [{ type: 'text', text: 'resume with stored cold Vision policy' }] }, signal)
+  await wait(() => requests.length === 4, 'cold child resume')
+  assert.equal(requests[3].model, 'selected')
+  assert.equal((requests[3].tools ?? []).some(t => t.name === 'vision_describe'), true)
+  gates[3].resolve()
+  await wait(() => !ctx.agents.get(child.id), 'resumed child settlement')
+  console.log(JSON.stringify({ scenario: 'actual local child, Gateway permission and request isolation', requests: requests.length, childModel: 'selected', parentModel: 'initial', childVisionSequence: [false, true, false], parentOnlyGrantDenied: true, retiredAgentEndpointDenied: true, coldPolicyStoredWithoutActivation: true, resumedWithColdPolicy: true }))
 } finally {
   for (const gate of gates) gate.resolve()
   await observer?.return?.()
