@@ -28,6 +28,8 @@ on:
       - 'scripts/ci-electron-download-retry.mjs'
       - 'scripts/dsh-preview-mixed-attachment-paste-smoke.mjs'
       - 'scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs'
+      - 'scripts/ci-install-playwright-chromium.sh'
+      - 'scripts/ci-prefer-ubuntu-archive.sh'
       - 'scripts/alpha-browser-cold-toggle-smoke.mjs'
       - 'src/**'
   schedule:
@@ -226,11 +228,10 @@ jobs:
       - name: Build the alpha Host runtime
         working-directory: dsh-alpha
         run: pnpm run build
-      - name: Prefer official Ubuntu apt mirror for Chromium dependencies
-        run: bash dvr/scripts/ci-prefer-ubuntu-archive.sh
       - name: Install Chromium
         working-directory: dsh-alpha
-        run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+        shell: bash
+        run: bash ../dvr/scripts/ci-install-playwright-chromium.sh
       - name: Run bundle recompose stability
         working-directory: dsh-alpha
         env:

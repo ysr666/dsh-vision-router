@@ -6,12 +6,13 @@ on:
     branches:
       - 'dev/**'
       - 'review/host/**'
+      - 'review/web/**'
   workflow_dispatch:
     inputs:
       tier:
         description: Development validation scope (never a release qualification)
         type: choice
-        options: [quick, host]
+        options: [quick, web, host]
         default: quick
 permissions:
   contents: read
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   quick:
     name: development / full DVR regression
-    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/')
+    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/') || startsWith(github.ref, 'refs/heads/review/web/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -59,3 +60,80 @@ jobs:
     uses: ./.github/workflows/dsh-current-host-gate.yml
     permissions:
       contents: read
+  current-web:
+    name: development / current Host Web stage
+    if: startsWith(github.ref, 'refs/heads/review/web/') || (startsWith(github.ref, 'refs/heads/dev/') && github.event_name == 'workflow_dispatch' && inputs.tier == 'web')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: dvr
+      - name: Read exact reviewed Current Host pin
+        id: host
+        run: node dvr/scripts/dsh-current-host-pin.mjs read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: ${{ steps.host.outputs.sha }}
+          persist-credentials: false
+          path: dsh-current-host
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.28.5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.9.0'
+          package-manager-cache: false
+      - name: Build DVR
+        working-directory: dvr
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm build
+          pnpm build:check
+      - name: Verify exact Host identity
+        working-directory: dsh-current-host
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ steps.host.outputs.sha }}
+          EXPECTED_VERSION: ${{ steps.host.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(node -p "require('./package.json').version")" = "$EXPECTED_VERSION"
+      - name: Build reviewed Host
+        working-directory: dsh-current-host
+        env:
+          CI: 'true'
+          LEFTHOOK: '0'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+      - name: Install exact Chromium
+        working-directory: dsh-current-host
+        shell: bash
+        run: bash ../dvr/scripts/ci-install-playwright-chromium.sh
+      - name: Current Host Web integration
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+          DSH_EXPECTED_VERSION: ${{ steps.host.outputs.version }}
+          SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/development-web.png
+          SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/development-web.json
+        run: |
+          node ../dvr/scripts/dsh017-bundle-recompose-smoke.mjs
+          node ../dvr/scripts/alpha-browser-cold-toggle-smoke.mjs
+          node ../dvr/scripts/dsh-preview-mixed-attachment-paste-smoke.mjs
+          node ../dvr/scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs
+      - name: Retain Web failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: development-current-web-debug
+          path: |
+            ${{ runner.temp }}/development-web.png
+            ${{ runner.temp }}/development-web.json
+          if-no-files-found: ignore
+          retention-days: 3
