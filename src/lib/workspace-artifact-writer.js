@@ -90,15 +90,18 @@ async function scheduleLocalRetention(fs, cwd, baseParts, runId, policy) {
 export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, relativePath, data, { persistent = false, temporary = false } = {}) {
   const { fs, scope, scoped } = workspaceFilesystemOf(ctx, exec)
   if (!fs) {
-    if (scoped) throw Error('vision-router: scoped Host filesystem is unavailable')
-    // Hosts predating the filesystem capability retain the historical
-    // hardened local writer only when no scoped execution world was supplied.
+    // Older Hosts may have no filesystem service at all. Keep their existing
+    // hardened local writer, but never substitute a root service for a scoped
+    // Context that failed to expose its own filesystem.
+    if (scoped && get(ctx, 'fs') !== undefined) {
+      throw Error('vision-router: scoped Host filesystem is unavailable; refusing root fallback')
+    }
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
   }
   if (typeof fs.writeBytes !== 'function') {
-    // A scoped execution world cannot fall back to a root or process-local
-    // writer: it has no authority to publish outside its own filesystem API.
-    if (scoped || fs.sandboxMode !== undefined) throw Error('vision-router: Host has no authorized byte-write capability')
+    // A sandboxed backend without byte-write support cannot authorize a raw
+    // Node mutation. An unconfined legacy backend retains the old writer.
+    if (fs.sandboxMode !== undefined) throw Error('vision-router: Host has no authorized byte-write capability')
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
   }
   if (typeof fs.contains !== 'function' || typeof fs.lstat !== 'function' ||
