@@ -1014,7 +1014,8 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         models = undefined;
       }
       if (!models || typeof models.directoryFor !== 'function') return;
-      var nativeBridge = createNativeVisionClientBridge(scope);
+      var ordinaryBridge = createNativeVisionClientBridge(scope);
+      var childBridge = createNativeVisionClientBridge(scope, true);
 
       function fallbackTranslate(active) {
         return function(key, params) {
@@ -1027,6 +1028,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       }
 
       function VisionModeToggle(props) {
+        var nativeBridge = props.confirmedSubagent ? childBridge : ordinaryBridge;
         var directory = props.directory;
         var store = directory && directory.store;
         var fallbackState = { current: null, groups: [], status: 'idle', error: null };
