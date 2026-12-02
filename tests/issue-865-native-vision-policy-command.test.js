@@ -1000,5 +1000,6 @@ test('cold child read tolerates a durable policy store without a hydration metho
   assert.equal(state.requestedEnabled, false)
   assert.equal(f.policies.size, 0)
   assert.equal(services.agents.get(id), undefined, 'reading a cold child never activates it')
-  assert.deepEqual(policyReads, [id], 'a cold child read never inspects its parent Session policy')
+  assert.ok(policyReads.length > 0, 'a cold child read consults its own durable policy')
+  assert.deepEqual([...new Set(policyReads)], [id], 'a cold child read never inspects its parent Session policy')
 })

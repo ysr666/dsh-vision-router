@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { launchWebScaffold, watchConsole, readPersistedEvents } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, showSessionPanel, dismissSessionPanel, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, showSessionPanel, dismissSessionPanel, saveFailureShot, writeComposerDraft } from './support.ts'
 
 it('DVR real GUI: cold child policy, native model picker and resumed tool authority', async () => {
   const dvr = process.env.DVR_SOURCE_ROOT
@@ -135,13 +135,20 @@ it('DVR real GUI: cold child policy, native model picker and resumed tool author
     holdSession = id
     const input = page.getByRole('textbox', { name: 'Message or run a task, / commands, @ files or sessions' })
     await input.waitFor({ timeout: 15000 })
-    await input.fill('resume with Vision')
-    await input.press('Enter')
+    // The Host uses Lexical: fill() can silently drop text after a menu
+    // interaction while the editor's internal selection is being restored.
+    // Use the pinned Host's own per-key composer helper and verify the draft.
+    const callsBeforeSend = calls.length
+    await writeComposerDraft(page, input, 'resume with Vision')
+    await expect.poll(() => input.innerText(), { timeout: 10000 }).toContain('resume with Vision')
+    await page.keyboard.press('Enter')
     try {
       await expect.poll(() => childRequests().length, { timeout: 20000 }).toBe(childBefore + 1)
     } catch {
       throw new Error('child follow-up did not reach the selected child Session; observed requests: ' +
-        JSON.stringify(requests.slice(before)))
+        JSON.stringify(requests.slice(before)) + '; GUI requests after send: ' +
+        JSON.stringify(calls.slice(callsBeforeSend)) + '; page errors: ' +
+        JSON.stringify(tripwire.pageErrors))
     }
     expect(requests.slice(before).every(request => request.sessionId === id)).toBe(true)
     expect(childRequests().at(-1).model).toBe('selected')
