@@ -143,17 +143,39 @@ export function createChildVisionControl(ctx, store, options) {
     } catch { return error('Child Vision policy could not be stored.') }
     finally { if (intents.get(id) === intent) intents.delete(id) }
   }
-  const observe = async function* (id, signal) {
-    // Reuse the cached Host observation; one bounded read at a time. A cold
-    // child can acquire/lose an Agent between frames, so never retain one.
-    // Poll only while this exact authorized UI subscription is open.
-    let prior
-    while (!signal?.aborted) {
-      const view = await read(id, signal)
-      if (signal?.aborted) return
-      const token = JSON.stringify(view)
-      if (token !== prior) { prior = token; yield view }
-      try { await delay(500, undefined, { signal }) } catch { return }
+  const observe = (id, callerSignal) => {
+    const lifetime = new AbortController()
+    const signal = callerSignal ? AbortSignal.any([callerSignal, lifetime.signal]) : lifetime.signal
+    // A provider can ignore AbortSignal. Closing an observation must still
+    // release a pending next() immediately, without starting another read or
+    // letting a retired read emit a frame.
+    const readOrStop = () => new Promise(resolve => {
+      let settled = false
+      const finish = value => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', stop)
+        resolve(value)
+      }
+      const stop = () => finish(undefined)
+      if (signal.aborted) { stop(); return }
+      signal.addEventListener('abort', stop, { once: true })
+      void read(id, signal).then(finish, () => finish(unavailable('policy-read-failed')))
+    })
+    const stream = (async function* () {
+      let prior
+      while (!signal.aborted) {
+        const view = await readOrStop()
+        if (signal.aborted || !view) return
+        const token = JSON.stringify(view)
+        if (token !== prior) { prior = token; yield view }
+        try { await delay(500, undefined, { signal }) } catch { return }
+      }
+    })()
+    return {
+      [Symbol.asyncIterator]() { return this },
+      next() { return stream.next() },
+      return() { lifetime.abort(); return stream.return(undefined) },
     }
   }
   return { read, set, observe }
