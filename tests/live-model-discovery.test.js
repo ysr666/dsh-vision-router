@@ -1499,3 +1499,29 @@ test('late discovery completion from a superseded registered route cannot certif
     await manager.dispose()
   }
 })
+
+test('withdrawn registered provider is not revived by a stale settings row', async () => {
+  const provider = 'withdrawn'
+  const raw = { baseURL: 'https://stale.example/v1', api: 'openai-completions', apiKeyEnv: 'FIRST_REF' }
+  const { ctx, state } = registeredDiscoveryContext([[provider, { provider, ...raw }]], { [provider]: raw })
+  const manager = createLiveModelDiscoveryManager(ctx, {
+    cacheFile: '/virtual/live-models-withdrawn.json',
+    fsOps: memoryCacheFs().ops,
+    fetchImpl: async () => new Response(JSON.stringify({ data: [{ id: 'model' }] }), { status: 200 }),
+  })
+  try {
+    await manager.ready()
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.equal(manager.hasModel(provider, 'model'), true)
+    state.profiles = new Map()
+    assert.equal(providerTransportFor(ctx, provider), undefined)
+    assert.equal(manager.hasModel(provider, 'model'), false)
+    manager.queueConfigured()
+    await waitForSettled(manager)
+    assert.deepEqual(configuredProviderTransports(ctx), [])
+    assert.deepEqual((await manager.snapshot()).providers, [])
+  } finally {
+    await manager.dispose()
+  }
+})
