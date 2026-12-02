@@ -832,7 +832,7 @@ test('cold child mutation denies one-shot, inherited identity, withdrawn root an
     agents: { get: key => key === root.id && rootPresent ? root : undefined },
     subagents: { rootOf: () => root, selectModelByUser() {} },
     sessionQuery: { async observeSession(key) {
-      queryCalls++
+
       if (key !== id) throw Error('no ancestor')
       return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
         inheritedEventCount: 10, cursor, revision: 'revision-1', projections: { values: {
@@ -903,6 +903,7 @@ test('concurrent cold child ON/OFF writes commit in user-intent order', async ()
     agents: { get: key => key === root.id ? root : undefined },
     subagents: { rootOf: () => root, selectModelByUser() {} },
     sessionQuery: { async observeSession(key) {
+      queryCalls++
       if (key !== id) throw Error('no ancestor')
       return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
         inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
