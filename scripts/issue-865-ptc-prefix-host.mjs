@@ -64,8 +64,7 @@ class NativeImageModel extends llm.LlmAdapter {
   }
 }
 
-const [{ PtcExecutor }, { PtcRuntime }, { serialize }, { provideWorkingDirectoryFixture }] = await Promise.all([
-  host('packages/core/tool-executor-ptc/src/index.ts'),
+const [{ PtcRuntime }, { serialize }, { provideWorkingDirectoryFixture }] = await Promise.all([
   host('packages/ptc-runtime/ptc-runtime/src/index.ts'),
   host('packages/llm/llm-deepseek/src/serialize.ts'),
   host('packages/test-support/agent-loop-testkit/src/working-directory-fixture.ts'),
@@ -127,7 +126,14 @@ await ctx.plugin(StorageDomain, { backend: 'json' })
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(Tools)
 await ctx.plugin(OfflinePtcRuntime)
-ctx.tools.setExecutor(new PtcExecutor(ctx))
+if (typeof ctx.tools.setRoot === 'function') {
+  const { PtcToolRegistry } = await host('packages/core/tool-registry-ptc/src/index.ts')
+  new PtcToolRegistry(ctx, { name: 'run_code' }).mountRoot()
+  assert.deepEqual(ctx.tools.getAll().map(tool => tool.name), ['run_code'])
+} else {
+  const { PtcExecutor } = await host('packages/core/tool-executor-ptc/src/index.ts')
+  ctx.tools.setExecutor(new PtcExecutor(ctx))
+}
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(JsonlPersistence, { root: join(fixtureRoot, 'sessions'), compression: 'zstd' })
 await ctx.plugin(AgentLoop, { agents: [] })
