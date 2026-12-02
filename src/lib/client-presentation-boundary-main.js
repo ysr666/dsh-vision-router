@@ -1427,9 +1427,10 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               var React = require('react');
               var primitives;
               try {
-                primitives = require('@deepseek-ai/dsh-client-ui-primitives');
+                primitives = require('@deepseek-ai/dsh-client-ui-primitives/client');
               } catch (_) {
-                primitives = undefined;
+                try { primitives = require('@deepseek-ai/dsh-client-ui-primitives'); }
+                catch (_) { primitives = undefined; }
               }
               var presentation = createClientImagePresentation(React);
               function scopedRequire(id) {
