@@ -327,8 +327,8 @@ test('bridge remains behind the DSH trusted-host carrier fence', () => {
   const rendered = indexTaps.map((transform) => transform(sample))
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-remote-settings-risk-confirmation')),
-    true,
-    'remote risk confirmation prelude is installed',
+    false,
+    'remote Settings must not install an automatic risk-confirmation popup shim',
   )
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-settings-ia')),
