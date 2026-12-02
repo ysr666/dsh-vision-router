@@ -757,3 +757,44 @@ test('issue #865: read reconnect budget is finite; invalid frames and access den
     } finally { watch.stop() }
   }
 })
+
+test('human Vision mutation requires a live continuable child with its own descriptor and live root', async () => {
+  const f = fixture()
+  const root = f.agent
+  const child = {
+    ...root, id: 'child-session',
+    session: { id: 'child-session', header: { origin: 'subagent', parentSession: root.id }, isOwnSeq: seq => seq >= 10 },
+  }
+  const active = new Map([[root.id, root], [child.id, child]])
+  let identity = { mode: 'continuable', seq: 10 }
+  const services = {
+    agents: { get: id => active.get(id) },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionProjections: { stateOf: (_session, key) => key === 'subagent' ? { identity } : undefined },
+  }
+  f.ctx.get = key => services[key]
+  await f.call('on')
+  assert.equal((await f.call('off', child)).kind, 'success')
+  assert.equal(f.policies.get(root.id).enabled, true)
+  assert.equal(f.policies.get(child.id).enabled, false)
+  const store = { get: id => f.policies.get(id) }
+  assert.equal((await readNativeVisionControlState(f.ctx, store, child)).kind, 'native')
+  assert.equal((await f.call('on', child)).kind, 'success')
+  assert.equal((await f.call('off')).kind, 'success')
+  assert.equal(f.policies.get(child.id).enabled, true)
+  for (const denied of [{ mode: 'one-shot', seq: 10 }, { mode: 'unknown', seq: 10 }, { mode: 'continuable', seq: 2 }, undefined]) {
+    identity = denied
+    assert.equal((await f.call('off', child)).kind, 'error')
+    assert.equal((await readNativeVisionControlState(f.ctx, store, child)).kind, 'unavailable')
+    assert.equal(f.policies.get(child.id).enabled, true)
+  }
+  identity = { mode: 'continuable', seq: 10 }
+  let release
+  f.ctx.llm.resolveModelInfo = () => new Promise(resolve => { release = resolve })
+  const late = f.call('off', child)
+  active.delete(root.id)
+  release({ inputModalities: ['text', 'image'] })
+  assert.equal((await late).kind, 'error')
+  assert.equal(f.policies.get(child.id).enabled, true)
+  assert.equal(f.selectCount(), 0)
+})
