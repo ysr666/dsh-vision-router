@@ -60,6 +60,9 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha3
         run: pnpm exec tsx ../dvr/scripts/alpha3-provider-authority-host.mjs
+      - name: Build native Session lock
+        working-directory: dsh-alpha3
+        run: pnpm run build:native-system
       - name: Verify new-session Vision initialization on real Host and durable storage
         working-directory: dsh-alpha3
         env:
