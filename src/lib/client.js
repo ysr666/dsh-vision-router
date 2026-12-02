@@ -176,6 +176,10 @@ openLogFolder,
       onboardingSetup: '配置自己的模型',
       onboardingBack: '上一步',
       onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
+      onboardingExampleText: '保留当前纯文本模型，通过视觉服务理解图片。',
+      onboardingExampleNative: '保留当前原生视觉模型，按需使用 OCR、定位和裁剪工具。',
+      onboardingModeDraft: '所选方式将在设置中确认保存；跳过不会改变当前设置。',
+      onboardingConfirmSettings: '确认设置并体验',
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
       onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
       onboardingVisual4: '上传图片，提出你的问题…|＋|权限|识图|当前模型|♩|↑',
@@ -468,6 +472,10 @@ openLogFolder,
       onboardingSetup: 'Set up my models',
       onboardingBack: 'Back',
       onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
+      onboardingExampleText: 'Keep your text model and use vision services to understand images.',
+      onboardingExampleNative: 'Keep your native vision model and use OCR, locating and cropping as needed.',
+      onboardingModeDraft: 'Confirm and save the selected mode in Settings. Skipping leaves your current settings unchanged.',
+      onboardingConfirmSettings: 'Confirm settings and try vision',
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
       onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
       onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
@@ -1609,6 +1617,7 @@ openLogFolder,
     })
 
     let guideService=0
+    let guideMode
     let guideSessionState = GUIDE_STATE.IDLE
     let guideTranslator
     let onboardingSeenMemory = false
@@ -1900,7 +1909,7 @@ openLogFolder,
         return guideSessionState
       }
       guideSessionState = next
-      if (next === GUIDE_STATE.IDLE || next === GUIDE_STATE.TRY_IMAGE) guideService=0
+      if (next === GUIDE_STATE.IDLE || next === GUIDE_STATE.TRY_IMAGE) { guideService=0; guideMode=undefined }
       if (next !== GUIDE_STATE.SETTINGS && next !== GUIDE_STATE.VISION_MODEL) {
         guideSettingsPanelSeen = false
         cancelGuidePanelCloseCheck()
@@ -2438,8 +2447,9 @@ openLogFolder,
       syncVisionGuidePrompt(guideTranslator)
     }
 
-    function startVisionSettingsGuide(t,service=0) {
+    function startVisionSettingsGuide(t,service=0,mode) {
       guideService=service
+      guideMode=typeof mode==='boolean'?mode:undefined
       guideTranslator = t || guideTranslator
       guideSettingsPanelSeen = false
       cancelGuidePanelCloseCheck()
@@ -2514,7 +2524,17 @@ openLogFolder,
 
       const body = document.createElement('p')
       body.className = 'vr-onboarding-text'
-      let page = 1, service = 0
+      let page = 1, service = 0, example
+      const initialMode = settingsPersistence && settingsPersistence.get('structuredVisionBootstrap') === true
+      let mode = initialMode === true, modeTouched = false
+      const pendingMode = () => modeTouched && mode !== (initialMode === true) ? mode : undefined
+      const updateBody = () => {
+        body.textContent = page===1 && example!==undefined
+          ? t(example===0?'onboardingExampleText':'onboardingExampleNative')
+          : page===2 && pendingMode()!==undefined
+            ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
+            : t('onboardingStep'+page+'Body')
+      }
 
       const steps = document.createElement('div')
       steps.className = 'vr-onboarding-steps'
@@ -2541,7 +2561,7 @@ openLogFolder,
       primary.textContent = t('onboardingGuide')
       primary.addEventListener('click', () => {
         dismissOnboarding(false)
-        if (service) return startVisionSettingsGuide(t,service)
+        if (service || pendingMode()!==undefined) return startVisionSettingsGuide(t,service,pendingMode())
         dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
         if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
       })
@@ -2551,7 +2571,7 @@ openLogFolder,
       setup.textContent = t('onboardingSetup')
       setup.addEventListener('click', () => {
         dismissOnboarding(false)
-        if (!service) return startVisionSettingsGuide(t)
+        if (!service || pendingMode()!==undefined) return startVisionSettingsGuide(t,0,pendingMode())
         dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
         if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
       })
@@ -2565,17 +2585,24 @@ openLogFolder,
       function renderPage(focus) {
         dialog.setAttribute('data-vr-onboarding-page', String(page))
         title.textContent = t('onboardingStep' + page + 'Title')
-        body.textContent = t('onboardingStep' + page + 'Body')
+        updateBody()
         steps.replaceChildren(...t('onboardingVisual' + page).split('|').map((label,i) => {
           const tile = document.createElement('div')
-          if (page!==3) { tile.textContent=label; return tile }
+          if (page===4) { tile.textContent=label; return tile }
           const b=document.createElement('button')
-          b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',String(service===i))
-          b.addEventListener('click',()=>{service=i; for(const el of steps.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b))})
+          const selected=page===1?example===i:page===2?mode===(i===1):service===i
+          b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',String(selected))
+          b.addEventListener('click',()=>{
+            if(page===1)example=i
+            else if(page===2){mode=i===1;modeTouched=true}
+            else if(page===3)service=i
+            for(const el of steps.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b))
+            updateBody()
+          })
           tile.append(b); return tile
         }))
-        primary.textContent=t(service?'onboardingSetup':'onboardingGuide')
-        setup.textContent=t(service?'onboardingGuide':'onboardingSetup')
+        primary.textContent=t(service?'onboardingSetup':pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide')
+        setup.textContent=t(service?pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide':'onboardingSetup')
         progress.textContent = page + ' / 4'
         actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [setup, primary]))
         if (focus) title.focus()
@@ -4983,6 +5010,7 @@ openLogFolder,
     exports.readOnboardingDisposition = readOnboardingDisposition
     exports.showVisionOnboarding = () => { if (guideTranslator) showOnboarding(guideTranslator, { auto: false, focus: true }) }
     exports.takeVisionGuideService=()=>{const v=guideService;guideService=0;return v}
+    exports.takeVisionGuideMode=()=>{const v=guideMode;guideMode=undefined;return v}
     exports.startVisionSettingsGuide = startVisionSettingsGuide
     exports.finishVisionSettingsGuide = finishVisionSettingsGuide
     exports.continueVisionSettingsGuide = continueVisionSettingsGuide

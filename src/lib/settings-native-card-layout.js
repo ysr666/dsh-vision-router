@@ -82,6 +82,8 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
             active=next;
             if(!next){setCardsOpen(function(previous){return Object.assign({},previous);});return;}
             var service=typeof helpers.takeVisionGuideService==='function'?helpers.takeVisionGuideService():0;
+            var mode=typeof helpers.takeVisionGuideMode==='function'?helpers.takeVisionGuideMode():undefined;
+            if(typeof mode==='boolean')setValue('structuredVisionBootstrap',mode);
             setCardsOpen(function(previous){return Object.assign({},previous,{general:true,picker:service===1,pickerIndex:undefined,localModels:service===2,localKey:undefined});});
           }catch(_){}
         }
@@ -381,12 +383,11 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps>div:nth-child(1) button{--vr-onboarding-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M7%2018h11a4%204%200%200%200%200-8%206%206%200%200%200-11-1%204.5%204.5%200%200%200%200%209Z%22%2F%3E%3C%2Fsvg%3E")}
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps>div:nth-child(2) button{--vr-onboarding-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%203%209%205v8l-9%205-9-5V8l9-5Z%22%2F%3E%3Cpath%20d%3D%22m3%208%209%205%209-5m-9%205v8%22%2F%3E%3C%2Fsvg%3E")}
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps>div:nth-child(3) button{--vr-onboarding-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2216%22%20height%3D%2212%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M2%2020h20l-2-4H4l-2%204Z%22%2F%3E%3C%2Fsvg%3E")}
-.vr-onboarding-dialog[data-vr-onboarding-page="1"] .vr-onboarding-steps>div:before,.vr-onboarding-dialog[data-vr-onboarding-page="2"] .vr-onboarding-steps>div:before,.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button:before{content:"";display:block;flex:none;width:38px;height:38px;border-radius:10px;background-color:var(--vr-ux-accent);mask:var(--vr-onboarding-icon) center/24px 24px no-repeat}
-.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps>div{padding:0;min-height:0;background:none}
-.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:center;appearance:none;font:inherit;color:inherit;cursor:pointer;padding:12px 6px;width:100%;min-height:110px;border:1px solid var(--vr-solid-line);border-radius:12px;background:var(--vr-solid-subtle)}
-.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button[aria-pressed="true"]{border-color:var(--vr-ux-accent);background:color-mix(in srgb,var(--vr-ux-accent) 8%,var(--vr-solid-subtle));box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
-.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button:focus-visible{outline:2px solid var(--vr-ux-accent);outline-offset:2px}
-.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps button:focus-visible{outline:2px solid var(--vr-ux-accent);outline-offset:2px}
+.vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button:before{content:"";display:block;flex:none;width:38px;height:38px;border-radius:10px;background-color:var(--vr-ux-accent);mask:var(--vr-onboarding-icon) center/24px 24px no-repeat}
+.vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps>div{padding:0;min-height:0;background:none}
+.vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:center;appearance:none;font:inherit;color:inherit;cursor:pointer;padding:12px 6px;width:100%;min-height:110px;border:1px solid var(--vr-solid-line);border-radius:12px;background:var(--vr-solid-subtle)}
+.vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button[aria-pressed="true"]{border-color:var(--vr-ux-accent);background:color-mix(in srgb,var(--vr-ux-accent) 8%,var(--vr-solid-subtle));box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
+.vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button:focus-visible{outline:2px solid var(--vr-ux-accent);outline-offset:2px}
 
 /* Approved composer reference: attachment and access on the left,
    flexible empty middle, compact Vision / model / mic / send on the right. */
