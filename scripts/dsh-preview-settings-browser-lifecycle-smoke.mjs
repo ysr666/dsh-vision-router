@@ -77,7 +77,7 @@ async function dismissFirstRunOverlays(page) {
 }
 
 async function openVisionRouterSettings(page) {
-  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  const settings = page.getByRole('button', { name: /^(Settings|设置)$/ })
   if (await settings.isVisible()) {
     await settings.click()
   } else {
@@ -89,7 +89,7 @@ async function openVisionRouterSettings(page) {
     await page.getByRole('menuitem', { name: /设置|Settings/i }).first().click()
   }
 
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ })
   await dialog.waitFor({ state: 'visible', timeout: 15_000 })
 
   const nav = dialog.getByRole('button', { name: 'Vision Router', exact: true })
@@ -282,7 +282,7 @@ try {
 
   if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) {
     await captureProductUxReview(page, process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, async () => {
-      const settingsDialog=page.getByRole('dialog', {name:'Settings'})
+      const settingsDialog=page.getByRole('dialog', {name:/^(Settings|设置)$/})
       if (await settingsDialog.isVisible()) {
         await settingsDialog.getByRole('button', {name:'Vision Router',exact:true}).click()
         await settingsDialog.locator('[data-vr-settings-ia="1"]').waitFor({state:'visible'})
