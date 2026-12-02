@@ -1,0 +1,118 @@
+// Copied into the pinned Host's apps/web/tests by CI. The product Web shell,
+// Cordis graph, React 19, client bundle and Gateway all run unmodified.
+// Synthetic model responses are the only model dependency.
+import { chromium } from 'playwright'
+import { expect, it } from 'vitest'
+import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { launchWebScaffold, watchConsole, readPersistedEvents } from './scaffold.ts'
+import { connectFreshWorkspace, newEnglishPage, showSessionPanel, dismissSessionPanel, saveFailureShot } from './support.ts'
+import { randomUUID } from 'node:crypto'
+
+it('DVR real GUI: cold child policy, native model picker and resumed tool authority', async () => {
+  const dvr = process.env.DVR_SOURCE_ROOT
+  if (!dvr) throw Error('DVR_SOURCE_ROOT required')
+  const scaffold = await launchWebScaffold({
+    profile: { packages: [{ dir: dvr, enabled: true }] },
+  })
+  const browser = await chromium.launch()
+  const page = await newEnglishPage(browser)
+  const requests: any[] = []
+  const gates: Array<ReturnType<typeof Promise.withResolvers<void>>> = []
+  let hold = false
+  class Fixture extends LlmAdapter {
+    providerInfo(id: string) { return { id, name: 'DVR fixture' } }
+    async listModels(provider: string) { return Promise.all(['initial', 'selected'].map(id => this.resolveModel(provider, id))) }
+    async resolveModel(provider: string, id: string) {
+      return { provider, id, name: 'DVR ' + id, inputModalities: ['text', 'image'], maxTokens: 1024 }
+    }
+    async *stream(options: any) {
+      requests.push(options)
+      if (hold) {
+        const gate = Promise.withResolvers<void>()
+        gates.push(gate)
+        await gate.promise
+      }
+      yield { type: 'block-start', index: 0, blockType: 'text' } as const
+      yield { type: 'text-delta', index: 0, text: 'DVR fixture answer' } as const
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'DVR fixture answer' } } as const
+      yield { type: 'finish', reason: { kind: 'stop' } } as const
+    }
+  }
+  const registration = scaffold.ctx.llm.registerAdapter(['dvr-gui-proof'], new Fixture())
+  const calls: string[] = []
+  page.on('request', request => calls.push(new URL(request.url()).pathname))
+  const tripwire = watchConsole(page)
+  try {
+    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await connectFreshWorkspace(page, scaffold.workspaceCwd)
+    const parent = scaffold.ctx.agents.list().find(agent => agent.session.header.origin !== 'subagent')
+    if (!parent) throw Error('workspace did not create parent')
+    parent.model.select({ provider: 'dvr-gui-proof', model: 'initial' })
+    parent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'parent fixture' }] }))
+    await parent.whenIdle()
+    const parentToggle = page.locator('[data-vision-router-mode-toggle="true"]').first()
+    await expect.poll(() => parentToggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('false')
+    const label = 'DVR interactive child'
+    const childRun = await scaffold.ctx.subagents.startActivation({
+      delivery: 'parent', provider: 'spawn', parent, label,
+      signal: AbortSignal.timeout(30000), prompt: [{ type: 'text', text: 'child fixture' }],
+      agentOptions: { provider: 'dvr-gui-proof', model: 'initial' },
+    })
+    const id = childRun.childId
+    await expect.poll(() => scaffold.ctx.agents.get(id), { timeout: 15000 }).toBeUndefined()
+    const before = requests.length
+    await page.reload({ waitUntil: 'load' })
+    const panel = await showSessionPanel(page)
+    await panel.getByRole('treeitem', { name: new RegExp(label) }).click()
+    await dismissSessionPanel(page)
+    const toggle = page.locator('[data-vision-router-mode-toggle="true"]').first()
+    await toggle.waitFor({ timeout: 30000 })
+    await expect.poll(() => toggle.getAttribute('data-native-vision-state'), { timeout: 20000 }).toBe('native')
+    await expect.poll(() => toggle.getAttribute('aria-pressed')).toBe('false')
+    await expect.poll(() => toggle.getAttribute('aria-disabled')).not.toBe('true')
+    await toggle.click()
+    await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
+    expect(scaffold.ctx.agents.get(id)).toBeUndefined()
+    expect(requests.length).toBe(before)
+    await page.reload({ waitUntil: 'load' })
+    await toggle.waitFor({ timeout: 30000 })
+    await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
+    // The ordinary Host model-picker seat uses subagents.selectModelByUser.
+    const picker = page.getByRole('button', { name: /^Select model/ })
+    await picker.click()
+    await page.getByRole('menuitem', { name: /^Model/ }).click()
+    await page.getByRole('menuitemradio', { name: 'DVR selected', exact: true }).click()
+    await expect.poll(() => picker.getAttribute('aria-label'), { timeout: 20000 }).toContain('DVR selected')
+    await expect.poll(() => scaffold.ctx.agents.get(id), { timeout: 15000 }).toBeUndefined()
+    expect(parent.model.current()?.model).toBe('initial')
+    expect(requests.length).toBe(before)
+    expect((await readPersistedEvents(scaffold, id)).findLast(e => e.type === 'model/selection')?.data.model).toBe('selected')
+    // A real UI send resumes the child; it receives the cold policy and model.
+    hold = true
+    const input = page.locator('[data-composer-input][contenteditable="true"]').first()
+    await input.fill('resume with Vision')
+    await input.press('Enter')
+    await expect.poll(() => requests.length, { timeout: 20000 }).toBe(before + 1)
+    expect(requests.at(-1).model).toBe('selected')
+    expect((requests.at(-1).tools ?? []).some((t: any) => t.name === 'vision_describe')).toBe(true)
+    gates.at(-1)?.resolve()
+    hold = false
+    await expect.poll(() => scaffold.ctx.agents.get(id), { timeout: 15000 }).toBeUndefined()
+    await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('true')
+    await toggle.focus()
+    await page.keyboard.press('Space')
+    await expect.poll(() => toggle.getAttribute('aria-pressed'), { timeout: 20000 }).toBe('false')
+    expect(requests.length).toBe(before + 1)
+    expect(calls).toContain('/api/subagents/selectModelByUser')
+    expect(calls).not.toContain('/api/session/selectModel')
+    expect(tripwire.pageErrors).toEqual([])
+    await saveFailureShot(page, 'dvr-alpha3-child-vision-success')
+    console.log(JSON.stringify({ scenario: 'real Chromium child controls on React 19 Host',
+      coldPointer: true, reloadPersisted: true, nativeModelPicker: true, resumedVision: true, coldKeyboard: true }))
+  } finally {
+    for (const gate of gates) gate.resolve()
+    await browser.close()
+    registration.dispose?.()
+    await scaffold.close()
+  }
+}, 180000)
