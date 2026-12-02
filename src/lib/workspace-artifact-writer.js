@@ -19,9 +19,11 @@ export function workspaceFilesystemOf(ctx, exec) {
   // Agent scopes may not expose a filesystem provider on older Hosts. In that
   // case the Host root provider is the shared backend; policyOf still resolves
   // the calling Session's own policy before any sandboxed mutation.
-  const scope = exec?.agent?.ctx
-  const fs = get(scope, 'fs')
-  return fs === undefined ? { scope: ctx, fs: get(ctx, 'fs') } : { scope, fs }
+  const scopedContext = exec?.agent?.ctx
+  const fs = get(scopedContext, 'fs')
+  return fs === undefined
+    ? { scope: ctx, fs: get(ctx, 'fs'), scopedContext }
+    : { scope: scopedContext, fs, scopedContext }
 }
 function policyOf(scope, fs, exec) {
   const service = get(scope, 'sandboxPolicy')
@@ -89,12 +91,13 @@ async function scheduleLocalRetention(fs, cwd, baseParts, runId, policy) {
  * previous hardened writer, including atomic publication and retention.
  */
 export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, relativePath, data, { persistent = false, temporary = false } = {}) {
-  const { fs, scope } = workspaceFilesystemOf(ctx, exec)
+  const { fs, scope, scopedContext } = workspaceFilesystemOf(ctx, exec)
   if (typeof fs?.writeBytes !== 'function') {
     // A policy-aware Host without the byte-write seam cannot safely authorize
     // a process-local mutation. Truly legacy, unconfined Hosts retain the
     // previous hardened writer.
-    if (fs?.sandboxMode !== undefined || get(scope, 'sandboxPolicy') !== undefined) {
+    if (fs?.sandboxMode !== undefined || get(scope, 'sandboxPolicy') !== undefined ||
+        get(scopedContext, 'sandboxPolicy') !== undefined) {
       throw Error('vision-router: Host has no authorized byte-write capability')
     }
     return (persistent ? writePersistentArtifactFile : writeArtifactFile)(workspace, artifactsDir, relativePath, data)
@@ -106,7 +109,7 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   const signal = combineSignals(currentVisionTurnBudgetSignal(), exec?.signal)
   const cwd = exec?.agent?.session?.header?.cwd
   if (typeof cwd !== 'string' || !cwd) throw Error('vision-router: workspace artifacts require a Session workspace')
-  const policy = policyOf(scope, fs, exec)
+  const policy = policyOf(scope, fs, exec, scopedContext)
   const baseParts = components(normalizeArtifactsDir(artifactsDir))
   const run = currentVisionTurnBudget()?.artifactRunId
   const runId = persistent ? ARTIFACT_HANDOFF_RUN_ID : isManagedArtifactRunName(run) ? run : undefined
