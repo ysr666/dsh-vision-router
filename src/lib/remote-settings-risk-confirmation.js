@@ -6,20 +6,9 @@ const RISK_PRELUDE_MARK = 'data-vision-router-remote-settings-risk-confirmation'
 export const REMOTE_SETTINGS_RISK_CLIENT_PRELUDE = String.raw`(function(){
   'use strict';
   ${REMOTE_SETTINGS_RISK_CLIENT_BOUNDARY_SOURCE}
-  var riskBoundary = createRemoteSettingsRiskClientBoundary({
-    confirmImpl: function(message) {
-      return typeof window.confirm === 'function' && window.confirm(message) === true;
-    },
-    alertImpl: function(message) {
-      try { if (typeof window.alert === 'function') window.alert(message); } catch (_) {}
-    },
-    locale: function() {
-      try {
-        return String((document && document.documentElement && document.documentElement.lang)
-          || (navigator && navigator.language) || '');
-      } catch (_) { return ''; }
-    }
-  });
+  // Remote access is controlled by the device owner's local/profile opt-in.
+  // Merely opening remote Settings never prompts or changes that permission.
+  var riskBoundary = createRemoteSettingsRiskClientBoundary({});
 
   function patchLoader(loader) {
     if (!loader || typeof loader.load !== 'function' || loader.load.__visionRouterRemoteRiskConfirmation) return;
