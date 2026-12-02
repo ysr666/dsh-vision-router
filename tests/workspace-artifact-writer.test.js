@@ -169,3 +169,19 @@ test('artifact publication refuses a sandbox backend that loses enforcement duri
   )
   assert.equal(f.writes.length, 0)
 })
+
+test('artifact publication rejects simultaneous sandbox and policy withdrawal during preflight', async () => {
+  const f = fixture()
+  const resolve = f.fs.resolve
+  f.fs.resolve = async (...args) => {
+    const target = await resolve(...args)
+    f.fs.sandboxMode = undefined
+    f.exec.agent.ctx.get = key => key === 'fs' ? f.fs : undefined
+    return target
+  }
+  await assert.rejects(
+    f.publish('sandbox-and-policy-withdrawn.png'),
+    /Host sandbox authority was withdrawn during artifact preparation/,
+  )
+  assert.equal(f.writes.length, 0)
+})
