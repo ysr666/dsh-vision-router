@@ -8,6 +8,7 @@ on:
       - 'review/host/**'
       - 'review/web/**'
       - 'review/web-cache/**'
+      - 'review/web-artifacts/**'
   workflow_dispatch:
     inputs:
       tier:
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   quick:
     name: development / full DVR regression
-    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/') || startsWith(github.ref, 'refs/heads/review/web/') || startsWith(github.ref, 'refs/heads/review/web-cache/')
+    if: startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/review/host/') || startsWith(github.ref, 'refs/heads/review/web/') || startsWith(github.ref, 'refs/heads/review/web-cache/') || startsWith(github.ref, 'refs/heads/review/web-artifacts/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -63,7 +64,7 @@ jobs:
       contents: read
   current-web:
     name: development / current Host Web stage
-    if: startsWith(github.ref, 'refs/heads/review/web/') || startsWith(github.ref, 'refs/heads/review/web-cache/') || (startsWith(github.ref, 'refs/heads/dev/') && github.event_name == 'workflow_dispatch' && inputs.tier == 'web')
+    if: startsWith(github.ref, 'refs/heads/review/web/') || startsWith(github.ref, 'refs/heads/review/web-cache/') || startsWith(github.ref, 'refs/heads/review/web-artifacts/') || (startsWith(github.ref, 'refs/heads/dev/') && github.event_name == 'workflow_dispatch' && inputs.tier == 'web')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -137,9 +138,21 @@ jobs:
       - name: Build reviewed Host
         if: steps.host-cache.outputs.cache-hit != 'true'
         working-directory: dsh-current-host
-        run: pnpm run build
+        shell: bash
+        env:
+          ARTIFACTS_ONLY: ${{ startsWith(github.ref, 'refs/heads/review/web-artifacts/') }}
+        run: |
+          set -euo pipefail
+          start="$(date +%s)"
+          if [[ "$ARTIFACTS_ONLY" == true ]]; then
+            node -e 'const s=require("./package.json").scripts; if (s["build:artifacts"] !== "tsx scripts/build.ts --scope artifacts") throw Error("Unsupported upstream artifact-only recipe")'
+            pnpm run build:artifacts
+          else
+            pnpm run build
+          fi
+          printf 'Host build: artifacts-only=%s elapsed=%ss\n' "$ARTIFACTS_ONLY" "$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verify restored or newly built client artifact record
-        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/web-cache/') }}
+        if: ${{ github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/review/web-cache/') || startsWith(github.ref, 'refs/heads/review/web-artifacts/')) }}
         working-directory: dsh-current-host
         run: >-
           pnpm exec tsx -e "import { readClientBuildRecord, repositoryClientBuildEnvironment, resolveClientBuildEnvironment } from './scripts/client-build-environment.ts'; const root=process.cwd(); const record=readClientBuildRecord(root,resolveClientBuildEnvironment(repositoryClientBuildEnvironment(root))); console.log('Verified client artifact digest',record.artifacts.sha256)"
