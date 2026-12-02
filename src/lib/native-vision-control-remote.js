@@ -22,13 +22,13 @@ export { NATIVE_VISION_REMOTE } from './native-vision-control-client.js'
 export function installNativeVisionControlRemote(ctx, store, options = {}) {
   if (typeof ctx?.inject !== 'function' || typeof store?.subscribe !== 'function' ||
       typeof options.mutate !== 'function') return
-  installChildVisionControlRemote(ctx, store, options)
   return ctx.inject(['typert'], owner => {
     const registry = owner.typert
     if (typeof registry?.register !== 'function' ||
         typeof registry?.lookups?.get !== 'function' ||
         typeof owner.inject !== 'function' ||
         typeof owner.effect !== 'function') return
+    if (typeof registry.lookups.register === 'function') installChildVisionControlRemote(owner, store, options)
     const contribution = createNativeVisionControlContribution({
       id: nativeVisionControlSessionIdSchema, view: nativeVisionControlViewSchema,
       request: nativeVisionMutationRequestSchema, receipt: nativeVisionMutationReceiptSchema,
