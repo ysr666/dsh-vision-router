@@ -103,6 +103,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       await cdp.send('Page.stopScreencast');
     }catch(error){captureError=String(error);}
     finally{if(cdp)await cdp.detach().catch(()=>{});}
+    assert.equal(captureError,undefined,'Chromium compositor screencast must complete');
+    assert.ok(frames.length>=8,'real wheel scrolling must yield at least eight compositor frames');
     for(let i=0;i<frames.length;i++)await writeFile(prefix+'-'+palette+'-scroll-frame-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i].data,'base64'));
     await writeFile(prefix+'-'+palette+'-scroll-frames.json',JSON.stringify({count:frames.length,captureError,timestamps:frames.map(x=>x.timestamp)},null,2));
     console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
