@@ -123,3 +123,34 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
     'a scoped sandbox policy remains authoritative even if the root has no fs or policy service',
   )
 })
+
+test('artifact publication resolves the latest Session policy after asynchronous path preflight', async () => {
+  const f = fixture()
+  const latestPolicy = { mode: 'read-only' }
+  const resolve = f.fs.resolve
+  let changed = false
+  f.fs.resolve = async (...args) => {
+    const target = await resolve(...args)
+    if (!changed) { changed = true; f.setPolicy(latestPolicy) }
+    return target
+  }
+  await f.publish('policy-revoked-during-preflight.png')
+  assert.equal(f.writes[0].p, latestPolicy, 'writeBytes must receive the policy current at the mutation boundary')
+})
+
+test('artifact publication rejects a Host filesystem replaced during asynchronous preflight', async () => {
+  const f = fixture()
+  const resolve = f.fs.resolve
+  const replacement = { ...f.fs }
+  let replaced = false
+  f.fs.resolve = async (...args) => {
+    const target = await resolve(...args)
+    if (!replaced) {
+      replaced = true
+      f.exec.agent.ctx.get = key => key === 'fs' ? replacement : key === 'sandboxPolicy' ? f.policyService : undefined
+    }
+    return target
+  }
+  await assert.rejects(f.publish('stale-filesystem.png'), /Host filesystem changed during artifact preparation/)
+  assert.equal(f.writes.length, 0, 'a stale filesystem provider must not receive the mutation')
+})
