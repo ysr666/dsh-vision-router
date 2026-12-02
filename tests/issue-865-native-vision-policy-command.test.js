@@ -832,6 +832,7 @@ test('cold child mutation denies one-shot, inherited identity, withdrawn root an
     agents: { get: key => key === root.id && rootPresent ? root : undefined },
     subagents: { rootOf: () => root, selectModelByUser() {} },
     sessionQuery: { async observeSession(key) {
+      queryCalls++
       if (key !== id) throw Error('no ancestor')
       return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
         inheritedEventCount: 10, cursor, revision: 'revision-1', projections: { values: {
@@ -911,6 +912,7 @@ test('concurrent cold child ON/OFF writes commit in user-intent order', async ()
   }
   f.ctx.get = key => services[key]
   const writes = [], policies = new Map()
+  let queryCalls = 0
   let releaseFirst
   const store = {
     durable: true,
@@ -927,7 +929,10 @@ test('concurrent cold child ON/OFF writes commit in user-intent order', async ()
   for (let i = 0; i < 100 && writes.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 2))
   assert.deepEqual(writes, [true])
   const off = child.set(id, { selection, enabled: false })
-  for (let i = 0; i < 100 && writes.length < 1; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  for (let i = 0; i < 100 && queryCalls < 5; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.ok(queryCalls >= 5, 'second request must complete capability revalidation before the first write is released')
+  await new Promise(resolve => setTimeout(resolve, 5))
+  assert.deepEqual(writes, [true], 'second write must wait behind the first durable write')
   releaseFirst()
   assert.equal((await on).kind, 'success')
   assert.equal((await off).kind, 'success')
