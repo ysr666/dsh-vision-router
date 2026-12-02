@@ -16,6 +16,8 @@ import {
 
 const MODE_SYNC_VARIABLE = 'vision_router_mode_sync'
 const VISION_ROUTER_TOOL_OWNER = Symbol.for('dsh-vision-router.tool-owner')
+const SCOPED_VISIBILITY = Symbol.for('dsh-vision-router.tool-visibility')
+const supportsScopedInclusion = tools => typeof tools?.setRoot === 'function' && typeof tools?.include === 'function'
 const MOUNTED_TOOL_NAMES = Symbol.for('dsh-vision-router.mounted-tool-names')
 
 function isObject(value) {
@@ -322,6 +324,15 @@ function wrapTools(tools, ctx, config, owned, sessionPolicyForAgent) {
         const registered = register.call(target, {
           ...definition,
           [VISION_ROUTER_TOOL_OWNER]: true,
+          ...(supportsScopedInclusion(target) ? {
+            [SCOPED_VISIBILITY]: agent => {
+              if (agent === undefined) return true
+              if (!agent?.session || typeof agent.id !== 'string') return false
+              return visionToolSurfaceEnabled(ctx, config, resolveSessionVisionModeAuthority(
+                ctx, agent, liveConfig(ctx, config), { sessionPolicy: sessionPolicyForAgent(agent) },
+              ))
+            },
+          } : {}),
           async execute(args, exec) {
             const current = liveConfig(ctx, config)
             // Direct or nested tool dispatch through the modern Host must
@@ -402,7 +413,7 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
   let toolsView
   let generationActive = true
   const syncRestriction = (...args) => {
-    if (generationActive) syncAgentToolRestriction(...args, () => generationActive)
+    if (generationActive && !supportsScopedInclusion(ctx?.tools)) syncAgentToolRestriction(...args, () => generationActive)
   }
 
   // This boundary can install Agent-scoped restrictions whose lifetime exceeds
