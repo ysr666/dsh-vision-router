@@ -185,3 +185,31 @@ test('artifact publication rejects simultaneous sandbox and policy withdrawal du
   )
   assert.equal(f.writes.length, 0)
 })
+
+
+test('temporary cleanup resolves fresh policy and never falls back on denial', async () => {
+  const f = fixture()
+  const temp = await f.publish('temporary.png', { temporary: true })
+  const readOnly = { mode: 'read-only' }
+  f.setPolicy(readOnly)
+  f.fs.deleteFile = async (...args) => {
+    f.deletes.push(args)
+    throw Error('Host denied')
+  }
+  await temp.dispose()
+  assert.equal(f.deletes.length, 1)
+  assert.equal(f.deletes[0][3], readOnly)
+  assert.deepEqual(f.deletes[0][1], { version: 'v1' })
+  assert.ok(f.files.has(temp.path))
+})
+test('temporary cleanup stops when its Session or sandbox authority is replaced', async () => {
+  const f = fixture()
+  const temp = await f.publish('temporary.png', { temporary: true })
+  f.exec.agent.ctx.get = key => key === 'fs' ? f.fs : undefined
+  await temp.dispose()
+  assert.equal(f.deletes.length, 0)
+  f.exec.agent.ctx.get = key => key === 'fs' ? f.fs : key === 'sandboxPolicy' ? f.policyService : undefined
+  f.exec.agent.session = { header: { cwd: f.root } }
+  await temp.dispose()
+  assert.equal(f.deletes.length, 0)
+})
