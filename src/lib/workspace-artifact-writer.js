@@ -93,7 +93,8 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
     throw Error('vision-router: incomplete Host workspace write capability')
   }
   const signal = combineSignals(currentVisionTurnBudgetSignal(), exec?.signal)
-  const session = exec?.agent?.session
+  const agent = exec?.agent
+  const session = agent?.session
   const cwd = session?.header?.cwd
   if (typeof cwd !== 'string' || !cwd) throw Error('vision-router: workspace artifacts require a Session workspace')
   const baseParts = components(normalizeArtifactsDir(artifactsDir))
@@ -104,37 +105,45 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
   checkAbort(signal)
   // The path walk is asynchronous. Re-resolve the Session policy and confirm
   // sandbox enforcement at the mutation boundary, not before the path walk.
-  const currentSandboxPolicy = get(scope, 'sandboxPolicy') ?? get(scopedContext, 'sandboxPolicy')
-  if (requiresSandboxPolicy && (fs.sandboxMode === undefined || currentSandboxPolicy === undefined)) {
-    throw Error('vision-router: Host sandbox authority was withdrawn during artifact preparation')
+  const mutationAuthority = () => {
+    if (serviceIdentity(exec?.agent) !== serviceIdentity(agent) ||
+        exec?.agent?.session !== session || session?.header?.cwd !== cwd) {
+      throw Error('vision-router: Session identity changed during artifact preparation')
+    }
+    const current = workspaceFilesystemOf(ctx, exec)
+    if (!current.fs || serviceIdentity(current.fs) !== serviceIdentity(fs) ||
+        current.scope !== scope || current.scopedContext !== scopedContext) {
+      throw Error('vision-router: Host filesystem authority changed during artifact preparation')
+    }
+    const service = get(current.scope, 'sandboxPolicy') ?? get(current.scopedContext, 'sandboxPolicy')
+    if (requiresSandboxPolicy && (current.fs.sandboxMode === undefined || service === undefined)) {
+      throw Error('vision-router: Host sandbox authority was withdrawn during artifact preparation')
+    }
+    if (current.fs.sandboxMode === undefined && service !== undefined) {
+      throw Error('vision-router: Host filesystem does not enforce the available sandbox policy')
+    }
+    return { fs: current.fs, policy: policyOf(current.fs, exec, service) }
   }
-  if (fs.sandboxMode === undefined && currentSandboxPolicy !== undefined) {
-    throw Error('vision-router: Host filesystem does not enforce the available sandbox policy')
-  }
-  const policy = policyOf(fs, exec, currentSandboxPolicy)
+  const authority = mutationAuthority()
+  checkAbort(signal)
+  if (typeof authority.fs.writeBytes !== 'function') throw Error('vision-router: Host byte-write capability was withdrawn')
   const expected = existing ? { kind: 'replaceIfVersion', version: existing.version } : { kind: 'createIfAbsent' }
   const bytes = typeof data === 'string' ? Buffer.from(data) : new Uint8Array(data)
-  const outcome = await fs.writeBytes(target, bytes, expected, signal, policy)
+  const outcome = await authority.fs.writeBytes(target, bytes, expected, signal, authority.policy)
   if (!outcome || !['create', 'update'].includes(outcome.operation) || outcome.version === undefined) {
     throw Error('vision-router: Host did not confirm workspace artifact publication')
   }
   // Workspace retention requires a Host-owned, conditional directory deletion
   // contract. Do not schedule process-local recursive removal of workspace data.
-  const result = fs.processPath(target)
+  const result = authority.fs.processPath(target)
   if (temporary) {
     // A cleanup receipt identifies a file version, not a durable permission.
     // Re-resolve the original Session and Host authority on every disposal.
     return { path: result, dispose: async () => {
       try {
-        if (exec?.agent?.session !== session || session?.header?.cwd !== cwd) return
-        const current = workspaceFilesystemOf(ctx, exec)
-        if (serviceIdentity(current.fs) !== serviceIdentity(fs) || current.scope !== scope || current.scopedContext !== scopedContext ||
-            typeof current.fs.deleteFile !== 'function') return
-        const service = get(current.scope, 'sandboxPolicy') ?? get(current.scopedContext, 'sandboxPolicy')
-        if (requiresSandboxPolicy && (current.fs.sandboxMode === undefined || service === undefined)) return
-        if (current.fs.sandboxMode === undefined && service !== undefined) return
-        const latestPolicy = policyOf(current.fs, exec, service)
-        await current.fs.deleteFile(target, { version: outcome.version }, undefined, latestPolicy)
+        const current = mutationAuthority()
+        if (typeof current.fs.deleteFile !== 'function') return
+        await current.fs.deleteFile(target, { version: outcome.version }, undefined, current.policy)
       } catch { /* best effort; no fallback after denial or loss of authority */ }
     } }
   }
