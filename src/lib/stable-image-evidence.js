@@ -50,7 +50,7 @@ function evidenceMessageId(originMessageId, attachmentId, description) {
  */
 export function planAppendOnlyImageEvidence(
   observedMessages, currentMessages, descriptions, source,
-  { maxMessages = MAX_EVIDENCE_PER_STEP, maxChars = MAX_EVIDENCE_CHARS, excludeIds, excludeVersions } = {},
+  { maxMessages = MAX_EVIDENCE_PER_STEP, maxChars = MAX_EVIDENCE_CHARS, excludeIds, excludeVersions, excludeCanonicalIds } = {},
 ) {
   if (!Array.isArray(observedMessages) || !Array.isArray(currentMessages) ||
       !(descriptions instanceof Map) || !source || typeof source !== 'object') return []
@@ -70,7 +70,9 @@ export function planAppendOnlyImageEvidence(
     if (excludeVersions instanceof Map &&
         excludeVersions.get(occurrenceKey) === sameEvidenceVersion(bounded)) continue
     const id = evidenceMessageId(originMessageId, attachmentId, bounded)
-    if (existing.has(id) || (excludeIds instanceof Set && excludeIds.has(id))) continue
+    const canonicalId = evidenceMessageId(originMessageId, attachmentId, sameEvidenceVersion(bounded))
+    if (excludeCanonicalIds instanceof Set && excludeCanonicalIds.has(canonicalId)) continue
+    if (existing.has(id) || (excludeIds instanceof Set && (excludeIds.has(id) || excludeIds.has(canonicalId)))) continue
     existing.add(id)
     output.push({
       role: 'user',
@@ -126,7 +128,8 @@ function committedEvidenceBody(message) {
  * On first access after resume, read the Host's committed event snapshot ONCE
  * to recover original image provenance and already-admitted evidence IDs.
  * Subsequent steps visit only the current inbox and the bounded image index.
- * Committed IDs form an exact, Session-lifetime index of durable events.
+ * Committed IDs and comparison-only canonical IDs form exact Session-lifetime
+ * indexes of durable events; only recent occurrences are eligible for projection.
  * Do not rely on an in-memory "planned" ID: a rejected/aborted pre-step must
  * be allowed to retry until its user/message actually commits.
  */
@@ -134,15 +137,19 @@ export function createSessionImageEvidencePlanner() {
   const sessions = new WeakMap()
   const isSession = value => value !== null && typeof value === 'object'
 
-  function observe(state, messages) {
+  function observe(state, messages, committed = false) {
     for (const occurrence of observedImageOccurrences(messages)) {
       const key = JSON.stringify([occurrence.originMessageId, occurrence.attachmentId])
+      if (committed) {
+        let origins = state.committedOrigins.get(occurrence.attachmentId)
+        if (!origins) state.committedOrigins.set(occurrence.attachmentId, origins = new Set())
+        origins.add(occurrence.originMessageId)
+      }
       state.images.delete(key)
       state.images.set(key, occurrence)
       if (state.images.size > MAX_TRACKED_IMAGES) {
         const oldest = state.images.keys().next().value
         state.images.delete(oldest)
-        state.lastCommittedByOccurrence.delete(oldest)
       }
     }
   }
@@ -157,17 +164,24 @@ export function createSessionImageEvidencePlanner() {
     // Retain only the ID, never the historical body. The WeakMap releases
     // this index with its Session; image occurrence tracking stays bounded.
     state.committed.add(message.id)
-    // Recover the last truly committed version by image occurrence (not
-    // attachment ID alone). The original v1 ID binds occurrence + content.
-    // Reconstruct it from the trusted committed event, without adding any new
-    // marker or changing a historical user message. This also works after
-    // cold resume independently of the recent image occurrence cache.
+    // Recover canonical identity from the actual v1 body and its original
+    // occurrence. Never rewrite an old message or change the v1 wire ID.
     const body = committedEvidenceBody(message)
     if (!body) return
-    for (const [key, image] of state.images) {
-      if (image.attachmentId !== body.attachmentId) continue
-      if (evidenceMessageId(image.originMessageId, image.attachmentId, body.description) !== message.id) continue
-      state.lastCommittedByOccurrence.set(key, sameEvidenceVersion(body.description))
+    const normalized = sameEvidenceVersion(body.description)
+    // For unchanged bodies the raw ID already is the canonical ID. Avoid
+    // storing a second copy or walking historical provenance in that case.
+    if (normalized === body.description) return
+    const candidates = new Set()
+    for (const image of state.images.values()) {
+      if (image.attachmentId === body.attachmentId) candidates.add(image.originMessageId)
+    }
+    // Cold replay can encounter evidence for an image outside the recent
+    // projection window. Historical provenance is comparison-only.
+    for (const origin of state.committedOrigins.get(body.attachmentId) ?? []) candidates.add(origin)
+    for (const origin of candidates) {
+      if (evidenceMessageId(origin, body.attachmentId, body.description) !== message.id) continue
+      state.canonicalCommitted.add(evidenceMessageId(origin, body.attachmentId, normalized))
       break
     }
   }
@@ -176,7 +190,7 @@ export function createSessionImageEvidencePlanner() {
     if (!isSession(session)) return undefined
     let state = sessions.get(session)
     if (state) return state
-    state = { images: new Map(), committed: new Set(), lastCommittedByOccurrence: new Map() }
+    state = { images: new Map(), committed: new Set(), canonicalCommitted: new Set(), committedOrigins: new Map() }
     sessions.set(session, state)
     // The current inbox is not the entire Session history after a resume.
     // Read existing events just once. Never scan the full log per turn.
@@ -191,7 +205,7 @@ export function createSessionImageEvidencePlanner() {
           ? event.data
           : event?.type === 'tool/result' ? event.data?.message : undefined
         if (!message || typeof message !== 'object') continue
-        observe(state, [message])
+        observe(state, [message], true)
         if (event.type === 'user/message') recordCommitted(state, message)
       }
     }
@@ -212,7 +226,7 @@ export function createSessionImageEvidencePlanner() {
       return planAppendOnlyImageEvidence(occurrences, currentMessages, descriptions, source, {
         ...options,
         excludeIds: state.committed,
-        excludeVersions: state.lastCommittedByOccurrence,
+        excludeCanonicalIds: state.canonicalCommitted,
       })
     },
     onSessionEvent(session, event) {
@@ -223,7 +237,7 @@ export function createSessionImageEvidencePlanner() {
         ? event.data
         : event?.type === 'tool/result' ? event.data?.message : undefined
       if (!message || typeof message !== 'object') return
-      observe(state, [message])
+      observe(state, [message], true)
       if (event.type === 'user/message') recordCommitted(state, message)
     },
   }
