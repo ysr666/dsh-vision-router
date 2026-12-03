@@ -693,3 +693,49 @@ test('committed evidence identity remains unique across nonconsecutive revisions
   assert.equal(pending.length, 1)
   assert.deepEqual(planner.plan(session, [], [], memory, source), pending)
 })
+
+
+test('historical evidence normalization is independent of intervening revisions and image-window eviction', () => {
+  const original = history()[0]
+  const events = [{ type: 'user/message', data: original }]
+  const session = { snapshotEvents: () => events }
+  const planner = createSessionImageEvidencePlanner()
+  const memory = new Map([[id, 'first\r\nline']])
+  function commit() {
+    const [message] = planner.plan(session, [], [], memory, source)
+    assert.ok(message)
+    const event = { type: 'user/message', data: message }
+    events.push(event)
+    planner.onSessionEvent(session, event)
+    return message
+  }
+  const first = commit()
+  memory.set(id, 'intervening fact')
+  commit()
+  memory.set(id, 'first\nline')
+  assert.deepEqual(planner.plan(session, [], [], memory, source), [])
+  for (let i = 0; i < 70; i++) {
+    const event = { type: 'user/message', data: { ...original, id: 'later-' + i,
+      content: [{ type: 'image', attachment: { attachmentId: 'unrelated-' + i } }] } }
+    events.push(event)
+    planner.onSessionEvent(session, event)
+  }
+  assert.deepEqual(planner.plan(session, [original], [], memory, source), [])
+  const cold = createSessionImageEvidencePlanner()
+  assert.deepEqual(cold.plan({ snapshotEvents: () => events }, [original], [], memory, source), [])
+  assert.equal(events[1].data.id, first.id)
+  assert.match(first.content[0].text, /first\r\nline/)
+})
+test('canonical committed LF evidence also suppresses a later CRLF variant', () => {
+  const original = history()[0]
+  const events = [{ type: 'user/message', data: original }]
+  const session = { snapshotEvents: () => events }
+  const planner = createSessionImageEvidencePlanner()
+  const memory = new Map([[id, 'first\nline']])
+  const [message] = planner.plan(session, [], [], memory, source)
+  const event = { type: 'user/message', data: message }
+  events.push(event)
+  planner.onSessionEvent(session, event)
+  memory.set(id, 'first\r\nline')
+  assert.deepEqual(planner.plan(session, [], [], memory, source), [])
+})
