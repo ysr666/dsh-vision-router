@@ -435,7 +435,16 @@ export function createSessionVisionPolicyRuntimeStore(
       pending = enqueueMutation(key, async () => {
         try {
           const handle = await mutationTable()
-          if (handle === undefined || !allowed() || handle.get(key) !== undefined) return
+          if (handle === undefined || !allowed()) return
+          const existing = handle.get(key)
+          if (existing !== undefined) {
+            // A newly observed durable row is not confirmed absence.
+            verifiedAbsent.delete(key)
+            const parsed = parseSessionVisionPolicy(existing)
+            if (parsed !== undefined) cache.set(key, parsed)
+            notify(key)
+            return
+          }
           // No live grant before the durable write. User intent can still
           // publish immediately and queue behind this conditional operation.
           await handle.put(key, normalized)
