@@ -122,3 +122,26 @@ test('unverified child policy cannot be replaced by inherited ON', async () => {
   await h.created({ id: 'child' })
   assert.equal(h.store.get('child'), undefined)
 })
+
+
+test('delegation refuses ownership lost during asynchronous parent hydration', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  let owned = true
+  h.ctx.agents.isOwnedBy = () => owned
+  h.store.hydrate = async id => { if (id === 'parent') owned = false }
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
+test('delegation refuses a replacement initiator during child hydration', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  h.ctx.agents.isOwnedBy = () => true
+  h.store.hydrate = async id => {
+    if (id === 'child') h.ctx.agents.currentInitiator = () => ({ id: 'parent' })
+  }
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
