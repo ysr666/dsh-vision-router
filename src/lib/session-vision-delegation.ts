@@ -18,6 +18,7 @@ export type ResolveSessionVisionAuthority<A extends SessionVisionDelegationAgent
 export type SessionVisionDelegationResult =
   | Readonly<{ status: 'existing'; policy: Readonly<SessionVisionPolicy> }>
   | Readonly<{ status: 'materialized'; policy: Readonly<SessionVisionPolicy> }>
+  | Readonly<{ status: 'skipped' }>
 
 /**
  * Materialize one child-local DVR policy snapshot at the delegation boundary.
@@ -34,6 +35,7 @@ export async function materializeDelegatedSessionVisionPolicy<
   parent: A,
   child: A,
   resolveParentAuthority: ResolveSessionVisionAuthority<A>,
+  stillOwned: () => boolean = () => true,
 ): Promise<SessionVisionDelegationResult> {
   if (parent.id === child.id) {
     throw new TypeError('Session Vision delegation requires distinct parent and child ids')
@@ -44,11 +46,25 @@ export async function materializeDelegatedSessionVisionPolicy<
     return Object.freeze({ status: 'existing', policy: existing })
   }
 
-  const parentPolicy = store.get(parent.id)
-  const enabled = parentPolicy?.enabled ?? resolveParentAuthority(parent).enabled
-  const policy = await store.set(
-    child.id,
-    delegatedSessionVisionPolicy(enabled, parent.id),
-  )
+  if (!stillOwned() || store.isUnverified?.(child.id) || store.isUnverified?.(parent.id)) {
+    return Object.freeze({ status: 'skipped' })
+  }
+  const parentEnabled = () => store.get(parent.id)?.enabled ?? resolveParentAuthority(parent).enabled
+  const enabled = parentEnabled()
+  const candidate = delegatedSessionVisionPolicy(enabled, parent.id)
+  const guard = () => stillOwned() && !store.isUnverified?.(parent.id)
+    && !store.isUnverified?.(child.id) && store.get(child.id) === undefined
+    && parentEnabled() === enabled
+  if (!guard()) return Object.freeze({ status: 'skipped' })
+  // The runtime durable store holds the grant unpublished while storage is
+  // pending; it revalidates this exact creation edge before publishing.
+  if (store.durable === true) {
+    if (typeof store.initializeDurablyIfAbsent !== 'function') return Object.freeze({ status: 'skipped' })
+    const policy = await store.initializeDurablyIfAbsent(child.id, candidate, guard)
+    return policy === undefined
+      ? Object.freeze({ status: 'skipped' })
+      : Object.freeze({ status: 'materialized', policy })
+  }
+  const policy = await store.set(child.id, candidate)
   return Object.freeze({ status: 'materialized', policy })
 }
