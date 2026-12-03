@@ -92,3 +92,5 @@ admission/persistence interface, not real OCR quality or provider billing.
 answer quality on representative user images, and all-source-PR integration
 acceptance of this D4 revision. No release or merge authorization follows
 from this test.
+
+The comparison-only canonical evidence index suppresses line-ending variants even after other revisions or recent-image eviction. Historical origin IDs are indexed per attachment for this purpose; old message bytes and v1 IDs stay unchanged. No older image becomes eligible just because its provenance is retained. Index memory grows with the number of committed images and evidence versions in the live Session.
