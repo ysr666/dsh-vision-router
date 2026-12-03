@@ -124,6 +124,7 @@ export function createSessionVisionPolicyRuntimeStore(
   const activeMutations = new Set<Promise<void>>()
   const hydrationTokens = new Map<string, { promise?: Promise<Readonly<SessionVisionPolicy> | undefined> }>()
   const pendingReleases = new Map<string, object>()
+  const pendingInitializations = new Map<string, object>()
   let durableDisabled = false
   let lifecycleClosed = false
   let lifecycleBound = false
@@ -203,6 +204,7 @@ export function createSessionVisionPolicyRuntimeStore(
             lifecycleClosed = true
             subscribers.clear()
             pendingReleases.clear()
+            pendingInitializations.clear()
             verifiedAbsent.clear()
             // No new durable mutation is admitted after lifecycleClosed flips.
             // Wait every mutation that was already admitted before closing the
@@ -315,6 +317,11 @@ export function createSessionVisionPolicyRuntimeStore(
   }
 
   return {
+    get canInitializeVolatile() {
+      if (storageDomainOf(ctx) !== undefined) storageSeen = true
+      return !lifecycleClosed && !storageSeen
+    },
+
     get durable() {
       return lifecycleBound
         && !lifecycleClosed
@@ -394,6 +401,9 @@ export function createSessionVisionPolicyRuntimeStore(
 
     release(sessionId) {
       const key = normalizedSessionId(sessionId)
+      // A later hydrate cancels deferred cache eviction, not the authority
+      // of an automatic write admitted by the previous Agent lifetime.
+      pendingInitializations.delete(key)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
       // The in-process intent is authoritative even while its durable write
@@ -427,9 +437,12 @@ export function createSessionVisionPolicyRuntimeStore(
       if (normalized === undefined) throw new TypeError('invalid session vision policy')
       if (!this.durable || lifecycleClosed || mutationTails.has(key) ||
           cache.has(key) || !verifiedAbsent.has(key) || !guard()) return undefined
+      const token = {}
+      pendingInitializations.set(key, token)
       let written: Readonly<SessionVisionPolicy> | undefined
       let pending: Promise<void>
-      const allowed = () => !lifecycleClosed && !durableDisabled &&
+      const allowed = () => pendingInitializations.get(key) === token &&
+        !lifecycleClosed && !durableDisabled &&
         mutationTails.get(key) === pending && !cache.has(key) &&
         verifiedAbsent.has(key) && guard()
       pending = enqueueMutation(key, async () => {
@@ -458,16 +471,27 @@ export function createSessionVisionPolicyRuntimeStore(
           written = normalized
           notify(key)
         } catch (error) {
+          // A failed write/rollback can leave the durable outcome unknown.
+          // Do not allow route-derived permission on a formerly absent row.
+          if (mutationTails.get(key) === pending && !cache.has(key)) {
+            verifiedAbsent.delete(key)
+            notify(key)
+          }
           await failDurabilityAndRetire(error)
         }
       })
-      await pending
-      return cache.get(key) === written ? written : undefined
+      try {
+        await pending
+        return cache.get(key) === written ? written : undefined
+      } finally {
+        if (pendingInitializations.get(key) === token) pendingInitializations.delete(key)
+      }
     },
 
     async set(sessionId, policy) {
       if (lifecycleClosed) throw new Error('Session Vision policy generation disposed')
       const key = normalizedSessionId(sessionId)
+      pendingInitializations.delete(key)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
       const normalized = parseSessionVisionPolicy(policy)
@@ -499,6 +523,7 @@ export function createSessionVisionPolicyRuntimeStore(
     async delete(sessionId) {
       if (lifecycleClosed) throw new Error('Session Vision policy generation disposed')
       const key = normalizedSessionId(sessionId)
+      pendingInitializations.delete(key)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
       const changed = cache.delete(key) || !verifiedAbsent.has(key)
