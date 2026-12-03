@@ -1,6 +1,4 @@
-import { installGuideVisionToggleHighlight } from '../guide-vision-toggle-highlight.js'
-
+/** The client runtime owns guide geometry and lifecycle. Do not install the old secondary spotlight carrier with its permanent scroll listener. */
 export function installVisionOnboarding(ctx) {
-  installGuideVisionToggleHighlight(ctx)
   return ctx
 }

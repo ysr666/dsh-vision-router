@@ -390,6 +390,9 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps>div:nth-child(3) button{--vr-onboarding-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2216%22%20height%3D%2212%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M2%2020h20l-2-4H4l-2%204Z%22%2F%3E%3C%2Fsvg%3E")}
 .vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button:before{content:"";display:block;flex:none;width:38px;height:38px;border-radius:10px;background-color:var(--vr-ux-accent);mask:var(--vr-onboarding-icon) center/24px 24px no-repeat}
 .vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps>div{padding:0;min-height:0;background:none}
+.vr-onboarding-dialog[data-vr-onboarding-page="1"] .vr-onboarding-steps>div{padding:14px 10px;min-height:88px;background:var(--vr-solid-subtle);border:1px solid var(--vr-solid-line);border-radius:8px;text-align:center;font-size:14px;line-height:22px}
+.vr-onboarding-dialog[data-vr-onboarding-page="1"] .vr-onboarding-steps>div::before{content:"";display:block;width:24px;height:24px;background:var(--vr-solid-muted);mask:var(--vr-onboarding-icon) center/20px 20px no-repeat}
+.vr-onboarding-save-error:not([hidden]){margin:0;color:var(--dsw-alias-semantic-warning,#b36b27);font-size:12px;line-height:18px}
 .vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:center;appearance:none;font:inherit;color:inherit;cursor:pointer;padding:12px 6px;width:100%;min-height:110px;border:1px solid var(--vr-solid-line);border-radius:12px;background:var(--vr-solid-subtle)}
 .vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button[aria-pressed="true"]{border-color:var(--vr-ux-accent);background:color-mix(in srgb,var(--vr-ux-accent) 8%,var(--vr-solid-subtle));box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
 .vr-onboarding-dialog:not([data-vr-onboarding-page="4"]) .vr-onboarding-steps button:focus-visible{outline:2px solid var(--vr-ux-accent);outline-offset:2px}
@@ -416,7 +419,8 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-onboarding-actions .vr-onboarding-secondary{border:0;padding:8px 10px;color:var(--vr-solid-muted)}
 .vr-onboarding-actions .vr-onboarding-primary,.vr-onboarding-actions .vr-onboarding-next,.vr-guide-prompt .vr-btn-save,.vr-settings-ia-root .vr-ia-save{background:var(--vr-solid-text);color:var(--vr-solid-panel);border:0}
 .vr-guide-prompt{border-radius:14px;padding:16px;transition:none}
-.vr-guide-spot-ring,.vr-guide-spot-hole{transition:none;animation:none;box-shadow:none}
+.vr-guide-spot-ring,.vr-guide-spot-hole{box-sizing:border-box;transition:none;animation:none;box-shadow:none}
+.vr-guide-spot-ring{border:1.5px solid var(--vr-ux-accent)}
 .vr-guide-spot-hole{box-shadow:0 0 0 9999px #10101466}
 .vr-guide-arrow::after{border-top-color:transparent;border-bottom-color:transparent}
 .vr-guide-arrow-bottom::after{border-top-color:var(--vr-solid-panel)}.vr-guide-arrow-top::after{border-bottom-color:var(--vr-solid-panel)}.vr-guide-arrow-left::after{border-right-color:var(--vr-solid-panel)}.vr-guide-arrow-right::after{border-left-color:var(--vr-solid-panel)}
@@ -434,7 +438,9 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 /* The native card UI already mounts collapsed editors lazily. Avoid the
    legacy offscreen-paint heuristic in this surface: its estimated intrinsic
    height can shift when a field enters the viewport in Electron. */
-.vr-settings-ia-root .vr-field,.vr-settings-ia-root .vr-group{content-visibility:visible;contain-intrinsic-size:none}
+.vr-settings-ia-root,.vr-settings-ia-root .vr-field,.vr-settings-ia-root .vr-group,.vr-settings-ia-root .vr-ia-plugin-card,.vr-settings-ia-root .vr-ia-plugin-card-body{content-visibility:visible;contain-intrinsic-size:none}
+/* DVR-only stable backing; do not change Host GPU flags or shell blur. */
+.vr-settings-ia-root{background-color:var(--dsw-alias-bg-layer-2,var(--vr-solid-panel));overflow-anchor:none}
 .vr-ia-plugin-card{transition:none}.vr-ia-mode-option{border-radius:10px}.vr-ia-mode-selected{border-color:var(--vr-ux-accent);box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
 
 /* A flat task-first home instead of nesting disclosure cards in cards. */

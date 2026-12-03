@@ -167,7 +167,7 @@ openLogFolder,
       quickStartLive: '只想更换识图模型？直接修改下面的「识图模型」，不会影响当前聊天模型。',
       quickStartGuide: '重新查看新手引导',
       onboardingStep1Title: "让你的 AI 更好地看图",
-      onboardingStep1Body: "无需换模型；原生视觉模型获得 OCR、定位、裁剪工具。",
+      onboardingStep1Body: "无需选择或更换聊天模型；纯文本模型可以借助视觉服务看图，原生视觉模型获得 OCR、定位、裁剪工具。",
       onboardingStep2Title: "选择识图方式",
       onboardingStep2Body: "按需识图更省；深度识图（1+x）可能增加耗时与用量。",
       onboardingStep3Title: "选择视觉服务与数据流向",
@@ -178,8 +178,11 @@ openLogFolder,
       onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
       onboardingExampleText: '保留当前纯文本模型，通过视觉服务理解图片。',
       onboardingExampleNative: '保留当前原生视觉模型，按需使用 OCR、定位和裁剪工具。',
-      onboardingModeDraft: '所选方式将在设置中确认保存；跳过不会改变当前设置。',
-      onboardingConfirmSettings: '确认设置并体验',
+      onboardingModeDraft: '完成时保存此识图方式；跳过不会改变设置。',
+      onboardingSaveFailed: '未能确认设置已保存，请重试或返回设置页检查。',
+      onboardingSaving: '正在保存…',
+      onboardingSaveSetup: '保存并配置模型',
+      onboardingConfirmSettings: '保存并体验识图',
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
       onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
       onboardingVisual4: '上传图片，提出你的问题…|＋|权限|识图|当前模型|♩|↑',
@@ -191,7 +194,7 @@ openLogFolder,
       guideStep1Body: "模型选择器和「👁 识图」已高亮。选择平时使用的聊天模型，需要看图时开启识图，再点击下一步。",
       guideStepNext: '下一步',
       guidePromptTitle: '第 2 步 · 选择识图模型',
-      guidePromptLauncherBody: '点击侧边栏左下角被高亮的设置入口；Desktop 中这里可能显示为账号头像或「更多」。也可以直接点「下一步」继续。',
+      guidePromptLauncherBody: '从侧边栏底部打开设置（Desktop 可能是账号头像或「更多」菜单），然后选择 Vision Router。找到实际入口时也可点击「下一步」。',
       guidePromptMenuBody: '在弹出的账号菜单中点击被高亮的「设置」（或点「下一步」自动打开设置面板）。',
       guidePromptNavBody: '在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入）。我会直接定位到「识图模型」。',
       guidePromptCancel: '结束引导',
@@ -463,7 +466,7 @@ openLogFolder,
       quickStartLive: 'To change only image understanding, edit “Vision model” below. Your current chat model will not change.',
       quickStartGuide: 'Show beginner guide again',
       onboardingStep1Title: "Help your AI see better",
-      onboardingStep1Body: "Keep your chat model. Add vision, OCR, locating and cropping.",
+      onboardingStep1Body: "Keep your chat model. Text models gain image understanding; native vision models gain OCR, locating and cropping. No selection is needed here.",
       onboardingStep2Title: "Choose how to inspect images",
       onboardingStep2Body: "Deep vision (1+x) may add time and usage.",
       onboardingStep3Title: "Choose vision services and privacy",
@@ -474,8 +477,11 @@ openLogFolder,
       onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
       onboardingExampleText: 'Keep your text model and use vision services to understand images.',
       onboardingExampleNative: 'Keep your native vision model and use OCR, locating and cropping as needed.',
-      onboardingModeDraft: 'Confirm and save the selected mode in Settings. Skipping leaves your current settings unchanged.',
-      onboardingConfirmSettings: 'Confirm settings and try vision',
+      onboardingModeDraft: 'Your selected mode is saved on completion. Skipping leaves your settings unchanged.',
+      onboardingSaveFailed: 'Could not confirm that settings were saved. Retry or check Settings.',
+      onboardingSaving: 'Saving…',
+      onboardingSaveSetup: 'Save and set up models',
+      onboardingConfirmSettings: 'Save and try vision',
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
       onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
       onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
@@ -487,7 +493,7 @@ openLogFolder,
       guideStep1Body: "The model selector and “👁 Vision” are highlighted. Keep your chat model, enable Vision when needed, then click Next.",
       guideStepNext: 'Next',
       guidePromptTitle: 'Step 2 · Choose the vision model',
-      guidePromptLauncherBody: 'Click the highlighted settings launcher at the bottom-left of the sidebar. In Desktop it may appear as your account avatar or the More menu. You can also press “Next”.',
+      guidePromptLauncherBody: 'Open Settings from the sidebar footer (Desktop may use your account or More menu), then choose Vision Router. Next is available when the real entry is found.',
       guidePromptMenuBody: 'In the account menu, click the highlighted “Settings” item (or press “Next” to open Settings automatically).',
       guidePromptNavBody: 'In Settings, click the highlighted “Vision Router” entry (or press “Next”). I will take you directly to “Vision model”.',
       guidePromptCancel: 'End guide',
@@ -1719,6 +1725,19 @@ openLogFolder,
         unset(field) {
           queue(field, 'unset')
         },
+        async commitOnboardingMode(initial, desired) {
+          const key = 'structuredVisionBootstrap'
+          const snapshot = readSnapshot()
+          if (typeof desired !== 'boolean' || typeof initial !== 'boolean' ||
+              !snapshot || snapshot.status !== 'ready' || snapshot.writable !== true ||
+              typeof snapshot.value?.[key] !== 'boolean') return false
+          if (snapshot.value[key] === desired) return true
+          if (snapshot.value[key] !== initial) return false
+          const outcome = await commitSettingsPlan(scope, [{ key, run: { value: desired } }])
+          const confirmed = readSnapshot()
+          return outcome.landed === true && confirmed?.status === 'ready' &&
+            confirmed.value?.[key] === desired && confirmed.user?.[key] === desired
+        },
         snapshot() {
           return readSnapshot()
         },
@@ -1938,21 +1957,27 @@ openLogFolder,
     // Details: docs/architecture/client-ui-lifecycle-notes.md (Walkthrough spotlight geometry).
     const GUIDE_SELECTOR_TARGETS = [
       '[data-slot="conversation.input.model"] button[aria-haspopup="menu"]',
-      '[aria-label^="选择模型"], [aria-label^="Select model"]',
-      '[data-composer-card] button[aria-haspopup="menu"]',
+      '[data-composer-card] [aria-label^="选择模型"], [data-composer-card] [aria-label^="Select model"]',
     ]
     // Detect the Host Settings modal, excluding the onboarding dialog.
     function guideSettingsPanel() {
       if (typeof document === 'undefined') return undefined
       const dialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'))
-      return dialogs.find((dialog) => !dialog.closest || !dialog.closest('.vr-onboarding-dialog'))
+      return dialogs.find((dialog) => dialog.getAttribute?.('data-shortcut-modal') === 'settings') || dialogs.find((dialog) => {
+        const name = dialog.getAttribute?.('aria-label') || (typeof document.getElementById === 'function' ? document.getElementById(dialog.getAttribute?.('aria-labelledby'))?.textContent : '') || ''
+        return /^(?:设置|Settings)$/.test(name.trim())
+      })
     }
     // A missing or hidden Host Settings modal is closed.
     function guideSettingsPanelOpen() {
       return guideElementUsable(guideSettingsPanel())
     }
     function guideElementUsable(el) {
-      if (!el || typeof el.getBoundingClientRect !== 'function') return false
+      if (!el || el.isConnected === false || typeof el.getBoundingClientRect !== 'function') return false
+      if (typeof window.getComputedStyle === 'function') {
+        const style = window.getComputedStyle(el)
+        if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return false
+      }
       const rect = el.getBoundingClientRect()
       if (!rect || rect.width < 6 || rect.height < 6) return false
       const vw = window.innerWidth || 1
@@ -1988,20 +2013,20 @@ openLogFolder,
       const root = guideSidebarSettingsRoot()
       const direct = root && root.querySelector('button[aria-haspopup="dialog"]')
       if (guideElementUsable(direct)) return direct
-      // Older supported Hosts may predate the sidebar.settings wrapper.
-      const list = Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]')).filter(
-        (el) => !el.closest || !el.closest('[data-composer-card]'),
-      )
-      return list.find(guideElementUsable)
+      // Never fall back to an arbitrary dialog trigger (team, notifications, etc.).
+      const list = Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]')).filter(el =>
+        /^(?:设置|Settings)$/.test((el.getAttribute?.('aria-label') || el.textContent || '').trim()) && guideElementUsable(el))
+      return list.length === 1 ? list[0] : undefined
     }
     function guideAccountSettingsLauncher() {
       const root = guideSidebarSettingsRoot()
-      if (!root) return undefined
-      const launcher = root.querySelector('button[aria-haspopup="menu"]')
-      return guideElementUsable(launcher) ? launcher : undefined
+      const launcher = root && root.querySelector('button[aria-haspopup="menu"]')
+      if (guideElementUsable(launcher)) return launcher
+      const matches = Array.from(document.querySelectorAll('button[aria-haspopup="menu"][data-collapsed][data-signed-out]')).filter(guideElementUsable)
+      return matches.length === 1 ? matches[0] : undefined
     }
     function guideSettingsLauncher() {
-      return guideDirectSettingsButton() || guideAccountSettingsLauncher()
+      return guideAccountSettingsLauncher() || guideDirectSettingsButton()
     }
     function guideSettingsMenuItem() {
       if (typeof document === 'undefined') return undefined
@@ -2014,7 +2039,7 @@ openLogFolder,
         const rows = Array.from(menu.querySelectorAll('button[role="menuitem"]'))
         const match = rows.find((row) => {
           const label = (row.textContent || '').trim()
-          return label.startsWith('设置') || label.startsWith('Settings')
+          return /^(?:设置|Settings)$/.test((row.getAttribute?.('aria-label') || label).trim())
         })
         if (guideElementUsable(match)) return match
       }
@@ -2031,7 +2056,7 @@ openLogFolder,
       const match = rows.find((row) =>
         /^Vision Router(?: · (?:图片识别|Image understanding))?$/.test((row.textContent || '').trim()),
       )
-      return match || nav
+      return guideElementUsable(match) ? match : undefined
     }
     // Keep Host DOM selectors behind an adapter, separate from guide state.
     const guideHostUi = Object.freeze({
@@ -2073,13 +2098,16 @@ openLogFolder,
       if (guideSessionState === GUIDE_STATE.VISION_MODEL) return 'done'
       if (typeof document === 'undefined') return 'launcher'
       if (document.querySelector('[data-vr-guide-target="vision-backend"]')) return 'done'
-      if (guideHostUi.settingsPanel()) return 'nav'
+      if (guideHostUi.settingsOpen()) return 'nav'
       if (guideHostUi.settingsMenuItem()) return 'menu'
       return 'launcher'
     }
     function guideTarget(step, phase) {
       if (step === 'step1') return guideHostUi.chatModelTarget()
-      if (step === 'step3') return guideFindFirstUsable(['[data-vision-router-mode-toggle="true"]'])
+      if (step === 'step3') {
+        const matches = Array.from(document.querySelectorAll('[data-vision-router-mode-toggle="true"]')).filter(guideElementUsable)
+        return matches.length === 1 ? matches[0] : undefined
+      }
       if (phase === 'nav') return guideHostUi.visionRouterNav()
       if (phase === 'menu') return guideHostUi.settingsMenuItem()
       return guideHostUi.settingsLauncher()
@@ -2108,15 +2136,14 @@ openLogFolder,
       }
       spot.root.style.display = ''
       const parts = [
-        [spot.hole, 9, 14],
-        [spot.ring, 5, 16],
+        [spot.hole, 4, 8],
+        [spot.ring, 3, 8],
       ]
       for (const [el, pad, radius] of parts) {
-        el.style.left = Math.max(0, rect.x - pad) + 'px'
-        el.style.top = Math.max(0, rect.y - pad) + 'px'
-        el.style.width = rect.width + pad * 2 + 'px'
-        el.style.height = rect.height + pad * 2 + 'px'
-        el.style.borderRadius = radius + 'px'
+        const left = Math.max(0, rect.x - pad), top = Math.max(0, rect.y - pad)
+        const right = Math.min(window.innerWidth || 1, rect.x + rect.width + pad), bottom = Math.min(window.innerHeight || 1, rect.y + rect.height + pad)
+        const next = { left: left+'px', top: top+'px', width: Math.max(0,right-left)+'px', height: Math.max(0,bottom-top)+'px', borderRadius: radius+'px' }
+        for (const [key,value] of Object.entries(next)) if (el.style[key] !== value) el.style[key] = value
       }
     }
     function guidePromptText(t, step, phase) {
@@ -2232,7 +2259,7 @@ openLogFolder,
         prompt.style.right = step === 'step1' ? 'auto' : margin + 'px'
         prompt.style.top = 'auto'
         prompt.style.bottom = margin + 'px'
-        if (arrow && step !== 'step3') arrow.classList.add(step === 'step1' ? 'vr-guide-arrow-corner-se' : 'vr-guide-arrow-corner-sw')
+        // No guessed arrow when the real target is absent.
         return
       }
       // The bottom-left Settings launcher reads best with the prompt above it.
@@ -2379,6 +2406,8 @@ openLogFolder,
       const rect =
         target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : undefined
       applyGuideSpotlight(rect)
+      const advance = visionGuidePrompt.querySelector('.vr-btn-save')
+      if (advance && step === 'step2') advance.disabled = !rect
       const menuOpen =
         phase === 'selector' &&
         typeof target !== 'undefined' &&
@@ -2420,13 +2449,14 @@ openLogFolder,
       syncVisionGuidePrompt(guideTranslator)
     }
 
-    function startVisionSettingsGuide(t,service=0,mode) {
+    function startVisionSettingsGuide(t,service=0,mode,skipIntro=false) {
       guideService=service
       guideMode=typeof mode==='boolean'?mode:undefined
       guideTranslator = t || guideTranslator
       guideSettingsPanelSeen = false
       cancelGuidePanelCloseCheck()
-      dispatchGuide({ type: GUIDE_EVENT.START }, guideTranslator)
+      if (skipIntro) setGuideState(GUIDE_STATE.SETTINGS, guideTranslator)
+      else dispatchGuide({ type: GUIDE_EVENT.START }, guideTranslator)
     }
     function continueVisionSettingsGuide() {
       if (guideSessionState !== GUIDE_STATE.VISION_MODEL) return false
@@ -2475,8 +2505,9 @@ openLogFolder,
       if (onboardingOverlayAuto) onboardingAutoPresented = true
       dispatchGuide({ type: GUIDE_EVENT.SHOW_OVERVIEW }, guideTranslator)
 
+      let savingMode = false
       const onKeyDown = (event) => {
-        if (event && event.key === 'Escape') dismissOnboarding(true)
+        if (event && event.key === 'Escape' && !savingMode) dismissOnboarding(true)
       }
       onboardingKeyDown = onKeyDown
 
@@ -2497,14 +2528,13 @@ openLogFolder,
 
       const body = document.createElement('p')
       body.className = 'vr-onboarding-text'
-      let page = 1, service = 0, example
-      const initialMode = settingsPersistence && settingsPersistence.get('structuredVisionBootstrap') === true
+      let page = 1, service = 0
+      const persistence = settingsPersistence
+      const initialMode = persistence?.get('structuredVisionBootstrap')
       let mode = initialMode === true, modeTouched = false
-      const pendingMode = () => modeTouched && mode !== (initialMode === true) ? mode : undefined
+      const pendingMode = () => modeTouched && mode !== initialMode ? mode : undefined
       const updateBody = () => {
-        body.textContent = page===1 && example!==undefined
-          ? t(example===0?'onboardingExampleText':'onboardingExampleNative')
-          : page===2 && pendingMode()!==undefined
+        body.textContent = page===2 && pendingMode()!==undefined
             ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
             : t('onboardingStep'+page+'Body')
       }
@@ -2519,7 +2549,7 @@ openLogFolder,
       close.className = 'vr-onboarding-close'
       close.setAttribute('aria-label', t('onboardingClose'))
       close.textContent = '×'
-      close.addEventListener('click', () => dismissOnboarding(true))
+      close.addEventListener('click', () => { if(!savingMode) dismissOnboarding(true) })
 
       const actions = document.createElement('div')
       actions.className = 'vr-onboarding-actions'
@@ -2527,27 +2557,43 @@ openLogFolder,
       secondary.type = 'button'
       secondary.className = 'vr-onboarding-secondary'
       secondary.textContent = t('onboardingLater')
-      secondary.addEventListener('click', () => dismissOnboarding(true))
+      secondary.addEventListener('click', () => { if(!savingMode) dismissOnboarding(true) })
       const primary = document.createElement('button')
       primary.type = 'button'
       primary.className = 'vr-onboarding-primary'
       primary.textContent = t('onboardingGuide')
-      primary.addEventListener('click', () => {
-        dismissOnboarding(false)
-        if (service || pendingMode()!==undefined) return startVisionSettingsGuide(t,service,pendingMode())
-        dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
-        if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
-      })
       const setup = document.createElement('button')
       setup.type = 'button'
       setup.className = 'vr-onboarding-secondary vr-onboarding-setup'
-      setup.textContent = t('onboardingSetup')
-      setup.addEventListener('click', () => {
+      const saveError = document.createElement('p')
+      saveError.className = 'vr-onboarding-save-error'
+      saveError.setAttribute('role','alert')
+      saveError.hidden = true
+      async function finishOverview(openSettings) {
+        if (savingMode) return
+        const desired = pendingMode()
+        if (desired !== undefined) {
+          savingMode = true
+          saveError.hidden = true
+          for (const button of [close,secondary,primary,setup,back,next]) button.disabled = true
+          const previous = primary.textContent
+          primary.textContent = t('onboardingSaving')
+          let confirmed = false
+          try { confirmed = persistence === settingsPersistence && await persistence?.commitOnboardingMode(initialMode,desired) === true && persistence === settingsPersistence }
+          catch {}
+          savingMode = false
+          for (const button of [close,secondary,primary,setup,back,next]) button.disabled = false
+          primary.textContent = previous
+          if (!confirmed) { saveError.textContent = t('onboardingSaveFailed'); saveError.hidden = false; return }
+        }
+        if (onboardingOverlay !== overlay) return
         dismissOnboarding(false)
-        if (!service || pendingMode()!==undefined) return startVisionSettingsGuide(t,0,pendingMode())
+        if (openSettings) return startVisionSettingsGuide(t,service,undefined,true)
         dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
         if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
-      })
+      }
+      primary.addEventListener('click', () => { void finishOverview(service !== 0) })
+      setup.addEventListener('click', () => { void finishOverview(service === 0) })
       const back = document.createElement('button')
       const next = document.createElement('button')
       back.type = next.type = 'button'
@@ -2561,13 +2607,12 @@ openLogFolder,
         updateBody()
         steps.replaceChildren(...t('onboardingVisual' + page).split('|').map((label,i) => {
           const tile = document.createElement('div')
-          if (page===4) { tile.textContent=label; return tile }
+          if (page===1 || page===4) { tile.textContent=label; return tile }
           const b=document.createElement('button')
-          const selected=page===1?example===i:page===2?mode===(i===1):service===i
+          const selected=page===2?mode===(i===1):service===i
           b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',String(selected))
           b.addEventListener('click',()=>{
-            if(page===1)example=i
-            else if(page===2){mode=i===1;modeTouched=true}
+            if(page===2){mode=i===1;modeTouched=true}
             else if(page===3)service=i
             for(const el of steps.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b))
             updateBody()
@@ -2576,6 +2621,7 @@ openLogFolder,
         }))
         primary.textContent=t(service?'onboardingSetup':pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide')
         setup.textContent=t(service?pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide':'onboardingSetup')
+        if(page===4&&pendingMode()!==undefined)(service?primary:setup).textContent=t('onboardingSaveSetup')
         progress.textContent = page + ' / 4'
         actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [setup, primary]))
         if (focus) title.focus()
@@ -2584,7 +2630,7 @@ openLogFolder,
       next.addEventListener('click', () => { if (page < 4) { page++; renderPage(true) } })
       renderPage(false)
 
-      dialog.append(progress, title, steps, body, close, actions)
+      dialog.append(progress, title, steps, body, saveError, close, actions)
       overlay.appendChild(dialog)
       document.body.appendChild(overlay)
       document.addEventListener('keydown', onKeyDown)

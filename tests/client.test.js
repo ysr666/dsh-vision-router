@@ -425,7 +425,8 @@ test('model-selection guide separates session and vision models and targets the 
   assert.equal(source.includes("GUIDE_STATE = Object.freeze"), true)
   assert.equal(source.includes("CHAT_MODEL: 'chat-model'"), true)
   assert.equal(source.includes("VISION_MODEL: 'vision-model'"), true)
-  assert.match(source,/startVisionSettingsGuide\(t,service,pendingMode\(\)\)/)
+  assert.match(source,/startVisionSettingsGuide\(t,service,undefined,true\)/)
+  assert.match(source,/page===1 \|\| page===4/)
   assert.equal(source.includes("id: 'vr-vision-backend-chain'"), true)
   assert.equal(source.includes("'data-vr-guide-target': 'vision-backend'"), true)
   assert.equal(source.includes("target.scrollIntoView({ behavior: 'smooth', block: 'center' })"), true)
@@ -440,7 +441,8 @@ test('re-viewing the guide is explicit and first-run display waits for a real se
   assert.equal(source.includes("if (!snapshot || snapshot.status !== 'ready') return 'unknown'"), true)
   assert.equal(source.includes('onboardingAutoPresented'), true)
   assert.equal(source.includes('}, 650)'), false)
-  assert.match(source,/dismissOnboarding\(false\)\s*if \(service \|\| pendingMode\(\)!==undefined\) return startVisionSettingsGuide\(t,service,pendingMode\(\)\)/)
+  assert.match(source,/await persistence\?\.commitOnboardingMode\(initialMode,desired\)/)
+  assert.match(source,/if \(!confirmed\).*return/)
 })
 
 test('walkthrough completion and Settings-close semantics are explicit state transitions', () => {
@@ -881,6 +883,28 @@ test('hidden settings persistence sends an identical mutation at most once (issu
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(writes, 1)
+})
+
+test('onboarding mode commits to the actual settings user layer, not hidden progress', async () => {
+  const bundle = loadClientBundle()
+  const snapshot = { status:'ready', writable:true, value:{structuredVisionBootstrap:false},user:{} }
+  const writes=[]
+  const persistence=bundle.installSettingsPersistence({getSnapshot:()=>snapshot,async set(key,value){writes.push([key,value]);snapshot.user[key]=value;snapshot.value[key]=value}})
+  assert.equal(await persistence.commitOnboardingMode(false,true),true)
+  assert.deepEqual(writes,[['structuredVisionBootstrap',true]])
+  assert.equal(snapshot.value.structuredVisionBootstrap,true)
+  assert.equal(await persistence.commitOnboardingMode(false,true),true)
+  assert.equal(writes.length,1)
+  snapshot.writable=false
+  assert.equal(await persistence.commitOnboardingMode(true,false),false)
+  assert.equal(writes.length,1)
+})
+test('onboarding cannot claim a rejected settings write succeeded', async () => {
+  const bundle=loadClientBundle()
+  const snapshot={status:'ready',writable:true,value:{structuredVisionBootstrap:false},user:{}}
+  const persistence=bundle.installSettingsPersistence({getSnapshot:()=>snapshot,async set(){}})
+  assert.equal(await persistence.commitOnboardingMode(false,true),false)
+  assert.equal(snapshot.value.structuredVisionBootstrap,false)
 })
 
 test('hidden settings persistence skips mutations already present in the user layer', async () => {

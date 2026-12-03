@@ -135,7 +135,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
         await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
         const expected=[/让你的 AI 更好地看图/,/选择(?:适合你的)?识图方式/,/选择视觉服务与数据流向/,/开始第一次识图/][i-1]
         assert.match(await guide.innerText(),expected)
-        if(i<4){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);await choices.first().click();assert.equal(await choices.first().getAttribute('aria-pressed'),'true')}
+        if(i===1)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),0,'overview is informational');
+        if(i===2||i===3){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);await choices.first().click();assert.equal(await choices.first().getAttribute('aria-pressed'),'true')}
         await snap(palette+'-guide-'+i,guide)
         if(i<4)await guide.locator('.vr-onboarding-next').click()
       }
@@ -387,10 +388,11 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const copy=await guide.innerText()
       const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务与数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
       assert.match(copy,expected,'real Host must show the current four-page copy')
-      if(i<=2)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),2,'first two guide pages must have interactive choices');
+      if(i===1)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),0,'first page must not require a selection');
+      if(i===2)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),2,'strategy is a real choice');
       const guideStyle=await guide.locator('.vr-onboarding-title').evaluate(n=>({size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight}));
       assert.equal(guideStyle.size,'18px');assert.equal(guideStyle.weight,'500');
-      if(i<4){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);const first=choices.first();await first.click();assert.equal(await first.getAttribute('aria-pressed'),'true');}
+      if(i===2||i===3){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);const first=choices.first();await first.click();assert.equal(await first.getAttribute('aria-pressed'),'true');}
       if(i===3)assert.match(copy,/云端会上传|发送到互联网|Cloud vision (?:uploads|sends)/,'cloud disclosure must appear on onboarding page three')
       if(i===4){
         const layout=await guide.locator('.vr-onboarding-steps').evaluate(el=>{

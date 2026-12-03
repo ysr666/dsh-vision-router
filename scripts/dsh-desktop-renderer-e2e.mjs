@@ -531,6 +531,8 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   await onboarding.waitFor({ state: 'visible', timeout: 15_000 })
   for (let index = 1; index <= 3; index++) {
     await page.waitForFunction(expected => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === String(expected), index)
+    if(index===1) assert.equal(await onboarding.locator('.vr-onboarding-steps button').count(),0)
+    if(index===2) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
     await onboarding.locator('.vr-onboarding-next').click()
   }
   await page.waitForFunction(() => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === '4')
@@ -539,8 +541,6 @@ async function exerciseVisionOnboardingSettingsPath(page) {
 
   const prompt = page.locator('.vr-guide-prompt')
   await prompt.waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrStep === 'step1')
-  await prompt.locator('.vr-btn-save').click()
   await page.waitForFunction(() => {
     const guide = document.querySelector('.vr-guide-prompt')
     return guide?.dataset.vrStep === 'step2' && guide?.dataset.vrPhase === 'launcher'
@@ -566,6 +566,10 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   await page.getByText('Vision Router', { exact: true }).last().waitFor({ state: 'visible', timeout: 10_000 })
   await prompt.locator('.vr-btn-save').click()
   await page.locator('[data-vr-guide-target="vision-backend"]').waitFor({ state: 'visible', timeout: 10_000 })
+  const deep = page.locator('[data-vr-vision-mode-choice="structured"]')
+  await deep.waitFor({state:'visible'})
+  assert.equal(await deep.isChecked(),true,'wizard mode must be persisted and reflected in Settings')
+  assert.equal(await page.locator('[data-vr-settings-ia]').getAttribute('data-vr-dirty'),'0','wizard must not leave an uncommitted strategy draft')
   const done = page.locator('.vr-guide-callout .vr-btn-save')
   await done.waitFor({ state: 'visible', timeout: 10_000 })
   await done.click()
