@@ -67,8 +67,10 @@ the original image turn finished.
 
 The experimental pre-step now uses `createSessionImageEvidencePlanner()`.
 It retains only the 64 most recently observed image occurrences **per live
-Session** and up to 512 committed evidence IDs. On the first use for a
-Session (including a resumed one) it seeds the bounded index from the Host's
+Session** and an exact index of committed evidence IDs for that live Session.
+The ID index grows with committed evidence, not OCR attempts; it stores no
+historical message bodies. On first use for a Session (including a resumed
+one) it seeds the indexes from the Host's
 **committed** event snapshot once; it does **not** re-read the entire
 history every step. On subsequent steps it observes the current inbox and
 existing bounded index, not past request serialization. Evidence is marked
