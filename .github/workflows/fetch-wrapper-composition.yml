@@ -8,6 +8,8 @@ on:
       - 'tests/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/ci-pnpm-native-bootstrap.mjs'
       - '.github/workflows/fetch-wrapper-composition.yml'
   push:
     branches: [main]
@@ -16,6 +18,8 @@ on:
       - 'tests/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/ci-pnpm-native-bootstrap.mjs'
       - '.github/workflows/fetch-wrapper-composition.yml'
   workflow_dispatch:
 
@@ -30,7 +34,7 @@ jobs:
   composition:
     name: fetch composition / ${{ matrix.os }} / Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -40,12 +44,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with:
-          version: 11.20.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Install reviewed native pnpm release
+        if: runner.os != 'macOS' || runner.arch != 'X64'
+        timeout-minutes: 4
+        run: node scripts/ci-pnpm-native-bootstrap.mjs
+      # pnpm 11 does not publish Intel macOS native releases. Use the
+      # original pinned installer only for this unsupported platform.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        timeout-minutes: 4
+        with:
+          version: '11.20.0'
+      - name: Check exact package manager
+        shell: bash
+        run: test "$(pnpm --version)" = 11.20.0
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 8
       - name: Verify accessor composition and existing wire/proxy contracts
         run: node --test tests/fetch-wrapper-lifecycle.test.js tests/fetch-wrapper-composition.test.js tests/pi-ai-bridge-wire-compat.test.js tests/legacy-global-proxy-boundary.test.js
