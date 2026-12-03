@@ -799,6 +799,6 @@ test('issue #865: known strict endpoint cannot downgrade after settings rebind',
     for(let i=0;i<100&&states.at(-1)?.kind!=='failed';i++)await new Promise(r=>setTimeout(r,2))
     assert.equal(states.at(-1).kind,'failed')
     assert.ok(states.every(s=>s.kind!=='legacy'))
-    assert.equal(calls,1)
+    assert.equal(calls,3)
   }finally{watch.stop()}
 })

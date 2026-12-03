@@ -567,7 +567,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
         // definition may reappear after a plugin generation swap; retry the
         // SAME strict read endpoint, never SRC fallback. Writes are never
         // replayed. Provider mismatch and principal denial stay hard errors.
-        retryable = tentativeLegacy || ['transport-failed', 'gateway/internal', 'session/not-found',
+        retryable = reason === 'gateway/invocation-unavailable' || ['transport-failed', 'gateway/internal', 'session/not-found',
           'gateway/lookup-unavailable', 'gateway/service-unavailable',
           'gateway/definition-unavailable'].includes(reason)
       } finally {
