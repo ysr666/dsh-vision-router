@@ -470,12 +470,12 @@ function createNativeVisionClientBridge(scope) {
   })
   return bridge
 }
-function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000] } = {}) {
+function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], now = Date.now, healthyMs = 1000, strictKnown = false } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
   let stream
-  let seen = false
+  let seen = strictKnown
   let latest
   let writing = false
   let snapshot
@@ -528,6 +528,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
       const epoch = ++generation
       let reason = 'stream-ended'
       let retryable = true
+      let healthySince
       try {
         stream = api.observe(schemas.id.parse(sessionId), ctl.signal)
         for await (const value of stream) {
@@ -535,6 +536,11 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
           try { latest = schemas.view.parse(value) }
           catch { reason = 'invalid-frame'; retryable = false; break }
           seen = true
+          // A valid, actionable baseline starts a new healthy interval. A
+          // brief empty/unavailable stream or rapid churn cannot refill the
+          // retry budget. Stable successful streams separate outages.
+          if (latest.kind === 'native' || latest.kind === 'legacy') healthySince ??= now()
+          else healthySince = undefined
           update({ kind: 'value', view: latest, writing })
         }
       } catch (error) {
@@ -571,6 +577,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
       if (!active) return
       latest = undefined
       ++generation
+      if (healthySince !== undefined && now() - healthySince >= healthyMs) attempt = 0
       // A model selection can retire its live Agent or interrupt the carrier.
       // Retry ONLY the read subscription, with a bounded budget. No write is
       // replayed, no stale frame stays actionable, denial/malformed data stops.
@@ -584,6 +591,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
   })()
   return {
     stop,
+    hasStrictObservation() { return seen },
     isCurrent(state) { return active && snapshot === state },
     isLegacyCurrent,
     // Preserve one explicit legacy click during a same-observer read gap.
@@ -1555,24 +1563,32 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         // ID and client namespace stay the same. Re-resolve through Gateway.
         var nativeProvider = state.current && state.current.provider;
         var nativeModel = state.current && state.current.model;
+        // An accepted settings revision can restart the Host Agent while the
+        // composer Session and selection stay unchanged. Rebind the strict
+        // read to that revision, and fence the old view before the effect runs.
+        var nativeSettingsRevision = Number.isInteger(settingsState?.revision) ? settingsState.revision : undefined;
+        var knownStrict = React.useRef(null);
         React.useEffect(function(){
           if (nativeMount.kind !== 'ready' || props.available !== true || !props.sessionId || (props.session && props.session.removed)) return undefined;
           var ticket = { mount: nativeMount, sessionId: props.sessionId, directory: directory,
-            provider: nativeProvider, model: nativeModel, controller: null };
+            provider: nativeProvider, model: nativeModel, revision: nativeSettingsRevision, controller: null };
+          var strictKnown = knownStrict.current?.mount === nativeMount && knownStrict.current?.sessionId === props.sessionId;
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
-            if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          });
+            if (nativeObservation.current !== ticket) return;
+            if(value.kind==='value')knownStrict.current={mount:nativeMount,sessionId:props.sessionId};
+            setNativeView({ ticket: ticket, value: value });
+          },{strictKnown});
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
         }, [nativeMount, props.sessionId, props.available, props.session && props.session.removed,
-          directory, nativeProvider, nativeModel]);
+          directory, nativeProvider, nativeModel, nativeSettingsRevision]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
           nativeView.ticket.directory === directory && nativeView.ticket.provider === nativeProvider &&
-          nativeView.ticket.model === nativeModel;
+          nativeView.ticket.model === nativeModel && nativeView.ticket.revision === nativeSettingsRevision;
         var read = observationCurrent ? nativeView.value : null;
         var nativePending = nativeMount.kind === 'waiting' || (nativeMount.kind === 'ready' && (!read || read.kind === 'waiting'));
         var unsupportedHost = read && read.kind === 'value' &&

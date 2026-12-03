@@ -120,12 +120,12 @@ export function createNativeVisionClientBridge(scope) {
 // Each active composer Session owns one observation. Never reuse a previous
 // Session or connection's value; retirement is synchronous even if the
 // transport refuses cancellation. No polling or optimistic toggle state.
-export function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000] } = {}) {
+export function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], now = Date.now, healthyMs = 1000, strictKnown = false } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
   let stream
-  let seen = false
+  let seen = strictKnown
   let latest
   let writing = false
   let snapshot
@@ -178,6 +178,7 @@ export function startNativeVisionClientObservation(api, sessionId, publish, { re
       const epoch = ++generation
       let reason = 'stream-ended'
       let retryable = true
+      let healthySince
       try {
         stream = api.observe(schemas.id.parse(sessionId), ctl.signal)
         for await (const value of stream) {
@@ -185,6 +186,11 @@ export function startNativeVisionClientObservation(api, sessionId, publish, { re
           try { latest = schemas.view.parse(value) }
           catch { reason = 'invalid-frame'; retryable = false; break }
           seen = true
+          // A valid, actionable baseline starts a new healthy interval. A
+          // brief empty/unavailable stream or rapid churn cannot refill the
+          // retry budget. Stable successful streams separate outages.
+          if (latest.kind === 'native' || latest.kind === 'legacy') healthySince ??= now()
+          else healthySince = undefined
           update({ kind: 'value', view: latest, writing })
         }
       } catch (error) {
@@ -221,6 +227,7 @@ export function startNativeVisionClientObservation(api, sessionId, publish, { re
       if (!active) return
       latest = undefined
       ++generation
+      if (healthySince !== undefined && now() - healthySince >= healthyMs) attempt = 0
       // A model selection can retire its live Agent or interrupt the carrier.
       // Retry ONLY the read subscription, with a bounded budget. No write is
       // replayed, no stale frame stays actionable, denial/malformed data stops.
@@ -234,6 +241,7 @@ export function startNativeVisionClientObservation(api, sessionId, publish, { re
   })()
   return {
     stop,
+    hasStrictObservation() { return seen },
     isCurrent(state) { return active && snapshot === state },
     isLegacyCurrent,
     // Preserve one explicit legacy click during a same-observer read gap.

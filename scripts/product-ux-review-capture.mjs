@@ -197,8 +197,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
     assert.ok(layout.columnOffsets.every(row=>row.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=1)),'model identity and source columns must align');
     assert.ok(layout.fit.horizontalOverflow<=2&&layout.fit.tableOverflow<=2,'settings and model table must not overflow horizontally');
-    const actionText=await general.locator('[data-vr-model-table] [data-vr-capability-primary]:visible, [data-vr-model-table] .vr-ia-model-test:visible').evaluateAll(nodes=>nodes.map(n=>{const s=getComputedStyle(n),range=document.createRange();range.selectNodeContents(n);const r=range.getBoundingClientRect();return {text:n.textContent.trim(),width:n.clientWidth,scrollWidth:n.scrollWidth,textHeight:r.height,lineHeight:parseFloat(s.lineHeight),whiteSpace:s.whiteSpace}}));
-    assert.ok(actionText.every(x=>x.scrollWidth<=x.width+2&&x.textHeight<=x.lineHeight+2&&x.whiteSpace==='nowrap'),'model action labels must fit on one line: '+JSON.stringify(actionText));
+    const actionText=await general.locator('[data-vr-model-table] [data-vr-capability-primary]:visible, [data-vr-model-table] .vr-ia-model-test:visible').evaluateAll(nodes=>nodes.map(n=>{const s=getComputedStyle(n),range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()];const lines=new Set(rects.filter(r=>r.width>0&&r.height>0).map(r=>Math.round(r.top)));return {text:n.textContent.trim(),width:n.clientWidth,scrollWidth:n.scrollWidth,lines:lines.size,whiteSpace:s.whiteSpace}}));
+    assert.ok(actionText.every(x=>x.scrollWidth<=x.width+2&&x.lines===1&&x.whiteSpace==='nowrap'),'model action labels must fit on one line: '+JSON.stringify(actionText));
     const edits=layout.actions.map(row=>row.edit).filter(Boolean);
     assert.ok(edits.every(action=>Math.abs(action.x-edits[0].x)<=1),'edit actions must share the same column');
     const depthControl=root.locator('[data-vr-depth-strategy]');

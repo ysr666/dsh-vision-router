@@ -1038,7 +1038,7 @@ test('beginner guide teaches only the first-class Vision Router settings path', 
   assert.equal(source.includes('function guideVisionRouterNav()'), true)
   assert.equal(source.includes('function guideAccountSettingsLauncher()'), true)
   assert.equal(source.includes('function guideSettingsMenuItem()'), true)
-  assert.equal(source.includes("guidePromptMenuBody: '在弹出的账号菜单中点击被高亮的「设置」"), true)
+  assert.equal(source.includes("guidePromptMenuBody: '打开账号菜单中的设置。'"), true)
   assert.equal(source.includes('「设置」齿轮'), false)
   assert.equal(source.includes('guideHostUi.openVisionRouter()'), true)
   assert.equal(source.includes('guidePluginsNav'), false)

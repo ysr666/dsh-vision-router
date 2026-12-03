@@ -1044,24 +1044,32 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         // ID and client namespace stay the same. Re-resolve through Gateway.
         var nativeProvider = state.current && state.current.provider;
         var nativeModel = state.current && state.current.model;
+        // An accepted settings revision can restart the Host Agent while the
+        // composer Session and selection stay unchanged. Rebind the strict
+        // read to that revision, and fence the old view before the effect runs.
+        var nativeSettingsRevision = Number.isInteger(settingsState?.revision) ? settingsState.revision : undefined;
+        var knownStrict = React.useRef(null);
         React.useEffect(function(){
           if (nativeMount.kind !== 'ready' || props.available !== true || !props.sessionId || (props.session && props.session.removed)) return undefined;
           var ticket = { mount: nativeMount, sessionId: props.sessionId, directory: directory,
-            provider: nativeProvider, model: nativeModel, controller: null };
+            provider: nativeProvider, model: nativeModel, revision: nativeSettingsRevision, controller: null };
+          var strictKnown = knownStrict.current?.mount === nativeMount && knownStrict.current?.sessionId === props.sessionId;
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
-            if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          });
+            if (nativeObservation.current !== ticket) return;
+            if(value.kind==='value')knownStrict.current={mount:nativeMount,sessionId:props.sessionId};
+            setNativeView({ ticket: ticket, value: value });
+          },{strictKnown});
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
         }, [nativeMount, props.sessionId, props.available, props.session && props.session.removed,
-          directory, nativeProvider, nativeModel]);
+          directory, nativeProvider, nativeModel, nativeSettingsRevision]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
           nativeView.ticket.directory === directory && nativeView.ticket.provider === nativeProvider &&
-          nativeView.ticket.model === nativeModel;
+          nativeView.ticket.model === nativeModel && nativeView.ticket.revision === nativeSettingsRevision;
         var read = observationCurrent ? nativeView.value : null;
         var nativePending = nativeMount.kind === 'waiting' || (nativeMount.kind === 'ready' && (!read || read.kind === 'waiting'));
         var unsupportedHost = read && read.kind === 'value' &&
