@@ -72,6 +72,7 @@ export function installSessionVisionDelegationBoundary<
       parent,
       child,
       resolveParentAuthority,
+      owned,
     )
   }, { global: true })
   return true
