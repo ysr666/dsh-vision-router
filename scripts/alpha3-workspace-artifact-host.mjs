@@ -41,6 +41,13 @@ try {
   const disposable = await publish('frame2.bin', bytes, { temporary: true })
   await disposable.dispose()
   await assert.rejects(stat(disposable.path), { code: 'ENOENT' })
+  const revoked = await publish('revoked.bin', bytes, { temporary: true })
+  policy = { mode: 'read-only', workspaceRoot: workspace }
+  await revoked.dispose()
+  assert.deepEqual(await readFile(revoked.path), Buffer.from(bytes), 'revoked write authority must prevent cleanup')
+  policy = { mode: 'workspace-write', workspaceRoot: workspace }
+  await revoked.dispose()
+  await assert.rejects(stat(revoked.path), { code: 'ENOENT' })
   const persistent = await publish('handoff.bin', bytes, { persistent: true })
   assert.match(persistent, /\.runs[\\/]\.vision-run-handoff[\\/]/)
   assert.deepEqual(await readFile(persistent), Buffer.from(bytes))

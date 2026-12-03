@@ -369,6 +369,21 @@ async function installSelectionProbe(page) {
       if (mode === 'native' && actionable && !controller) throw new Error('missing live native controller')
       return { mode, actionable }
     }
+    probe.snapshot = () => {
+      const { mode } = probe.sync()
+      const snapshot = probe.directory.store.getSnapshot()
+      const current = snapshot.current
+      const model = current && snapshot.groups?.find(group => group.id === current.provider)?.models?.find(model => model.id === current.model)
+      // The Host may materialize the adapter's default effort in its saved
+      // selection after a route change (undefined -> high). Compare effective
+      // effort; an explicit different effort still fails.
+      const defaultEffort = current && (probe.directory.catalog?.reasoningFor?.(current)?.defaultEffort ?? model?.reasoning?.defaultEffort)
+      return {
+        native: probe.native, writes: probe.writes, mode,
+        route: current ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort ?? defaultEffort ?? null } : null,
+        storedEffort: current?.reasoningEffort ?? null,
+      }
+    }
     probe.restore = () => {
       for (const restore of restores.reverse()) restore()
       delete window.__dvrSelectionProbe
@@ -379,22 +394,7 @@ async function installSelectionProbe(page) {
 }
 
 async function selectionCounts(page) {
-  return page.evaluate(() => {
-    const probe = window.__dvrSelectionProbe
-    const { mode } = probe.sync()
-    const snapshot = probe.directory.store.getSnapshot()
-    const current = snapshot.current
-    const model = current && snapshot.groups?.find(group => group.id === current.provider)?.models?.find(model => model.id === current.model)
-    // The Host may materialize the adapter's default effort in its saved
-    // selection after a route change (undefined -> high). Compare effective
-    // effort; an explicit different effort still fails.
-    const defaultEffort = current && (probe.directory.catalog?.reasoningFor?.(current)?.defaultEffort ?? model?.reasoning?.defaultEffort)
-    return {
-      native: probe.native, writes: probe.writes, mode,
-      route: current ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort ?? defaultEffort ?? null } : null,
-      storedEffort: current?.reasoningEffort ?? null,
-    }
-  })
+  return page.evaluate(() => window.__dvrSelectionProbe.snapshot())
 }
 
 function assertSelectionDelta(before, after, expected, phase) {
@@ -578,13 +578,38 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
       await waitForToggleSettled(toggle)
       assertSelectionDelta(countsBefore, await selectionCounts(page), 1, 'recovered pointer-up')
     }
-    evidence = await page.evaluate(() => window.__dvrRefreshProbe.finish())
+    // The Host can begin another catalog refresh after an earlier ready
+    // observation. Take final readiness, selection and gesture evidence in
+    // one browser callback rather than asserting that a later RPC still sees
+    // the preceding snapshot. A stalled refresh still fails the deadline.
+    const finalHandle = await page.waitForFunction(() => {
+      const p = window.__dvrRefreshProbe
+      const selection = window.__dvrSelectionProbe
+      const ready = () => {
+        const state = selection.directory.store.getSnapshot()
+        return state.status === 'ready' && state.current != null &&
+          state.pending == null && state.error == null &&
+          !p.button.disabled && p.button.getAttribute('aria-disabled') !== 'true' &&
+          p.button.getAttribute('aria-busy') !== 'true'
+      }
+      if (!ready()) return false
+      const counts = selection.snapshot()
+      if (!ready()) return false
+      const after = p.button.getAttribute('aria-pressed')
+      return { evidence: p.finish(), counts, after }
+    }, null, { timeout: 20_000 })
+    const final = await finalHandle.jsonValue()
+    await finalHandle.dispose()
+    evidence = final.evidence
+    assertSelectionDelta(countsBefore, final.counts, releaseWhileBlocked ? 0 : 1, 'final refresh observation')
+    const expectedPressed = releaseWhileBlocked ? before : (before === 'true' ? 'false' : 'true')
+    if (final.after !== expectedPressed) throw new Error('final refresh observation changed selection: ' + JSON.stringify(final))
     if (evidence.nativeDisabled || evidence.changedTarget || evidence.downs !== 1 || evidence.ups !== 1 || evidence.clicks !== 1 ||
         evidence.loadCalls < 1 || !evidence.statuses.includes('loading') ||
         evidence.statuses.at(-1) !== 'ready') {
       throw new Error('incomplete refresh gesture evidence: ' + JSON.stringify(evidence))
     }
-    return { ...evidence, releaseWhileBlocked, reason, originalPointStillHits: target.originalPointStillHits, before, after: await readTogglePressed(toggle) }
+    return { ...evidence, releaseWhileBlocked, reason, originalPointStillHits: target.originalPointStillHits, before, after: final.after }
   } finally {
     if (held) await page.mouse.up().catch(() => {})
     await page.evaluate(() => window.__dvrRefreshProbe?.finish()).catch(() => {})
