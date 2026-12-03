@@ -396,8 +396,9 @@ test('Local settings reuses a working system Tesseract without a duplicate insta
   }))
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
-  assert.equal(buttonWithText(tree, '安装 Tesseract').props.disabled, true)
-  assert.equal(buttonWithText(tree, '卸载插件版').props.disabled, true)
+  const unnecessary = []
+  walk(tree, node => { if (node.type === 'button' && node.children.some(child => child === '安装 Tesseract' || child === '卸载插件版')) unnecessary.push(node) })
+  assert.equal(unnecessary.length, 0, 'available system OCR should not show disabled installation actions')
   const available = []
   walk(tree, node => {
     for (const child of node.children ?? []) if (typeof child === 'string' &&
@@ -413,8 +414,12 @@ test('Local settings offers private Tesseract install only when no usable system
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
   assert.equal(buttonWithText(tree, '安装 Tesseract').props.disabled, false)
-  assert.equal(buttonWithText(tree, '卸载插件版').props.disabled, true)
-  assert.equal(buttonWithText(tree, '安装所选离线包').props.disabled, true,
+  const removal = []
+  walk(tree, node => { if (node.type === 'button' && node.children.some(child => child === '卸载插件版')) removal.push(node) })
+  assert.equal(removal.length, 0)
+  const offline = findOne(tree, node => node.type === 'details' && node.props['data-vr-ocr-offline'] === '1')
+  assert.equal(offline.props.open, undefined, 'offline import is collapsed by default')
+  assert.equal(buttonWithText(offline, '安装所选离线包').props.disabled, true,
     'PP-OCRv6 may only install after explicit local archive selection')
 })
 
@@ -425,7 +430,9 @@ test('Local settings offers PP-OCRv6 removal if owner-installed files are damage
   }, { installed: false, damaged: true, supported: true, canUninstall: true }))
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
-  assert.equal(buttonWithText(tree, '卸载 PP-OCRv6').props.disabled, false)
+  const ppRow = findOne(tree, node => node.props?.['data-vr-ocr-engine'] === 'ppocrv6')
+  assert.equal(buttonWithText(ppRow, '卸载 PP-OCRv6').props.disabled, false)
+  assert.equal(findOne(ppRow, node => node.props?.['data-vr-ocr-status'] === 'warning').type, 'p')
   const warnings = []
   walk(tree, node => {
     for (const child of node.children ?? []) if (typeof child === 'string' &&
