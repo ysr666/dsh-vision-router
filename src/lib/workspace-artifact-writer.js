@@ -14,6 +14,16 @@ function components(value) {
   return parts
 }
 function get(ctx, key) { return typeof ctx?.get === 'function' ? ctx.get(key) : undefined }
+const CORDIS_ORIGINAL = Symbol.for('cordis.original')
+function serviceIdentity(value) {
+  // Cordis gives each get() a fresh traceable proxy. Compare only the
+  // underlying identity; all operations still use the scoped Host proxy.
+  if (!value || (typeof value !== 'object' && typeof value !== 'function')) return value
+  try {
+    const original = value[CORDIS_ORIGINAL]
+    return original && (typeof original === 'object' || typeof original === 'function') ? original : value
+  } catch { return value }
+}
 export function workspaceFilesystemOf(ctx, exec) {
   // Agent scopes may not expose a filesystem provider on older Hosts. In that
   // case the Host root provider is the shared backend; policyOf still resolves
@@ -118,7 +128,7 @@ export async function publishWorkspaceArtifact(ctx, exec, workspace, artifactsDi
       try {
         if (exec?.agent?.session !== session || session?.header?.cwd !== cwd) return
         const current = workspaceFilesystemOf(ctx, exec)
-        if (current.fs !== fs || current.scope !== scope || current.scopedContext !== scopedContext ||
+        if (serviceIdentity(current.fs) !== serviceIdentity(fs) || current.scope !== scope || current.scopedContext !== scopedContext ||
             typeof current.fs.deleteFile !== 'function') return
         const service = get(current.scope, 'sandboxPolicy') ?? get(current.scopedContext, 'sandboxPolicy')
         if (requiresSandboxPolicy && (current.fs.sandboxMode === undefined || service === undefined)) return
