@@ -145,3 +145,22 @@ test('delegation refuses a replacement initiator during child hydration', async 
   await h.created({ id: 'child' })
   assert.equal(h.store.get('child'), undefined)
 })
+
+
+test('durable delegation revalidates exact ownership at the conditional persistence boundary', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  let owned = true
+  h.ctx.agents.isOwnedBy = () => owned
+  Object.defineProperty(h.store, 'durable', { value: true })
+  h.store.initializeDurablyIfAbsent = async (id, policy, guard) => {
+    assert.equal(guard(), true)
+    await Promise.resolve()
+    owned = false
+    if (!guard()) return undefined
+    return h.store.set(id, policy)
+  }
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
