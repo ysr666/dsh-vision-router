@@ -213,3 +213,21 @@ test('temporary cleanup stops when its Session or sandbox authority is replaced'
   await temp.dispose()
   assert.equal(f.deletes.length, 0)
 })
+
+
+test('temporary cleanup accepts fresh Cordis proxies but not a replacement filesystem service', async () => {
+  const f = fixture()
+  let backend = f.fs
+  f.exec.agent.ctx.get = key => key === 'fs' ? new Proxy(backend, {
+    get(target, prop, receiver) {
+      return prop === Symbol.for('cordis.original') ? target : Reflect.get(target, prop, receiver)
+    },
+  }) : key === 'sandboxPolicy' ? f.policyService : undefined
+  const temp = await f.publish('same-backend.png', { temporary: true })
+  await temp.dispose()
+  assert.equal(f.deletes.length, 1)
+  const next = await f.publish('replaced-backend.png', { temporary: true })
+  backend = { ...f.fs }
+  await next.dispose()
+  assert.equal(f.deletes.length, 1)
+})
