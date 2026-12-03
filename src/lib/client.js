@@ -170,8 +170,8 @@ openLogFolder,
       onboardingStep1Body: "无需选择或更换聊天模型；纯文本模型可以借助视觉服务看图，原生视觉模型获得 OCR、定位、裁剪工具。",
       onboardingStep2Title: "选择识图方式",
       onboardingStep2Body: "按需识图更省；深度识图（1+x）可能增加耗时与用量。",
-      onboardingStep3Title: "选择视觉服务与数据流向",
-      onboardingStep3Body: "仅选择上手方式，不改配置。云端会上传图片、裁剪及提示词；敏感图片先确认仅本地视觉生效，结果文字仍可能出网。",
+      onboardingStep3Title: "选择开始方式",
+      onboardingStep3Body: "这里仅选择下一步，不会启用服务或更改隐私设置。云端会上传图片、裁剪及提示词；敏感图片先确认仅本地视觉生效，结果文字仍可能出网。",
       onboardingGuide: '直接体验识图',
       onboardingSetup: '配置自己的模型',
       onboardingBack: '上一步',
@@ -182,7 +182,7 @@ openLogFolder,
       onboardingSaveSetup: '保存并配置模型',
       onboardingConfirmSettings: '保存并体验识图',
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
-      onboardingVisual3: '内置免费云端|DSH 已配置模型|Ollama / LM Studio',
+      onboardingVisual3: '使用现有配置|添加 DSH 模型|配置本地模型',
       onboardingVisual4: '上传图片，提出你的问题…|＋|权限|识图|当前模型|♩|↑',
       onboardingStep4Title: "开始第一次识图",
       onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
@@ -191,16 +191,19 @@ openLogFolder,
       guideStep1Title: '第 1 步 · 选择聊天模型',
       guideStep1Body: "模型选择器和「👁 识图」已高亮。选择平时使用的聊天模型，需要看图时开启识图，再点击下一步。",
       guideStepNext: '下一步',
-      guidePromptTitle: '第 2 步 · 选择识图模型',
-      guidePromptLauncherBody: '从侧边栏底部打开设置（Desktop 可能是账号头像或「更多」菜单），然后选择 Vision Router。找到实际入口时也可点击「下一步」。',
-      guidePromptMenuBody: '在弹出的账号菜单中点击被高亮的「设置」（或点「下一步」自动打开设置面板）。',
-      guidePromptNavBody: '在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入）。我会直接定位到「识图模型」。',
+      guidePromptTitle: '配置识图模型',
+      guidePromptLauncherBody: '从侧边栏底部打开设置。',
+      guideOpenSettings: '打开设置',
+      guideOpenRouter: '进入 Vision Router',
+      guideAck: '知道了',
+      guidePromptMenuBody: '打开账号菜单中的设置。',
+      guidePromptNavBody: '进入 Vision Router，添加需要的模型。',
       guidePromptCancel: '结束引导',
       guideChainTitle: "准备开始识图",
       guideChainBody: "可保留免费服务，也可配置自己的模型或连接本地模型。保存修改后继续；测评可选。",
       guideDone: '完成引导',
-      guideTryTitle: '试着识图',
-      guideTryBody: '开启识图，上传非敏感图片并提问。引导不会自动发送消息。',
+      guideTryTitle: '开启识图',
+      guideTryBody: '上传非敏感图片，然后像平时一样提问。',
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
       remoteSettingsDisabledTitle: '远程设置未启用',
@@ -467,8 +470,8 @@ openLogFolder,
       onboardingStep1Body: "Keep your chat model. Text models gain image understanding; native vision models gain OCR, locating and cropping. No selection is needed here.",
       onboardingStep2Title: "Choose how to inspect images",
       onboardingStep2Body: "Deep vision (1+x) may add time and usage.",
-      onboardingStep3Title: "Choose vision services and privacy",
-      onboardingStep3Body: "Choose a starting path. Cloud vision uploads images, crops and prompts. Verify Local-only vision for sensitive images; result text may still leave your device.",
+      onboardingStep3Title: "Choose how to get started",
+      onboardingStep3Body: "This only chooses your next step, not a service or privacy setting. Cloud vision uploads images, crops and prompts. Verify Local-only vision for sensitive images; result text may still leave your device.",
       onboardingGuide: 'Try vision now',
       onboardingSetup: 'Set up my models',
       onboardingBack: 'Back',
@@ -479,7 +482,7 @@ openLogFolder,
       onboardingSaveSetup: 'Save and set up models',
       onboardingConfirmSettings: 'Save and try vision',
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
-      onboardingVisual3: 'Free cloud vision|DSH models|Ollama / LM Studio',
+      onboardingVisual3: 'Use current setup|Add a DSH model|Set up a local model',
       onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
       onboardingStep4Title: "Try your first image",
       onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
@@ -488,16 +491,19 @@ openLogFolder,
       guideStep1Title: 'Step 1 · Choose your chat model',
       guideStep1Body: "The model selector and “👁 Vision” are highlighted. Keep your chat model, enable Vision when needed, then click Next.",
       guideStepNext: 'Next',
-      guidePromptTitle: 'Step 2 · Choose the vision model',
-      guidePromptLauncherBody: 'Open Settings from the sidebar footer (Desktop may use your account or More menu), then choose Vision Router. Next is available when the real entry is found.',
-      guidePromptMenuBody: 'In the account menu, click the highlighted “Settings” item (or press “Next” to open Settings automatically).',
-      guidePromptNavBody: 'In Settings, click the highlighted “Vision Router” entry (or press “Next”). I will take you directly to “Vision model”.',
+      guidePromptTitle: 'Set up vision models',
+      guidePromptLauncherBody: 'Open Settings from the sidebar footer.',
+      guideOpenSettings: 'Open Settings',
+      guideOpenRouter: 'Open Vision Router',
+      guideAck: 'Got it',
+      guidePromptMenuBody: 'Open Settings in the account menu.',
+      guidePromptNavBody: 'Open Vision Router to add a model.',
       guidePromptCancel: 'End guide',
       guideChainTitle: "Ready to try vision",
       guideChainBody: "Keep free vision or add your own DSH or local models. Save changes before continuing; testing is optional.",
       guideDone: 'Finish guide',
-      guideTryTitle: 'Try vision',
-      guideTryBody: 'Enable Vision, attach a non-sensitive image and ask. The guide never sends a message.',
+      guideTryTitle: 'Enable Vision',
+      guideTryBody: 'Attach a non-sensitive image and ask a question.',
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
       remoteSettingsDisabledTitle: 'Remote settings are disabled',
@@ -1532,37 +1538,18 @@ openLogFolder,
       '.vr-onboarding-next,.vr-onboarding-primary{border:0;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}' +
       '.vr-onboarding-secondary{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary)}' +
       '.vr-onboarding-next:focus-visible,.vr-onboarding-primary:focus-visible,.vr-onboarding-secondary:focus-visible,.vr-onboarding-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}' +
-      '.vr-guide-prompt{position:fixed;z-index:10002;width:min(360px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--dsw-alias-brand-primary);border-radius:12px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 12px 40px #0006;padding:14px;display:flex;flex-direction:column;gap:7px;color:var(--dsw-alias-label-primary);transition:left .22s ease,top .22s ease,opacity .18s ease,transform .18s ease}' +
-      '.vr-guide-prompt-title{font-size:13px;font-weight:700;line-height:1.5}' +
-      '.vr-guide-prompt-body{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}' +
+      '.vr-guide-prompt{position:fixed;z-index:10002;width:min(296px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 4px 16px #0002;padding:12px;display:flex;flex-direction:column;gap:8px;color:var(--dsw-alias-label-primary)}' +
+      '.vr-guide-prompt-title{font-size:14px;font-weight:500;line-height:22px}' +
+      '.vr-guide-prompt-body{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}' +
       '.vr-guide-prompt-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}' +
       '.vr-guide-prompt-veiled{opacity:0;transform:translateY(10px);pointer-events:none}' +
-      '.vr-guide-arrow{position:absolute;width:20px;height:20px;pointer-events:none}' +
-      '.vr-guide-arrow::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:9px solid #0000}' +
-      '.vr-guide-arrow::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:8px solid #0000}' +
-      '.vr-guide-arrow-bottom{bottom:-11px;left:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-bottom::before{border-bottom-width:0;border-top-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-bottom::after{border-bottom-width:0;border-top-color:var(--dsw-alias-bg-layer-2);margin-top:1px}' +
-      '.vr-guide-arrow-top{top:-11px;left:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-top::before{border-top-width:0;border-bottom-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-top::after{border-top-width:0;border-bottom-color:var(--dsw-alias-bg-layer-2);margin-top:-1px}' +
-      '.vr-guide-arrow-left{left:-11px;top:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-left::before{border-left-width:0;border-right-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-left::after{border-left-width:0;border-right-color:var(--dsw-alias-bg-layer-2);margin-left:1px}' +
-      '.vr-guide-arrow-right{right:-11px;top:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-right::before{border-right-width:0;border-left-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-right::after{border-right-width:0;border-left-color:var(--dsw-alias-bg-layer-2);margin-left:-1px}' +
       '.vr-guide-spot{position:fixed;inset:0;z-index:10000;pointer-events:none}' +
-      '.vr-guide-spot-hole{position:fixed;border-radius:14px;box-sizing:border-box}' +
-      '.vr-guide-spot-ring{position:fixed;border:2px solid var(--dsw-alias-brand-primary);border-radius:16px;box-sizing:border-box}' +
-      '.vr-guide-target{border:2px solid var(--dsw-alias-brand-primary)!important;border-radius:12px;padding:12px!important;margin:8px -12px!important;background:var(--dsw-alias-bg-module-platform);animation:vr-guide-target-pulse 1.6s ease-in-out infinite}' +
-      '@keyframes vr-guide-target-pulse{0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,#0000)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,#0000)}}' +
+      '.vr-guide-spot-ring{position:fixed;border:1.5px solid var(--dsw-alias-brand-primary);border-radius:8px;box-sizing:border-box}' +
       '.vr-guide-callout{border-radius:9px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-bottom:4px}' +
       '.vr-guide-callout-title{font-size:13px;font-weight:700;color:var(--dsw-alias-brand-primary)}' +
       '.vr-guide-callout-body{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}' +
-      '@media(prefers-reduced-motion:reduce){.vr-guide-spot-ring,.vr-guide-target{animation:none}.vr-guide-prompt{transition:none}}' +
       '@media(max-width:640px){.vr-local-row,.vr-local-row-pair{grid-template-columns:minmax(0,1fr)}.vr-local-row-pair .vr-local-label:not(:first-child){margin-top:4px}.vr-local-options{align-items:flex-start}}' +
-      '@media(max-width:640px){.vr-onboarding-backdrop{align-items:flex-end;padding:0} .vr-onboarding-dialog{width:100%;max-height:calc(100dvh - 12px);border-radius:16px 16px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}.vr-guide-arrow{display:none}.vr-guide-prompt{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;top:auto!important;width:auto}}'
+      '@media(max-width:640px){.vr-onboarding-backdrop{align-items:flex-end;padding:0} .vr-onboarding-dialog{width:100%;max-height:calc(100dvh - 12px);border-radius:16px 16px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}}'
 
     let stylesInstalled = false
     function installStyles() {
@@ -2098,33 +2085,23 @@ openLogFolder,
       const root = document.createElement('div')
       root.className = 'vr-guide-spot'
       root.setAttribute('aria-hidden', 'true')
-      const hole = document.createElement('div')
-      hole.className = 'vr-guide-spot-hole'
       const ring = document.createElement('div')
       ring.className = 'vr-guide-spot-ring'
-      root.append(hole, ring)
+      root.append(ring)
       document.body.appendChild(root)
-      visionGuideSpotlight = { root, hole, ring }
+      visionGuideSpotlight = { root, ring }
       return visionGuideSpotlight
     }
-    function applyGuideSpotlight(rect) {
+    function applyGuideSpotlight(rect,target) {
       const spot = ensureGuideSpotlight()
       if (!spot) return
-      if (!rect) {
-        spot.root.style.display = 'none'
-        return
-      }
-      spot.root.style.display = ''
-      const parts = [
-        [spot.hole, 4, 8],
-        [spot.ring, 3, 8],
-      ]
-      for (const [el, pad, radius] of parts) {
-        const left = Math.max(0, rect.x - pad), top = Math.max(0, rect.y - pad)
-        const right = Math.min(window.innerWidth || 1, rect.x + rect.width + pad), bottom = Math.min(window.innerHeight || 1, rect.y + rect.height + pad)
-        const next = { left: left+'px', top: top+'px', width: Math.max(0,right-left)+'px', height: Math.max(0,bottom-top)+'px', borderRadius: radius+'px' }
-        for (const [key,value] of Object.entries(next)) if (el.style[key] !== value) el.style[key] = value
-      }
+      spot.root.style.display = rect ? '' : 'none'
+      if (!rect) return
+      const left=Math.max(0,rect.x-3),top=Math.max(0,rect.y-3)
+      const right=Math.min(window.innerWidth,rect.x+rect.width+3),bottom=Math.min(window.innerHeight,rect.y+rect.height+3)
+      const radius=Math.min((parseFloat(window.getComputedStyle?.(target)?.borderTopLeftRadius)||5)+3,(bottom-top)/2,(right-left)/2)
+      const next={left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px',borderRadius:radius+'px'}
+      for(const [key,value] of Object.entries(next))if(spot.ring.style[key]!==value)spot.ring.style[key]=value
     }
     function guidePromptText(t, step, phase) {
       if (step === 'step1') return { title: t('guideStep1Title'), body: t('guideStep1Body') }
@@ -2143,10 +2120,12 @@ openLogFolder,
       prompt.className = 'vr-guide-prompt'
       prompt.setAttribute('role', 'dialog')
       prompt.setAttribute('aria-modal', 'false')
+      prompt.setAttribute('aria-labelledby','vr-guide-current-title')
       prompt.dataset.vrStep = step
       prompt.dataset.vrPhase = phase
       const title = document.createElement('div')
       title.className = 'vr-guide-prompt-title'
+      title.id='vr-guide-current-title'
       const body = document.createElement('p')
       body.className = 'vr-guide-prompt-body'
       const actions = document.createElement('div')
@@ -2158,11 +2137,11 @@ openLogFolder,
       cancel.addEventListener('click', () => {
         finishVisionSettingsGuide({ remember: true })
       })
-      actions.append(cancel)
+      if(step!=='step3')actions.append(cancel)
       const next = document.createElement('button')
       next.type = 'button'
       next.className = 'vr-btn vr-btn-save'
-      next.textContent = t(step === 'step3' ? 'guideDone' : 'guideStepNext')
+      next.textContent = t(step==='step3'?'guideAck':step==='step1'?'guideStepNext':phase==='nav'?'guideOpenRouter':'guideOpenSettings')
       const keepSettingsMenuOpen = (event) => {
         if (step !== 'step2' || prompt.dataset.vrPhase !== 'menu') return
         event.preventDefault(); event.stopPropagation()
@@ -2186,13 +2165,10 @@ openLogFolder,
         scheduleGuideSync(t)
       })
       actions.append(next)
-      const arrow = document.createElement('div')
-      arrow.className = 'vr-guide-arrow'
-      arrow.setAttribute('aria-hidden', 'true')
       const text = guidePromptText(t, step, phase)
       title.textContent = text.title
       body.textContent = text.body
-      prompt.append(title, body, actions, arrow)
+      prompt.append(title, body, actions)
       return prompt
     }
     function updateGuidePrompt(prompt, t, step, phase) {
@@ -2201,6 +2177,8 @@ openLogFolder,
       const body = prompt.querySelector('.vr-guide-prompt-body')
       if (title) title.textContent = text.title
       if (body) body.textContent = text.body
+      const next=prompt.querySelector('.vr-btn-save')
+      if(next)next.textContent=t(step==='step3'?'guideAck':step==='step1'?'guideStepNext':phase==='nav'?'guideOpenRouter':'guideOpenSettings')
       prompt.dataset.vrStep = step
       prompt.dataset.vrPhase = phase
     }
@@ -2212,67 +2190,23 @@ openLogFolder,
     }
     function anchorGuidePrompt(prompt, step, phase, rect, veil) {
       prompt.classList.toggle('vr-guide-prompt-veiled', !!veil)
-      const arrow = prompt.querySelector('.vr-guide-arrow')
-      const arrowSides = [
-        'vr-guide-arrow-bottom',
-        'vr-guide-arrow-top',
-        'vr-guide-arrow-left',
-        'vr-guide-arrow-right',
-      ]
-      if (arrow) {
-        arrow.hidden = !rect
-        for (const cls of arrowSides) arrow.classList.remove(cls)
-        arrow.style.removeProperty('--vr-arrow-pos')
-      }
-      const margin = 12
-      const gap = 16
-      const vw = window.innerWidth || 1
-      const vh = window.innerHeight || 1
-      const pw = prompt.offsetWidth || 360
-      const ph = prompt.offsetHeight || 160
-      if (!rect) {
-        prompt.style.left = step === 'step1' ? margin + 'px' : 'auto'
-        prompt.style.right = step === 'step1' ? 'auto' : margin + 'px'
-        prompt.style.top = 'auto'
-        prompt.style.bottom = margin + 'px'
-        return
-      }
-      const prefer = phase === 'launcher' || step === 'step3' ? ['top', 'right', 'bottom', 'left'] : ['right', 'top', 'bottom', 'left']
-      const clampX = (value) => Math.min(Math.max(value, margin), Math.max(margin, vw - pw - margin))
-      const clampY = (value) => Math.min(Math.max(value, margin), Math.max(margin, vh - ph - margin))
-      const halo = 10
-      const hx = rect.x - halo
-      const hy = rect.y - halo
-      const hw = rect.width + halo * 2
-      const hh = rect.height + halo * 2
-      let picked
-      for (const side of prefer) {
-        const candidate = guideAnchorCandidate(side, rect, pw, ph, gap)
-        const left = clampX(candidate.left)
-        const top = clampY(candidate.top)
-        const covers = left < hx + hw && left + pw > hx && top < hy + hh && top + ph > hy
-        if (!covers) {
-          picked = { side, left, top }
-          break
+      const margin=12,gap=12,vw=window.innerWidth||1,vh=window.innerHeight||1
+      const pw=prompt.offsetWidth||296,ph=prompt.offsetHeight||140
+      const clampX=value=>Math.min(Math.max(value,margin),Math.max(margin,vw-pw-margin))
+      const clampY=value=>Math.min(Math.max(value,margin),Math.max(margin,vh-ph-margin))
+      let picked={left:clampX(vw-pw-margin),top:clampY(vh-ph-margin)}
+      if(rect){
+        const prefer=phase==='launcher'||step==='step3'?['top','right','bottom','left']:['right','top','bottom','left']
+        let least=Infinity
+        for(const side of prefer){
+          const candidate=guideAnchorCandidate(side,rect,pw,ph,gap)
+          const left=clampX(candidate.left),top=clampY(candidate.top)
+          const overlap=Math.max(0,Math.min(left+pw,rect.right+3)-Math.max(left,rect.left-3))*Math.max(0,Math.min(top+ph,rect.bottom+3)-Math.max(top,rect.top-3))
+          if(overlap<least){least=overlap;picked={left,top}}
+          if(!overlap)break
         }
       }
-      if (!picked) {
-        if (arrow) arrow.hidden = true
-        picked = { left: margin, top: margin }
-      }
-      prompt.style.left = picked.left + 'px'
-      prompt.style.top = picked.top + 'px'
-      prompt.style.right = 'auto'
-      prompt.style.bottom = 'auto'
-      if (arrow && picked.side) {
-        const arrowSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[picked.side]
-        arrow.classList.add('vr-guide-arrow-' + arrowSide)
-        const pos =
-          picked.side === 'top' || picked.side === 'bottom'
-            ? Math.min(Math.max(rect.x + rect.width / 2 - picked.left, 16), pw - 16)
-            : Math.min(Math.max(rect.y + rect.height / 2 - picked.top, 16), ph - 16)
-        arrow.style.setProperty('--vr-arrow-pos', pos + 'px')
-      }
+      Object.assign(prompt.style,{left:picked.left+'px',top:picked.top+'px',right:'auto',bottom:'auto'})
     }
     function refreshGuideResolution(step) {
       const now = Date.now()
@@ -2373,7 +2307,7 @@ openLogFolder,
       }
       const rect =
         guideElementUsable(target) ? target.getBoundingClientRect() : undefined
-      applyGuideSpotlight(rect)
+      applyGuideSpotlight(rect,target)
       const advance = visionGuidePrompt.querySelector('.vr-btn-save')
       if (advance && step === 'step2') advance.disabled = !rect
       const menuOpen =
@@ -2529,9 +2463,6 @@ openLogFolder,
       primary.type = 'button'
       primary.className = 'vr-onboarding-primary'
       primary.textContent = t('onboardingGuide')
-      const setup = document.createElement('button')
-      setup.type = 'button'
-      setup.className = 'vr-onboarding-secondary vr-onboarding-setup'
       const saveError = document.createElement('p')
       saveError.className = 'vr-onboarding-save-error'
       saveError.setAttribute('role','alert')
@@ -2542,14 +2473,14 @@ openLogFolder,
         if (desired !== undefined) {
           savingMode = true
           saveError.hidden = true
-          for (const button of [close,secondary,primary,setup,back,next]) button.disabled = true
+          for (const button of [close,secondary,primary,back,next]) button.disabled = true
           const previous = primary.textContent
           primary.textContent = t('onboardingSaving')
           let confirmed = false
           try { confirmed = persistence === settingsPersistence && await persistence?.commitOnboardingMode(initialMode,desired) === true && persistence === settingsPersistence }
           catch {}
           savingMode = false
-          for (const button of [close,secondary,primary,setup,back,next]) button.disabled = false
+          for (const button of [close,secondary,primary,back,next]) button.disabled = false
           primary.textContent = previous
           if (!confirmed) { saveError.textContent = t('onboardingSaveFailed'); saveError.hidden = false; return }
         }
@@ -2560,7 +2491,6 @@ openLogFolder,
         if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
       }
       primary.addEventListener('click', () => { void finishOverview(service !== 0) })
-      setup.addEventListener('click', () => { void finishOverview(service === 0) })
       const back = document.createElement('button')
       const next = document.createElement('button')
       back.type = next.type = 'button'
@@ -2586,11 +2516,9 @@ openLogFolder,
           })
           tile.append(b); return tile
         }))
-        primary.textContent=t(service?'onboardingSetup':pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide')
-        setup.textContent=t(service?pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide':'onboardingSetup')
-        if(page===4&&pendingMode()!==undefined)(service?primary:setup).textContent=t('onboardingSaveSetup')
+        primary.textContent=t(service?(pendingMode()!==undefined?'onboardingSaveSetup':'onboardingSetup'):(pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide'))
         progress.textContent = page + ' / 4'
-        actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [setup, primary]))
+        actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [primary]))
         if (focus) title.focus()
       }
       back.addEventListener('click', () => { if (page > 1) { page--; renderPage(true) } })

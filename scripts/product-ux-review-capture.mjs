@@ -135,7 +135,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const guide=page.locator('.vr-onboarding-dialog')
       for(let i=1;i<=4;i++){
         await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
-        const expected=[/让你的 AI 更好地看图/,/选择(?:适合你的)?识图方式/,/选择视觉服务与数据流向/,/开始第一次识图/][i-1]
+        const expected=[/让你的 AI 更好地看图/,/选择(?:适合你的)?识图方式/,/选择开始方式/,/开始第一次识图/][i-1]
         assert.match(await guide.innerText(),expected)
         if(i===1)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),0,'overview is informational');
         if(i===2||i===3){const choices=guide.locator('.vr-onboarding-steps button');assert.equal(await choices.count(),i===3?3:2);await choices.first().click();assert.equal(await choices.first().getAttribute('aria-pressed'),'true')}
@@ -197,6 +197,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
     assert.ok(layout.columnOffsets.every(row=>row.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=1)),'model identity and source columns must align');
     assert.ok(layout.fit.horizontalOverflow<=2&&layout.fit.tableOverflow<=2,'settings and model table must not overflow horizontally');
+    const actionText=await general.locator('[data-vr-model-table] [data-vr-capability-primary]:visible, [data-vr-model-table] .vr-ia-model-test:visible').evaluateAll(nodes=>nodes.map(n=>{const s=getComputedStyle(n),range=document.createRange();range.selectNodeContents(n);const r=range.getBoundingClientRect();return {text:n.textContent.trim(),width:n.clientWidth,scrollWidth:n.scrollWidth,textHeight:r.height,lineHeight:parseFloat(s.lineHeight),whiteSpace:s.whiteSpace}}));
+    assert.ok(actionText.every(x=>x.scrollWidth<=x.width+2&&x.textHeight<=x.lineHeight+2&&x.whiteSpace==='nowrap'),'model action labels must fit on one line: '+JSON.stringify(actionText));
     const edits=layout.actions.map(row=>row.edit).filter(Boolean);
     assert.ok(edits.every(action=>Math.abs(action.x-edits[0].x)<=1),'edit actions must share the same column');
     const depthControl=root.locator('[data-vr-depth-strategy]');
@@ -388,7 +390,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     for(let i=1;i<=4;i++){
       await page.waitForFunction(i=>document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page')===String(i),i)
       const copy=await guide.innerText()
-      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择视觉服务与数据流向|Choose vision services (?:and understand privacy|and privacy)/,/开始第一次识图|Try your first image/][i-1]
+      const expected=[/让你的 AI 更好地看图|Help your AI see better/,/选择(?:适合你的)?识图方式|Choose how to inspect images/,/选择开始方式|Choose how to get started/,/开始第一次识图|Try your first image/][i-1]
       assert.match(copy,expected,'real Host must show the current four-page copy')
       if(i===1)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),0,'first page must not require a selection');
       if(i===2)assert.equal(await guide.locator('.vr-onboarding-steps button').count(),2,'strategy is a real choice');

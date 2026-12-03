@@ -235,6 +235,8 @@ for (const firstAction of ['skip','direct','direct-changed']) test('real Chromiu
         if (composer.length !== 7 || !composer[2].includes('权限') || composer[3]!=='识图' || !composer[4].includes('当前模型')) throw new Error('composer preview control order differs from Desktop')
       }
       if (writes.some(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen')) throw new Error('navigation persisted completion early')
+      if(firstAction!=='skip'&&document.querySelectorAll('.vr-onboarding-primary').length!==1)throw new Error('final page must have one primary action')
+      if(document.querySelector('.vr-onboarding-setup'))throw new Error('duplicate final setup action')
       const prompt = document.querySelector(firstAction !== 'skip' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
       if (!prompt) throw new Error('missing first-run control')
       prompt.click()

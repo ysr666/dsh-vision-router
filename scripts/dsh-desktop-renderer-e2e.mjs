@@ -533,10 +533,13 @@ async function exerciseVisionOnboardingSettingsPath(page) {
     await page.waitForFunction(expected => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === String(expected), index)
     if(index===1) assert.equal(await onboarding.locator('.vr-onboarding-steps button').count(),0)
     if(index===2) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
+    if(index===3) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
     await onboarding.locator('.vr-onboarding-next').click()
   }
   await page.waitForFunction(() => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === '4')
-  await onboarding.locator('.vr-onboarding-setup').click()
+  assert.equal(await onboarding.locator('.vr-onboarding-primary').count(),1)
+  assert.equal(await onboarding.locator('.vr-onboarding-setup').count(),0)
+  await onboarding.locator('.vr-onboarding-primary').click()
   await onboarding.waitFor({ state: 'hidden', timeout: 10_000 })
 
   const prompt = page.locator('.vr-guide-prompt')
@@ -553,6 +556,10 @@ async function exerciseVisionOnboardingSettingsPath(page) {
         return a.width>0&&a.height>0&&Math.abs(r.left-Math.max(0,a.left-3))<=2&&Math.abs(r.top-Math.max(0,a.top-3))<=2&&Math.abs(r.right-Math.min(innerWidth,a.right+3))<=2&&Math.abs(r.bottom-Math.min(innerHeight,a.bottom+3))<=2;
       });
     },{phase,selector},{timeout:10000});
+    const style=await page.evaluate(()=>{const ring=document.querySelector('.vr-guide-spot-ring'),p=document.querySelector('.vr-guide-prompt'),r=ring.getBoundingClientRect(),b=p.getBoundingClientRect(),s=getComputedStyle(ring);return {ringCount:document.querySelectorAll('.vr-guide-spot-ring').length,arrowCount:document.querySelectorAll('.vr-guide-arrow,.vr-guide-spot-hole').length,shadow:s.boxShadow,animation:s.animationName,border:parseFloat(s.borderTopWidth),overlap:Math.max(0,Math.min(r.right,b.right)-Math.max(r.left,b.left))*Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top))}})
+    assert.equal(style.ringCount,1);assert.equal(style.arrowCount,0);assert.equal(style.shadow,'none');assert.equal(style.animation,'none');assert.ok(style.border>0&&style.border<=2);assert.equal(style.overlap,0,'guide cannot cover its target on Desktop')
+    if(process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH)await page.screenshot({path:process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH.replace(/\.png$/i,'')+'-live-guide-'+phase+'.png',animations:'disabled'})
+    console.log('Live guide visual evidence',JSON.stringify({phase,...style}))
   }
   await page.waitForFunction(() => {
     const guide = document.querySelector('.vr-guide-prompt')
@@ -579,8 +586,13 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   if (phase !== 'nav') throw new Error(`Vision onboarding did not reach Settings navigation (phase=${phase})`)
 
   await page.getByText('Vision Router', { exact: true }).last().waitFor({ state: 'visible', timeout: 10_000 })
+  await assertGuideRing('nav','[role="dialog"] nav button')
   await prompt.locator('.vr-btn-save').click()
   await page.locator('[data-vr-guide-target="vision-backend"]').waitFor({ state: 'visible', timeout: 10_000 })
+  const picker=page.locator('[data-vr-model-picker]')
+  await picker.waitFor({state:'visible',timeout:10000})
+  if(process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH)await page.screenshot({path:process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH.replace(/\.png$/i,'')+'-live-guide-setup.png',animations:'disabled'})
+  await picker.getByRole('button',{name:/^(Close|关闭)$/}).click()
   const deep = page.locator('[data-vr-vision-mode-choice="structured"]')
   await deep.waitFor({state:'visible'})
   assert.equal(await deep.isChecked(),true,'wizard mode must be persisted and reflected in Settings')
