@@ -421,8 +421,8 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
 .vr-guide-prompt{border-radius:14px;padding:16px;transition:none}
 .vr-guide-spot-ring,.vr-guide-spot-hole{box-sizing:border-box;transition:none;animation:none;box-shadow:none}
 .vr-guide-spot-ring{border:1.5px solid var(--vr-ux-accent)}
-.vr-guide-spot-hole{box-shadow:0 0 0 9999px #10101466}
-.vr-guide-arrow::after{border-top-color:transparent;border-bottom-color:transparent}
+.vr-guide-spot-hole{box-shadow:none}
+.vr-guide-arrow[hidden]{display:none}.vr-guide-arrow::after{border-top-color:transparent;border-bottom-color:transparent}
 .vr-guide-arrow-bottom::after{border-top-color:var(--vr-solid-panel)}.vr-guide-arrow-top::after{border-bottom-color:var(--vr-solid-panel)}.vr-guide-arrow-left::after{border-right-color:var(--vr-solid-panel)}.vr-guide-arrow-right::after{border-left-color:var(--vr-solid-panel)}
 .vr-ia-model-picker{padding:22px;overscroll-behavior:contain}.vr-ia-model-picker::backdrop{background:#0008}
 .vr-ia-model-picker input{background:var(--vr-solid-subtle);color:var(--vr-solid-text);border:1px solid var(--vr-solid-line)}

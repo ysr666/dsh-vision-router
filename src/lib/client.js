@@ -176,8 +176,6 @@ openLogFolder,
       onboardingSetup: '配置自己的模型',
       onboardingBack: '上一步',
       onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
-      onboardingExampleText: '保留当前纯文本模型，通过视觉服务理解图片。',
-      onboardingExampleNative: '保留当前原生视觉模型，按需使用 OCR、定位和裁剪工具。',
       onboardingModeDraft: '完成时保存此识图方式；跳过不会改变设置。',
       onboardingSaveFailed: '未能确认设置已保存，请重试或返回设置页检查。',
       onboardingSaving: '正在保存…',
@@ -475,8 +473,6 @@ openLogFolder,
       onboardingSetup: 'Set up my models',
       onboardingBack: 'Back',
       onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
-      onboardingExampleText: 'Keep your text model and use vision services to understand images.',
-      onboardingExampleNative: 'Keep your native vision model and use OCR, locating and cropping as needed.',
       onboardingModeDraft: 'Your selected mode is saved on completion. Skipping leaves your settings unchanged.',
       onboardingSaveFailed: 'Could not confirm that settings were saved. Retry or check Settings.',
       onboardingSaving: 'Saving…',
@@ -1556,14 +1552,9 @@ openLogFolder,
       '.vr-guide-arrow-right{right:-11px;top:var(--vr-arrow-pos)}' +
       '.vr-guide-arrow-right::before{border-right-width:0;border-left-color:var(--dsw-alias-brand-primary)}' +
       '.vr-guide-arrow-right::after{border-right-width:0;border-left-color:var(--dsw-alias-bg-layer-2);margin-left:-1px}' +
-      '.vr-guide-arrow-corner-se{bottom:-10px;right:0;transform:rotate(-45deg)}' +
-      '.vr-guide-arrow-corner-sw{bottom:-10px;left:0;transform:rotate(45deg)}' +
-      '.vr-guide-arrow-corner-se::before,.vr-guide-arrow-corner-sw::before{border-bottom-width:0;border-top-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-corner-se::after,.vr-guide-arrow-corner-sw::after{border-bottom-width:0;border-top-color:var(--dsw-alias-bg-layer-2);margin-top:1px}' +
       '.vr-guide-spot{position:fixed;inset:0;z-index:10000;pointer-events:none}' +
-      '.vr-guide-spot-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px #10101499;transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease}' +
-      '.vr-guide-spot-ring{position:fixed;border:2px solid var(--dsw-alias-brand-primary);border-radius:16px;animation:vr-guide-pulse 1.6s ease-in-out infinite;transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease}' +
-      '@keyframes vr-guide-pulse{0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,#0000),0 0 18px color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,#0000)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,#0000),0 0 30px color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,#0000)}}' +
+      '.vr-guide-spot-hole{position:fixed;border-radius:14px;box-sizing:border-box}' +
+      '.vr-guide-spot-ring{position:fixed;border:2px solid var(--dsw-alias-brand-primary);border-radius:16px;box-sizing:border-box}' +
       '.vr-guide-target{border:2px solid var(--dsw-alias-brand-primary)!important;border-radius:12px;padding:12px!important;margin:8px -12px!important;background:var(--dsw-alias-bg-module-platform);animation:vr-guide-target-pulse 1.6s ease-in-out infinite}' +
       '@keyframes vr-guide-target-pulse{0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,#0000)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,#0000)}}' +
       '.vr-guide-callout{border-radius:9px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-bottom:4px}' +
@@ -1968,7 +1959,6 @@ openLogFolder,
         return /^(?:设置|Settings)$/.test(name.trim())
       })
     }
-    // A missing or hidden Host Settings modal is closed.
     function guideSettingsPanelOpen() {
       return guideElementUsable(guideSettingsPanel())
     }
@@ -1993,17 +1983,12 @@ openLogFolder,
         } catch {
           continue
         }
-        // Walk backwards: among ambiguous matches (e.g. several menu buttons
-        // inside the composer) the trailing row holds the model seat and is
-        // the safest pick.
         for (let index = list.length - 1; index >= 0; index--) {
           if (guideElementUsable(list[index])) return list[index]
         }
       }
       return undefined
     }
-    // Web/older Hosts expose a direct Settings dialog button; Desktop can
-    // replace it with an account launcher. Anchor that shape to sidebar.settings.
     function guideSidebarSettingsRoot() {
       if (typeof document === 'undefined') return undefined
       return document.querySelector('[data-slot="sidebar.settings"]') || undefined
@@ -2013,7 +1998,6 @@ openLogFolder,
       const root = guideSidebarSettingsRoot()
       const direct = root && root.querySelector('button[aria-haspopup="dialog"]')
       if (guideElementUsable(direct)) return direct
-      // Never fall back to an arbitrary dialog trigger (team, notifications, etc.).
       const list = Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]')).filter(el =>
         /^(?:设置|Settings)$/.test((el.getAttribute?.('aria-label') || el.textContent || '').trim()) && guideElementUsable(el))
       return list.length === 1 ? list[0] : undefined
@@ -2045,8 +2029,6 @@ openLogFolder,
       }
       return undefined
     }
-    // The walkthrough has one canonical destination: the first-class
-    // Vision Router settings section registered below.
     function guideVisionRouterNav() {
       const panel = guideSettingsPanel()
       if (!panel) return undefined
@@ -2058,7 +2040,6 @@ openLogFolder,
       )
       return guideElementUsable(match) ? match : undefined
     }
-    // Keep Host DOM selectors behind an adapter, separate from guide state.
     const guideHostUi = Object.freeze({
       settingsPanel: guideSettingsPanel,
       settingsOpen: guideSettingsPanelOpen,
@@ -2086,8 +2067,6 @@ openLogFolder,
         return true
       },
     })
-
-    // Guide state owns the phase; DOM only chooses the presentation anchor.
     function guidePhase(_step) {
       if (guideSessionState === GUIDE_STATE.IDLE) return 'none'
       if (guideSessionState === GUIDE_STATE.OVERVIEW) return 'suspend'
@@ -2179,7 +2158,6 @@ openLogFolder,
         finishVisionSettingsGuide({ remember: true })
       })
       actions.append(cancel)
-      // Details: docs/architecture/client-ui-lifecycle-notes.md (Onboarding step controls).
       const next = document.createElement('button')
       next.type = 'button'
       next.className = 'vr-btn vr-btn-save'
@@ -2239,10 +2217,9 @@ openLogFolder,
         'vr-guide-arrow-top',
         'vr-guide-arrow-left',
         'vr-guide-arrow-right',
-        'vr-guide-arrow-corner-se',
-        'vr-guide-arrow-corner-sw',
       ]
       if (arrow) {
+        arrow.hidden = !rect
         for (const cls of arrowSides) arrow.classList.remove(cls)
         arrow.style.removeProperty('--vr-arrow-pos')
       }
@@ -2253,21 +2230,15 @@ openLogFolder,
       const pw = prompt.offsetWidth || 360
       const ph = prompt.offsetHeight || 160
       if (!rect) {
-        // No target found: park the prompt in a corner with an arrow pointing
-        // toward where the control normally lives.
         prompt.style.left = step === 'step1' ? margin + 'px' : 'auto'
         prompt.style.right = step === 'step1' ? 'auto' : margin + 'px'
         prompt.style.top = 'auto'
         prompt.style.bottom = margin + 'px'
-        // No guessed arrow when the real target is absent.
         return
       }
-      // The bottom-left Settings launcher reads best with the prompt above it.
       const prefer = phase === 'launcher' || step === 'step3' ? ['top', 'right', 'bottom', 'left'] : ['right', 'top', 'bottom', 'left']
       const clampX = (value) => Math.min(Math.max(value, margin), Math.max(margin, vw - pw - margin))
       const clampY = (value) => Math.min(Math.max(value, margin), Math.max(margin, vh - ph - margin))
-      // Keep a small halo around the target clear so the prompt never sits
-      // flush against (or on top of) the highlighted control.
       const halo = 10
       const hx = rect.x - halo
       const hy = rect.y - halo
@@ -2278,7 +2249,6 @@ openLogFolder,
         const candidate = guideAnchorCandidate(side, rect, pw, ph, gap)
         const left = clampX(candidate.left)
         const top = clampY(candidate.top)
-        // Check overlap after clamping; otherwise the prompt may hide its target.
         const covers = left < hx + hw && left + pw > hx && top < hy + hh && top + ph > hy
         if (!covers) {
           picked = { side, left, top }
@@ -2286,15 +2256,14 @@ openLogFolder,
         }
       }
       if (!picked) {
-        const fallback = guideAnchorCandidate(prefer[0], rect, pw, ph, gap)
-        picked = { side: fallback.side, left: clampX(fallback.left), top: clampY(fallback.top) }
+        if (arrow) arrow.hidden = true
+        picked = { left: margin, top: margin }
       }
       prompt.style.left = picked.left + 'px'
       prompt.style.top = picked.top + 'px'
       prompt.style.right = 'auto'
       prompt.style.bottom = 'auto'
-      if (arrow) {
-        // Put the arrow on the prompt edge facing the target.
+      if (arrow && picked.side) {
         const arrowSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[picked.side]
         arrow.classList.add('vr-guide-arrow-' + arrowSide)
         const pos =
@@ -2373,8 +2342,6 @@ openLogFolder,
       }
       const { phase, panelOpen, target } = refreshGuideResolution(step)
       const settingsPhase = state === GUIDE_STATE.SETTINGS || state === GUIDE_STATE.VISION_MODEL
-
-      // Ignore Settings closure during step 1 so the user can return to chat (#207).
       if (settingsPhase && guideSettingsPanelSeen && !panelOpen) {
         clearGuidePromptUI()
         scheduleGuidePanelCloseCheck(t)
@@ -2404,7 +2371,7 @@ openLogFolder,
         updateGuidePrompt(visionGuidePrompt, t, step, phase)
       }
       const rect =
-        target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : undefined
+        guideElementUsable(target) ? target.getBoundingClientRect() : undefined
       applyGuideSpotlight(rect)
       const advance = visionGuidePrompt.querySelector('.vr-btn-save')
       if (advance && step === 'step2') advance.disabled = !rect
@@ -2421,7 +2388,6 @@ openLogFolder,
       if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) return
       if (t) guideTranslator = t
       const sync = () => scheduleGuideSync(guideTranslator)
-      // Bypass geometry caching on structural mutations; no keep-alive will recover a missed event.
       const resolveSync = () => {
         visionGuideResolved.at = 0
         scheduleGuideSync(guideTranslator)

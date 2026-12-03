@@ -541,11 +541,25 @@ async function exerciseVisionOnboardingSettingsPath(page) {
 
   const prompt = page.locator('.vr-guide-prompt')
   await prompt.waitFor({ state: 'visible', timeout: 10_000 })
+  async function assertGuideRing(phase, selector) {
+    await page.waitForFunction(({phase,selector})=>{
+      const prompt=document.querySelector('.vr-guide-prompt');
+      if(prompt?.dataset.vrPhase!==phase)return false;
+      const ring=document.querySelector('.vr-guide-spot-ring');
+      if(!ring||!ring.getClientRects().length)return false;
+      const r=ring.getBoundingClientRect();
+      return [...document.querySelectorAll(selector)].some(el=>{
+        const a=el.getBoundingClientRect();
+        return a.width>0&&a.height>0&&Math.abs(r.left-Math.max(0,a.left-3))<=2&&Math.abs(r.top-Math.max(0,a.top-3))<=2&&Math.abs(r.right-Math.min(innerWidth,a.right+3))<=2&&Math.abs(r.bottom-Math.min(innerHeight,a.bottom+3))<=2;
+      });
+    },{phase,selector},{timeout:10000});
+  }
   await page.waitForFunction(() => {
     const guide = document.querySelector('.vr-guide-prompt')
     return guide?.dataset.vrStep === 'step2' && guide?.dataset.vrPhase === 'launcher'
   })
 
+  await assertGuideRing('launcher','[data-slot="sidebar.settings"] button[aria-haspopup="menu"], [data-slot="sidebar.settings"] button[aria-haspopup="dialog"], button[aria-haspopup="menu"][data-collapsed][data-signed-out], button[aria-haspopup="dialog"][aria-label="Settings"], button[aria-haspopup="dialog"][aria-label="设置"]')
   // Desktop replaces the direct Settings gear with the account-owned launcher
   // (avatar/More menu). Drive the guide itself so this E2E fails if its “Next”
   // action cannot traverse launcher -> Settings menu -> Settings panel.
@@ -557,6 +571,7 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   let phase = await prompt.getAttribute('data-vr-phase')
   if (phase === 'menu') {
     await page.getByRole('menuitem', { name: /设置|Settings/i }).first().waitFor({ state: 'visible', timeout: 10_000 })
+    await assertGuideRing('menu','[role="menu"] button[role="menuitem"]')
     await prompt.locator('.vr-btn-save').click()
     await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrPhase === 'nav')
     phase = 'nav'
@@ -575,6 +590,7 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   await done.click()
   await page.locator('.vr-guide-callout').waitFor({ state: 'hidden', timeout: 10_000 })
   await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrStep === 'step3')
+  await assertGuideRing('try-image','[data-vision-router-mode-toggle="true"]')
   await page.locator('.vr-guide-prompt[data-vr-step="step3"] .vr-btn-save').click()
   await page.locator('.vr-guide-prompt').waitFor({ state: 'hidden', timeout: 10_000 })
 }
