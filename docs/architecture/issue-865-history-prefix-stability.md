@@ -67,8 +67,10 @@ the original image turn finished.
 
 The experimental pre-step now uses `createSessionImageEvidencePlanner()`.
 It retains only the 64 most recently observed image occurrences **per live
-Session** and up to 512 committed evidence IDs. On the first use for a
-Session (including a resumed one) it seeds the bounded index from the Host's
+Session** and an exact index of committed evidence IDs for that live Session.
+The ID index grows with committed evidence, not OCR attempts; it stores no
+historical message bodies. On first use for a Session (including a resumed
+one) it seeds the indexes from the Host's
 **committed** event snapshot once; it does **not** re-read the entire
 history every step. On subsequent steps it observes the current inbox and
 existing bounded index, not past request serialization. Evidence is marked
@@ -90,3 +92,5 @@ admission/persistence interface, not real OCR quality or provider billing.
 answer quality on representative user images, and all-source-PR integration
 acceptance of this D4 revision. No release or merge authorization follows
 from this test.
+
+The comparison-only canonical evidence index suppresses line-ending variants even after other revisions or recent-image eviction. Historical origin IDs are indexed per attachment for this purpose; old message bytes and v1 IDs stay unchanged. No older image becomes eligible just because its provenance is retained. Index memory grows with the number of committed images and evidence versions in the live Session.
