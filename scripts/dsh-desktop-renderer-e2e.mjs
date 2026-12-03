@@ -1388,6 +1388,20 @@ try {
       await page.locator('[data-vr-settings-ia="1"]').waitFor({ state: 'visible' })
     })
   }
+  // The wizard intentionally persisted deep inspection. Verify its durable
+  // readback on this later mount, then explicitly select on-demand for the
+  // pre-existing vision_describe / native OCR functional scenarios. This is
+  // a real user settings transaction, not a test-only config mutation.
+  const modeRoot = page.locator('[data-vr-settings-ia="1"]')
+  const structuredMode = modeRoot.locator('[data-vr-vision-mode-choice="structured"]')
+  await structuredMode.waitFor({state:'visible'})
+  assert.equal(await structuredMode.isChecked(),true,'onboarding strategy must survive later settings mounts')
+  const onDemandMode = modeRoot.locator('[data-vr-vision-mode-choice="on-demand"]')
+  await onDemandMode.check()
+  await modeRoot.locator('[data-vr-settings-card="strategy"] .vr-ia-save').click()
+  await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty')==='0')
+  assert.equal(await onDemandMode.isChecked(),true)
+  reportPhase('onboarding-strategy-readback-and-tool-fixture-reset')
   if (exactNativeOcr) {
     exactNativeRecognition = await exactNativeOcrModule.exerciseExactDesktopOcr(page, exactNativeOcr)
     reportPhase('exact-native-ocr-gui-installed')

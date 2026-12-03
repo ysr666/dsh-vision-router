@@ -103,7 +103,7 @@ test('real Chromium: benchmark controls survive shell documentElement replacemen
   })
 })
 
-for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+firstAction+' persists only onboarding and permits replay', async () => {
+for (const firstAction of ['skip','direct','direct-changed']) test('real Chromium: first-run '+firstAction+' persists only explicitly confirmed settings and permits replay', async () => {
   const clientSource = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   const activationSource = await readFile(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
 
@@ -139,7 +139,7 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
       }
       const bundle = window.__dvrSpec.factory(require)
 
-      const value = {}
+      const value = { structuredVisionBootstrap: false }
       const user = {}
       const writes = []
       let revision = 1
@@ -208,23 +208,22 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
       if (!document.querySelector('.vr-onboarding-steps > div')) throw new Error('missing explanatory visual tiles')
       if (document.querySelector('.vr-onboarding-setup') || document.querySelector('.vr-onboarding-primary')) throw new Error('final actions shown too early')
       const guideChoices = () => [...document.querySelectorAll('.vr-onboarding-steps button')]
-      if (guideChoices().length !== 2) throw new Error('page 1 missing interactive examples')
-      guideChoices()[1].click()
-      if (guideChoices()[1].getAttribute('aria-pressed') !== 'true') throw new Error('page 1 selection missing')
+      if (guideChoices().length !== 0) throw new Error('page 1 must not have selectable examples')
+      if (document.querySelectorAll('.vr-onboarding-steps > div').length !== 2) throw new Error('page 1 must explain both model types')
       advance()
       if (currentPage() !== '2') throw new Error('page 2 not shown')
       if (guideChoices().length !== 2) throw new Error('page 2 missing mode choices')
       guideChoices()[1].click()
       if (guideChoices()[1].getAttribute('aria-pressed') !== 'true' || guideChoices()[0].getAttribute('aria-pressed') !== 'false') throw new Error('deep mode not selected')
       document.querySelector('.vr-onboarding-back').click()
-      if (currentPage() !== '1' || guideChoices()[1].getAttribute('aria-pressed') !== 'true') throw new Error('back did not restore page 1 choice')
+      if (currentPage() !== '1' || guideChoices().length !== 0) throw new Error('back must restore the non-interactive overview')
       advance()
       if (guideChoices()[1].getAttribute('aria-pressed') !== 'true') throw new Error('page 2 choice lost on back')
       if (firstAction === 'direct') guideChoices()[0].click()
       if (writes.some(entry=>entry[0]==='set'&&entry[1]==='structuredVisionBootstrap')) throw new Error('mode selection wrote before confirmation')
       advance()
       if (currentPage() !== '3') throw new Error('page 3 not shown')
-      if (firstAction === 'direct') {
+      if (firstAction !== 'skip') {
         const choices = [...document.querySelectorAll('.vr-onboarding-steps button')]
         if (choices.length !== 3) throw new Error('missing interactive service choices')
         choices[1].click()
@@ -236,12 +235,17 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
         if (composer.length !== 7 || !composer[2].includes('权限') || composer[3]!=='识图' || !composer[4].includes('当前模型')) throw new Error('composer preview control order differs from Desktop')
       }
       if (writes.some(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen')) throw new Error('navigation persisted completion early')
-      const prompt = document.querySelector(firstAction === 'direct' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
+      const prompt = document.querySelector(firstAction !== 'skip' ? '.vr-onboarding-primary' : '.vr-onboarding-secondary')
       if (!prompt) throw new Error('missing first-run control')
       prompt.click()
+      if (firstAction !== 'skip') {
+        const deadline = Date.now() + 3000
+        while (document.querySelector('.vr-onboarding-backdrop') && Date.now() < deadline) await new Promise(resolve=>setTimeout(resolve,10))
+        if (document.querySelector('.vr-onboarding-backdrop')) throw new Error('confirmed guide did not finish saving')
+      }
       const directStep = bundle.readVisionGuideStep()
       const beforeCompletion = writes.filter(entry => entry[0] === 'set' && entry[1] === 'onboardingSeen').length
-      if (firstAction === 'direct') {
+      if (firstAction !== 'skip') {
         if (directStep !== 'step3') throw new Error('direct path entered settings')
         bundle.finishVisionSettingsGuide({complete:true})
       }
@@ -275,12 +279,13 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
         after: bundle.readVisionGuideStep(),
         state: bundle.guideState(),
         onboardingSeen: user.onboardingSeen,
+        savedMode: value.structuredVisionBootstrap,
         localStorageSeen: window.localStorage.getItem('dsh-vision-router:onboarding:model-guide-v2'),
         writes,
       }
     }, firstAction)
 
-    if (firstAction === 'direct') {
+    if (firstAction !== 'skip') {
       assert.equal(result.directStep, 'step3')
       assert.equal(result.beforeCompletion, 0)
     }
@@ -290,7 +295,9 @@ for (const firstAction of ['skip','direct']) test('real Chromium: first-run '+fi
     assert.equal(result.restartedDisposition, 'seen')
     assert.equal(result.skipWrites, 1)
     assert.equal(result.repeatedOverview, false)
-    assert.ok(result.writes.every(entry => entry[0] !== 'set' || entry[1] === 'onboardingSeen'))
+    assert.equal(result.savedMode, firstAction === 'direct-changed')
+    assert.deepEqual(result.writes.filter(entry=>entry[0]==='set'&&entry[1]==='structuredVisionBootstrap'),firstAction==='direct-changed'?[['set','structuredVisionBootstrap',true]]:[])
+    assert.ok(result.writes.every(entry => entry[0] !== 'set' || entry[1] === 'onboardingSeen' || entry[1] === 'structuredVisionBootstrap'))
     assert.ok(result.writes.some((entry) => entry[0] === 'set' && entry[1] === 'onboardingSeen' && entry[2] === true))
   })
 })
