@@ -107,8 +107,10 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       await dialog.getByRole('button',{name:palette==='dark'?/^(Dark|深色)$/:/^(Light|浅色)$/}).click()
       await page.waitForFunction(dark=>document.body.hasAttribute('data-ds-dark-theme')===dark,palette==='dark')
       await reopen()
+      // Wait for the actual mounted localized controls, not only html.lang.
+      await root.getByRole('radiogroup',{name:'识图方式',exact:true}).waitFor({state:'visible',timeout:10000})
       const copy=await root.innerText()
-      for(const text of ['识图方式','按需识图','深度识图','隐私与数据流向','诊断'])assert.ok(copy.includes(text),'missing Chinese UI: '+text)
+      for(const text of ['按需识图','深度识图','隐私与数据流向','诊断'])assert.ok(copy.includes(text),'missing Chinese UI: '+text+'; actual: '+copy.slice(0,1000))
       const geo=await root.evaluate(el=>{
         const rect=n=>n?.getBoundingClientRect();
         let scroller=el.parentElement;while(scroller&&!/auto|scroll/.test(getComputedStyle(scroller).overflowY))scroller=scroller.parentElement;

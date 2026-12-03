@@ -1634,3 +1634,23 @@ test('Settings maintenance failure rendering binds its diagnostic formatter from
   assert.match(card, /diagnosticError\(result && result\.error,/)
   assert.match(card, /diagnosticError\(selfUpdateState\.result && selfUpdateState\.result\.error,/)
 })
+
+test('guide menu identifies the accessible Settings label without shortcut or decorative text', () => {
+  const source=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
+  const begin=source.indexOf('    function guideSettingsMenuItem()')
+  const end=source.indexOf('    function guideVisionRouterNav()',begin)
+  assert.ok(begin>=0&&end>begin)
+  const makeRow=(label,shortcut,aria)=>({textContent:label+shortcut,getAttribute:key=>key==='aria-label'?aria:null,cloneNode(){const copy={textContent:label+shortcut,querySelectorAll:()=>[{remove(){copy.textContent=label}}]};return copy}})
+  const unrelated=makeRow('Settings backup','⌘,')
+  const settings=makeRow('Settings','⌘,')
+  const menu={querySelectorAll:()=>[unrelated,settings]}
+  const document={querySelectorAll:()=>[menu]}
+  const find=new Function('document','guideAccountSettingsLauncher','guideElementUsable',source.slice(begin,end)+';return guideSettingsMenuItem')
+    (document,()=>({getAttribute:()=> 'true'}),Boolean)
+  assert.equal(find(),settings)
+  menu.querySelectorAll=()=>[unrelated]
+  assert.equal(find(),undefined)
+  const zh=makeRow('设置','Ctrl+,')
+  menu.querySelectorAll=()=>[zh]
+  assert.equal(find(),zh)
+})

@@ -2022,8 +2022,9 @@ openLogFolder,
         if (!guideElementUsable(menu)) continue
         const rows = Array.from(menu.querySelectorAll('button[role="menuitem"]'))
         const match = rows.find((row) => {
-          const label = (row.textContent || '').trim()
-          return /^(?:设置|Settings)$/.test((row.getAttribute?.('aria-label') || label).trim())
+          const copy = row.cloneNode(true)
+          copy.querySelectorAll('[aria-hidden="true"],[hidden]').forEach(el=>el.remove())
+          return /^(?:设置|Settings)$/.test((row.getAttribute('aria-label') || copy.textContent || '').trim())
         })
         if (guideElementUsable(match)) return match
       }

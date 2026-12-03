@@ -10,7 +10,6 @@ import assert from 'node:assert/strict'
 
 const SHIMS = [
   { name: 'benchmark-panel', module: '../lib/web/benchmark-panel.js', installers: ['installVisionBenchmarkPanel'] },
-  { name: 'onboarding', module: '../lib/web/onboarding.js', installers: ['installVisionOnboarding'] },
   { name: 'routing-section', module: '../lib/web/routing-section.js', installers: ['installVisionRoutingSection'] },
   { name: 'settings-controller', module: '../lib/web/settings-controller.js', installers: ['installVisionSettingsController'] },
   {
@@ -70,3 +69,13 @@ for (const shim of SHIMS) {
     }
   })
 }
+
+// The native guide is now the sole lifecycle owner. The retained compatibility
+// entry must not reinstall a second carrier or any global scroll listener.
+test('onboarding compatibility entry registers no duplicate carrier', async () => {
+  const { installVisionOnboarding } = await import('../lib/web/onboarding.js')
+  const { ctx, registrations } = recordingContext()
+  assert.equal(installVisionOnboarding(ctx), ctx)
+  assert.deepEqual(registrations, [])
+  for (const value of [{}, null, undefined]) assert.equal(installVisionOnboarding(value), value)
+})

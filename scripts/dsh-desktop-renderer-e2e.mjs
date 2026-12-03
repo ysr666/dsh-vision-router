@@ -571,7 +571,7 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   let phase = await prompt.getAttribute('data-vr-phase')
   if (phase === 'menu') {
     await page.getByRole('menuitem', { name: /设置|Settings/i }).first().waitFor({ state: 'visible', timeout: 10_000 })
-    await assertGuideRing('menu','[role="menu"] button[role="menuitem"]')
+    await assertGuideRing('menu','[role="menu"] button[role="menuitem"][aria-keyshortcuts]')
     await prompt.locator('.vr-btn-save').click()
     await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrPhase === 'nav')
     phase = 'nav'
