@@ -67,6 +67,8 @@ interface SessionVisionPolicyDomainContext {
 export interface SessionVisionPolicyRuntimeStore extends SessionVisionPolicyStore {
   /** Whether this process still has a usable durable sidecar. */
   readonly durable: boolean
+  /** Initialize an absent policy only after a guarded durable commit. */
+  initializeDurablyIfAbsent(sessionId: string, policy: SessionVisionPolicy, guard: () => boolean): Promise<Readonly<SessionVisionPolicy> | undefined>
   isUnverified(sessionId: string): boolean
   /** Evict only the hot in-process copy after one Agent lifetime ends. */
   release(sessionId: string): void
@@ -419,7 +421,43 @@ export function createSessionVisionPolicyRuntimeStore(
       })
     },
 
+    async initializeDurablyIfAbsent(sessionId, policy, guard) {
+      const key = normalizedSessionId(sessionId)
+      const normalized = parseSessionVisionPolicy(policy)
+      if (normalized === undefined) throw new TypeError('invalid session vision policy')
+      if (!this.durable || lifecycleClosed || mutationTails.has(key) ||
+          cache.has(key) || !verifiedAbsent.has(key) || !guard()) return undefined
+      let written: Readonly<SessionVisionPolicy> | undefined
+      let pending: Promise<void>
+      const allowed = () => !lifecycleClosed && !durableDisabled &&
+        mutationTails.get(key) === pending && !cache.has(key) &&
+        verifiedAbsent.has(key) && guard()
+      pending = enqueueMutation(key, async () => {
+        try {
+          const handle = await mutationTable()
+          if (handle === undefined || !allowed() || handle.get(key) !== undefined) return
+          // No live grant before the durable write. User intent can still
+          // publish immediately and queue behind this conditional operation.
+          await handle.put(key, normalized)
+          if (!allowed()) {
+            // Cancel our own provisional row before later queued user writes.
+            await handle.delete(key)
+            return
+          }
+          verifiedAbsent.delete(key)
+          cache.set(key, normalized)
+          written = normalized
+          notify(key)
+        } catch (error) {
+          await failDurabilityAndRetire(error)
+        }
+      })
+      await pending
+      return cache.get(key) === written ? written : undefined
+    },
+
     async set(sessionId, policy) {
+      if (lifecycleClosed) throw new Error('Session Vision policy generation disposed')
       const key = normalizedSessionId(sessionId)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
@@ -450,6 +488,7 @@ export function createSessionVisionPolicyRuntimeStore(
     },
 
     async delete(sessionId) {
+      if (lifecycleClosed) throw new Error('Session Vision policy generation disposed')
       const key = normalizedSessionId(sessionId)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
