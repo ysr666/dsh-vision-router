@@ -658,3 +658,38 @@ test('adversarial #865: idless v2 images may not use mutable request indices', (
     'message id + image occurrence keeps historical marker stable when positions change')
   assert.equal(hasUnstableStableV2ImageIdentity([durable]), false)
 })
+
+
+test('committed evidence identity remains unique across nonconsecutive revisions and cold resume', () => {
+  const original = history()[0]
+  const events = [{ type: 'user/message', data: original }]
+  const session = { snapshotEvents: () => events }
+  const planner = createSessionImageEvidencePlanner()
+  const memory = new Map([[id, 'A']])
+  const commit = () => {
+    const next = planner.plan(session, [], [], memory, source)
+    assert.equal(next.length, 1)
+    const event = { type: 'user/message', data: next[0] }
+    events.push(event)
+    planner.onSessionEvent(session, event)
+    return next[0].id
+  }
+  const a = commit()
+  memory.set(id, 'B')
+  commit()
+  memory.set(id, 'A')
+  assert.deepEqual(planner.plan(session, [], [], memory, source), [])
+  for (let i = 0; i < 520; i++) {
+    memory.set(id, 'revision-' + i)
+    commit()
+  }
+  memory.set(id, 'A')
+  assert.deepEqual(planner.plan(session, [], [], memory, source), [])
+  const resumed = { snapshotEvents: () => events }
+  assert.deepEqual(createSessionImageEvidencePlanner().plan(resumed, [], [], memory, source), [])
+  assert.equal(events.filter(event => event.data.id === a).length, 1)
+  memory.set(id, 'new fact')
+  const pending = planner.plan(session, [], [], memory, source)
+  assert.equal(pending.length, 1)
+  assert.deepEqual(planner.plan(session, [], [], memory, source), pending)
+})
