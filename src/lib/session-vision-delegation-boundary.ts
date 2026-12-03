@@ -49,13 +49,16 @@ export function installSessionVisionDelegationBoundary<
   // generation is an independent fiber; this observer must receive all
   // creation edges, while delegation authority still requires isOwnedBy.
   on.call(ctx, 'agent/created', async ({ agent: child }) => {
+    const parent = currentInitiator.call(ctx.agents)
+    const owned = () => parent !== undefined && parent.id !== child.id
+      && ctx.agents?.currentInitiator?.() === parent
+      && ctx.agents?.isOwnedBy?.(child.id, parent) === true
+    const originallyOwned = owned()
     if (typeof store.hydrate === 'function') {
       await store.hydrate(child.id)
     }
 
-    const parent = currentInitiator.call(ctx.agents)
-    if (parent === undefined || parent.id === child.id) return
-    if (!isOwnedBy.call(ctx.agents, child.id, parent)) return
+    if (parent === undefined || !originallyOwned || !owned()) return
 
     if (typeof store.hydrate === 'function') {
       await store.hydrate(parent.id)
@@ -63,7 +66,7 @@ export function installSessionVisionDelegationBoundary<
 
     // A cold child may already own a durable OFF decision. Do not overwrite
     // an unreadable record with inherited authority, even from a verified parent.
-    if (store.isUnverified?.(child.id)) return
+    if (!owned() || store.isUnverified?.(child.id) || store.isUnverified?.(parent.id)) return
     await materializeDelegatedSessionVisionPolicy(
       store,
       parent,
