@@ -40,6 +40,50 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(values.collapsedArrowVertical.every(delta=>delta<=1.5),'collapsed arrows must align with labels: '+JSON.stringify(values))
     return values
   }
+  async function reviewOcrDisclosure(palette){
+    const local=root.locator('[data-vr-settings-card="local"]');
+    const header=local.locator('button.vr-ia-plugin-card-header');
+    await header.scrollIntoViewIfNeeded();
+    assert.equal(await header.getAttribute('aria-expanded'),'false');
+    await header.hover();
+    const hover=await header.evaluate(el=>{
+      const probe=document.createElement('span');
+      probe.style.backgroundColor='var(--vr-disclosure-hover)';
+      el.append(probe);
+      const expected=getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {actual:getComputedStyle(el).backgroundColor,expected,height:el.getBoundingClientRect().height};
+    });
+    assert.equal(hover.actual,hover.expected,'disclosure hover must use neutral foreground mix');
+    assert.ok(hover.height>=44&&hover.height<=48,'collapsed disclosure must have a deliberate hit area');
+    await snap(palette+'-ocr-hover');
+    await header.click();
+    await root.locator('.vr-ia-page-title').hover({force:true}).catch(()=>{});
+    const panel=local.locator('[data-vr-ocr-panel]');
+    if(await panel.count()){
+      await panel.waitFor({state:'visible'});
+      const engines=panel.locator('[data-vr-ocr-engine]');
+      assert.equal(await engines.count(),2);
+      const offline=panel.locator('[data-vr-ocr-offline]');
+      if(await offline.count()){
+        assert.equal(await offline.evaluate(el=>el.open),false);
+        assert.equal(await offline.locator('input[type="file"]').isVisible(),false,'offline import must not occupy default layout');
+      }
+      const geometry=await panel.evaluate(el=>({
+        width:el.clientWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth),
+        rows:[...el.querySelectorAll('.vr-ia-ocr-engine-row')].map(n=>({height:n.getBoundingClientRect().height,overflow:Math.max(0,n.scrollWidth-n.clientWidth)}))
+      }));
+      assert.ok(geometry.overflow<=2&&geometry.rows.every(r=>r.height>=44&&r.overflow<=2),'OCR rows must fit without clipping');
+      await header.scrollIntoViewIfNeeded();
+      await page.mouse.move(1,1);
+      const expanded=await header.evaluate(el=>getComputedStyle(el).backgroundColor);
+      assert.match(expanded,/^rgba\(0, 0, 0, 0\)$|^transparent$/,'expanded disclosure must not look selected');
+      await snap(palette+'-ocr-expanded');
+      await writeFile(prefix+'-'+palette+'-ocr-approved-layout.json',JSON.stringify({hover,expanded,...geometry},null,2));
+    }
+    await header.click();
+    await cleanHome();
+  }
   async function setPalette(palette){
     await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
     const control=dialog.getByRole('button',{name:palette==='dark'?/^(Dark|深色)$/:/^(Light|浅色)$/})
@@ -76,6 +120,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       await snap(palette+'-home')
       assert.ok(geo.horizontalOverflow<=2&&geo.tableOverflow<=2,'Chinese home must not overflow horizontally')
       await snap(palette+'-models',general)
+      await reviewOcrDisclosure(palette)
       await root.locator('[data-vr-home-add-model]').click()
       await snap(palette+'-add-source')
       await general.locator('[data-vr-home-add-dsh]').click()
@@ -143,7 +188,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.tableWidth<=layout.contentWidth+2,'model table must fit the actual Settings pane');
     if(layout.contentWidth>540)assert.equal(layout.headerVisible,true,'wide Settings pane must show the four-column table');
     assert.ok(layout.density.titlePx<=18,'DVR title must match native Settings typography');
-    assert.ok(layout.fit.footer.every(row=>row.h<=40),'collapsed disclosure rows must not accumulate section padding');
+    assert.ok(layout.fit.footer.every(row=>row.h>=44&&row.h<=50),'collapsed disclosure rows must have a 44–48px control plus at most a border');
     assert.ok(layout.typography.sections.every(s=>s.fontSize===14&&s.lineHeight===22&&s.weight>=500),'section role must use the shared hierarchy');
     assert.ok(layout.typography.modelNames.every(s=>s.fontSize===14&&s.lineHeight===22),'model text role must be consistent');
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
@@ -156,6 +201,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.density.modeHeights.every(h=>h<=84),'default strategy cards must remain compact');
     console.log('Product UX home density',JSON.stringify(layout.density));
     await snap(palette+'-models',general)
+    await reviewOcrDisclosure(palette)
     // Scroll the real Settings container, not a standalone fixture. Track
     // root identity and computed visibility on every sampled animation frame.
     // This detects DOM/remount blanking, not a compositor-only flash.

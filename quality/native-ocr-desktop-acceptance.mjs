@@ -124,7 +124,7 @@ async function waitEnabled(button) {
 // do not act on the old nav/main template that gets replaced during injection.
 async function openNativeOcrCard(page) {
   const card = page.locator('.vr-ia-plugin-card').filter({
-    has: page.locator('.vr-ia-plugin-card-name').filter({ hasText: /^(?:本地与设备|Local & device)$/ }),
+    has: page.locator('.vr-ia-plugin-card-name').filter({ hasText: /^(?:本地与设备|Local & device|OCR 与设备|OCR & device)$/ }),
   })
   const header = card.locator('.vr-ia-plugin-card-header')
   await header.waitFor({ state: 'visible', timeout: 30000 })
@@ -143,7 +143,7 @@ export async function exerciseExactDesktopOcr(page, context) {
   const remove = panel.getByRole('button', { name: /卸载 PP-OCRv6|Remove PP-OCRv6/ })
   const busy = panel.getByRole('status').filter({ hasText: /安装或卸载正在进行|Installation or removal in progress/ })
   const errorAlert = panel.getByRole('alert')
-  const ready = panel.getByText(/已经安装且完整性校验通过|Installed and integrity-verified/)
+  const ready = panel.getByText(/已经安装且完整性校验通过|Installed and integrity-verified|已安装 · 完整性已校验|Installed · Integrity verified/)
   await waitEnabled(download)
   assert.equal(existsSync(installation), false)
   if (publicRegistry) {
@@ -171,8 +171,15 @@ export async function exerciseExactDesktopOcr(page, context) {
     errorAlert.waitFor({ state: 'visible', timeout: 210000 })
       .then(async () => { throw new Error('native OCR installation failed: ' + await errorAlert.innerText()) }),
   ])
-  await waitEnabled(remove)
-  assert.equal(await download.isDisabled(), true)
+  const secondary = panel.locator('[data-vr-ocr-offline]')
+  if (await secondary.count()) {
+    assert.equal(await download.count(), 0, 'installed engine must not show an unavailable download action')
+    await secondary.locator('summary').click()
+    await waitEnabled(remove)
+  } else {
+    await waitEnabled(remove)
+    assert.equal(await download.isDisabled(), true)
+  }
   if (!publicRegistry) assert.equal(readFileSync(requests, 'utf8'), 'corrupt\ngood\n')
   assert.equal(hash(readFileSync(worker)), info.workerSha256)
   for (const [name, fact] of Object.entries(info.manifest.files)) {
@@ -204,6 +211,8 @@ export async function finishExactDesktopOcr(page, context, recognized, agentEvid
   const panel = await openNativeOcrCard(page)
   const download = panel.getByRole('button', { name: /下载并安装 PP-OCRv6|Download and install PP-OCRv6/ })
   const remove = panel.getByRole('button', { name: /卸载 PP-OCRv6|Remove PP-OCRv6/ })
+  const secondary = panel.locator('[data-vr-ocr-offline]')
+  if (await secondary.count() && !await secondary.evaluate(el => el.open)) await secondary.locator('summary').click()
   await waitEnabled(remove)
   page.once('dialog', dialog => dialog.accept())
   await remove.click()

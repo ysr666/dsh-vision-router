@@ -442,6 +442,19 @@ test('Local settings offers PP-OCRv6 removal if owner-installed files are damage
 })
 
 
+test('installed PP-OCRv6 exposes removal only in the secondary disclosure', () => {
+  const React = reactStub(localOcrReactState({ systemInstalled: true }, { installed: true, supported: true, canUninstall: true, onlineAvailable: true, canDownload: false }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const ppRow = findOne(tree, node => node.props?.['data-vr-ocr-engine'] === 'ppocrv6')
+  const offline = findOne(ppRow, node => node.props?.['data-vr-ocr-offline'] === '1')
+  assert.equal(buttonWithText(offline, '卸载 PP-OCRv6').props.disabled, false)
+  assert.equal(findOne(ppRow, node => node.props?.['data-vr-ocr-status'] === 'ready').type, 'p')
+  const downloads = []
+  walk(ppRow, node => { if (node.type === 'button' && node.children.includes('下载并安装 PP-OCRv6')) downloads.push(node) })
+  assert.equal(downloads.length, 0)
+})
+
 test('homepage shows smart routing without loading the model editor and preserves the explicit save boundary', () => {
   const React = reactStub(stateValues({ cardsOpen: {}, drafts: { routingMode: 'ordered' } }))
   const harness = createHarness(React, { value: baseSettings({ routingMode: 'auto' }) })
