@@ -665,3 +665,76 @@ test('manual OFF queued during automatic initialization wins in memory and durab
   assert.equal(rows.get('s')?.enabled, false)
   await ctx.cleanup()
 })
+
+
+test('Agent release invalidates pending automatic authority even if the same Session is hydrated again', async () => {
+  const rows = new Map()
+  let release, entered
+  const writing = new Promise(resolve => { entered = resolve })
+  const blocked = new Promise(resolve => { release = resolve })
+  const facility = { async open() { return {
+    table() { return { get: k => rows.get(k), async put(k, v) {
+      entered(); await blocked; rows.set(k, v)
+    }, async delete(k) { rows.delete(k) } } },
+    async close() {},
+  } } }
+  const ctx = { get: name => name === 'storageDomain' ? facility : undefined,
+    effect(setup) { this.cleanup = setup() } }
+  const store = createSessionVisionPolicyRuntimeStore(ctx)
+  await store.hydrate('s')
+  const pending = store.initializeDurablyIfAbsent('s', userSessionVisionPolicy(true), () => true)
+  await writing
+  store.release('s')
+  await store.hydrate('s')
+  release()
+  assert.equal(await pending, undefined)
+  assert.equal(rows.has('s'), false)
+  assert.equal(store.get('s'), undefined)
+  await ctx.cleanup()
+})
+test('generation disposal cancels pending automatic authority and rejects new mutations', async () => {
+  const rows = new Map()
+  let release, entered
+  const writing = new Promise(resolve => { entered = resolve })
+  const blocked = new Promise(resolve => { release = resolve })
+  const facility = { async open() { return {
+    table() { return { get: k => rows.get(k), async put(k, v) {
+      entered(); await blocked; rows.set(k, v)
+    }, async delete(k) { rows.delete(k) } } },
+    async close() {},
+  } } }
+  const ctx = { get: name => name === 'storageDomain' ? facility : undefined,
+    effect(setup) { this.cleanup = setup() } }
+  const store = createSessionVisionPolicyRuntimeStore(ctx)
+  await store.hydrate('s')
+  const pending = store.initializeDurablyIfAbsent('s', userSessionVisionPolicy(true), () => true)
+  await writing
+  const closing = ctx.cleanup()
+  release()
+  assert.equal(await pending, undefined)
+  await closing
+  assert.equal(rows.has('s'), false)
+  await assert.rejects(store.set('s', userSessionVisionPolicy(true)), /generation disposed/)
+  await assert.rejects(store.delete('s'), /generation disposed/)
+  assert.equal(store.get('s'), undefined)
+})
+test('an uncertain automatic rollback cannot be treated as verified absent', async () => {
+  const rows = new Map()
+  let allowed = true
+  const facility = { async open() { return {
+    table() { return { get: k => rows.get(k), async put(k, v) {
+      rows.set(k, v); allowed = false
+    }, async delete() { throw Error('rollback unavailable') } } },
+    async close() {},
+  } } }
+  const ctx = { get: name => name === 'storageDomain' ? facility : undefined,
+    effect(setup) { this.cleanup = setup() } }
+  const store = createSessionVisionPolicyRuntimeStore(ctx)
+  await store.hydrate('s')
+  assert.equal(await store.initializeDurablyIfAbsent('s', userSessionVisionPolicy(true), () => allowed), undefined)
+  assert.equal(store.get('s'), undefined)
+  assert.equal(store.isUnverified('s'), true)
+  assert.equal(store.canInitializeVolatile, false)
+  assert.equal(store.durable, false)
+  await ctx.cleanup()
+})
