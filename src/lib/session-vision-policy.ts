@@ -24,6 +24,8 @@ export interface SessionVisionPolicyTable {
 
 export interface SessionVisionPolicyStore {
   readonly durable?: boolean
+  /** True only for a legacy runtime that has never observed a durable store. */
+  readonly canInitializeVolatile?: boolean
   initializeDurablyIfAbsent?(sessionId: string, policy: SessionVisionPolicy, guard: () => boolean): Promise<Readonly<SessionVisionPolicy> | undefined>
   get(sessionId: string): Readonly<SessionVisionPolicy> | undefined
   /** Unknown durable truth is not an absent policy; deny route-derived grants. */
