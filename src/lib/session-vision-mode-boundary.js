@@ -440,14 +440,13 @@ export async function initializeNewNativeVisionPolicy(ctx, store, event, {
         session.requestHeader?.() !== undefined) return refused('capability-or-identity-changed')
     // Persist once at the creation edge. The authority resolver never reads
     // the default. This also leaves legacy route selection and delegation alone.
-    const written = await store.set(id, userSessionVisionPolicy(true))
-    if (store.durable !== true) {
-      // The domain can degrade to volatile on an I/O error. Revoke only our
-      // own still-current write; do not overwrite a concurrent manual choice.
-      if (store.get(id) === written) await store.delete(id)
-      return refused('durability-lost')
-    }
-    return true
+    if (typeof store.initializeDurablyIfAbsent !== 'function') return refused('conditional-store-unavailable')
+    const written = await store.initializeDurablyIfAbsent(id, userSessionVisionPolicy(true),
+      () => fresh() && agent.session === session &&
+        nativeControlTargetCurrent(ctx, agent, result.target) &&
+        session.requestHeader?.() === undefined)
+    if (written === undefined) return refused('conditional-initialization-lost')
+    return store.durable === true && store.get(id) === written
   } catch {
     return refused('initialization-error')
   } finally {
@@ -623,7 +622,10 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
           if (!generationActive) return
           if (requested) await initializeNewNativeVisionPolicy(ctx, sessionVisionPolicyStore, event, {
             requested,
-            stillAllowed: () => generationActive && liveConfig(ctx, config).tool !== false,
+            stillAllowed: () => {
+              const current = liveConfig(ctx, config)
+              return generationActive && current.visionOnByDefault === true && current.tool !== false
+            },
           })
           if (generationActive) syncForAgent(agent)
         })
