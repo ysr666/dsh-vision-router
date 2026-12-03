@@ -81,7 +81,7 @@ test('Agent scope fallback uses the shared Host filesystem with the calling Sess
   assert.equal(result, f.root + '/artifacts/fallback.png')
   assert.equal(rootWrites, 1)
   assert.equal(f.writes[0].p, f.policy, 'shared Host backend must receive this Session’s policy')
-  assert.deepEqual(lookups, ['fs', 'sandboxPolicy', 'sandboxPolicy'], 'the shared FS is resolved once and Session policy is refreshed before writing')
+  assert.deepEqual(lookups, ['fs', 'sandboxPolicy', 'fs', 'sandboxPolicy'], 'the shared FS and Session policy are refreshed before writing')
 
   const scopedWithoutByteWrite = {
     get: key => key === 'fs' ? { sandboxMode: 'workspace' } : undefined,
@@ -230,4 +230,33 @@ test('temporary cleanup accepts fresh Cordis proxies but not a replacement files
   backend = { ...f.fs }
   await next.dispose()
   assert.equal(f.deletes.length, 1)
+})
+
+
+test('publication refuses a replaced filesystem provider after asynchronous path preparation', async () => {
+  const f = fixture()
+  const resolve = f.fs.resolve
+  const replacement = { ...f.fs }
+  let changed = false
+  f.fs.resolve = async (...args) => {
+    const target = await resolve(...args)
+    if (!changed) {
+      changed = true
+      f.exec.agent.ctx.get = key => key === 'fs' ? replacement : key === 'sandboxPolicy' ? f.policyService : undefined
+    }
+    return target
+  }
+  await assert.rejects(f.publish('changed-backend.png'), /filesystem authority changed/)
+  assert.equal(f.writes.length, 0)
+})
+test('publication refuses a replaced Session during asynchronous path preparation', async () => {
+  const f = fixture()
+  const resolve = f.fs.resolve
+  f.fs.resolve = async (...args) => {
+    const target = await resolve(...args)
+    f.exec.agent.session = { header: { cwd: f.root } }
+    return target
+  }
+  await assert.rejects(f.publish('changed-session.png'), /Session identity changed/)
+  assert.equal(f.writes.length, 0)
 })
