@@ -16,7 +16,11 @@ function fixture({ modalities = ['text', 'image'], policy, unverified = false } 
     registration: () => ({ adapter }), resolveModelInfo: (...args) => metadata(...args),
   } }
   const store = { durable: true, get: () => policy, isUnverified: () => unverified,
-    async set(_id, p) { policy = p; return p }, async delete() { policy = undefined } }
+    async set(_id, p) { policy = p; return p }, async delete() { policy = undefined },
+    async initializeDurablyIfAbsent(_id, p, guard) {
+      if (!guard() || policy !== undefined || !this.durable) return undefined
+      policy = p; return p
+    } }
   const event = { agent, source: 'startup', signal: new AbortController().signal }
   const options = { requested: true, stillAllowed: () => true }
   return { ctx, store, event, options, session,
@@ -88,8 +92,7 @@ test('default is not a runtime authority fallback for existing sessions', () => 
 
 test('write durability loss revokes only the initial grant', async () => {
   const f = fixture()
-  const set = f.store.set
-  f.store.set = async (...args) => { const result = await set(...args); f.store.durable = false; return result }
+  f.store.initializeDurablyIfAbsent = async () => { f.store.durable = false; return undefined }
   assert.equal(await f.run(), false)
   assert.equal(f.store.get('fresh'), undefined)
 })
