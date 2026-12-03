@@ -91,7 +91,6 @@ export function planAppendOnlyImageEvidence(
 
 
 const MAX_TRACKED_IMAGES = 64
-const MAX_COMMITTED_EVIDENCE_IDS = 512
 
 // Comparison-only normalization. Never rewrite the already committed OCR text
 // or its v1 message ID: doing so would itself invalidate old request prefixes.
@@ -127,6 +126,7 @@ function committedEvidenceBody(message) {
  * On first access after resume, read the Host's committed event snapshot ONCE
  * to recover original image provenance and already-admitted evidence IDs.
  * Subsequent steps visit only the current inbox and the bounded image index.
+ * Committed IDs form an exact, Session-lifetime index of durable events.
  * Do not rely on an in-memory "planned" ID: a rejected/aborted pre-step must
  * be allowed to retry until its user/message actually commits.
  */
@@ -153,16 +153,15 @@ export function createSessionImageEvidencePlanner() {
       (owner?.kind === 'plugin' && owner?.plugin === 'dsh-vision-router')
     if (!trustedDvr || typeof message.id !== 'string' ||
         !message.id.startsWith(PREFIX)) return
-    state.committed.delete(message.id)
+    // Exact committed identity is a Session-history invariant, not an LRU.
+    // Retain only the ID, never the historical body. The WeakMap releases
+    // this index with its Session; image occurrence tracking stays bounded.
     state.committed.add(message.id)
-    if (state.committed.size > MAX_COMMITTED_EVIDENCE_IDS) {
-      state.committed.delete(state.committed.values().next().value)
-    }
     // Recover the last truly committed version by image occurrence (not
     // attachment ID alone). The original v1 ID binds occurrence + content.
     // Reconstruct it from the trusted committed event, without adding any new
     // marker or changing a historical user message. This also works after
-    // cold resume and after the bounded ID set has evicted older entries.
+    // cold resume independently of the recent image occurrence cache.
     const body = committedEvidenceBody(message)
     if (!body) return
     for (const [key, image] of state.images) {
