@@ -23,6 +23,8 @@ export interface SessionVisionPolicyTable {
 }
 
 export interface SessionVisionPolicyStore {
+  readonly durable?: boolean
+  initializeDurablyIfAbsent?(sessionId: string, policy: SessionVisionPolicy, guard: () => boolean): Promise<Readonly<SessionVisionPolicy> | undefined>
   get(sessionId: string): Readonly<SessionVisionPolicy> | undefined
   /** Unknown durable truth is not an absent policy; deny route-derived grants. */
   isUnverified?(sessionId: string): boolean
