@@ -34,7 +34,9 @@ network_failure() {
   if grep -Eiq 'NO_PUBKEY|EXPKEYSIG|BADSIG|GPG error|not signed|signature.*(invalid|verification|failed|couldn.t be verified)|Hash Sum mismatch|Certificate verification failed|certificate.*(expired|invalid)|does not have a Release file|Release file.*(expired|not valid)|Clearsigned file.*not valid|unexpected size|size mismatch' "$log"; then
     return 1
   fi
-  [[ "$status" == 124 ]] || grep -Eiq 'Could not (connect|resolve)|Temporary failure resolving|Connection (timed out|reset|failed|refused)|[Tt]imed out|[Tt]imeout|[Nn]etwork is unreachable|502 Bad Gateway|503 Service Unavailable|504 Gateway|429 Too Many Requests' "$log"
+  # GNU timeout returns 137 when its kill-after deadline requires SIGKILL.
+  # This classifier is only used for update/download, never dpkg installation.
+  [[ "$status" == 124 || "$status" == 137 ]] || grep -Eiq 'Could not (connect|resolve)|Temporary failure resolving|Connection (timed out|reset|failed|refused)|[Tt]imed out|[Tt]imeout|[Nn]etwork is unreachable|502 Bad Gateway|503 Service Unavailable|504 Gateway|429 Too Many Requests' "$log"
 }
 
 apt_download_phase() {

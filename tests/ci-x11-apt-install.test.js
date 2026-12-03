@@ -38,11 +38,15 @@ function fixture(t, mode) {
     'fi',
     'if [[ "$*" == *"update" ]]; then',
     '  if [[ "$MODE" == update-timeout ]]; then exit 124; fi',
+    '  if [[ "$MODE" == update-killed ]]; then exit 137; fi',
+    '  if [[ "$MODE" == killed-auth ]]; then echo "NO_PUBKEY"; exit 137; fi',
     '  if [[ "$MODE" == auth ]]; then echo "NO_PUBKEY; Connection timed out"; exit 100; fi',
     '  exit 0',
     'fi',
     'case "$MODE" in',
     '  download-timeout|double-failure) echo "Connection timed out"; exit 100 ;;',
+    '  download-killed) exit 137 ;;',
+    '  killed-integrity) echo "Hash Sum mismatch"; exit 137 ;;',
     '  integrity) echo "Hash Sum mismatch; Connection timed out"; exit 100 ;;',
     '  unknown) echo "Unable to locate package"; exit 100 ;;',
     'esac',
@@ -69,11 +73,11 @@ test('X11 apt uses bounded download then one offline install', { skip: !linux },
   assert.match(r.calls[2], /apt-get --no-download install -y xvfb imagemagick scrot$/)
 })
 
-for (const mode of ['update-timeout', 'download-timeout']) {
+for (const mode of ['update-timeout', 'download-timeout', 'update-killed', 'download-killed']) {
   test('X11 apt recovers ' + mode + ' using signed canonical source', { skip: !linux }, t => {
     const r = fixture(t, mode)
     assert.equal(r.status, 0, r.output)
-    assert.equal(r.calls.length, mode === 'update-timeout' ? 4 : 5)
+    assert.equal(r.calls.length, mode.startsWith('update-') ? 4 : 5)
     const text = readFileSync(r.fallback, 'utf8')
     assert.match(text, /URIs: https:\/\/archive\.ubuntu\.com\/ubuntu\//)
     assert.match(text, /Suites: resolute resolute-updates/)
@@ -83,11 +87,11 @@ for (const mode of ['update-timeout', 'download-timeout']) {
     assert.equal(r.calls.filter(x => x.includes('--no-download')).length, 1)
   })
 }
-for (const mode of ['auth', 'integrity', 'unknown', 'double-failure', 'install-failure']) {
+for (const mode of ['auth', 'integrity', 'unknown', 'double-failure', 'install-failure', 'killed-auth', 'killed-integrity']) {
   test('X11 apt fails closed on ' + mode, { skip: !linux }, t => {
     const r = fixture(t, mode)
-    assert.equal(r.status, mode === 'install-failure' ? 42 : 100, r.output)
-    assert.equal(r.calls.length, ({ auth: 1, integrity: 2, unknown: 2, 'double-failure': 3, 'install-failure': 3 })[mode])
+    assert.equal(r.status, mode === 'install-failure' ? 42 : mode.startsWith('killed-') ? 137 : 100, r.output)
+    assert.equal(r.calls.length, ({ auth: 1, integrity: 2, unknown: 2, 'double-failure': 3, 'install-failure': 3, 'killed-auth': 1, 'killed-integrity': 2 })[mode])
     assert.equal(r.calls.filter(x => x.includes('--no-download')).length, mode === 'install-failure' ? 1 : 0)
   })
 }
