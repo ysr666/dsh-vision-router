@@ -164,3 +164,14 @@ test('durable delegation revalidates exact ownership at the conditional persiste
   await h.created({ id: 'child' })
   assert.equal(h.store.get('child'), undefined)
 })
+
+
+test('degraded durable store cannot silently fall back to a volatile inherited grant', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  Object.defineProperty(h.store, 'durable', { value: false })
+  h.store.initializeDurablyIfAbsent = async () => undefined
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
