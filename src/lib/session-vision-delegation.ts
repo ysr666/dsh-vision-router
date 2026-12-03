@@ -58,7 +58,7 @@ export async function materializeDelegatedSessionVisionPolicy<
   if (!guard()) return Object.freeze({ status: 'skipped' })
   // The runtime durable store holds the grant unpublished while storage is
   // pending; it revalidates this exact creation edge before publishing.
-  if (store.durable === true) {
+  if (store.durable === true || (typeof store.initializeDurablyIfAbsent === 'function' && store.canInitializeVolatile !== true)) {
     if (typeof store.initializeDurablyIfAbsent !== 'function') return Object.freeze({ status: 'skipped' })
     const policy = await store.initializeDurablyIfAbsent(child.id, candidate, guard)
     return policy === undefined
