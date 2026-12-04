@@ -567,6 +567,7 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   })
 
   await assertGuideRing('launcher','[data-slot="sidebar.settings"] button[aria-haspopup="menu"], [data-slot="sidebar.settings"] button[aria-haspopup="dialog"], button[aria-haspopup="menu"][data-collapsed][data-signed-out], button[aria-haspopup="dialog"][aria-label="Settings"], button[aria-haspopup="dialog"][aria-label="设置"]')
+  assert.match(await prompt.locator('.vr-btn-save').innerText(),/^(Open menu|打开菜单|Open Settings|打开设置)$/)
   // Desktop replaces the direct Settings gear with the account-owned launcher
   // (avatar/More menu). Drive the guide itself so this E2E fails if its “Next”
   // action cannot traverse launcher -> Settings menu -> Settings panel.
@@ -579,6 +580,7 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   if (phase === 'menu') {
     await page.getByRole('menuitem', { name: /设置|Settings/i }).first().waitFor({ state: 'visible', timeout: 10_000 })
     await assertGuideRing('menu','[role="menu"] button[role="menuitem"][aria-keyshortcuts]')
+    assert.match(await prompt.locator('.vr-btn-save').innerText(),/^(Open Settings|打开设置)$/)
     await prompt.locator('.vr-btn-save').click()
     await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrPhase === 'nav')
     phase = 'nav'
@@ -587,6 +589,7 @@ async function exerciseVisionOnboardingSettingsPath(page) {
 
   await page.getByText('Vision Router', { exact: true }).last().waitFor({ state: 'visible', timeout: 10_000 })
   await assertGuideRing('nav','[role="dialog"] nav button')
+  assert.match(await prompt.locator('.vr-btn-save').innerText(),/^(Open Vision Router|进入 Vision Router)$/)
   await prompt.locator('.vr-btn-save').click()
   await page.locator('[data-vr-guide-target="vision-backend"]').waitFor({ state: 'visible', timeout: 10_000 })
   const picker=page.locator('[data-vr-model-picker]')
@@ -603,6 +606,20 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   await page.locator('.vr-guide-callout').waitFor({ state: 'hidden', timeout: 10_000 })
   await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrStep === 'step3')
   await assertGuideRing('try-image','[data-vision-router-mode-toggle="true"]')
+  const guideToggle=page.locator('[data-vision-router-mode-toggle="true"]')
+  const awaitGuideState=async state=>page.waitForFunction(state=>{
+    const toggle=document.querySelector('[data-vision-router-mode-toggle="true"]')
+    const prompt=document.querySelector('.vr-guide-prompt')
+    return toggle?.getAttribute('aria-busy')==='false'&&toggle?.getAttribute('aria-disabled')==='false'&&prompt?.dataset.vrGuideState===state
+  },state,{timeout:30000})
+  await page.waitForFunction(()=>{const el=document.querySelector('[data-vision-router-mode-toggle="true"]');return el?.getAttribute('aria-disabled')==='false'&&el?.getAttribute('aria-busy')==='false'})
+  const originalOn=await guideToggle.getAttribute('aria-pressed')==='true'
+  await awaitGuideState(originalOn?'on':'off')
+  await guideToggle.click()
+  await awaitGuideState(originalOn?'off':'on')
+  if(process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH)await page.screenshot({path:process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH.replace(/\.png$/i,'')+'-live-guide-'+(originalOn?'off':'on')+'.png',animations:'disabled'})
+  await guideToggle.click()
+  await awaitGuideState(originalOn?'on':'off')
   await page.locator('.vr-guide-prompt[data-vr-step="step3"] .vr-btn-save').click()
   await page.locator('.vr-guide-prompt').waitFor({ state: 'hidden', timeout: 10_000 })
 }

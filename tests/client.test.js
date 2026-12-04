@@ -1656,3 +1656,25 @@ test('guide menu identifies the accessible Settings label without shortcut or de
   menu.querySelectorAll=()=>[zh]
   assert.equal(find(),zh)
 })
+
+
+test('guide copy reflects the actual action and verified session toggle state',()=>{
+  const source=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
+  const start=source.indexOf('    function guidePromptText('),end=source.indexOf('    function buildGuidePrompt(',start)
+  const copy=new Function(source.slice(start,end)+';return guidePromptText')()
+  const target=(attrs={},disabled=false)=>({disabled,getAttribute:key=>attrs[key]??null})
+  const tr=key=>key
+  assert.equal(copy(tr,'step2','launcher',target({'aria-haspopup':'menu'})).action,'guideOpenMenu')
+  assert.equal(copy(tr,'step2','launcher',target({'aria-haspopup':'dialog'})).action,'guideOpenSettings')
+  assert.equal(copy(tr,'step2','menu').title,'guideSettingsTitle')
+  assert.equal(copy(tr,'step2','nav').action,'guideOpenRouter')
+  for(const [attrs,disabled,want] of [
+    [{'aria-pressed':'true','aria-disabled':'false','aria-busy':'false'},false,'on'],
+    [{'aria-pressed':'false','aria-disabled':'false','aria-busy':'false'},false,'off'],
+    [{'aria-pressed':'true','aria-disabled':'true','aria-busy':'false'},false,'unavailable'],
+    [{'aria-pressed':'true','aria-disabled':'false','aria-busy':'true'},false,'waiting'],
+    [{'aria-pressed':'true','aria-disabled':'false','aria-busy':'false'},true,'unavailable'],
+    [{'aria-pressed':'true'},false,'unavailable']
+  ])assert.equal(copy(tr,'step3','try-image',target(attrs,disabled)).state,want)
+  assert.equal(copy(tr,'step3','try-image').state,'unavailable')
+})

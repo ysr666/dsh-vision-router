@@ -194,6 +194,16 @@ openLogFolder,
       guidePromptTitle: '配置识图模型',
       guidePromptLauncherBody: '从侧边栏底部打开设置。',
       guideOpenSettings: '打开设置',
+      guideOpenMenu: '打开菜单',
+      guideMenuTitle: '打开设置菜单',
+      guideSettingsTitle: '进入设置',
+      guideReadyTitle: '识图已就绪',
+      guideReadyBody: '当前会话已开启识图。上传非敏感图片，像平时一样提问。',
+      guideReadyAction: '开始体验',
+      guideWaitingTitle: '正在确认识图状态',
+      guideWaitingBody: '识图状态尚未确认，请稍后查看识图按钮。',
+      guideUnknownTitle: '识图暂不可用',
+      guideUnknownBody: '当前无法确认识图权限，请查看识图按钮的提示。',
       guideOpenRouter: '进入 Vision Router',
       guideAck: '知道了',
       guidePromptMenuBody: '打开账号菜单中的设置。',
@@ -203,7 +213,7 @@ openLogFolder,
       guideChainBody: "可保留免费服务，也可配置自己的模型或连接本地模型。保存修改后继续；测评可选。",
       guideDone: '完成引导',
       guideTryTitle: '开启识图',
-      guideTryBody: '上传非敏感图片，然后像平时一样提问。',
+      guideTryBody: '点击识图按钮开启识图，再上传非敏感图片并提问。',
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
       remoteSettingsDisabledTitle: '远程设置未启用',
@@ -494,6 +504,16 @@ openLogFolder,
       guidePromptTitle: 'Set up vision models',
       guidePromptLauncherBody: 'Open Settings from the sidebar footer.',
       guideOpenSettings: 'Open Settings',
+      guideOpenMenu: 'Open menu',
+      guideMenuTitle: 'Open the Settings menu',
+      guideSettingsTitle: 'Enter Settings',
+      guideReadyTitle: 'Vision is ready',
+      guideReadyBody: 'Vision is enabled in this session. Attach a non-sensitive image and ask as usual.',
+      guideReadyAction: 'Try vision',
+      guideWaitingTitle: 'Checking Vision status',
+      guideWaitingBody: 'Vision status is not confirmed yet. Check the Vision button shortly.',
+      guideUnknownTitle: 'Vision is unavailable',
+      guideUnknownBody: 'Vision permission cannot be confirmed. Check the Vision button for details.',
       guideOpenRouter: 'Open Vision Router',
       guideAck: 'Got it',
       guidePromptMenuBody: 'Open Settings in the account menu.',
@@ -503,7 +523,7 @@ openLogFolder,
       guideChainBody: "Keep free vision or add your own DSH or local models. Save changes before continuing; testing is optional.",
       guideDone: 'Finish guide',
       guideTryTitle: 'Enable Vision',
-      guideTryBody: 'Attach a non-sensitive image and ask a question.',
+      guideTryBody: 'Enable Vision, then attach a non-sensitive image and ask a question.',
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
       remoteSettingsDisabledTitle: 'Remote settings are disabled',
@@ -2103,19 +2123,23 @@ openLogFolder,
       const next={left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px',borderRadius:radius+'px'}
       for(const [key,value] of Object.entries(next))if(spot.ring.style[key]!==value)spot.ring.style[key]=value
     }
-    function guidePromptText(t, step, phase) {
-      if (step === 'step1') return { title: t('guideStep1Title'), body: t('guideStep1Body') }
-      if (step === 'step3') return { title: t('guideTryTitle'), body: t('guideTryBody') }
-      return {
-        title: t('guidePromptTitle'),
-        body: phase === 'nav'
-          ? t('guidePromptNavBody')
-          : phase === 'menu'
-            ? t('guidePromptMenuBody')
-            : t('guidePromptLauncherBody'),
+    function guidePromptText(t, step, phase, target) {
+      const copy=(title,body,action,state)=>({title:t(title),body:t(body),action:t(action),state})
+      if(step==='step1')return copy('guideStep1Title','guideStep1Body','guideStepNext','intro')
+      if(step==='step3'){
+        const attr=key=>target?.getAttribute(key)
+        const busy=attr('aria-busy')==='true'
+        const verified=!!target&&!target.disabled&&attr('aria-disabled')==='false'&&attr('aria-busy')==='false'
+        if(verified&&attr('aria-pressed')==='true')return copy('guideReadyTitle','guideReadyBody','guideReadyAction','on')
+        if(verified&&attr('aria-pressed')==='false')return copy('guideTryTitle','guideTryBody','guideAck','off')
+        return busy?copy('guideWaitingTitle','guideWaitingBody','guideAck','waiting'):copy('guideUnknownTitle','guideUnknownBody','guideAck','unavailable')
       }
+      if(phase==='nav')return copy('guidePromptTitle','guidePromptNavBody','guideOpenRouter','nav')
+      if(phase==='menu')return copy('guideSettingsTitle','guidePromptMenuBody','guideOpenSettings','menu')
+      const menu=target?.getAttribute('aria-haspopup')==='menu'
+      return copy(menu?'guideMenuTitle':'guideSettingsTitle','guidePromptLauncherBody',menu?'guideOpenMenu':'guideOpenSettings',menu?'launcher-menu':'launcher-settings')
     }
-    function buildGuidePrompt(t, step, phase) {
+    function buildGuidePrompt(t, step, phase, target) {
       const prompt = document.createElement('div')
       prompt.className = 'vr-guide-prompt'
       prompt.setAttribute('role', 'dialog')
@@ -2141,7 +2165,7 @@ openLogFolder,
       const next = document.createElement('button')
       next.type = 'button'
       next.className = 'vr-btn vr-btn-save'
-      next.textContent = t(step==='step3'?'guideAck':step==='step1'?'guideStepNext':phase==='nav'?'guideOpenRouter':'guideOpenSettings')
+      next.textContent = guidePromptText(t,step,phase,target).action
       const keepSettingsMenuOpen = (event) => {
         if (step !== 'step2' || prompt.dataset.vrPhase !== 'menu') return
         event.preventDefault(); event.stopPropagation()
@@ -2165,22 +2189,24 @@ openLogFolder,
         scheduleGuideSync(t)
       })
       actions.append(next)
-      const text = guidePromptText(t, step, phase)
+      const text = guidePromptText(t, step, phase, target)
+      prompt.dataset.vrGuideState = text.state
       title.textContent = text.title
       body.textContent = text.body
       prompt.append(title, body, actions)
       return prompt
     }
-    function updateGuidePrompt(prompt, t, step, phase) {
-      const text = guidePromptText(t, step, phase)
+    function updateGuidePrompt(prompt, t, step, phase, target) {
+      const text = guidePromptText(t, step, phase, target)
       const title = prompt.querySelector('.vr-guide-prompt-title')
       const body = prompt.querySelector('.vr-guide-prompt-body')
-      if (title) title.textContent = text.title
-      if (body) body.textContent = text.body
+      if(title&&title.textContent!==text.title)title.textContent=text.title
+      if(body&&body.textContent!==text.body)body.textContent=text.body
       const next=prompt.querySelector('.vr-btn-save')
-      if(next)next.textContent=t(step==='step3'?'guideAck':step==='step1'?'guideStepNext':phase==='nav'?'guideOpenRouter':'guideOpenSettings')
-      prompt.dataset.vrStep = step
-      prompt.dataset.vrPhase = phase
+      if(next&&next.textContent!==text.action)next.textContent=text.action
+      if(prompt.dataset.vrGuideState!==text.state)prompt.dataset.vrGuideState=text.state
+      if(prompt.dataset.vrStep!==step)prompt.dataset.vrStep=step
+      if(prompt.dataset.vrPhase!==phase)prompt.dataset.vrPhase=phase
     }
     function guideAnchorCandidate(side, rect, pw, ph, gap) {
       if (side === 'top') return { side, left: rect.x + rect.width / 2 - pw / 2, top: rect.y - ph - gap }
@@ -2297,19 +2323,19 @@ openLogFolder,
         return
       }
 
+      const liveTarget=guideElementUsable(target)?target:undefined
       if (!visionGuidePrompt || visionGuidePrompt.dataset.vrStep !== step) {
         if (visionGuidePrompt) visionGuidePrompt.remove()
         removeGuideSpotlight()
-        visionGuidePrompt = buildGuidePrompt(t, step, phase)
+        visionGuidePrompt = buildGuidePrompt(t, step, phase, liveTarget)
         document.body.appendChild(visionGuidePrompt)
-      } else if (visionGuidePrompt.dataset.vrPhase !== phase) {
-        updateGuidePrompt(visionGuidePrompt, t, step, phase)
+      } else {
+        updateGuidePrompt(visionGuidePrompt,t,step,phase,liveTarget)
       }
-      const rect =
-        guideElementUsable(target) ? target.getBoundingClientRect() : undefined
-      applyGuideSpotlight(rect,target)
+      const rect=liveTarget?.getBoundingClientRect()
+      applyGuideSpotlight(rect,liveTarget)
       const advance = visionGuidePrompt.querySelector('.vr-btn-save')
-      if (advance && step === 'step2') advance.disabled = !rect
+      if(advance&&step==='step2'&&advance.disabled!==!rect)advance.disabled=!rect
       const menuOpen =
         phase === 'selector' &&
         typeof target !== 'undefined' &&
@@ -2338,7 +2364,7 @@ openLogFolder,
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['aria-expanded', 'aria-hidden', 'class'],
+          attributeFilter: ['aria-expanded', 'aria-hidden', 'class', 'aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'],
         })
       }
       guideRuntimeDispose = () => {

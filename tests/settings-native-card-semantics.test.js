@@ -649,3 +649,19 @@ test('approved model table exposes source, capability and action columns with in
  findOne(toolbar,n=>n.props?.['data-vr-home-add-model']==='1');
  assert.equal(harness.commits.length,0);
 });
+
+
+test('privacy flow uses saved policy even when the switch has an opposite unsaved draft',()=>{
+  for(const [saved,draft,expected] of [[false,true,'cloud-allowed'],[true,false,'local-only'],[true,true,'local-only'],[false,false,'cloud-allowed']]){
+    const React=reactStub(stateValues({cardsOpen:{},drafts:{localOnlyVision:draft}}))
+    const harness=createHarness(React,{value:baseSettings({localOnlyVision:saved})})
+    const tree=harness.registeredComponent({scope:harness.scope})
+    const flow=findOne(tree,n=>n.props?.['data-vr-egress-policy']===expected)
+    const pending=[];walk(flow,n=>{if(n.props?.['data-vr-egress-pending'])pending.push(n)})
+    assert.equal(pending.length,saved===draft?0:1)
+    const free=findOne(tree,n=>n.props?.['data-vr-model-source']==='free')
+    const source=findOne(free,n=>n.props?.className==='vr-ia-model-origin')
+    assert.equal(source.props.title,'OVHcloud · 云端')
+    assert.equal(harness.commits.length,0)
+  }
+})
