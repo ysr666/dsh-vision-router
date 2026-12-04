@@ -26,6 +26,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await root.locator('.vr-ia-page-head').scrollIntoViewIfNeeded()
     await root.evaluate(el=>{let n=el.parentElement;while(n&&!/auto|scroll/.test(getComputedStyle(n).overflowY))n=n.parentElement;if(n)n.scrollTop=0;})
     assert.equal(await root.getAttribute('data-vr-dirty'),'0','review must use committed settings')
+    const surface=await root.evaluate(el=>{const s=getComputedStyle(el);return {color:s.backgroundColor,image:s.backgroundImage}})
+    assert.equal(surface.color,'rgba(0, 0, 0, 0)','DVR settings must inherit the Host surface without an independent opaque rectangle')
+    assert.equal(surface.image,'none','DVR settings root must not introduce a second background layer')
   }
   async function checkControlAlignment(){
     const values=await root.evaluate(el=>{

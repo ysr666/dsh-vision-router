@@ -438,8 +438,8 @@ body[data-ds-dark-theme]{--vr-solid-panel:#242529;--vr-solid-subtle:#303137;--vr
    legacy offscreen-paint heuristic in this surface: its estimated intrinsic
    height can shift when a field enters the viewport in Electron. */
 .vr-settings-ia-root,.vr-settings-ia-root .vr-field,.vr-settings-ia-root .vr-group,.vr-settings-ia-root .vr-ia-plugin-card,.vr-settings-ia-root .vr-ia-plugin-card-body{content-visibility:visible;contain-intrinsic-size:none}
-/* DVR-only stable backing; do not change Host GPU flags or shell blur. */
-.vr-settings-ia-root{background-color:var(--dsw-alias-bg-layer-2,var(--vr-solid-panel));overflow-anchor:none}
+/* Host owns the settings surface, including translucency. Keep layout stability without a competing background layer. */
+.vr-settings-ia-root{background:transparent;overflow-anchor:none}
 .vr-ia-plugin-card{transition:none}.vr-ia-mode-option{border-radius:10px}.vr-ia-mode-selected{border-color:var(--vr-ux-accent);box-shadow:inset 0 0 0 1px var(--vr-ux-accent)}
 
 /* A flat task-first home instead of nesting disclosure cards in cards. */
