@@ -562,7 +562,7 @@ test('the settings card skips offscreen paint and reuses bounded model-option ca
   // The card is memoized with a stable props object so app re-renders of the
   // settings panel skip it.
   assert.equal(source.includes('React.memo(VisionRouterCard)'), true)
-  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset }'), true)
+  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }'), true)
   assert.equal(source.includes("const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })"), true)
   assert.equal(source.includes('const legacyEntryInject = Object.freeze({ t })'), false)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
@@ -1018,7 +1018,7 @@ test('Vision Router owns exactly one primary Settings section', () => {
   assert.equal(source.includes("ctx.slots.inject('settings.section'"), true)
   assert.equal(source.includes("name: 'settings.section'"), true)
   assert.equal(source.includes("id: 'vision-router'"), true)
-  assert.equal(source.includes('order: 12'), true)
+  assert.equal(source.includes("order: settingsModule ? settingsModule.settingsSectionOrder(ctx.slots, 'vision-router') : 12"), true)
   assert.equal(source.includes("label: () => t('settingsNav')"), true)
   assert.equal(source.includes("ctx.slots.inject('settings.plugin.item'"), false)
   assert.equal(source.includes('VisionRouterSettingsSection'), true)
@@ -1647,8 +1647,7 @@ test('guide menu identifies the accessible Settings label without shortcut or de
   const settings=makeRow('Settings','⌘,')
   const menu={querySelectorAll:()=>[unrelated,settings]}
   const document={querySelectorAll:()=>[menu]}
-  const find=new Function('document','guideAccountSettingsLauncher','guideElementUsable',source.slice(begin,end)+';return guideSettingsMenuItem')
-    (document,()=>({getAttribute:()=> 'true'}),Boolean)
+  const find=vm.runInNewContext(source.slice(begin,end)+';guideSettingsMenuItem',{document,guideAccountSettingsLauncher:()=>({getAttribute:()=> 'true'}),guideElementUsable:Boolean})
   assert.equal(find(),settings)
   menu.querySelectorAll=()=>[unrelated]
   assert.equal(find(),undefined)
@@ -1661,7 +1660,7 @@ test('guide menu identifies the accessible Settings label without shortcut or de
 test('guide copy reflects the actual action and verified session toggle state',()=>{
   const source=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
   const start=source.indexOf('    function guidePromptText('),end=source.indexOf('    function buildGuidePrompt(',start)
-  const copy=new Function(source.slice(start,end)+';return guidePromptText')()
+  const copy=vm.runInNewContext(source.slice(start,end)+';guidePromptText',{})
   const target=(attrs={},disabled=false)=>({disabled,getAttribute:key=>attrs[key]??null})
   const tr=key=>key
   assert.equal(copy(tr,'step2','launcher',target({'aria-haspopup':'menu'})).action,'guideOpenMenu')
