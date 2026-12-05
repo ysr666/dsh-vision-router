@@ -2348,7 +2348,7 @@ openLogFolder,
       if (guideRuntimeDispose || readVisionGuideStep() === undefined) return
       if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) return
       if (t) guideTranslator = t
-      const sync = () => scheduleGuideSync(guideTranslator)
+      const sync = () => { if(guideSessionState!==GUIDE_STATE.VISION_MODEL) scheduleGuideSync(guideTranslator) }
       const resolveSync = () => {
         visionGuideResolved.at = 0
         scheduleGuideSync(guideTranslator)
@@ -2359,12 +2359,25 @@ openLogFolder,
       let observer
       const Observer = window.MutationObserver || globalThis.MutationObserver
       if (typeof Observer === 'function') {
-        observer = new Observer(resolveSync)
+        const owned=node=>!!node&&(node.matches?.('.vr-guide-prompt,.vr-guide-spot')||node.closest?.('.vr-guide-prompt,.vr-guide-spot')||node.parentElement?.closest?.('.vr-guide-prompt,.vr-guide-spot'))
+        observer = new Observer(records=>{
+          if(records.some(record=>{
+            if(owned(record.target))return false
+            if(record.type==='attributes'){
+              if(record.attributeName==='class')return false
+              if(['aria-pressed','aria-busy','aria-disabled','disabled'].includes(record.attributeName))
+                return record.target===visionGuideResolved.target
+              return true
+            }
+            if(record.type!=='childList')return false
+            return [...(record.addedNodes||[]),...(record.removedNodes||[])].some(node=>!owned(node))
+          }))resolveSync()
+        })
         observer.observe(document.body, {
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['aria-expanded', 'aria-hidden', 'class', 'aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'],
+          attributeFilter: ['aria-expanded', 'aria-hidden', 'aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'],
         })
       }
       guideRuntimeDispose = () => {
