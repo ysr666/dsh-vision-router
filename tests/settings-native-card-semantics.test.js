@@ -599,7 +599,7 @@ test('privacy flow uses saved policy even when the switch has an opposite unsave
     assert.equal(pending.length,saved===draft?0:1)
     const free=findOne(tree,n=>n.props?.['data-vr-model-source']==='free')
     const source=findOne(free,n=>n.props?.className==='vr-ia-model-origin')
-    assert.equal(source.props.title,'OVHcloud · 云端')
+    assert.match(source.props.title,/^OVHcloud · 云端；.*发送图片/)
     assert.equal(harness.commits.length,0)
   }
 })
