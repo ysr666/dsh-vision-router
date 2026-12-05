@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-import { V2_SETTINGS_IA_CLIENT } from '../lib/v2-settings-ia-integration.js'
 import { CLIENT_PRESENTATION_PRELUDE } from '../lib/client-presentation-boundary.js'
 
 test('active guide filters scroll class churn in its own observer, not globally', () => {
@@ -31,27 +30,7 @@ test('chat presentation leaves the global MutationObserver constructor untouched
   assert.equal(window.MutationObserver, FakeMutationObserver)
 })
 
-test('routing IA ignores unrelated Host mutations but discovers inserted DVR settings', () => {
-  let callback
-  let timers = 0
-  const document = { documentElement: {}, addEventListener(){}, querySelector(){ return null } }
-  const context = {
-    document,
-    MutationObserver: class { constructor(fn){ callback=fn } observe(){} },
-    setTimeout(fn){ timers++; context.pending=fn; return timers },
-  }
-  vm.runInNewContext(V2_SETTINGS_IA_CLIENT, context)
-  context.pending()
-  const outside={nodeType:1,closest(){return null},matches(){return false},querySelector(){return null}}
-  const inside={...outside,closest(){return inside},matches(){return true}}
-  for(let i=0;i<100;i++){
-    callback([{type:'attributes',target:outside,attributeName:'disabled'}])
-    callback([{type:'childList',target:outside,addedNodes:[outside],removedNodes:[]}])
-  }
-  assert.equal(timers,1,'unrelated changes must not schedule a routing scan')
-  callback([{type:'childList',target:outside,addedNodes:[inside],removedNodes:[]}])
-  assert.equal(timers,2,'DVR insertion must trigger reconciliation')
-  context.pending()
-  callback([{type:'attributes',target:inside,attributeName:'data-vr-dirty'}])
-  assert.equal(timers,3,'DVR dirty state still triggers reconciliation')
+test('the native Settings component has no document-wide reconciliation observer', () => {
+  const source = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /MutationObserver|document\.querySelector\(|document\.addEventListener\(['"]scroll/)
 })
