@@ -1,6 +1,4 @@
-import { installSettingsIaClientPrelude } from './settings-ia-client-prelude.js'
 import { installLegacySettingsMigration } from './settings-migration.js'
-import { installV2SettingsIaIntegration } from './v2-settings-ia-integration.js'
 import { remoteConfigFieldAdmissionError } from './runtime-config-normalizer.js'
 
 const SETTINGS_NS = 'vision-router'
@@ -279,7 +277,5 @@ export function installVisionRouterRemoteSettingsBridge(ctx, logger) {
       'vision-router: authenticated owner remote settings channel',
     )
   })
-  installV2SettingsIaIntegration(ctx)
-  installSettingsIaClientPrelude(ctx)
   installLegacySettingsMigration(ctx, logger)
 }
