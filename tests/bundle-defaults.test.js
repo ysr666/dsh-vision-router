@@ -500,20 +500,21 @@ test('model visibility changes require minimum Host real browser validation', as
 test('release runtime exposes one benchmark UI and no production v2 acceptance control surface', async () => {
   const entry = await readFile(new URL('../entry.js', import.meta.url), 'utf8')
   const runtimeComposition = await readFile(new URL('../lib/runtime-composition.js', import.meta.url), 'utf8')
-  const benchmarkPanel = await readFile(new URL('../lib/web/benchmark-panel.js', import.meta.url), 'utf8')
+  const settingsClient = await readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
   const webComposition = await readFile(new URL('../lib/web/index.js', import.meta.url), 'utf8')
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 
-  const releaseSurface = `${entry}\n${runtimeComposition}\n${benchmarkPanel}\n${webComposition}`
+  const releaseSurface = `${entry}\n${runtimeComposition}\n${settingsClient}\n${webComposition}`
   assert.doesNotMatch(releaseSurface, /installExactVisionTestClient/)
   assert.doesNotMatch(releaseSurface, /installV2AcceptanceService/)
   assert.doesNotMatch(releaseSurface, /createV2ExecutionAcceptanceObserver/)
   assert.doesNotMatch(releaseSurface, /installVisionRoutingPreviewService/)
   assert.match(entry, /applyVisionRuntimeComposition/)
   assert.match(runtimeComposition, /installVisionWebIntegration/)
-  assert.match(benchmarkPanel, /installCapabilityBenchmarkClient/)
-  assert.doesNotMatch(benchmarkPanel, /installSwitchedCapabilityBenchmarkClient/)
-  assert.match(webComposition, /benchmarkPanel/)
+  assert.match(settingsClient, /function BenchmarkDialog\(/)
+  assert.match(settingsClient, /function useBenchmarkStore\(/)
+  assert.doesNotMatch(webComposition, /benchmarkPanel|routingSection|settingsController/)
+  assert.doesNotMatch(settingsClient, /MutationObserver|document\.querySelector\(/)
   assert.equal(pkg.bin['dsh-vision-router'], './lib/repair-cli.js')
   assert.equal(Object.prototype.hasOwnProperty.call(pkg.bin, 'dsh-vision-router-acceptance'), false)
   assert.equal(Object.prototype.hasOwnProperty.call(pkg.scripts, 'test:acceptance:v2'), false)

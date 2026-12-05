@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 
-import { SETTINGS_NATIVE_CARD_IA_PRELUDE } from '../lib/settings-native-card-layout.js'
+import { readFileSync } from 'node:fs'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 import { V2_SETTINGS_IA_CLIENT } from '../lib/v2-settings-ia-integration.js'
 
 function reactStub(stateValues = []) {
@@ -117,12 +118,9 @@ function createHarness(React, { value = baseSettings(), guideStep, guideService 
     setTimeout() { return 1 },
     clearTimeout() {},
   }
-  vm.runInNewContext(SETTINGS_NATIVE_CARD_IA_PRELUDE, sandbox)
-
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
+  vm.runInNewContext(SETTINGS_CHUNK, sandbox)
+  const direct = captured.factory()
+  const helpers = {
         startVisionSettingsGuide() { guideStarts += 1 },
         continueVisionSettingsGuide() { guideContinues += 1; return true },
         readVisionGuideStep() { return guideStep },
@@ -132,29 +130,8 @@ function createHarness(React, { value = baseSettings(), guideStep, guideService 
           commits.push(items.map((item) => ({ key: item.key, run: item.run })))
           return { landed: true, failed: false, landedFields: items.map((item) => item.key), failures: [] }
         },
-        apply(ctx) {
-          ctx.slots.register(
-            { name: 'settings.section', id: 'vision-router', order: 12 },
-            function OriginalSection() {},
-          )
-        },
-      }
-    },
-  })
-
-  const plugin = captured.factory((id) => {
-    assert.equal(id, 'react')
-    return React
-  })
-  plugin.apply({
-    slots: {
-      register(_options, component) {
-        registeredComponent = component
-        return () => {}
-      },
-    },
-    locale: { define() {} },
-  })
+  }
+  registeredComponent = direct.createSettingsComponent(React, helpers)
 
   const scope = {
     subscribe() { return () => {} },
@@ -243,7 +220,7 @@ test('guide replay uses the exported guide API without mounting the legacy Setti
   assert.equal(guide.props.disabled, false)
   guide.props.onClick()
   assert.equal(harness.guideStarts, 1)
-  assert.doesNotMatch(SETTINGS_NATIVE_CARD_IA_PRELUDE, /data-vr-guide-bridge/)
+  assert.doesNotMatch(SETTINGS_CHUNK, /data-vr-guide-bridge/)
 })
 
 test('v2 routing blocks immediate writes from the stable root dirty contract', () => {
