@@ -182,6 +182,7 @@ function createLiveCatalogOwner(ctx) {
     var inFlight;
     var inFlightFull = false;
     var pendingFull = false;
+    var activeController;
     var pollTimer;
     var pollFull = false;
     var disposed = false;
@@ -216,7 +217,7 @@ function createLiveCatalogOwner(ctx) {
     }
 
     function schedulePoll(full) {
-      if (disposed || pollBudget <= 0 || (full && !refreshAllowed)) return;
+      if (disposed || listeners.size === 0 || pollBudget <= 0 || (full && !refreshAllowed)) return;
       if (full) pollFull = true;
       if (pollTimer !== undefined) return;
       pollBudget -= 1;
@@ -235,7 +236,7 @@ function createLiveCatalogOwner(ctx) {
     }
 
     async function refresh(requestRefresh, fromPoll) {
-      if (disposed || typeof fetch !== 'function') return snapshot;
+      if (disposed || listeners.size === 0 || typeof fetch !== 'function') return snapshot;
       var full = requestRefresh !== false && refreshAllowed;
       if (full && !fromPoll) pollBudget = 30;
       if (inFlight) {
@@ -247,6 +248,7 @@ function createLiveCatalogOwner(ctx) {
       inFlight = (async function() {
         try {
           var controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+          activeController = controller;
           var timer = controller ? setTimeout(function(){ controller.abort(); }, 1200) : undefined;
           var response;
           try {
@@ -291,6 +293,7 @@ function createLiveCatalogOwner(ctx) {
           return snapshot;
         } finally {
           inFlight = undefined;
+          activeController = undefined;
           inFlightFull = false;
           if (pendingFull) {
             pendingFull = false;
@@ -303,8 +306,10 @@ function createLiveCatalogOwner(ctx) {
 
     return {
       augment: function(body, providerDirectoryBody) {
-        fullCatalogDemanded = true;
-        void refresh(true);
+        if (listeners.size > 0) {
+          fullCatalogDemanded = true;
+          void refresh(true);
+        }
         return mergeCatalog(body, snapshot, providerDirectoryBody);
       },
       refresh: refresh,
@@ -312,10 +317,21 @@ function createLiveCatalogOwner(ctx) {
       subscribe: function(listener) {
         if (typeof listener !== 'function') return function(){};
         listeners.add(listener);
-        return function(){ listeners.delete(listener); };
+        return function(){
+          listeners.delete(listener);
+          if (listeners.size !== 0) return;
+          fullCatalogDemanded = false;
+          pendingFull = false;
+          pendingEmit = false;
+          pollFull = false;
+          if (pollTimer !== undefined) clearTimeout(pollTimer);
+          pollTimer = undefined;
+          if (activeController) activeController.abort();
+        };
       },
       dispose: function() {
         disposed = true;
+        if (activeController) activeController.abort();
         pendingEmit = false;
         pendingFull = false;
         if (pollTimer !== undefined) clearTimeout(pollTimer);
@@ -330,7 +346,8 @@ function createLiveCatalogOwner(ctx) {
   function resume(){live.resumeDemand();}
   try{if(ctx.remote&&typeof ctx.remote.$on==='function'){stops.push(ctx.remote.$on('settings/document-updated',resume));stops.push(ctx.remote.$on('llm/adapters-updated',resume));}}catch(_){}
   try{if(typeof ctx.on==='function')stops.push(ctx.on('connection/reset',resume));}catch(_){}
-  void live.refresh(false);
+  // The chat composer never owns Settings catalog discovery. Start only on
+  // an actual mounted Settings consumer; closing it stops polling and demand.
   return {
     async read(connection){
       var llm=connection&&connection.api&&connection.api.llm;
