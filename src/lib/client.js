@@ -4722,13 +4722,14 @@ openLogFolder,
       return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule]) => {
         if (!live) return
         const mount = (context, localScope) => {
-          // Retain the established chat presentation owner when available.
-          // Settings still registers its independent final component.
-          if (legacyGallery) return applyCore(context, localScope, legacyGallery, undefined, settingsModule)
+          const t = installSettingsOwner(context, localScope, settingsModule)
+          // The proven chat presentation owner never supplies the Settings
+          // component or its context. It only owns chat/tool contributions.
+          if (legacyGallery) return installChatToolCards(context, t, legacyGallery)
           let primitives
           try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
           const presentation = createNativePresentation(context, React, primitives)
-          applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus, settingsModule)
+          installChatToolCards(presentation.ctx, t, createClientImagePresentation(React).ImageGallery, presentation.focus)
           presentation.install()
         }
         if (typeof scope?.__visionRouterWritePlan === 'function') return mount(ctx, scope)
@@ -4744,102 +4745,13 @@ openLogFolder,
       })
     }
 
-    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus, settingsModule) {
-      const presentedImageResources = createPresentedImageResourceCache()
-      const loadPresentedImage = (sessionId, attachment, ownerToken) => {
-        const key = presentedImageResourceKey(sessionId, attachment)
-        return presentedImageResources.load(key, async () => {
-          const binding = ctx.sessions.binding(sessionId)
-          if (binding === undefined) throw new Error(`vision_present: unknown session ${String(sessionId)}`)
-          const result = await binding.session.readAttachment(attachment.attachmentId)
-          if (!result.ok) {
-            throw new Error(`vision_present: ${result.error.code}: ${result.error.message}`)
-          }
-          return {
-            data: result.value.data,
-            mediaType: result.value.attachment.mediaType,
-          }
-        }, ownerToken)
-      }
-      // Keep card copy in sync with the app locale.
+    // Independent owners share only the activation context and translator.
+    // No Gallery, composer decorator, or tool card must be constructed to
+    // register Settings and its persistence lifecycle.
+    function installSettingsOwner(ctx, localScope, settingsModule) {
+      // The Settings owner registers product and guide copy exactly once.
       ctx.effect(() => ctx.locale.register(NS, settingsModule ? settingsModule.patchSettingsCopy(NS, { zh, en }) : { zh, en }), 'vision-router: card locale')
       const t = ctx.locale.bind(NS)
-      const VisionPresentCard = (props) => {
-        const { block, sessionId, phase } = props
-        const content = block && Array.isArray(block.content) ? block.content : []
-        const images = content
-          .filter((item) => item && item.type === 'image' && item.attachment)
-          .map((item) => ({ attachment: item.attachment }))
-        const imageKeys = images.map(({ attachment }) => presentedImageResourceKey(sessionId, attachment))
-        const imageKeySignature = JSON.stringify(imageKeys)
-        const imageOwnerToken = React.useRef({}).current
-        const ownedImageKeys = React.useRef(new Set())
-        const presentNode = React.useRef()
-        const focusState = React.useRef([phase, block?.kind])
-        React.useEffect(() => {
-          const next = [phase, block?.kind]
-          focus?.(presentNode.current, focusState.current, next, images.length)
-          focusState.current = next
-        }, [phase, block?.kind, imageKeySignature])
-        React.useEffect(() => {
-          const current = new Set(imageKeys)
-          for (const key of ownedImageKeys.current) {
-            if (current.has(key)) continue
-            presentedImageResources.release(key, imageOwnerToken, { purge: true })
-            ownedImageKeys.current.delete(key)
-          }
-        }, [imageKeySignature])
-        React.useEffect(() => () => {
-          for (const key of ownedImageKeys.current) presentedImageResources.release(key, imageOwnerToken, { purge: true })
-          ownedImageKeys.current.clear()
-        }, [])
-        const loadOwnedPresentedImage = (attachment) => {
-          const key = presentedImageResourceKey(sessionId, attachment)
-          ownedImageKeys.current.add(key)
-          return loadPresentedImage(sessionId, attachment, imageOwnerToken)
-        }
-        if (images.length === 0) {
-          return React.createElement(
-            'div',
-            { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', padding: '4px 0' } },
-            t('presentingImage'),
-          )
-        }
-        let parsed
-        const raw = textOf(block)
-        if (raw) {
-          try { parsed = JSON.parse(raw) } catch { parsed = undefined }
-        }
-        const labels = {
-          image: t('presentedImage'),
-          open: t('openPresentedImage'),
-          openNamed: (name) => t('openNamedImage', { name }),
-          loading: t('loadingPresentedImage'),
-          loadFailed: t('retryPresentedImage'),
-          lightbox: { dialog: t('imagePreviewDialog'), close: t('closeImagePreview') },
-        }
-        return React.createElement(
-          'div',
-          { ref: presentNode, 'data-dvr-present': 'true', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, padding: '4px 0' } },
-          parsed && typeof parsed.label === 'string' && parsed.label !== 'image'
-            ? React.createElement(
-                'div',
-                { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
-                parsed.label,
-              )
-            : null,
-          React.createElement(ImageGallery, {
-            images,
-            align: 'start',
-            labels,
-            load: loadOwnedPresentedImage,
-          }),
-        )
-      }
-      ctx.effect(
-        () => () => presentedImageResources.dispose(),
-        'vision-router: presented image URL cache',
-      )
       // Optional connection: absence degrades to free-text inputs.
       const getConnection = () => {
         try {
@@ -4923,6 +4835,102 @@ openLogFolder,
           }),
         'vision-router: settings navigation icon',
       )
+      return t
+    }
+
+    function installChatToolCards(ctx, t, ImageGallery, focus = globalThis.__dvrPresentFocus) {
+      const presentedImageResources = createPresentedImageResourceCache()
+      const loadPresentedImage = (sessionId, attachment, ownerToken) => {
+        const key = presentedImageResourceKey(sessionId, attachment)
+        return presentedImageResources.load(key, async () => {
+          const binding = ctx.sessions.binding(sessionId)
+          if (binding === undefined) throw new Error(`vision_present: unknown session ${String(sessionId)}`)
+          const result = await binding.session.readAttachment(attachment.attachmentId)
+          if (!result.ok) {
+            throw new Error(`vision_present: ${result.error.code}: ${result.error.message}`)
+          }
+          return {
+            data: result.value.data,
+            mediaType: result.value.attachment.mediaType,
+          }
+        }, ownerToken)
+      }
+      const VisionPresentCard = (props) => {
+        const { block, sessionId, phase } = props
+        const content = block && Array.isArray(block.content) ? block.content : []
+        const images = content
+          .filter((item) => item && item.type === 'image' && item.attachment)
+          .map((item) => ({ attachment: item.attachment }))
+        const imageKeys = images.map(({ attachment }) => presentedImageResourceKey(sessionId, attachment))
+        const imageKeySignature = JSON.stringify(imageKeys)
+        const imageOwnerToken = React.useRef({}).current
+        const ownedImageKeys = React.useRef(new Set())
+        const presentNode = React.useRef()
+        const focusState = React.useRef([phase, block?.kind])
+        React.useEffect(() => {
+          const next = [phase, block?.kind]
+          focus?.(presentNode.current, focusState.current, next, images.length)
+          focusState.current = next
+        }, [phase, block?.kind, imageKeySignature])
+        React.useEffect(() => {
+          const current = new Set(imageKeys)
+          for (const key of ownedImageKeys.current) {
+            if (current.has(key)) continue
+            presentedImageResources.release(key, imageOwnerToken, { purge: true })
+            ownedImageKeys.current.delete(key)
+          }
+        }, [imageKeySignature])
+        React.useEffect(() => () => {
+          for (const key of ownedImageKeys.current) presentedImageResources.release(key, imageOwnerToken, { purge: true })
+          ownedImageKeys.current.clear()
+        }, [])
+        const loadOwnedPresentedImage = (attachment) => {
+          const key = presentedImageResourceKey(sessionId, attachment)
+          ownedImageKeys.current.add(key)
+          return loadPresentedImage(sessionId, attachment, imageOwnerToken)
+        }
+        if (images.length === 0) {
+          return React.createElement(
+            'div',
+            { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', padding: '4px 0' } },
+            t('presentingImage'),
+          )
+        }
+        let parsed
+        const raw = textOf(block)
+        if (raw) {
+          try { parsed = JSON.parse(raw) } catch { parsed = undefined }
+        }
+        const labels = {
+          image: t('presentedImage'),
+          open: t('openPresentedImage'),
+          openNamed: (name) => t('openNamedImage', { name }),
+          loading: t('loadingPresentedImage'),
+          loadFailed: t('retryPresentedImage'),
+          lightbox: { dialog: t('imagePreviewDialog'), close: t('closeImagePreview') },
+        }
+        return React.createElement(
+          'div',
+          { ref: presentNode, 'data-dvr-present': 'true', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, padding: '4px 0' } },
+          parsed && typeof parsed.label === 'string' && parsed.label !== 'image'
+            ? React.createElement(
+                'div',
+                { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
+                parsed.label,
+              )
+            : null,
+          React.createElement(ImageGallery, {
+            images,
+            align: 'start',
+            labels,
+            load: loadOwnedPresentedImage,
+          }),
+        )
+      }
+      ctx.effect(
+        () => () => presentedImageResources.dispose(),
+        'vision-router: presented image URL cache',
+      )
       ctx.effect(
         () =>
           ctx.slots.inject('tool.call.toolview', function* () {
@@ -4939,6 +4947,11 @@ openLogFolder,
           }),
         'vision-router: artifact tool cards',
       )
+    }
+
+    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus, settingsModule) {
+      const t = installSettingsOwner(ctx, localScope, settingsModule)
+      return installChatToolCards(ctx, t, ImageGallery, focus)
     }
 
     exports.apply = apply
