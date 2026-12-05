@@ -965,6 +965,14 @@ function createSettingsComponent(React, helpers) {
       function requestDesktopPermission(){if(!localPage()||typeof fetch!=='function')return;try{void fetch('/_dsh/vision-router/request-screenshot-permission',{method:'POST',cache:'no-store'}).catch(function(){});}catch(_){}}
       function reportFailures(failures){if(!localPage()||typeof fetch!=='function'||!Array.isArray(failures)||!failures.length)return;try{void fetch('/_dsh/vision-router/settings-save-diagnostics',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({failures:failures.slice(0,24)})}).catch(function(){});}catch(_){}}
 
+      var routeSettings=obj(snapshot&&snapshot.value),wrapperRoute=typeof routeSettings.wrapperRoute==='string'&&routeSettings.wrapperRoute?routeSettings.wrapperRoute:'deepseek-vision',chainRoute=typeof routeSettings.chainRoute==='string'&&routeSettings.chainRoute?routeSettings.chainRoute:'vision-chain';
+      var baseGroups=React.useMemo(function(){var raw=arr(catalog.groups),filtered;if(typeof helpers.filterVisionBackendGroups==='function'){try{filtered=helpers.filterVisionBackendGroups(raw,caps.capabilities);}catch(_){filtered=undefined;}}if(!Array.isArray(filtered)){filtered=raw.map(function(group){if(!group||typeof group.id!=='string')return undefined;var models=arr(group.models).filter(function(model){if(!model||typeof model.id!=='string'||!model.id)return false;var cap=caps.capabilities&&caps.capabilities[group.id]?caps.capabilities[group.id][model.id]:undefined;return !(cap&&cap.attemptable===false);});return Object.assign({},group,{models:models});}).filter(function(group){return group&&group.models.length;});}var wrapper=wrapperRoute,chain=chainRoute;return filtered.filter(function(group){return group&&group.id!=='vision-http'&&group.id!==wrapper&&group.id!==chain&&group.id!=='deepseek-official-native'&&!String(group.id).endsWith('-vision');});},[catalog.groups,caps.capabilities,wrapperRoute,chainRoute]);
+      var groups=baseGroups,groupById=React.useMemo(function(){return new Map(groups.map(function(group){return [group.id,group];}));},[groups]);
+      var searchIndex=React.useMemo(function(){
+        var entries=[];
+        groups.forEach(function(group){arr(group.models).forEach(function(model){if(!model||!model.id)return;var label=model.name&&model.name!==model.id?model.name+' ('+model.id+')':model.id;entries.push({provider:group.id,model:model.id,label:label,group:group.name||group.id,hay:(group.id+' '+(group.name||'')+' '+model.id+' '+label).toLowerCase()});});});
+        return entries;
+      },[groups]);
       if(!snapshot||snapshot.status!=='ready'){
         var loading=!snapshot||snapshot.status==='loading';
         var localFailure=snapshot&&snapshot.mode==='host';
@@ -989,8 +997,7 @@ function createSettingsComponent(React, helpers) {
       }
 
       var saved=obj(snapshot.value),user=obj(snapshot.user),writable=snapshot.writable===true,saving=saveState.status==='saving',local=localPage();
-      var baseGroups=(function(){var raw=arr(catalog.groups),filtered;if(typeof helpers.filterVisionBackendGroups==='function'){try{filtered=helpers.filterVisionBackendGroups(raw,caps.capabilities);}catch(_){filtered=undefined;}}if(!Array.isArray(filtered)){filtered=raw.map(function(group){if(!group||typeof group.id!=='string')return undefined;var models=arr(group.models).filter(function(model){if(!model||typeof model.id!=='string'||!model.id)return false;var cap=caps.capabilities&&caps.capabilities[group.id]?caps.capabilities[group.id][model.id]:undefined;return !(cap&&cap.attemptable===false);});return Object.assign({},group,{models:models});}).filter(function(group){return group&&group.models.length;});}var wrapper=typeof saved.wrapperRoute==='string'&&saved.wrapperRoute?saved.wrapperRoute:'deepseek-vision',chain=typeof saved.chainRoute==='string'&&saved.chainRoute?saved.chainRoute:'vision-chain';return filtered.filter(function(group){return group&&group.id!=='vision-http'&&group.id!==wrapper&&group.id!==chain&&group.id!=='deepseek-official-native'&&!String(group.id).endsWith('-vision');});})();
-      var groups=baseGroups,groupById=new Map(groups.map(function(group){return [group.id,group];}));
+
       function hasDraft(key){return Object.prototype.hasOwnProperty.call(drafts,key);}
       function value(key,fallback){var out=hasDraft(key)?drafts[key]:saved[key];return out===undefined?fallback:out;}
       function toggleValue(key,fallback){return bool(value(key,fallback));}
@@ -1160,7 +1167,7 @@ function createSettingsComponent(React, helpers) {
         if(!home||!home.pickerOpen)return null;
         var query=String(modelSearch||'').trim().toLowerCase(),tokens=query.split(/\s+/).filter(Boolean),matches=[];
         var target=Number.isInteger(home.pickerIndex)&&rows[home.pickerIndex]?home.pickerIndex:-1;
-        groups.forEach(function(group){arr(group.models).forEach(function(model){var label=modelName(group,model.id),hay=(group.id+' '+(group.name||'')+' '+model.id+' '+label).toLowerCase();if(tokens.every(function(token){return hay.indexOf(token)>=0;}))matches.push({provider:group.id,model:model.id,label:label,group:group.name||group.id});});});
+        matches=searchIndex.filter(function(entry){return tokens.every(function(token){return entry.hay.indexOf(token)>=0;});});
         function close(restoreFocus){setModelSearch('');setManualModel(undefined);home.closePicker(restoreFocus!==false);}
         function select(entry){
           if(entry.model==='__vision_router_manual_model__'){setManualModel({provider:entry.provider,model:''});return;}
