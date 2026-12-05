@@ -843,29 +843,44 @@ function createSettingsComponent(React, helpers) {
         }catch(_){}
       }
 
-      function loadCatalog(){
+      // Preserve catalog identity across equivalent background snapshots.
+      // Live discovery progress is not a reason to repaint every Settings row.
+      function publishCatalog(next){
+        setCatalog(function(previous){
+          var stable=Object.assign({},next,{groups:same(previous.groups,next.groups)?previous.groups:next.groups,failures:same(previous.failures,next.failures)?previous.failures:next.failures});
+          return previous.status===stable.status&&previous.groups===stable.groups&&previous.failures===stable.failures&&previous.error===stable.error?previous:stable;
+        });
+      }
+      function publishCaps(next){
+        setCaps(function(previous){
+          var stable=Object.assign({},next,{capabilities:same(previous.capabilities,next.capabilities)?previous.capabilities:next.capabilities,builtinFallback:same(previous.builtinFallback,next.builtinFallback)?previous.builtinFallback:next.builtinFallback});
+          return previous.status===stable.status&&previous.capabilities===stable.capabilities&&previous.builtinFallback===stable.builtinFallback&&previous.anonymousRpmPerModel===stable.anonymousRpmPerModel&&previous.error===stable.error?previous:stable;
+        });
+      }
+      function loadCatalog(silent){
         var generation=++catalogGen.current;
-        setCatalog(function(previous){return {status:'loading',groups:previous&&previous.groups?previous.groups:[],failures:[]};});
+        if(!silent)setCatalog(function(previous){return previous.status==='loading'?previous:{status:'loading',groups:previous.groups||[],failures:previous.failures||[]};});
         try{
           var connection=props&&typeof props.getConnection==='function'?props.getConnection():undefined;
           var models=connection&&connection.api&&connection.api.llm&&connection.api.llm.models;
-          if(typeof models!=='function'){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:tx('连接服务不可用','Connection service unavailable')});return Promise.resolve();}
-          return Promise.resolve(props.catalogOwner?props.catalogOwner.read(connection):models.call(connection.api.llm,{})).then(function(body){if(generation!==catalogGen.current)return;var value=typeof helpers.unwrapModelsResult==='function'?helpers.unwrapModelsResult(body):rpcValue(body);var groups=value&&Array.isArray(value.groups)?value.groups:[],failures=value&&Array.isArray(value.failures)?value.failures:[];setCatalog({status:groups.length?'ready':failures.length?'error':'ready',groups:groups,failures:failures,error:groups.length||!failures.length?undefined:tx('模型目录加载失败','Model catalog failed')});},function(error){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});});
-        }catch(error){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});return Promise.resolve();}
+          if(typeof models!=='function'){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:tx('连接服务不可用','Connection service unavailable')});return Promise.resolve();}
+          return Promise.resolve(props.catalogOwner?props.catalogOwner.read(connection):models.call(connection.api.llm,{})).then(function(body){if(generation!==catalogGen.current)return;var value=typeof helpers.unwrapModelsResult==='function'?helpers.unwrapModelsResult(body):rpcValue(body);var groups=value&&Array.isArray(value.groups)?value.groups:[],failures=value&&Array.isArray(value.failures)?value.failures:[];publishCatalog({status:groups.length?'ready':failures.length?'error':'ready',groups:groups,failures:failures,error:groups.length||!failures.length?undefined:tx('模型目录加载失败','Model catalog failed')});},function(error){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});});
+        }catch(error){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});return Promise.resolve();}
       }
       function loadCapabilities(silent){
         if(typeof fetch!=='function')return Promise.resolve();var generation=++capsGen.current;if(!silent)setCaps(function(previous){return {status:'loading',capabilities:previous&&previous.capabilities?previous.capabilities:{},builtinFallback:previous&&previous.builtinFallback?previous.builtinFallback:[],anonymousRpmPerModel:previous&&previous.anonymousRpmPerModel||2};});
-        return fetch('/_dsh/vision-router/model-capabilities',{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);return body;});}).then(function(body){if(generation!==capsGen.current)return;setCaps({status:'ready',capabilities:body&&body.capabilities&&typeof body.capabilities==='object'?body.capabilities:{},builtinFallback:body&&Array.isArray(body.builtinFallback)?body.builtinFallback:[],anonymousRpmPerModel:body&&Number.isFinite(body.anonymousRpmPerModel)?body.anonymousRpmPerModel:2});},function(error){if(generation===capsGen.current)setCaps({status:'error',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2,error:error&&error.message?error.message:String(error)});});
+        return fetch('/_dsh/vision-router/model-capabilities',{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);return body;});}).then(function(body){if(generation!==capsGen.current)return;publishCaps({status:'ready',capabilities:body&&body.capabilities&&typeof body.capabilities==='object'?body.capabilities:{},builtinFallback:body&&Array.isArray(body.builtinFallback)?body.builtinFallback:[],anonymousRpmPerModel:body&&Number.isFinite(body.anonymousRpmPerModel)?body.anonymousRpmPerModel:2});},function(error){if(generation===capsGen.current)publishCaps({status:'error',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2,error:error&&error.message?error.message:String(error)});});
       }
       function invalidateCatalog(){void loadCatalog();void loadCapabilities(false);}
       React.useEffect(function(){
         if(!dataCardsOpen)return function(){};
         var disposed=false,stops=[];
         function refresh(){if(!disposed)invalidateCatalog();}
+        function refreshLive(){if(!disposed){void loadCatalog(true);void loadCapabilities(true);}}
         void loadCatalog();
         void loadCapabilities(false);
         try{
-          if(props&&props.catalogOwner)stops.push(props.catalogOwner.subscribe(refresh));
+          if(props&&props.catalogOwner)stops.push(props.catalogOwner.subscribe(refreshLive));
           if(typeof helpers.subscribeCatalogInvalidations==='function')stops.push(helpers.subscribeCatalogInvalidations(props&&props.remote,refresh));
           else if(props&&props.remote&&typeof props.remote.$on==='function'){
             stops.push(props.remote.$on('llm/adapters-updated',refresh));
