@@ -1,4 +1,3 @@
-import { installVisionSettingsController } from './settings-controller.js'
 import { installVisionRemoteSettingsClient } from './remote-settings-client.js'
 import {
   installVisionModelPickerControls,
@@ -8,12 +7,9 @@ import { installVisionOnboarding } from './onboarding.js'
 import { installVisionRoutingSection } from './routing-section.js'
 import { installVisionBenchmarkPanel } from './benchmark-panel.js'
 import { installVisionDiagnosticsPanel } from './diagnostics-panel.js'
-import { installSettingsFactoryLifecycle } from '../settings-factory-lifecycle.js'
 
 const DEFAULT_INSTALLERS = Object.freeze({
-  settingsController: installVisionSettingsController,
   remoteSettings: installVisionRemoteSettingsClient,
-  settingsFactoryLifecycle: installSettingsFactoryLifecycle,
   modelPresentation: installVisionModelPickerPresentation,
   onboarding: installVisionOnboarding,
   modelControls: installVisionModelPickerControls,
@@ -28,15 +24,10 @@ function installersOf(overrides) {
     : DEFAULT_INSTALLERS
 }
 
-/** Preserve the pre-Host-settings wrapper order from the legacy entry. */
+/** Settings presentation is registered by the package-owned client chunk; this boundary only installs the settings transport. */
 export function installVisionSettingsWebBoundary(ctx, logger, overrides) {
   const installers = installersOf(overrides)
-  installers.settingsController(ctx)
   installers.remoteSettings(ctx, logger)
-  // SettingsController and remoteSettings keep registering their mature
-  // transforms in historical order. Finalize them once, after both exist, so
-  // one boundary owns queue -> live factory lifecycle on alpha/newer Hosts.
-  installers.settingsFactoryLifecycle(ctx)
   return ctx
 }
 
