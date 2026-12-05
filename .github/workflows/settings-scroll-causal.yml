@@ -1,0 +1,95 @@
+name: Settings scroll causal isolation
+# Diagnostic, not release or acceptance. All arms share one Mac runner and Host.
+on:
+  push:
+    branches:
+      - 'review/product-ux-causal/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  same-mac:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: driver
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: df9a81d8d106d0671df824a286294c7c51cdd144
+          persist-credentials: false
+          path: baseline
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 6e7d5dd717a66e91869fc184830dce4130a7ab92
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: 9c2670d3bce5275e0d1610272958121af87787bb
+          persist-credentials: false
+          path: dsh-host
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.28.5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Prepare immutable source trees and common Host
+        env:
+          CI: 'true'
+          LEFTHOOK: '0'
+        run: |
+          for tree in driver baseline candidate; do
+            (cd "$tree" && pnpm install --frozen-lockfile --ignore-scripts)
+          done
+          (cd dsh-host && pnpm install --frozen-lockfile && pnpm run build)
+      - name: Matched causal arms, no unrelated product acceptance
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
+          DSH_EXPECTED_VERSION: '0.2.2-rc.5'
+          DVR_DESKTOP_BASE_PORT: '19510'
+        shell: bash
+        run: |
+          set -u
+          mkdir -p "$RUNNER_TEMP/causal"
+          sw_vers > "$RUNNER_TEMP/causal/environment.txt"
+          uname -m >> "$RUNNER_TEMP/causal/environment.txt"
+          node --version >> "$RUNNER_TEMP/causal/environment.txt"
+          # A and E execute in the same Desktop instance. B and C each
+          # independently remove a subsystem; C->D removes factory wrappers.
+          # F is the complete candidate and not a single-variable control.
+          for arm in A B C D F; do
+            tree=baseline
+            if [ "$arm" = F ]; then tree=candidate; fi
+            git -C "$tree" restore --source=HEAD -- src scripts/dsh-desktop-renderer-e2e.mjs
+            export DVR_SOURCE_ROOT="$GITHUB_WORKSPACE/$tree"
+            export DVR_CAUSAL_CASE="$arm"
+            export DVR_CAUSAL_OUTPUT="$RUNNER_TEMP/causal/$arm"
+            export SMOKE_DIAGNOSTIC_PATH="$DVR_CAUSAL_OUTPUT/fixture-failure.json"
+            export SMOKE_SCREENSHOT_PATH="$DVR_CAUSAL_OUTPUT/fixture-failure.png"
+            mkdir -p "$DVR_CAUSAL_OUTPUT"
+            git -C "$tree" rev-parse HEAD > "$DVR_CAUSAL_OUTPUT/source-sha.txt"
+            if node driver/scripts/settings-scroll-causal.mjs prepare "$DVR_SOURCE_ROOT" "$arm" && (cd "$tree" && pnpm build); then
+              git -C "$tree" diff -- src scripts/dsh-desktop-renderer-e2e.mjs > "$DVR_CAUSAL_OUTPUT/diagnostic.patch"
+              if (cd dsh-host && node --import tsx "../$tree/scripts/dsh-desktop-renderer-e2e.mjs"); then
+                echo fixture-finished > "$DVR_CAUSAL_OUTPUT/status.txt"
+              else
+                echo fixture-failed > "$DVR_CAUSAL_OUTPUT/status.txt"
+              fi
+            else
+              echo preparation-failed > "$DVR_CAUSAL_OUTPUT/status.txt"
+            fi
+          done
+          cat "$RUNNER_TEMP"/causal/*/status.txt
+      - name: Retain diagnostic-only frames and manifests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: settings-scroll-causal-evidence
+          path: ${{ runner.temp }}/causal/
+          if-no-files-found: error
+          retention-days: 7
