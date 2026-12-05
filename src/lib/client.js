@@ -2344,6 +2344,22 @@ openLogFolder,
       anchorGuidePrompt(visionGuidePrompt, step, phase, rect, menuOpen)
     }
 
+    // Filter at the actual consumer, never replace the Host's global observer.
+    function guideMutationRelevant(record, target) {
+      const owned = node => !!node && (node.matches?.('.vr-guide-prompt,.vr-guide-spot') ||
+        node.closest?.('.vr-guide-prompt,.vr-guide-spot') ||
+        node.parentElement?.closest?.('.vr-guide-prompt,.vr-guide-spot'))
+      if (!record || owned(record.target)) return false
+      if (record.type === 'attributes') {
+        if (record.attributeName === 'class') return false
+        if (['aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'].includes(record.attributeName))
+          return record.target === target
+        return ['aria-expanded', 'aria-hidden'].includes(record.attributeName)
+      }
+      if (record.type !== 'childList') return false
+      return [...(record.addedNodes || []), ...(record.removedNodes || [])].some(node => !owned(node))
+    }
+
     function ensureGuideRuntime(t = guideTranslator) {
       if (guideRuntimeDispose || readVisionGuideStep() === undefined) return
       if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) return
@@ -2359,19 +2375,8 @@ openLogFolder,
       let observer
       const Observer = window.MutationObserver || globalThis.MutationObserver
       if (typeof Observer === 'function') {
-        const owned=node=>!!node&&(node.matches?.('.vr-guide-prompt,.vr-guide-spot')||node.closest?.('.vr-guide-prompt,.vr-guide-spot')||node.parentElement?.closest?.('.vr-guide-prompt,.vr-guide-spot'))
         observer = new Observer(records=>{
-          if(records.some(record=>{
-            if(owned(record.target))return false
-            if(record.type==='attributes'){
-              if(record.attributeName==='class')return false
-              if(['aria-pressed','aria-busy','aria-disabled','disabled'].includes(record.attributeName))
-                return record.target===visionGuideResolved.target
-              return true
-            }
-            if(record.type!=='childList')return false
-            return [...(record.addedNodes||[]),...(record.removedNodes||[])].some(node=>!owned(node))
-          }))resolveSync()
+          if (records.some(record => guideMutationRelevant(record, visionGuideResolved.target))) resolveSync()
         })
         observer.observe(document.body, {
           childList: true,
