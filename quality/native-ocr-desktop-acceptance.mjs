@@ -2,7 +2,7 @@
 // only a disposable package; the public run uses the unmodified built package.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname, resolve, parse } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decodeBmp, replaceOnce, assertExactStagedArchive, replaceScratchCatalog, replaceScratchWorkerPin } from './native-ocr-staged-acceptance.mjs'
@@ -49,11 +49,19 @@ export function prepareExactDesktopOcr({ source, root, home, stage, bmp, expecte
   const copied = join(root, 'native-ocr-package')
   mkdirSync(copied)
   const pkg = json(join(source, 'package.json'))
-  for (const name of ['package.json', ...pkg.files]) {
+  // The manifest contains literal inclusions and exclusions; mirror both in
+  // the disposable fixture, rather than treating negated entries as filenames.
+  for (const name of ['package.json', ...pkg.files.filter(name => !name.startsWith('!'))]) {
     const from = join(source, name), to = join(copied, name)
     assert.ok(existsSync(from), 'missing built package input ' + name)
     mkdirSync(dirname(to), { recursive: true })
     cpSync(from, to, { recursive: true })
+  }
+  for (const entry of pkg.files.filter(name => name.startsWith('!'))) {
+    const name = entry.slice(1)
+    assert.match(name, /^lib\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.js$/, 'unsupported fixture package exclusion')
+    rmSync(join(copied, name), { force: true })
+    assert.equal(existsSync(join(copied, name)), false, 'excluded module copied into fixture')
   }
   const canary = join(copied, 'lib/native-ocr-canary.js')
   const catalog = join(copied, 'lib/native-ocr-download.js')
