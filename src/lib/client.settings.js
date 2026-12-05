@@ -94,6 +94,257 @@ function createSettingsComponent(React, helpers) {
     return (async function(){for(var p=0;p<plan.length;p+=1){var item=plan[p],operation=item.run.clear?'unset':'set',success=false,terminal;for(var attempt=0;attempt<2&&!success;attempt+=1){try{await write(item);}catch(error){terminal={field:item.key,operation:operation,reason:error&&error.code==='settings-conflict'?'settings-conflict':'write-error',detail:error&&error.message?error.message:String(error)};break;}var check=inspect(item);if(check.error){terminal=check.error;break;}if(check.ok){success=true;break;}if(attempt===0&&typeof scope.load==='function'){try{await scope.load();}catch(_){}check=inspect(item);if(check.error){terminal=check.error;break;}if(check.ok){success=true;break;}}terminal={field:item.key,operation:operation,reason:'readback-mismatch',detail:item.run.clear?'field remained present in the user layer':check.stored?'stored user-layer value differs from the requested value':'field is absent from the user layer'};}if(success)landedFields.push(item.key);else failures.push(terminal||{field:item.key,operation:operation,reason:'readback-mismatch',detail:'write did not become visible in the user layer'});}return {landed:failures.length===0,failed:failures.length!==0,landedFields:landedFields,failures:failures};})();
   }
 
+  var text=tx;
+  var SCORE_ORDER=['structured','ocr','document','grounding','general'];
+  var LABELS={structured:['结构化','Structured'],ocr:['OCR','OCR'],document:['文档','Document'],grounding:['定位','Grounding'],general:['通用','General']};
+  function findCandidate(body,selection){return arr(body&&body.candidates).find(function(c){return c&&c.provider===selection.provider&&c.model===selection.model;});}
+  function setData(control,key,value){control[key]=value;}
+  function setStatus(control,message,detail){control.status=message;control.detail=detail||message;}
+  function setPrimary(control,label,action,visible,disabled){control.label=label;control.action=action;control.visible=visible!==false;control.disabled=disabled===true;}
+  function setProgress(control,completed,total){control.total=Number(total)>0?Number(total):0;control.completed=Math.min(control.total,Math.max(0,Number(completed)||0));}
+  function latestJob(body, key){
+    if (!body || !Array.isArray(body.jobs) || !key) return undefined;
+    var jobs = body.jobs.filter(function(j){ return j && j.key === key; });
+    jobs.sort(function(a,b){
+      var rank = function(j){ return j.state === 'running' ? 0 : j.state === 'queued' ? 1 : 2; };
+      return rank(a) - rank(b) || Number(b.enqueuedAt || 0) - Number(a.enqueuedAt || 0);
+    });
+    return jobs[0];
+  }
+  function presentationBackground(candidate){
+    var presentation=candidate&&candidate.presentation;
+    var background=presentation&&presentation.background;
+    return background&&typeof background==='object'?background:undefined;
+  }
+  function modeText(mode){
+    return mode === 'full' ? text('能力测评', 'Capability test') : text('历史测评任务', 'Legacy test');
+  }
+  function seconds(ms){
+    var n = Number(ms); if (!Number.isFinite(n) || n < 0) return '';
+    return n < 1000 ? Math.round(n) + 'ms' : (n / 1000).toFixed(n < 10000 ? 1 : 0) + 's';
+  }
+  function ageText(at){
+    var n = Number(at); if (!Number.isFinite(n) || n <= 0) return '';
+    var days = Math.max(0, Math.floor((Date.now() - n) / 86400000));
+    return days === 0 ? text('刚刚', 'just now') : text(days + '天前', days + 'd ago');
+  }
+  function axisLabel(axis){ var pair = LABELS[axis] || [axis, axis]; return zh() ? pair[0] : pair[1]; }
+  function coverageOf(measured){
+    if (!measured) return [];
+    if (Array.isArray(measured.measuredAxes)) return SCORE_ORDER.filter(function(a){ return measured.measuredAxes.indexOf(a) >= 0; });
+    if (Array.isArray(measured.coverage)) return SCORE_ORDER.filter(function(a){ return measured.coverage.indexOf(a) >= 0; });
+    var scores = measured.scores || {};
+    return SCORE_ORDER.filter(function(a){ return typeof scores[a]==='number' && Number.isFinite(scores[a]); });
+  }
+  function coverageText(measured){
+    var items = coverageOf(measured); return items.length ? items.map(axisLabel).join(' / ') : text('无已测能力', 'No measured axes');
+  }
+  function coverageKindText(measured){
+    var axes = coverageOf(measured);
+    var full = measured && (measured.coverageKind === 'full' || axes.length === SCORE_ORDER.length);
+    if (full) return text('完整能力', 'Full capability profile');
+    var basic = axes.indexOf('ocr') >= 0 && axes.indexOf('general') >= 0;
+    return basic ? text('基本能力', 'Basic capability profile') : text('部分能力', 'Partial capability profile');
+  }
+  function axisMeasuredAt(measured, axis){
+    var map = measured && measured.measuredAtByAxis;
+    var value = Number(map && map[axis]);
+    if (Number.isFinite(value) && value > 0) return value;
+    value = Number(measured && measured.measuredAt);
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  }
+  function axisStateText(measured,axis){
+    var age=ageText(axisMeasuredAt(measured,axis));
+    return age || text('已测','Measured');
+  }
+  function measuredMetaText(measured){
+    if (!measured) return '';
+    return coverageKindText(measured) + ' · ' + coverageText(measured);
+  }
+  function compactMeasuredText(measured){
+    var axes=coverageOf(measured),scores=measured&&measured.scores||{};
+    var best=axes.filter(function(axis){return typeof scores[axis]==='number'&&Number.isFinite(scores[axis])&&scores[axis]>=0.8;}).sort(function(a,b){return scores[b]-scores[a];}).slice(0,2);
+    return text('已测评','Tested')+' · '+(best.length?text('擅长：','Strong: ')+best.map(axisLabel).join(' / '):coverageKindText(measured));
+  }
+
+  function errorLabel(value){
+    var labels = {
+      auth: ['鉴权失败','Authentication failed'], 'rate-limit': ['触发限流','Rate limited'], timeout: ['请求超时','Timed out'],
+      'unsupported-image': ['模型拒绝图片','Model rejected images'], 'visual-proof': ['视觉验证未通过','Visual verification failed'], unavailable: ['模型暂不可用','Model unavailable'],
+      protocol: ['测评协议暂不支持','Benchmark protocol unsupported'], infrastructure: ['测评组件异常','Benchmark infrastructure failed'],
+      network: ['网络失败','Network failed'], cancelled: ['已取消','Cancelled'], provider: ['模型调用失败','Provider call failed']
+    };
+    var pair = labels[value && value.errorClass] || labels.provider; return zh() ? pair[0] : pair[1];
+  }
+  function renderBenchmarkView(selection, control, body){
+    var candidate=findCandidate(body,selection);
+    setData(control,'selection',selection.provider+'\\u0000'+selection.model);
+    setData(control,'jobId',undefined);
+    if(!candidate){
+      setProgress(control,0,0);
+      setData(control,'candidateKey',undefined);setData(control,'cloudCostWarning',undefined);
+      var outsidePool=text('当前选择尚未进入Auto测评候选池；测试识图仍可直接验证当前模型','This selection is not in the Auto benchmark pool yet; Test vision can still verify the exact model');
+      setStatus(control,text('暂无能力数据','No capability data'),outsidePool);
+      setPrimary(control,text('测评','Benchmark'),'menu',false);return;
+    }
+    setData(control,'candidateKey',candidate.key||'');
+    setData(control,'cloudCostWarning',candidate.cloudCostWarning===true?'1':'0');
+    var job=latestJob(body,candidate.key);
+    var activeBackground=presentationBackground(candidate);
+    var liveProgress=job&&job.state==='running'?job:activeBackground&&activeBackground.state==='running'?activeBackground.running:undefined;
+    setProgress(control,liveProgress&&liveProgress.completed,liveProgress&&liveProgress.total);
+    if(job&&job.state==='running'){
+      var current=job.currentIntent?axisLabel(job.currentIntent):'';
+      var msg=text('正在测评 ','Benchmarking ')+Number(job.completed||0)+'/'+Number(job.total||0);
+      if(current)msg+=' · '+current;if(Number(job.elapsedMs)>0)msg+=' · '+seconds(job.elapsedMs);
+      setStatus(control,msg);setProgress(control,job.completed,job.total);setData(control,'jobId',job.id||'');setPrimary(control,text('停止','Stop'),'cancel',true);return;
+    }
+    if(job&&job.state==='queued'){
+      setStatus(control,text('排队中 · 第','Queued · #')+Number(job.position||1)+text('位 · ',' · ')+modeText(job.mode));
+      setData(control,'jobId',job.id||'');setPrimary(control,text('取消','Cancel'),'cancel',true);return;
+    }
+    var background=presentationBackground(candidate);
+    if(!background){
+      setStatus(control,text('能力状态暂不可用','Capability status unavailable'));
+      setPrimary(control,text('测评','Benchmark'),'menu',candidate.benchmarkable===true);return;
+    }
+    if(background.state==='running'){
+      var run=background.running||{};
+      var backgroundAxis=run.axis?axisLabel(run.axis):'';
+      var backgroundCompleted=Math.max(0,Number(run.completed||0));
+      var backgroundTotal=Math.max(0,Number(run.total||0));
+      var backgroundMsg=backgroundTotal>0
+        ? text('正在测评 ','Benchmarking ')+backgroundCompleted+'/'+backgroundTotal
+        : text('正在测评','Benchmarking');
+      if(backgroundAxis)backgroundMsg+=' · '+backgroundAxis;
+      if(Number(run.elapsedMs)>=0&&Number.isFinite(Number(run.elapsedMs)))backgroundMsg+=' · '+seconds(run.elapsedMs);
+      backgroundMsg+=text(' · 后台自动',' · background');
+      setStatus(control,backgroundMsg);setProgress(control,run.completed,run.total);
+      setPrimary(control,text('测评中','Benchmarking'),'menu',candidate.benchmarkable===true,true);return;
+    }
+    if(background.state==='measured-text-only'){
+      setStatus(control,text('实测仅文本 · 图片请求被模型拒绝 · 后台不再自动测','Measured text-only · image input rejected · background profiling stopped'));
+      setPrimary(control,text('测评','Benchmark'),'menu',candidate.benchmarkable===true);return;
+    }
+    if(background.state==='deferred'||background.state==='stopped'){
+      var deferred=background.deferred||{errorClass:background.reason||'provider',retryable:background.state==='deferred'};
+      var deferredAxis=deferred.axis?axisLabel(deferred.axis):'';
+      var deferredReason=errorLabel(deferred);
+      var deferredMsg=background.state==='deferred'
+        ? text('后台测评暂缓','Background benchmark deferred')+(deferredAxis?' · '+deferredAxis:'')+' · '+deferredReason+text(' · 稍后自动重试',' · will retry later')
+        : text('后台测评停止','Background benchmark stopped')+(deferredAxis?' · '+deferredAxis:'')+' · '+deferredReason+text(' · 不再自动重试',' · no automatic retry');
+      if(candidate.measured)deferredMsg=compactMeasuredText(candidate.measured)+' · '+deferredMsg;
+      setStatus(control,deferredMsg,deferred.errorCode||deferredReason);
+      setPrimary(control,text('测评','Benchmark'),'menu',candidate.benchmarkable===true);return;
+    }
+    if(job&&job.state==='failed'){
+      var failed=errorLabel(job);
+      setStatus(control,candidate.measured?compactMeasuredText(candidate.measured)+text(' · 最近：',' · Latest: ')+failed:failed,job.error||failed);
+      setPrimary(control,candidate.measured?text('查看画像','View profile'):text('测评','Benchmark'),'menu',candidate.benchmarkable===true||!!candidate.measured);return;
+    }
+    if(background.state==='measured-waiting'){
+      setStatus(control,compactMeasuredText(candidate.measured)+text(' · 等待后台补测',' · waiting for background profiling'),measuredMetaText(candidate.measured));
+    }else if(background.state==='measured'){
+      setStatus(control,compactMeasuredText(candidate.measured),measuredMetaText(candidate.measured));
+    }else if(background.state==='paused'){
+      setStatus(control,text('后台测评已暂停 · 当前任务结束后继续','Background profiling paused · resumes after current work'));
+    }else if(background.state==='awaiting-verification'){
+      setStatus(control,text('Host标记仅文本 · 等待实际后台测评验证','Host marks text-only · waiting for real background verification'));
+    }else if(background.state==='waiting'){
+      setStatus(control,text('等待后台测评 · Auto暂时保持设置顺序','Waiting for background benchmark · Auto keeps configured order for now'));
+    }else if(background.state==='declared-text-only'){
+      setStatus(control,text('Host标记仅文本 · 仅作提示；可用测试识图/测评实际验证','Host marks text-only · advisory only; Test vision / Benchmark can verify it'));
+    }else if(background.state==='unavailable'){
+      setStatus(control,text('暂不可测评','Benchmark unavailable'));
+    }else if(background.state==='policy-excluded'){
+      setStatus(control,text('尚未测评 · 当前后台模式不会自动测此模型','Not benchmarked · current background mode will not test this model'));
+    }else{
+      setStatus(control,text('尚未测评 · Auto暂时保持设置顺序','Not benchmarked · Auto keeps configured order for now'));
+    }
+    setPrimary(control,candidate.measured?text('查看画像','View profile'):text('测评','Benchmark'),'menu',candidate.benchmarkable===true||!!candidate.measured);
+  }
+
+
+  function benchmarkView(body,selection){var control={};renderBenchmarkView(selection,control,body);return control;}
+  function matchesConfirmedCandidate(candidate,confirmed){
+    return !!candidate&&!!confirmed&&candidate.benchmarkable===true&&candidate.key===confirmed.key&&candidate.provider===confirmed.provider&&candidate.model===confirmed.model&&candidate.fingerprint===confirmed.fingerprint&&candidate.cloudCostWarning===confirmed.cloudCostWarning;
+  }
+
+  function manualActive(body){return !!(body&&Array.isArray(body.jobs)&&body.jobs.some(function(job){return job&&(job.state==='queued'||job.state==='running');}));}
+  function backgroundPending(body){
+    if(!body||!Array.isArray(body.candidates))return false;
+    for(var i=0;i<body.candidates.length;i+=1){
+      var background=presentationBackground(body.candidates[i]);
+      if(!background)continue;
+      if(background.state==='running'||background.state==='waiting'||background.state==='paused'||background.state==='awaiting-verification'||background.state==='measured-waiting')return true;
+      if(background.state==='deferred'&&background.deferred&&background.deferred.retryable===true)return true;
+    }
+    return false;
+  }
+  function backgroundRunning(body){
+    if(!body||!Array.isArray(body.candidates))return false;
+    return body.candidates.some(function(candidate){var background=presentationBackground(candidate);return !!background&&background.state==='running';});
+  }
+  function pollDelay(body){
+    if(manualActive(body)||backgroundRunning(body))return 1000;
+    if(backgroundPending(body))return 3000;
+    return 0;
+  }
+
+  function failureMessage(body,status){
+    var code=String(body&&body.code||'');
+    var map={
+      VISION_CHECK_BACKEND_REQUIRED:[text('请先选择供应商和模型','Select a provider and model first')],
+      VISION_CHECK_BACKEND_STALE:[text('当前模型暂时无法直接调用，请确认供应商/模型仍可用后重试','This model is not currently callable; verify the provider/model and retry')],
+      VISION_CHECK_TIMEOUT:[text('测试超时，已自动结束','Test timed out and was stopped')],
+      VISION_CHECK_UNSUPPORTED_IMAGE:[text('实测仅文本 · 图片请求被模型拒绝','Measured text-only · the model rejected image input')],
+      VISION_IMAGE_DELIVERY_UNAVAILABLE:[text('Host未声明图片输入，请在DSH模型设置中启用Image再测','Host declares text-only input; enable Image in DSH Models settings and retest')],
+      VISION_CHECK_STALE_CONFIG:[text('测试期间模型配置已变化，请重新测试','Model input settings changed during the test; retest required')],
+      VISION_LOCAL_ONLY_POLICY:[text('本地识图模式下不允许测试非本地后端','Local-only vision policy blocks testing nonlocal backends')],
+      VISION_CHECK_INFRASTRUCTURE:[text('识图测试组件暂不可用','Vision check infrastructure is unavailable')],
+      CAPABILITY_BENCHMARK_INFRASTRUCTURE:[text('识图测试组件暂不可用','Vision check infrastructure is unavailable')],
+      CAPABILITY_BENCHMARK_VISUAL_PROOF_FAILED:[text('模型没有正确读出测试图','The model did not correctly inspect the test image')]
+    };
+    if(map[code])return map[code][0];
+    if(status===401||status===403)return text('测试请求被拒绝','Vision check request was rejected');
+    if(status===429)return text('请求过于频繁，请稍后重试','Rate limited; try again later');
+    return text('测试失败','Vision check failed');
+  }
+
+  async function capabilityRequest(path,method,payload,signal,timeoutMs){
+    var controller=new AbortController(),abort=function(){controller.abort();};
+    if(signal){if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});}
+    var timer=setTimeout(abort,timeoutMs||8000);
+    try{var response=await fetch('/_dsh/vision-router/'+path,{method:method||'GET',cache:'no-store',credentials:'same-origin',headers:{accept:'application/json',...(payload?{'content-type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{}),signal:controller.signal});var result=await response.json().catch(function(){return {};});if(!response.ok||result.ok!==true){var error=new Error(String(result.error||result.code||('HTTP '+response.status)));error.body=result;error.status=response.status;throw error;}return result;}finally{clearTimeout(timer);if(signal)signal.removeEventListener('abort',abort);}
+  }
+  function useBenchmarkData(React,enabled,identity,subscribeReset,remote){
+    var pair=React.useState({}),state=pair[0],setState=pair[1];
+    var refreshRef=React.useRef(null);
+    React.useEffect(function(){
+      if(!enabled||typeof fetch!=='function')return;
+      var controller=new AbortController(),timer,inFlight,repeat=false,stops=[];
+      function refresh(){
+        if(controller.signal.aborted)return Promise.resolve();
+        if(inFlight){repeat=true;return inFlight;}
+        clearTimeout(timer);
+        inFlight=capabilityRequest('capability-benchmark','GET',undefined,controller.signal,5000).then(function(body){
+          if(!Array.isArray(body.candidates)||!Array.isArray(body.jobs))throw new Error('Invalid benchmark snapshot');
+          if(controller.signal.aborted)return;
+          setState(function(previous){return !previous.error&&same(previous.body,body)?previous:{body:body};});
+          var delay=pollDelay(body);if(delay)timer=setTimeout(refresh,delay);
+          return body;
+        }).catch(function(error){if(!controller.signal.aborted){setState(function(previous){return {body:previous.body,error:String(error.message||error)};});timer=setTimeout(refresh,5000);}}).finally(function(){inFlight=undefined;if(repeat&&!controller.signal.aborted){repeat=false;void refresh();}});
+        return inFlight;
+      }
+      refreshRef.current=refresh;
+      if(typeof window!=='undefined'&&window.addEventListener){window.addEventListener('vision-router:capability-updated',refresh);window.addEventListener('focus',refresh);}
+      try{if(typeof subscribeReset==='function')stops.push(subscribeReset(refresh));if(typeof helpers.subscribeCatalogInvalidations==='function')stops.push(helpers.subscribeCatalogInvalidations(remote,refresh));}catch(_){}
+      void refresh();
+      return function(){controller.abort();clearTimeout(timer);if(refreshRef.current===refresh)refreshRef.current=null;if(typeof window!=='undefined'&&window.removeEventListener){window.removeEventListener('vision-router:capability-updated',refresh);window.removeEventListener('focus',refresh);}stops.forEach(function(stop){if(typeof stop==='function')stop();});};
+    },[enabled,identity,subscribeReset,remote]);
+    return {body:state.body,error:state.error,refresh:function(){return refreshRef.current?refreshRef.current():Promise.resolve();}};
+  }
+
   function makeComponent(React,helpers){
     helpers=helpers&&typeof helpers==='object'?helpers:{};
     var commitPlan=typeof helpers.commitSettingsPlan==='function'?function(scope,plan,drafts){return helpers.commitSettingsPlan(scope,plan,drafts);}:function(scope,plan){return fallbackCommit(scope,plan);};
@@ -192,6 +443,22 @@ function createSettingsComponent(React, helpers) {
       var catalogGen=React.useRef?React.useRef(0):{current:0};
       var capsGen=React.useRef?React.useRef(0):{current:0};
       var h=React.createElement;
+      var modalPair=React.useState(undefined),benchmarkModal=modalPair[0],setBenchmarkModal=modalPair[1];
+      var operationPair=React.useState({}),benchmarkOperation=operationPair[0],setBenchmarkOperation=operationPair[1];
+      var modalRef=React.useRef(null),operationRef=React.useRef(null),lifetimeRef=React.useRef(null);
+      var snapshotValue=snapshot&&snapshot.value||{};
+      var benchmarkIdentity=JSON.stringify([snapshotValue.providers,snapshotValue.localOllama,snapshotValue.localLmStudio,snapshotValue.routingMode,snapshotValue.backgroundBenchmarking,snapshotValue.localOnlyVision]);
+      var hasBenchmarkModels=splitChain(snapshotValue.providers).users.some(function(row){return row.provider&&row.model;})||snapshotValue.localOllama&&snapshotValue.localOllama.enabled===true||snapshotValue.localLmStudio&&snapshotValue.localLmStudio.enabled===true;
+      var benchmarkData=useBenchmarkData(React,!!(snapshot&&snapshot.status==='ready'&&(hasBenchmarkModels||cardsOpen.general)),benchmarkIdentity,props&&props.subscribeConnectionReset,props&&props.remote);
+      React.useEffect(function(){var controller=new AbortController();lifetimeRef.current=controller;return function(){controller.abort();if(operationRef.current)operationRef.current.abort();lifetimeRef.current=null;};},[]);
+      React.useEffect(function(){
+        if(!benchmarkModal)return;var node=modalRef.current;if(!node)return;
+        var previous=document.activeElement;
+        function escape(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setBenchmarkModal(undefined);}}
+        node.addEventListener('keydown',escape);
+        if(typeof node.showModal==='function'&&!node.open)node.showModal();else node.setAttribute('open','');
+        return function(){node.removeEventListener('keydown',escape);if(node.open&&typeof node.close==='function')node.close();if(previous&&previous.isConnected&&typeof previous.focus==='function')previous.focus({preventScroll:true});};
+      },[!!benchmarkModal]);
       function saveNoticeDisplay(hide){
         setEgressDismissed(hide);
         try{
@@ -363,6 +630,8 @@ function createSettingsComponent(React, helpers) {
         if(boolKeys.has(key))return {value:bool(raw)};
         if(numberMeta[key])return numberRun(key,raw);
         if(key==='routingMode')return raw==='auto'||raw==='ordered'?{value:raw}:undefined;
+        if(key==='routingPreference')return ['balanced','quality','speed','local'].includes(raw)?{value:raw}:undefined;
+        if(key==='backgroundBenchmarking')return ['off','local-free','all'].includes(raw)?{value:raw}:undefined;
         if(key==='visionDepth')return raw==='fast'||raw==='standard'||raw==='deep'?{value:raw}:undefined;if(key==='ocrEngine')return raw==='auto'||raw==='tesseract'||raw==='vision'?{value:raw}:undefined;
         if(key==='textProvider'){var pair=obj(raw),p=String(pair.provider||'').trim(),m=String(pair.model||'').trim();if(!p&&!m)return {clear:true};return p&&m?{value:{provider:p,model:m}}:undefined;}
         if(key==='localOllama'||key==='localLmStudio'){var defaults=key==='localOllama'?{baseURL:'http://127.0.0.1:11434/v1',model:'qwen2.5vl',maxTokens:4096,reasoningEffort:'none'}:{baseURL:'http://localhost:1234/v1',model:'',maxTokens:4096,reasoningEffort:'none'};var parsed=parseLocal(raw,defaults);if(key==='localLmStudio'&&parsed.enabled===true&&String(parsed.model||'').trim()==='')return undefined;return {value:parsed};}
@@ -382,7 +651,7 @@ function createSettingsComponent(React, helpers) {
       var dirty=chainDirty||wrapperDirty||guidanceDirty||dirtyKeys.length>0;
       var valid=validChain(chainRows())&&validWrapperRows(wrapperRows())&&validGuidance(guidanceRows())&&invalidKeys.length===0;
       var pageKeys={
-        general:new Set(['providers','localOnlyVision','freeFallback','routingMode','localOllama','localLmStudio']),
+        general:new Set(['providers','localOnlyVision','freeFallback','routingMode','routingPreference','backgroundBenchmarking','localOllama','localLmStudio']),
         strategy:new Set(['tool','structuredVisionBootstrap','visionDepth','visionDepthMaxCalls','guidanceOverrides']),
         local:new Set(['desktopScreenshot','ocrEngine']),
         advanced:new Set(['wrappedProviders','downscale','downscaleMaxPixels','cache','cacheTtlSeconds','cacheMaxEntries','timeoutMs','visionTaskTimeoutMs','ocrTimeoutMs','visionTurnBudgetMs','freeCloudFirst','autoWrapProviders','proxy','proxyHosts','rewriteImages','routing','reverseRouting','textProvider','progressiveTools','stealth','wrapperRoute','chainRoute','extraVisionModels']),
@@ -457,7 +726,58 @@ function createSettingsComponent(React, helpers) {
         return added.length>0;
       }
       function dismissModelOffer(row){setModelOffers(function(previous){return arr(previous).filter(function(item){return item.provider!==row.provider||item.model!==row.model;});});}
-      function openModelOffer(row){try{window.dispatchEvent(new CustomEvent('vision-router:open-model-benchmark',{detail:{provider:row.provider,model:row.model}}));}catch(_){}}
+      function openModelOffer(row){if(!row.provider||!row.model)return;var selected={provider:row.provider,model:row.model};setBenchmarkOperation({});setBenchmarkModal({selection:selected,confirmed:findCandidate(benchmarkData.body,selected)});void benchmarkData.refresh();}
+      function closeBenchmark(){if(operationRef.current)operationRef.current.abort();setBenchmarkModal(undefined);setBenchmarkOperation({});}
+      async function benchmarkAction(kind,selection,confirmed,jobId){
+        if(!localPage()||operationRef.current)return;
+        var controller=new AbortController();operationRef.current=controller;
+        var identity=selection.provider+'/'+selection.model;
+        setBenchmarkOperation({identity:identity,busy:true,message:kind==='exact'?tx('正在测试当前模型…','Testing exact model…'):tx('正在处理…','Working…')});
+        try{
+          var result;
+          if(kind==='exact'){
+            result=await capabilityRequest('capability-runtime','POST',selection,controller.signal,50000);
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:tx('图片识别正常','Image verified')+' · '+seconds(result.latencyMs)+' · '+String(result.transport||'')+' · '+String(result.output||'').slice(0,72)});
+          }else if(kind==='cancel'){
+            await capabilityRequest('capability-benchmark','DELETE',{jobId:jobId},controller.signal);
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:tx('已请求取消','Cancellation requested')});
+          }else{
+            var fresh=await capabilityRequest('capability-benchmark','GET',undefined,controller.signal,5000),candidate=findCandidate(fresh,selection);
+            if(!matchesConfirmedCandidate(candidate,confirmed)||candidate.imageCapability!==confirmed.imageCapability)throw new Error(tx('模型配置已变化，请重新确认测评','Model configuration changed; confirm the test again'));
+            await capabilityRequest('capability-benchmark','POST',{key:candidate.key,mode:'full',force:candidate.imageCapability==='text-only',confirmation:{fingerprint:confirmed.fingerprint,cloudCostWarning:confirmed.cloudCostWarning}},controller.signal);
+            if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,message:tx('已加入测评队列','Added to benchmark queue')});setBenchmarkModal(undefined);}
+          }
+          if(!controller.signal.aborted){void benchmarkData.refresh();if(kind==='exact')void loadCapabilities(true);}
+        }catch(error){if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:kind==='exact'?failureMessage(error.body,error.status):String(error.message||error),error:true});}
+        finally{if(operationRef.current===controller)operationRef.current=null;}
+      }
+      function benchmarkCells(row,persisted){
+        var view=benchmarkView(benchmarkData.body,row),status=benchmarkData.error?tx('测评服务暂不可用','Benchmark unavailable'):!persisted?tx('待保存','Pending Save'):view.status;
+        if(!benchmarkData.body&&!benchmarkData.error&&persisted)status=tx('读取能力状态…','Loading capability status…');
+        var canAct=localPage()&&persisted&&view.action==='cancel';
+        return [h('span',{key:'capability',title:view.detail||status,'data-vr-capability-status':'1'},status),h('button',{key:'benchmark',type:'button',className:'vr-btn vr-ia-model-test','data-vr-capability-primary':'1',disabled:!!benchmarkOperation.busy||!row.provider||!row.model,onClick:function(){if(canAct)void benchmarkAction('cancel',row,undefined,view.jobId);else openModelOffer(row);}},canAct?view.label:findCandidate(benchmarkData.body,row)&&findCandidate(benchmarkData.body,row).measured?tx('画像','Profile'):tx('测评','Test')),view.total>0?h('progress',{key:'progress','data-vr-capability-progress':'1',max:view.total,value:view.completed}):null];
+      }
+      function benchmarkDialog(){
+        if(!benchmarkModal)return null;
+        var selection=benchmarkModal.selection,current=findCandidate(benchmarkData.body,selection),confirmed=benchmarkModal.confirmed||current,view=benchmarkView(benchmarkData.body,selection),measured=current&&current.measured,background=presentationBackground(current),textOnly=background&&background.state==='measured-text-only';
+        var scoreRows=measured&&SCORE_ORDER.map(function(axis){var covered=coverageOf(measured).includes(axis)&&Number.isFinite(measured.scores&&measured.scores[axis]);return h('tr',{key:axis},h('td',null,axisLabel(axis)),h('td',null,covered?Math.round(measured.scores[axis]*100):tx('未测','Not tested')),h('td',null,covered?seconds(measured.benchmarkMedianLatencyMs&&measured.benchmarkMedianLatencyMs[axis]):'—'),h('td',null,covered?axisStateText(measured,axis):'—'));});
+        var diag=measured&&measured.groundingDiagnostic;
+        return h('dialog',{ref:modalRef,'data-vr-capability-modal':'1',className:'vr-ia-model-picker vr-owned-benchmark-dialog','aria-label':tx('模型能力测评','Model capability test'),onCancel:function(event){event.preventDefault();event.stopPropagation();closeBenchmark();}},
+          h('div',{className:'vr-ia-picker-head'},h('div',null,h('h3',null,tx('模型能力测评','Model capability test')),h('p',{className:'vr-hint'},selection.provider+' / '+selection.model)),h('button',{type:'button',className:'vr-btn','aria-label':tx('关闭','Close'),onClick:closeBenchmark},'×')),
+          h('p',{className:'vr-hint'},view.status||tx('正在读取能力状态','Loading capability state')),
+          textOnly?h('p',{className:'vr-hint'},tx('实测拒绝图片，后台不再自动测；可主动重新验证。','Measured image rejection; automatic profiling stopped. Explicit retest is available.')):null,
+          measured&&!textOnly?h('section',null,h('strong',null,coverageKindText(measured)+' · '+coverageText(measured)),h('table',{className:'vr-owned-capability-table'},h('thead',null,h('tr',null,[tx('能力','Capability'),tx('分数','Score'),tx('测评耗时','Benchmark latency'),tx('测评时间','Measured')].map(function(label){return h('th',{key:label},label);}))),h('tbody',null,scoreRows)),h('p',{className:'vr-hint'},tx('未测不等于零分；测评耗时为历史观测，不用于速度或综合排序。','Untested does not mean zero; historical benchmark latency is not used for speed or balanced routing.')),diag?h('details',null,h('summary',null,tx('定位开发者信息','Grounding developer details')),h('pre',{className:'vr-ia-code'},JSON.stringify(diag,null,2))):null):null,
+          h('p',{className:'vr-hint'},tx('快速自检 · 1次请求 · 不走备用 · 不写入 Auto 能力分数','Quick check · 1 request · no fallback · does not write Auto scores')),
+          h('button',{type:'button',className:'vr-btn','data-vr-exact-check-button':'1',disabled:!localPage()||!!benchmarkOperation.busy,onClick:function(){void benchmarkAction('exact',selection);}},tx('测试识图','Test vision')),
+          localPage()?null:h('p',{className:'vr-hint'},tx('测试仅可在 DSH 本机执行。','Tests can only run on the DSH Host.')),
+          current&&current.benchmarkable===true?h('div',null,h('p',{className:'vr-hint'},tx('完整测评约 6 次请求，任务可在关闭设置后继续。','Full benchmark: about 6 requests; jobs continue after Settings closes.')),current.cloudCostWarning===true?h('p',{className:'vr-failed'},tx('云端测评发送生成的测试图片，可能产生 API 费用。','Cloud benchmarks send generated test images and may incur API charges.')):null,h('button',{type:'button',className:'vr-btn vr-btn-save','data-modal-action':'full',disabled:!localPage()||!!benchmarkOperation.busy||!matchesConfirmedCandidate(current,confirmed),onClick:function(){void benchmarkAction('full',selection,confirmed);}},measured?tx('重新测评','Retest'):tx('开始能力测评','Start capability test')),!matchesConfirmedCandidate(current,confirmed)?h('button',{type:'button',className:'vr-btn',onClick:function(){setBenchmarkModal({selection:selection,confirmed:current});}},tx('重新确认','Confirm updated model')):null):null,
+          benchmarkOperation.message?h('p',{role:'status',className:benchmarkOperation.error?'vr-failed':'vr-hint','data-vr-exact-check-status':'1'},benchmarkOperation.message):null);
+      }
+      function routingExpert(){
+        var mode=value('routingMode','auto'),preference=value('routingPreference','balanced'),background=value('backgroundBenchmarking','off'),active=saved.routingMode===undefined||saved.routingMode==='auto',runtime=benchmarkData.body&&benchmarkData.body.background;
+        function choices(key,label,items,current){return h('div',{className:'vr-owned-routing-group'},h('div',{className:'vr-label'},label),h('div',{className:'vr-routing-segment',role:'group','aria-label':label},items.map(function(item){return h('button',{key:item[0],type:'button',className:'vr-routing-choice','data-value':item[0],'data-active':current===item[0]?'1':'0','aria-pressed':current===item[0],disabled:mode!=='auto'||!writable||saving,onClick:function(){setValue(key,item[0]);}},item[1]);})));}
+        return h('details',{className:'vr-routing-expert','data-vr-routing-settings-panel':'1'},h('summary',null,tx('智能选择高级选项','Advanced smart selection options')),choices('routingPreference',tx('自动选择偏好','Auto selection preference'),[['balanced',tx('综合','Balanced')],['quality',tx('质量','Quality')],['speed',tx('速度','Speed')],['local',tx('本地','Local')]],preference),choices('backgroundBenchmarking',tx('后台补充能力数据','Background capability profiling'),[['off',tx('关闭','Off')],['local-free',tx('仅免费/本地','Free/local only')],['all',tx('所有模型','All models')]],background),h('p',{className:'vr-hint'},background==='all'?tx('保存后允许空闲时补测所有已配置模型，云端 API 可能产生费用。','After Save, idle profiling may test all configured models, including paid cloud APIs.'):background==='local-free'?tx('保存后只授权补测本地或免费后端。','After Save, only local/free backends are authorized.'):tx('后台测评独立授权，不会因开启 Auto 自动开启。','Background profiling is separately authorized; Auto never enables it automatically.')),mode!=='auto'?h('p',{className:'vr-hint'},tx('固定顺序模式不会运行后台测评。','Fixed order does not run background profiling.')):null,active&&saved.backgroundBenchmarking&&saved.backgroundBenchmarking!=='off'?h('p',{className:'vr-hint',role:'status'},runtime&&runtime.running?tx('后台补测中：','Background profiling: ')+String(runtime.running.key||'')+' · '+axisLabel(runtime.running.axis):runtime&&runtime.paused?tx('后台补测已暂停','Background profiling paused'):tx('后台补测已授权，等待空闲。','Background profiling authorized; waiting for idle.')):null);
+      }
       function modelOfferPanel(configured){var persisted=splitChain(saved.providers).users.concat(localModelRows());var offers=arr(modelOffers).filter(function(row){return persisted.some(function(current){return current.provider===row.provider&&current.model===row.model;})&&configured.some(function(current){return current.provider===row.provider&&current.model===row.model;});});if(!offers.length)return null;
         return h('div',{className:'vr-field','data-vr-model-benchmark-offer':'1'},h('strong',null,tx('已添加视觉模型 · 是否了解它擅长什么？','Vision model added · discover its strengths?')),h('p',{className:'vr-hint'},tx('测评是可选的，约6次请求；云端模型可能产生API用量。即使跳过也可以正常使用。','Optional, about 6 requests; cloud models may incur API usage. You can skip and use the model normally.')),offers.map(function(row){return h('div',{className:'vr-ia-field-head',key:row.provider+'/'+row.model},h('span',null,row.model),h('button',{type:'button',className:'vr-btn',onClick:function(){openModelOffer(row);}},tx('查看或开始测评','View or start test')),h('button',{type:'button',className:'vr-btn',onClick:function(){dismissModelOffer(row);}},tx('稍后','Later')));}));
       }
@@ -561,7 +881,7 @@ function createSettingsComponent(React, helpers) {
               '旧版 DSH：llm-pi-ai 使用 input: [text, image]；llm-deepseek 使用 inputModalities: [text, image]。只有模型本身支持图片时才这样配置。经验证的 HTTP Chat Completions 通道也可能直接桥接；单独添加视觉能力标记不能开启图片传输。',
               'Older DSH: llm-pi-ai uses input: [text, image]; llm-deepseek uses inputModalities: [text, image]. Only declare image input if the model supports it. Verified HTTP Chat Completions may bridge; a capability label alone cannot enable image delivery.')));
         }
-        return h(React.Fragment,null,title(tx('常规','General'),tx('这里只设置“谁负责看图”。聊天模型仍在聊天页选择。','This page only decides who reads images; the chat model is still chosen in chat.')),card([h('div',{className:'vr-ia-status',key:'status','data-vr-model-status':home?'1':undefined},home&&!localOnlyPending&&!activeLocalOnly&&!needsHostFix&&!hasBlocked&&(savedModels.length||localModels.length||fallback)?null:h('strong',null,(home?'':activeLocalOnly?'🔒 ':localOnlyPending?'⚠ ':savedModels.length||localModels.length||fallback?'● ':'⚠ ')+status),home?null:h('p',{className:'vr-hint'},tx('需要看图时，在聊天框旁点击「👁 识图」。','Use “👁 Vision” beside the chat box when an image needs inspection.')),!home&&localOnlyPending?h('p',{className:localOnly?'vr-failed':'vr-hint',key:'local-only-pending'},localOnly?tx('尚未生效：请点击页面底部「保存」。保存前图片仍可能上传。','Not active yet: select Save at the bottom. Images may still be uploaded until saved.'):tx('还没有保存：当前仍在仅本地视觉模式，保存后才会允许云端识图。','Not saved yet: Local-only vision remains active until you save.')):null,!home&&ordered.length?h('p',{className:'vr-ia-chain-summary'},ordered.join(' → ')):null,stale.length?h('p',{className:'vr-failed'},tx('有已保存的识图模型当前不在可调用目录中；请到“诊断”重新检测。','A saved vision model is not currently in the callable catalog; re-detect it in Diagnostics.')):null),overviewOnly!==undefined?h('div',{className:'vr-ia-toggle-row','data-vr-home-routing':'1'},h('div',{className:'vr-ia-grow'},fieldHead('routingMode',tx('智能选择模型','Smart model selection')),h('p',{className:'vr-hint'},tx('优先实测能力；未测按配置顺序。不自动测评。','Measured strengths first; otherwise configured order. No auto tests.'))),h('input',{type:'checkbox',role:'switch','aria-label':tx('智能选择模型','Smart model selection'),checked:value('routingMode','auto')==='auto',disabled:!writable||saving,onChange:function(event){setValue('routingMode',event.target.checked?'auto':'ordered');}})):null,home?h('div',{'data-vr-home-model-list':'1','data-vr-model-table':'1'},h('div',{className:'vr-ia-table-head','aria-hidden':'true'},h('span',null,tx('模型','Model')),h('span',null,tx('来源','Source')),h('span',null,tx('能力','Capability')),h('span',null,tx('操作','Actions'))),rows.map(function(row,index){if(!row.provider&&!row.model)return null;var persisted=savedModels.some(function(entry){return entry.provider===row.provider&&entry.model===row.model;});return h('div',{className:'vr-ia-model-summary','data-vr-home-benchmark':'1','data-vr-model-source':'dsh','data-vr-pending-model':persisted?undefined:'1',key:row.provider+'/'+row.model+'/'+index},h('div',{className:'vr-ia-grow'},h('input',{type:'hidden','data-vr-model-selection':'provider',value:row.provider}),h('input',{type:'hidden','data-vr-model-selection':'model',value:row.model}),h('strong',{title:row.model},row.model||tx('未选择模型','No model selected')),persisted?null:h('span',{className:'vr-hint'},tx('待保存','Pending Save'))),h('span',{className:'vr-ia-model-origin',title:row.provider},row.provider),h('span',{className:'vr-ia-capability-placeholder'},tx('尚未测评','Not benchmarked')),h('button',{type:'button',className:'vr-btn vr-ia-model-edit',disabled:!writable||saving,onClick:function(){home.pick(index);}},tx('编辑','Edit')),h('button',{type:'button',className:'vr-btn vr-ia-model-test',disabled:!row.provider||!row.model,onClick:function(){openModelOffer(row);}},tx('测评','Test')));}),localModels.map(function(row){return h('div',{className:'vr-ia-model-summary','data-vr-home-benchmark':'1','data-vr-model-source':'local',key:row.key},h('div',{className:'vr-ia-grow'},h('input',{type:'hidden','data-vr-model-selection':'provider',value:row.provider}),h('input',{type:'hidden','data-vr-model-selection':'model',value:row.model}),h('strong',{title:row.display},row.display)),h('span',{className:'vr-ia-model-origin',title:row.label+' · '+tx('本地','Local')},row.label+' · '+tx('本地','Local')),h('span',{className:'vr-ia-capability-placeholder'},tx('尚未测评','Not benchmarked')),h('button',{type:'button',className:'vr-btn vr-ia-model-edit',onClick:function(){home.local(row.key);}},tx('编辑','Edit')),h('button',{type:'button',className:'vr-btn vr-ia-model-test',onClick:function(){openModelOffer(row);}},tx('测评','Test')));}),h('div',{className:'vr-ia-model-summary','data-vr-free-model':'1','data-vr-model-source':'free'},h('div',{className:'vr-ia-grow'},h('strong',null,tx('内置免费视觉服务','Built-in free vision'))),h('span',{className:'vr-ia-model-origin',title:tx('OVHcloud · 云端','OVHcloud · Cloud')},tx('OVHcloud · 云端','OVHcloud · Cloud')),h('span',{className:'vr-ia-free-status',title:activeLocalOnly?tx('仅本地视觉已生效；免费服务已暂停，原设置保留。','Local-only vision is active; free vision is paused and its preference retained.'):fallback?tx('免费服务已启用，连接尚未验证。','Free vision is enabled; connection has not been verified.'):tx('免费服务已关闭。','Free vision is disabled.')},activeLocalOnly?tx('已暂停','Paused'):fallback?tx('未验证','Unverified'):tx('已关闭','Disabled')),h('div',{className:'vr-ia-free-actions'},override('freeFallback'),h('input',{type:'checkbox',role:'switch','aria-label':tx('内置免费视觉服务','Built-in free vision'),checked:toggleValue('freeFallback',true),disabled:localOnly||!writable||saving,onChange:function(event){setValue('freeFallback',event.target.checked);}})))):null,home?null:toggle('freeFallback',tx('内置免费兜底','Built-in free fallback'),activeLocalOnly?tx('仅本地视觉开启时，OVH 免费兜底由运行时强制禁用；这里保留原设置，关闭仅本地视觉后可恢复。','The OVH fallback is runtime-blocked while Local-only vision is enabled. Its saved value is preserved and becomes active again when Local-only vision is turned off.'):tx('这是远程 OVHcloud 服务；前面的模型都失败后会上传图片并自动尝试，无需 API Key。','This is a remote OVHcloud service. After earlier models fail, it uploads the image and tries automatically; no API key is required.'),localOnly),home?null:egressNotice(activeLocalOnly,local,home),home?h('section',{'data-vr-home-privacy':'1',className:'vr-ia-privacy'},h('h3',{className:'vr-ia-privacy-heading'},tx('隐私与数据流向','Privacy & data flow')),h('div',{className:'vr-ia-privacy-grid'},egressNotice(activeLocalOnly,local,home,localOnlyPending),toggle('localOnlyVision',tx('仅本地视觉','Local-only vision'),tx('仅限制 DVR 视觉请求。','DVR vision requests only.'),false))):toggle('localOnlyVision',tx('仅本地视觉','Local-only vision'),tx('只使用本机识图模型；云端识图和免费兜底暂停，原配置保留。识图结果文字仍可能发给云端聊天模型。远程修改也会改变 Host 的图像数据流向。','Use only local vision models; cloud vision and the free fallback are paused without deleting settings. Result text may still go to a cloud chat model. Remote changes also affect the Host image-data flow.'),false),home?modelOfferPanel(configured.concat(localModels)):null,modelSearchBox(rows,home),home&&home.localOpen?h('div',{'data-vr-local-model-editor':'1'},h('p',{className:'vr-hint'},tx('连接 Ollama 或 LM Studio；启用本地模型不影响其他视觉模型。','Connect Ollama or LM Studio; local models can coexist with other vision models.')),localModelCards(home.localKey),h('button',{type:'button',className:'vr-btn',onClick:home.closeLocal},tx('收起本地连接设置','Hide local connection settings'))):null] ),overviewOnly?null:card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('准备开始识图','Ready to try vision')),h('p',{className:'vr-guide-callout-body'},tx('配置所需模型并保存。测评可在模型列表中按需进行。','Set up and save your models. Test them from the model list when needed.')),h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:cardDirty||saving,onClick:function(){if(cardDirty||saving)return;try{if(typeof helpers.continueVisionSettingsGuide==='function'){if(helpers.continueVisionSettingsGuide()!==true)return;}else if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('继续体验识图','Try vision in chat'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend',key:'chain'},fieldHead('providers',tx('DSH 模型与基础顺序','DSH models & baseline order')),h('p',{className:'vr-hint'},tx('这是 DSH 模型的基础顺序。智能选择关闭或缺少可靠能力数据时按此顺序尝试；失败时自动切换。','This is the baseline DSH model order. It is used when smart selection is off or reliable evidence is missing; failures fall through automatically.')),home?null:rows.map(function(row,index){return modelRow(row,index,rows,setChainDraft,false);}),home?null:modelOfferPanel(configured),
+        return h(React.Fragment,null,title(tx('常规','General'),tx('这里只设置“谁负责看图”。聊天模型仍在聊天页选择。','This page only decides who reads images; the chat model is still chosen in chat.')),card([h('div',{className:'vr-ia-status',key:'status','data-vr-model-status':home?'1':undefined},home&&!localOnlyPending&&!activeLocalOnly&&!needsHostFix&&!hasBlocked&&(savedModels.length||localModels.length||fallback)?null:h('strong',null,(home?'':activeLocalOnly?'🔒 ':localOnlyPending?'⚠ ':savedModels.length||localModels.length||fallback?'● ':'⚠ ')+status),home?null:h('p',{className:'vr-hint'},tx('需要看图时，在聊天框旁点击「👁 识图」。','Use “👁 Vision” beside the chat box when an image needs inspection.')),!home&&localOnlyPending?h('p',{className:localOnly?'vr-failed':'vr-hint',key:'local-only-pending'},localOnly?tx('尚未生效：请点击页面底部「保存」。保存前图片仍可能上传。','Not active yet: select Save at the bottom. Images may still be uploaded until saved.'):tx('还没有保存：当前仍在仅本地视觉模式，保存后才会允许云端识图。','Not saved yet: Local-only vision remains active until you save.')):null,!home&&ordered.length?h('p',{className:'vr-ia-chain-summary'},ordered.join(' → ')):null,stale.length?h('p',{className:'vr-failed'},tx('有已保存的识图模型当前不在可调用目录中；请到“诊断”重新检测。','A saved vision model is not currently in the callable catalog; re-detect it in Diagnostics.')):null),overviewOnly!==undefined?h('div',{className:'vr-ia-toggle-row','data-vr-home-routing':'1'},h('div',{className:'vr-ia-grow'},fieldHead('routingMode',tx('智能选择模型','Smart model selection')),h('p',{className:'vr-hint'},tx('优先实测能力；未测按配置顺序。不自动测评。','Measured strengths first; otherwise configured order. No auto tests.'))),h('input',{type:'checkbox',role:'switch','aria-label':tx('智能选择模型','Smart model selection'),checked:value('routingMode','auto')==='auto',disabled:!writable||saving,onChange:function(event){setValue('routingMode',event.target.checked?'auto':'ordered');}})):null,home?h('div',{'data-vr-home-model-list':'1','data-vr-model-table':'1'},h('div',{className:'vr-ia-table-head','aria-hidden':'true'},h('span',null,tx('模型','Model')),h('span',null,tx('来源','Source')),h('span',null,tx('能力','Capability')),h('span',null,tx('操作','Actions'))),rows.map(function(row,index){if(!row.provider&&!row.model)return null;var persisted=savedModels.some(function(entry){return entry.provider===row.provider&&entry.model===row.model;});return h('div',{className:'vr-ia-model-summary','data-vr-home-benchmark':'1','data-vr-model-source':'dsh','data-vr-pending-model':persisted?undefined:'1',key:row.provider+'/'+row.model+'/'+index},h('div',{className:'vr-ia-grow'},h('input',{type:'hidden','data-vr-model-selection':'provider',value:row.provider}),h('input',{type:'hidden','data-vr-model-selection':'model',value:row.model}),h('strong',{title:row.model},row.model||tx('未选择模型','No model selected')),persisted?null:h('span',{className:'vr-hint'},tx('待保存','Pending Save'))),h('span',{className:'vr-ia-model-origin',title:row.provider},row.provider),benchmarkCells(row,persisted),h('button',{type:'button',className:'vr-btn vr-ia-model-edit',disabled:!writable||saving,onClick:function(){home.pick(index);}},tx('编辑','Edit')));}),localModels.map(function(row){return h('div',{className:'vr-ia-model-summary','data-vr-home-benchmark':'1','data-vr-model-source':'local',key:row.key},h('div',{className:'vr-ia-grow'},h('input',{type:'hidden','data-vr-model-selection':'provider',value:row.provider}),h('input',{type:'hidden','data-vr-model-selection':'model',value:row.model}),h('strong',{title:row.display},row.display)),h('span',{className:'vr-ia-model-origin',title:row.label+' · '+tx('本地','Local')},row.label+' · '+tx('本地','Local')),benchmarkCells(row,true),h('button',{type:'button',className:'vr-btn vr-ia-model-edit',disabled:!writable||saving,onClick:function(){home.local(row.key);}},tx('编辑','Edit')));}),h('div',{className:'vr-ia-model-summary','data-vr-free-model':'1','data-vr-model-source':'free'},h('div',{className:'vr-ia-grow'},h('strong',null,tx('内置免费视觉服务','Built-in free vision'))),h('span',{className:'vr-ia-model-origin',title:tx('OVHcloud · 云端','OVHcloud · Cloud')},tx('OVHcloud · 云端','OVHcloud · Cloud')),h('span',{className:'vr-ia-free-status',title:activeLocalOnly?tx('仅本地视觉已生效；免费服务已暂停，原设置保留。','Local-only vision is active; free vision is paused and its preference retained.'):fallback?tx('免费服务已启用，连接尚未验证。','Free vision is enabled; connection has not been verified.'):tx('免费服务已关闭。','Free vision is disabled.')},activeLocalOnly?tx('已暂停','Paused'):fallback?tx('未验证','Unverified'):tx('已关闭','Disabled')),h('div',{className:'vr-ia-free-actions'},override('freeFallback'),h('input',{type:'checkbox',role:'switch','aria-label':tx('内置免费视觉服务','Built-in free vision'),checked:toggleValue('freeFallback',true),disabled:localOnly||!writable||saving,onChange:function(event){setValue('freeFallback',event.target.checked);}})))):null,home?null:toggle('freeFallback',tx('内置免费兜底','Built-in free fallback'),activeLocalOnly?tx('仅本地视觉开启时，OVH 免费兜底由运行时强制禁用；这里保留原设置，关闭仅本地视觉后可恢复。','The OVH fallback is runtime-blocked while Local-only vision is enabled. Its saved value is preserved and becomes active again when Local-only vision is turned off.'):tx('这是远程 OVHcloud 服务；前面的模型都失败后会上传图片并自动尝试，无需 API Key。','This is a remote OVHcloud service. After earlier models fail, it uploads the image and tries automatically; no API key is required.'),localOnly),home?null:egressNotice(activeLocalOnly,local,home),home?h('section',{'data-vr-home-privacy':'1',className:'vr-ia-privacy'},h('h3',{className:'vr-ia-privacy-heading'},tx('隐私与数据流向','Privacy & data flow')),h('div',{className:'vr-ia-privacy-grid'},egressNotice(activeLocalOnly,local,home,localOnlyPending),toggle('localOnlyVision',tx('仅本地视觉','Local-only vision'),tx('仅限制 DVR 视觉请求。','DVR vision requests only.'),false))):toggle('localOnlyVision',tx('仅本地视觉','Local-only vision'),tx('只使用本机识图模型；云端识图和免费兜底暂停，原配置保留。识图结果文字仍可能发给云端聊天模型。远程修改也会改变 Host 的图像数据流向。','Use only local vision models; cloud vision and the free fallback are paused without deleting settings. Result text may still go to a cloud chat model. Remote changes also affect the Host image-data flow.'),false),home?modelOfferPanel(configured.concat(localModels)):null,modelSearchBox(rows,home),home&&home.localOpen?h('div',{'data-vr-local-model-editor':'1'},h('p',{className:'vr-hint'},tx('连接 Ollama 或 LM Studio；启用本地模型不影响其他视觉模型。','Connect Ollama or LM Studio; local models can coexist with other vision models.')),localModelCards(home.localKey),h('button',{type:'button',className:'vr-btn',onClick:home.closeLocal},tx('收起本地连接设置','Hide local connection settings'))):null] ),overviewOnly?null:card([(typeof helpers.readVisionGuideStep==='function'&&helpers.readVisionGuideStep()==='step2')?h('div',{className:'vr-guide-callout',key:'guide-callout'},h('div',{className:'vr-guide-callout-title'},tx('准备开始识图','Ready to try vision')),h('p',{className:'vr-guide-callout-body'},tx('配置所需模型并保存。测评可在模型列表中按需进行。','Set up and save your models. Test them from the model list when needed.')),h('button',{type:'button',className:'vr-btn vr-btn-save',disabled:cardDirty||saving,onClick:function(){if(cardDirty||saving)return;try{if(typeof helpers.continueVisionSettingsGuide==='function'){if(helpers.continueVisionSettingsGuide()!==true)return;}else if(typeof helpers.finishVisionSettingsGuide==='function')helpers.finishVisionSettingsGuide({complete:true});}catch(_){}setSaveState(function(previous){return Object.assign({},previous);});}},tx('继续体验识图','Try vision in chat'))):null,h('div',{className:'vr-field',id:'vr-vision-backend-chain','data-vr-guide-target':'vision-backend','data-vr-routing-mode':value('routingMode','auto'),key:'chain'},routingExpert(),fieldHead('providers',tx('DSH 模型与基础顺序','DSH models & baseline order')),h('p',{className:'vr-hint'},tx('这是 DSH 模型的基础顺序。智能选择关闭或缺少可靠能力数据时按此顺序尝试；失败时自动切换。','This is the baseline DSH model order. It is used when smart selection is off or reliable evidence is missing; failures fall through automatically.')),home?null:rows.map(function(row,index){return modelRow(row,index,rows,setChainDraft,false);}),home?null:modelOfferPanel(configured),
         readiness.filter(function(entry){return !localOnly&&(caps.status==='ready'||caps.status==='error')&&entry.state!=='evidence';}).map(function(entry,index){return h('div',{
           className:'vr-field',key:'readiness-'+index,'data-vr-model-readiness':entry.state
         },h('p',{className:entry.state==='text-only'||entry.state==='blocked'?'vr-failed':'vr-hint'},
@@ -727,6 +1047,7 @@ function createSettingsComponent(React, helpers) {
           h('button',{type:'button',className:'vr-btn vr-ia-guide-button',title:cardDirty?tx('请先保存或放弃当前修改','Save or discard current changes first'):'',disabled:cardDirty||typeof helpers.startVisionSettingsGuide!=='function',onClick:replayGuide},tx('新手引导','Beginner guide'))
         ),
         h('ul',{className:'vr-ia-card-list'},pages.map(pageCard)),
+        benchmarkDialog(),
         actionState.status==='copied'?h('div',{className:'vr-ia-toast'},tx('诊断信息已复制','Diagnostics copied')):null
       );
     };
@@ -1147,6 +1468,13 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root .vr-ia-picker-manual-fields .vr-input{width:100%;box-sizing:border-box}
 .vr-settings-ia-root .vr-ia-picker-manual-fields>.vr-btn{justify-self:end}
 
+.vr-settings-ia-root .vr-owned-routing-group{margin:10px 0}
+.vr-settings-ia-root .vr-routing-segment{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.vr-settings-ia-root .vr-routing-choice{font:inherit;font-size:12px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;padding:6px 10px;background:transparent;color:inherit}
+.vr-settings-ia-root .vr-routing-choice[data-active="1"]{border-color:var(--dsw-alias-label-dimmed);background:var(--dsw-alias-bg-layer-2)}
+.vr-settings-ia-root .vr-routing-choice:disabled{opacity:.5}
+.vr-settings-ia-root .vr-owned-capability-table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}
+.vr-settings-ia-root .vr-owned-capability-table td,.vr-settings-ia-root .vr-owned-capability-table th{padding:6px 4px;text-align:left;border-bottom:1px solid var(--dsw-alias-border-l2)}
 /* OCR follows the same flat settings-row rhythm. Only actionable operations
    compete for space; offline import remains accessible in a native disclosure. */
 .vr-settings-ia-root .vr-ia-ocr-panel{display:flex;flex-direction:column;gap:var(--vr-space-3);padding:0 0 var(--vr-space-3)}
