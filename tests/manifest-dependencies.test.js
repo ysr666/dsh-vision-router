@@ -364,7 +364,7 @@ test('floating Alpha Host CI cannot restore or seed a shared build cache', async
   const gate = await readFile(new URL('../.github/workflows/dsh-alpha-settings-host-gate.yml', import.meta.url), 'utf8')
   assert.match(gate, /schedule:/)
   assert.match(gate, /workflow_dispatch:/)
-  assert.match(gate, /ref: 05b1cae8db6e674c5685101494d4eec24652424a/)
+  assert.match(gate, /ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8/)
   assert.doesNotMatch(gate, /ref: \$\{\{ steps\.pin\.outputs\.sha \}\}/)
   assert.equal(gate.split('Reject an Alpha pin change without a reviewed immutable checkout update').length - 1, 3)
   assert.doesNotMatch(gate, /actions\/cache\/(?:restore|save)@|dsh-build-cache|dsh-cache-key/)

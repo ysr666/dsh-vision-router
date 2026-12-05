@@ -37,7 +37,7 @@ jobs:
           - channel: preview
             dist_tag: alpha
             settings_mode: auto
-            node_version: '24.21.0'
+            node_version: '24.22.3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

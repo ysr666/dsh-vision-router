@@ -73,7 +73,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '05b1cae8db6e674c5685101494d4eec24652424a' || {
+          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -82,7 +82,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 05b1cae8db6e674c5685101494d4eec24652424a
+          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -90,7 +90,7 @@ jobs:
           version: 11.28.5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24.9.0
+          node-version: 24.22.3
       - name: Materialize Vision Router package artifacts
         working-directory: dvr
         run: |
@@ -173,7 +173,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '05b1cae8db6e674c5685101494d4eec24652424a' || {
+          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -182,7 +182,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 05b1cae8db6e674c5685101494d4eec24652424a
+          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -193,7 +193,7 @@ jobs:
       # cache would come from code nobody pinned. The store lives for this run only.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 24.9.0
+          node-version: 24.22.3
 
       - name: Read the Host version under test
         id: resolve
@@ -291,7 +291,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [24.9.0, 24.21.0]
+        node: [24.22.3, 26.13.1]
     steps:
       - name: Checkout Vision Router
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -307,7 +307,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '05b1cae8db6e674c5685101494d4eec24652424a' || {
+          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -316,7 +316,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 05b1cae8db6e674c5685101494d4eec24652424a
+          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -349,7 +349,7 @@ jobs:
           DVR_DESKTOP_BASE_PORT: '19410'
         run: node --import tsx ../dvr/scripts/dsh017-desktop-host-injection-smoke.mjs
       - name: Run Node 24 Desktop renderer lifecycle
-        if: matrix.node == '24.21.0'
+        if: matrix.node == '24.22.3'
         working-directory: dsh-alpha
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
@@ -360,7 +360,7 @@ jobs:
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/dsh-alpha-windows-desktop-renderer.png
         run: node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
       - name: Run Node 24 multi-plugin ordering adversary
-        if: matrix.node == '24.21.0'
+        if: matrix.node == '24.22.3'
         working-directory: dsh-alpha
         shell: bash
         env:
@@ -375,7 +375,7 @@ jobs:
               node --import tsx ../dvr/scripts/dsh017-desktop-multiplugin-smoke.mjs
           done
       - name: Upload Windows Desktop diagnostics on failure
-        if: matrix.node == '24.21.0' && failure()
+        if: matrix.node == '24.22.3' && failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dsh-alpha-windows-desktop-diagnostics
