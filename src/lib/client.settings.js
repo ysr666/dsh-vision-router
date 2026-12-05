@@ -44,6 +44,341 @@ window.__ModuleLoader__.load({
     return next;
   }
 
+// Catalog discovery belongs to this plugin activation, not to the global Loader.
+// Keep the provider-directory ownership fence and demand-aware discovery from the old client.
+function createLiveCatalogOwner(ctx) {
+  var ENDPOINT='/_dsh/vision-router/live-models';
+  var MANUAL_MODEL_ID='__vision_router_manual_model__';
+  var MANUAL_MODEL_LABEL='手动输入模型 ID… / Enter model ID…';
+  var fullCatalogDemanded=false;
+  function cleanProviders(snapshot) {
+    return snapshot && snapshot.ok === true && Array.isArray(snapshot.providers) ? snapshot.providers : [];
+  }
+
+  function rpcValue(body) {
+    if (body && typeof body === 'object' && body.result && typeof body.result === 'object') {
+      return body.result.ok === true ? body.result.value : undefined;
+    }
+    return body;
+  }
+
+  function replaceCatalogValue(body, value) {
+    if (body && typeof body === 'object' && body.result && typeof body.result === 'object') {
+      return Object.assign({}, body, { result: Object.assign({}, body.result, { value: value }) });
+    }
+    return value;
+  }
+
+  function activeProviderDirectory(body) {
+    var value = rpcValue(body);
+    var rows = value && Array.isArray(value.providers) ? value.providers : [];
+    return rows.filter(function(entry) {
+      return entry && entry.active === true && typeof entry.provider === 'string' && entry.provider !== '';
+    });
+  }
+
+
+  function mergeCatalog(body, snapshot, providerDirectoryBody) {
+    var value = rpcValue(body);
+    if (!value || typeof value !== 'object') return body;
+    var originalGroups = Array.isArray(value.groups) ? value.groups : [];
+    var groups = originalGroups.map(function(group) {
+      if (!group || typeof group !== 'object') return group;
+      return Object.assign({}, group, { models: Array.isArray(group.models) ? group.models.slice() : [] });
+    });
+    var groupByProvider = new Map();
+    var hasEnumeratedModels = new Set();
+    groups.forEach(function(group) {
+      if (!group || typeof group.id !== 'string' || !group.id) return;
+      groupByProvider.set(group.id, group);
+      if (Array.isArray(group.models) && group.models.length > 0) hasEnumeratedModels.add(group.id);
+    });
+
+    // Live /models discovery remains additive inside an actually active DSH
+    // provider. The provider directory is the ownership fence: discovery may
+    // reveal new model ids for that provider, but it may never recreate a
+    // provider the user removed. When the directory is temporarily unavailable,
+    // an existing llm.models group is sufficient fail-soft evidence of presence.
+    var providerValue = rpcValue(providerDirectoryBody);
+    var directoryKnown = !!providerValue && Array.isArray(providerValue.providers);
+    var activeProviders = activeProviderDirectory(providerDirectoryBody);
+    var activeProviderIds = new Set(activeProviders.map(function(entry){ return entry.provider; }));
+    var liveByProvider = new Map();
+    cleanProviders(snapshot).forEach(function(live) {
+      if (!live || typeof live.provider !== 'string' || !live.provider || !Array.isArray(live.models)) return;
+      liveByProvider.set(live.provider, live);
+    });
+
+    function mergeLiveModels(provider, group) {
+      if (!group) return false;
+      if (directoryKnown && !activeProviderIds.has(provider)) return false;
+      var live = liveByProvider.get(provider);
+      if (!live || !Array.isArray(live.models) || live.models.length === 0) return false;
+      // A stale cache can still fill an otherwise empty, known provider group,
+      // but it cannot expand a non-empty DSH catalog with old endpoint ids.
+      if (live.stale === true && hasEnumeratedModels.has(provider)) return false;
+      var seen = new Set((Array.isArray(group.models) ? group.models : []).map(function(model){ return model && model.id; }).filter(Boolean));
+      var changed = false;
+      live.models.forEach(function(model) {
+        if (!model || typeof model.id !== 'string' || !model.id || seen.has(model.id)) return;
+        seen.add(model.id);
+        changed = true;
+        group.models.push({
+          provider: provider,
+          id: model.id,
+          name: typeof model.name === 'string' && model.name ? model.name : model.id,
+          visionRouterLiveDiscovered: true
+        });
+      });
+      if (group.models.length > 0) hasEnumeratedModels.add(provider);
+      return changed;
+    }
+
+    // Existing DSH groups may receive fresh endpoint-discovered model ids. This
+    // is the automatic-discovery behavior Vision Router historically exposed.
+    groups.forEach(function(group) {
+      if (!group || typeof group.id !== 'string' || !group.id) return;
+      mergeLiveModels(group.id, group);
+    });
+
+    activeProviders.forEach(function(entry) {
+      var provider = entry.provider;
+      var group = groupByProvider.get(provider);
+      if (!group) {
+        group = {
+          id: provider,
+          name: typeof entry.displayName === 'string' && entry.displayName ? entry.displayName : provider,
+          models: [],
+          visionRouterProviderDirectory: true
+        };
+        groupByProvider.set(provider, group);
+        groups.push(group);
+      } else if ((!group.name || group.name === group.id) && typeof entry.displayName === 'string' && entry.displayName) {
+        group.name = entry.displayName;
+      }
+
+      mergeLiveModels(provider, group);
+
+      var seen = new Set((Array.isArray(group.models) ? group.models : []).map(function(model){ return model && model.id; }).filter(Boolean));
+
+      // Provider presence and model enumeration are separate DSH contracts.
+      // Keep an active provider selectable even when both llm.models and live
+      // endpoint discovery cannot enumerate its accepted model ids.
+      if (!hasEnumeratedModels.has(provider) && !seen.has(MANUAL_MODEL_ID)) {
+        group.models.push({
+          provider: provider,
+          id: MANUAL_MODEL_ID,
+          name: MANUAL_MODEL_LABEL,
+          visionRouterManualEntry: true
+        });
+      }
+    });
+
+    return replaceCatalogValue(body, Object.assign({}, value, { groups: groups }));
+  }
+  function createLiveClient() {
+    var listeners = new Set();
+    var snapshot;
+    var inFlight;
+    var inFlightFull = false;
+    var pendingFull = false;
+    var pollTimer;
+    var pollFull = false;
+    var disposed = false;
+    var pollBudget = 30;
+    var refreshAllowed = true;
+    // Endpoint discovery updates refreshing on every queue/poll transition.
+    // Treat those as transport progress, not catalog invalidations. Otherwise
+    // the settings card receives a synthetic llm/adapters-updated event every
+    // ~400ms, clears both model/capability state, and the dropdown visibly
+    // jumps between loading/ready while the user is trying to select a model.
+    // Accumulate real snapshot changes and publish exactly once when the batch
+    // settles with refreshing === false.
+    var pendingEmit = false;
+
+    function emit() {
+      listeners.forEach(function(listener) { try { listener(); } catch (_) {} });
+    }
+
+    function sameSnapshot(left, right) {
+      if (!left || !right) return left === right;
+      // refreshing is deliberately ignored: it is progress state, not model
+      // membership. Version/discoveredAt change only when usable catalog data
+      // changes and therefore are the correct invalidation evidence.
+      if (left.version !== right.version) return false;
+      var a = cleanProviders(left);
+      var b = cleanProviders(right);
+      if (a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i].provider !== b[i].provider || a[i].discoveredAt !== b[i].discoveredAt) return false;
+      }
+      return true;
+    }
+
+    function schedulePoll(full) {
+      if (disposed || pollBudget <= 0 || (full && !refreshAllowed)) return;
+      if (full) pollFull = true;
+      if (pollTimer !== undefined) return;
+      pollBudget -= 1;
+      pollTimer = setTimeout(function() {
+        pollTimer = undefined;
+        var requestFull = pollFull;
+        pollFull = false;
+        void refresh(requestFull, true);
+      }, 400);
+    }
+
+    function resumeDemand() {
+      if (disposed || !fullCatalogDemanded || !refreshAllowed) return;
+      if (pollBudget <= 0) pollBudget = 30;
+      schedulePoll(true);
+    }
+
+    async function refresh(requestRefresh, fromPoll) {
+      if (disposed || typeof fetch !== 'function') return snapshot;
+      var full = requestRefresh !== false && refreshAllowed;
+      if (full && !fromPoll) pollBudget = 30;
+      if (inFlight) {
+        // A passive mount/poll must never swallow a user-triggered refresh.
+        if (full && !inFlightFull) pendingFull = true;
+        return inFlight;
+      }
+      inFlightFull = full;
+      inFlight = (async function() {
+        try {
+          var controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+          var timer = controller ? setTimeout(function(){ controller.abort(); }, 1200) : undefined;
+          var response;
+          try {
+            response = await fetch(ENDPOINT + '?refresh=' + (full ? '1' : '0'), {
+              method: 'GET',
+              headers: { accept: 'application/json' },
+              signal: controller && controller.signal
+            });
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+          if (!response || !response.ok) {
+            if (fullCatalogDemanded) schedulePoll(true);
+            return snapshot;
+          }
+          var next = await response.json();
+          if (!next || next.ok !== true) {
+            if (fullCatalogDemanded) schedulePoll(true);
+            return snapshot;
+          }
+          if (disposed) return snapshot;
+          refreshAllowed = next.refreshAllowed !== false;
+          var changed = !sameSnapshot(snapshot, next);
+          snapshot = next;
+          if (changed) pendingEmit = true;
+          // During a real Host recompose, a new manager may answer before it
+          // has received the earlier settings demand. Reassert only the intent.
+          if (fullCatalogDemanded && refreshAllowed && next.fullDiscoveryRequested === false) {
+            schedulePoll(true);
+          } else if (next.refreshing) {
+            schedulePoll(false);
+          } else {
+            if (!pendingFull && pollTimer === undefined) pollBudget = 0;
+            if (pendingEmit) {
+              pendingEmit = false;
+              emit();
+            }
+          }
+          return snapshot;
+        } catch (_) {
+          if (fullCatalogDemanded) schedulePoll(true);
+          return snapshot;
+        } finally {
+          inFlight = undefined;
+          inFlightFull = false;
+          if (pendingFull) {
+            pendingFull = false;
+            if (!disposed) void refresh(true, true);
+          }
+        }
+      })();
+      return inFlight;
+    }
+
+    return {
+      augment: function(body, providerDirectoryBody) {
+        fullCatalogDemanded = true;
+        void refresh(true);
+        return mergeCatalog(body, snapshot, providerDirectoryBody);
+      },
+      refresh: refresh,
+      resumeDemand: resumeDemand,
+      subscribe: function(listener) {
+        if (typeof listener !== 'function') return function(){};
+        listeners.add(listener);
+        return function(){ listeners.delete(listener); };
+      },
+      dispose: function() {
+        disposed = true;
+        pendingEmit = false;
+        pendingFull = false;
+        if (pollTimer !== undefined) clearTimeout(pollTimer);
+        pollTimer = undefined;
+        listeners.clear();
+      }
+    };
+  }
+
+
+  var live=createLiveClient(),stops=[];
+  function resume(){live.resumeDemand();}
+  try{if(ctx.remote&&typeof ctx.remote.$on==='function'){stops.push(ctx.remote.$on('settings/document-updated',resume));stops.push(ctx.remote.$on('llm/adapters-updated',resume));}}catch(_){}
+  try{if(typeof ctx.on==='function')stops.push(ctx.on('connection/reset',resume));}catch(_){}
+  void live.refresh(false);
+  return {
+    async read(connection){
+      var llm=connection&&connection.api&&connection.api.llm;
+      if(!llm||typeof llm.models!=='function')throw new Error('Host model catalog unavailable');
+      var results=await Promise.all([llm.models({}),typeof llm.providers==='function'?Promise.resolve().then(function(){return llm.providers({});}).catch(function(){return undefined;}):Promise.resolve(undefined)]);
+      return live.augment(results[0],results[1]);
+    },
+    subscribe:live.subscribe,
+    dispose:function(){live.dispose();stops.splice(0).forEach(function(stop){try{if(typeof stop==='function')stop();}catch(_){}});}
+  };
+}
+  function stableIdHash(value) {
+    var text = String(value || '');
+    var hash = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return hash >>> 0;
+  }
+
+  function settingsSectionOrder(slots, id) {
+    // Keep third-party settings in a dedicated high-order band, after DSH's
+    // built-in General / Models / Plugins / Agent Presets rows. The full
+    // stable 32-bit plugin-id hash makes an accidental same-order tie between
+    // independent plugins extremely unlikely. If an already-registered plugin
+    // still occupies that exact value, walk forward deterministically until a
+    // free order is found. DSH currently sorts settings rows by numeric order
+    // only, so this is the strongest conflict avoidance available to a plugin.
+    var order = 1000000 + stableIdHash(id);
+    try {
+      if (!slots || typeof slots.entries !== 'function') return order;
+      var used = new Set();
+      var entries = slots.entries('settings.section');
+      if (entries && typeof entries[Symbol.iterator] === 'function') {
+        Array.from(entries).forEach(function(entry) {
+          var options = entry && entry.options;
+          if (!options || options.id === id || !Number.isFinite(options.order)) return;
+          used.add(options.order);
+        });
+      }
+      while (used.has(order)) order += 1;
+    } catch (_) {}
+    return order;
+  }
+
+
+
 function createSettingsComponent(React, helpers) {
   function zh(){try{return String(document.documentElement.lang||'').toLowerCase().startsWith('zh');}catch(_){return true;}}
   function tx(cn,en){return zh()?cn:en;}
@@ -519,7 +854,7 @@ function createSettingsComponent(React, helpers) {
           var connection=props&&typeof props.getConnection==='function'?props.getConnection():undefined;
           var models=connection&&connection.api&&connection.api.llm&&connection.api.llm.models;
           if(typeof models!=='function'){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:tx('连接服务不可用','Connection service unavailable')});return Promise.resolve();}
-          return Promise.resolve(models.call(connection.api.llm,{})).then(function(body){if(generation!==catalogGen.current)return;var value=typeof helpers.unwrapModelsResult==='function'?helpers.unwrapModelsResult(body):rpcValue(body);var groups=value&&Array.isArray(value.groups)?value.groups:[],failures=value&&Array.isArray(value.failures)?value.failures:[];setCatalog({status:groups.length?'ready':failures.length?'error':'ready',groups:groups,failures:failures,error:groups.length||!failures.length?undefined:tx('模型目录加载失败','Model catalog failed')});},function(error){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});});
+          return Promise.resolve(props.catalogOwner?props.catalogOwner.read(connection):models.call(connection.api.llm,{})).then(function(body){if(generation!==catalogGen.current)return;var value=typeof helpers.unwrapModelsResult==='function'?helpers.unwrapModelsResult(body):rpcValue(body);var groups=value&&Array.isArray(value.groups)?value.groups:[],failures=value&&Array.isArray(value.failures)?value.failures:[];setCatalog({status:groups.length?'ready':failures.length?'error':'ready',groups:groups,failures:failures,error:groups.length||!failures.length?undefined:tx('模型目录加载失败','Model catalog failed')});},function(error){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});});
         }catch(error){if(generation===catalogGen.current)setCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});return Promise.resolve();}
       }
       function loadCapabilities(silent){
@@ -534,6 +869,7 @@ function createSettingsComponent(React, helpers) {
         void loadCatalog();
         void loadCapabilities(false);
         try{
+          if(props&&props.catalogOwner)stops.push(props.catalogOwner.subscribe(refresh));
           if(typeof helpers.subscribeCatalogInvalidations==='function')stops.push(helpers.subscribeCatalogInvalidations(props&&props.remote,refresh));
           else if(props&&props.remote&&typeof props.remote.$on==='function'){
             stops.push(props.remote.$on('llm/adapters-updated',refresh));
@@ -548,7 +884,7 @@ function createSettingsComponent(React, helpers) {
           capsGen.current+=1;
           stops.forEach(function(stop){try{if(typeof stop==='function')stop();}catch(_){}});
         };
-      },[dataCardsOpen,props&&props.getConnection,props&&props.remote,props&&props.subscribeConnectionReset]);
+      },[dataCardsOpen,props&&props.getConnection,props&&props.remote,props&&props.subscribeConnectionReset,props&&props.catalogOwner]);
 
       function refreshOptionalOcr(){
         if(!localPage()||typeof fetch!=='function')return Promise.resolve();
@@ -1540,6 +1876,6 @@ function installSettingsStyles() {
   document.head.appendChild(style)
   return () => style.remove()
 }
-return { createSettingsComponent, patchSettingsCopy, installSettingsStyles }
+return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, settingsSectionOrder }
   },
 })
