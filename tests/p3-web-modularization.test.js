@@ -14,7 +14,7 @@ import {
   VISION_PRODUCT_STATE_PATH,
 } from '../lib/web/diagnostics-panel.js'
 
-test('P3-C web composition preserves the legacy installer order and context identity', () => {
+test('web composition preserves context identity and leaves Settings presentation to the native client', () => {
   const ctx = { marker: 'same-context' }
   const logger = { info() {} }
   const calls = []
@@ -38,16 +38,13 @@ test('P3-C web composition preserves the legacy installer order and context iden
   assert.equal(installVisionWebIntegration(ctx, { installers: overrides, marker: 1 }), ctx)
 
   assert.deepEqual(calls.map(([name]) => name), [
-    'settings-controller',
     'remote-settings',
     'model-presentation',
     'onboarding',
     'model-controls',
-    'routing-section',
-    'benchmark-panel',
     'diagnostics-panel',
   ])
-  assert.equal(calls[1][1], logger)
+  assert.equal(calls[0][1], logger)
   assert.equal(calls.at(-1)[1].marker, 1)
 })
 
