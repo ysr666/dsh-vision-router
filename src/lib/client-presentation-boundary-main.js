@@ -1292,12 +1292,15 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     }
   }
 
-  function decorateVisionRouterPlugin(plugin, React, primitives) {
+  function decorateVisionRouterPlugin(plugin, React, primitives, hasOwnedSettings) {
     if (!plugin || typeof plugin !== 'object' || typeof plugin.apply !== 'function') return plugin;
     if (plugin.apply.__visionRouterModeToggle) return plugin;
     var originalApply = plugin.apply;
     function apply(ctx) {
-      var decoratedCtx = contextWithVisionModeCopy(ctx);
+      // Async package chunks own Settings and onboarding copy. The chat
+      // compatibility carrier must not proxy their locale or settings context.
+      // Keep the legacy copy adapter only for synchronous historical bundles.
+      var decoratedCtx = hasOwnedSettings ? ctx : contextWithVisionModeCopy(ctx);
       var args = Array.prototype.slice.call(arguments);
       args[0] = decoratedCtx;
       var result = originalApply.apply(this, args);
@@ -1343,7 +1346,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               // Preserve official package-local chunk and asset capabilities.
               if (typeof require.async === 'function') scopedRequire.async = require.async.bind(require);
               if (typeof require.asset === 'function') scopedRequire.asset = require.asset.bind(require);
-              return decorateVisionRouterPlugin(factory(scopedRequire), React, primitives);
+              return decorateVisionRouterPlugin(factory(scopedRequire), React, primitives, typeof require.async === 'function');
             }
           });
         }
