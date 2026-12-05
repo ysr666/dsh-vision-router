@@ -278,8 +278,17 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.equal(scroll.sampled,48,'real settings scroll must actually be sampled');
     assert.equal(scroll.blank,0,'settings root must stay mounted and visible during scroll');
     console.log('Product UX scroll samples',JSON.stringify(scroll));
-    // Capture actual Chromium compositor output during real wheel input.
-    // Screenshots from the DOM-only test cannot detect a transient white frame.
+    // The maintainer's camera recording shows the entire Host Settings
+    // overlay disappearing, not a white DVR content rectangle. Capture a
+    // real closed-dialog positive control at the same viewport, then reopen
+    // the same section. A static Host navigation crop is independent of
+    // scrolling content and is compared against both open and closed controls.
+    await dialog.getByRole('button',{name:/^(Close|关闭)$/}).click()
+    await dialog.waitFor({state:'hidden'})
+    await page.waitForTimeout(250)
+    const closedReference=await page.screenshot({path:prefix+'-'+palette+'-settings-closed-control.png',animations:'disabled'})
+    await openVisionSettings()
+    await cleanHome()
     const advanced=root.locator('[data-vr-settings-card="advanced"] button.vr-ia-plugin-card-header');
     const wasOpen=await advanced.getAttribute('aria-expanded')==='true';
     if(!wasOpen)await advanced.click();
@@ -290,7 +299,54 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       return {x:(left+right)/2,y:(top+bottom)/2,left,top,right,bottom,viewportWidth:innerWidth,viewportHeight:innerHeight};
     });
     assert.ok(scrollBox&&scrollBox.right>scrollBox.left&&scrollBox.bottom>scrollBox.top&&scrollBox.viewportWidth>0&&scrollBox.viewportHeight>0,'actual wheel capture needs a visible scrollable Settings viewport');
-    let cdp, frames=[],captureError;
+    const shellBox=await dialog.evaluate(el=>{
+      const box=el.getBoundingClientRect(),nav=el.querySelector('nav'),n=nav?.getBoundingClientRect()
+      // The upper portion of the navigation rail is stationary while options scroll.
+      if(!n||n.width<40||n.height<40)return null
+      const left=Math.max(0,n.left+4),top=Math.max(0,n.top+4),right=Math.min(innerWidth,n.right-4),bottom=Math.min(innerHeight,n.bottom-4,n.top+220)
+      return {left,top,right,bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,panel:{x:box.x,y:box.y,width:box.width,height:box.height}}
+    })
+    assert.ok(shellBox&&shellBox.right>shellBox.left&&shellBox.bottom>shellBox.top,'a visible static Host navigation crop is required')
+    await page.mouse.move(scrollBox.x,scrollBox.y)
+    const openReference=await page.screenshot({path:prefix+'-'+palette+'-settings-open-control.png',animations:'disabled'})
+    async function railPixels(buffer){
+      const f=sharp(buffer),m=await f.metadata()
+      const x=m.width/shellBox.viewportWidth,y=m.height/shellBox.viewportHeight
+      const left=Math.max(0,Math.floor(shellBox.left*x)),top=Math.max(0,Math.floor(shellBox.top*y)),right=Math.min(m.width,Math.ceil(shellBox.right*x)),bottom=Math.min(m.height,Math.ceil(shellBox.bottom*y))
+      return f.extract({left,top,width:right-left,height:bottom-top}).resize(96,128,{fit:'fill'}).toColourspace('srgb').removeAlpha().raw().toBuffer()
+    }
+    const opened=await railPixels(openReference),closed=await railPixels(closedReference)
+    const distance=(a,b)=>{let sum=0;for(let i=0;i<a.length;i++)sum+=Math.abs(a[i]-b[i]);return sum/a.length}
+    const separation=distance(opened,closed)
+    assert.ok(separation>=5,'open/closed Host controls must be visually distinguishable; cannot claim a calibrated flash test: '+separation)
+    const classify=pixels=>{
+      const toOpen=distance(pixels,opened),toClosed=distance(pixels,closed)
+      return {toOpen,toClosed,missing:toClosed<separation*.72&&toOpen>separation*.48&&toClosed<toOpen}
+    }
+    assert.equal(classify(opened).missing,false)
+    assert.equal(classify(closed).missing,true)
+    // Track actual wheel input and Host shell presence alongside compositor
+    // frames. DOM continuity does not establish native display continuity.
+    await page.evaluate(()=>{
+      const panel=document.querySelector('[data-shortcut-modal="settings"]')||document.querySelector('[role="dialog"][aria-modal="true"]')
+      const root=document.querySelector('[data-vr-settings-ia]')
+      const overlay=panel?.parentElement
+      const state={sampled:0,missing:0,changed:0,maskMissing:0,active:true,frame:0}
+      const mask=overlay&&[...overlay.children].find(n=>n!==panel)
+      const tick=()=>{
+        if(!state.active)return
+        const current=document.querySelector('[data-shortcut-modal="settings"]')||document.querySelector('[role="dialog"][aria-modal="true"]')
+        const visible=el=>!!el&&el.isConnected&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&getComputedStyle(el).display!=='none'&&Number(getComputedStyle(el).opacity)>.01
+        state.sampled++
+        if(!visible(panel)||!visible(overlay))state.missing++
+        if(current!==panel||document.querySelector('[data-vr-settings-ia]')!==root)state.changed++
+        if(mask&&!visible(mask))state.maskMissing++
+        state.frame=requestAnimationFrame(tick)
+      }
+      window.__dvrWheelShellProbe=state
+      state.frame=requestAnimationFrame(tick)
+    })
+    let cdp, frames=[],captureError,shellDom;
     try{
       cdp=await page.context().newCDPSession(page);
       cdp.on('Page.screencastFrame',event=>{
@@ -299,23 +355,25 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       });
       await cdp.send('Page.startScreencast',{format:'jpeg',quality:80,everyNthFrame:1,maxWidth:1280,maxHeight:900});
       await page.mouse.move(scrollBox.x,scrollBox.y);
-      for(let i=0;i<16;i++){await page.mouse.wheel(0,i<8?360:-360);await page.waitForTimeout(75);}
+      for(let i=0;i<40;i++){await page.mouse.wheel(0,Math.floor(i/5)%2===0?440:-440);await page.waitForTimeout(35);}
       await page.waitForTimeout(180);
       await cdp.send('Page.stopScreencast');
     }catch(error){captureError=String(error);}
-    finally{if(cdp)await cdp.detach().catch(()=>{});}
+    finally{if(cdp)await cdp.detach().catch(()=>{});shellDom=await page.evaluate(()=>{const s=window.__dvrWheelShellProbe;if(!s)return null;s.active=false;cancelAnimationFrame(s.frame);delete window.__dvrWheelShellProbe;return {sampled:s.sampled,missing:s.missing,changed:s.changed,maskMissing:s.maskMissing}}).catch(()=>null);}
     // Keep failure evidence even if geometry or pixel analysis subsequently fails.
     for(let i=0;i<frames.length;i++)await writeFile(prefix+'-'+palette+'-scroll-frame-'+String(i).padStart(3,'0')+'.jpg',Buffer.from(frames[i].data,'base64'));
     const manifestPath=prefix+'-'+palette+'-scroll-frames.json';
-    const manifest={count:frames.length,captureError,scrollBox,timestamps:frames.map(x=>x.timestamp)};
+    const manifest={count:frames.length,captureError,scrollBox,shellBox,shellDom,closedControlSeparation:separation,timestamps:frames.map(x=>x.timestamp)};
     await writeFile(manifestPath,JSON.stringify(manifest,null,2));
     assert.equal(captureError,undefined,'Chromium compositor screencast must complete');
     assert.ok(frames.length>=8,'real wheel scrolling must yield at least eight compositor frames');
     // Electron/CDP pages may have no Playwright viewport override. CSS viewport
     // geometry is available from the real renderer. Crop the scrolling surface,
     // not the outer dialog (its persistent navigation can mask a white content pane).
-    const blankFrames=[];
+    const blankFrames=[],missingShellFrames=[];
     for(let i=0;i<frames.length;i++){
+      const shell=classify(await railPixels(Buffer.from(frames[i].data,'base64')))
+      if(shell.missing)missingShellFrames.push({index:i,...shell})
       const frame=sharp(Buffer.from(frames[i].data,'base64'));
       const meta=await frame.metadata();
       const scaleX=meta.width/scrollBox.viewportWidth,scaleY=meta.height/scrollBox.viewportHeight;
@@ -328,7 +386,10 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const mean=sum/count,variance=Math.max(0,sum2/count-mean*mean),whiteRatio=white/count;
       if(mean>=248&&variance<=20&&whiteRatio>=.99)blankFrames.push({index:i,mean:Number(mean.toFixed(2)),variance:Number(variance.toFixed(2)),whiteRatio:Number(whiteRatio.toFixed(3))});
     }
-    await writeFile(manifestPath,JSON.stringify({...manifest,blankFrames},null,2));
+    await writeFile(manifestPath,JSON.stringify({...manifest,blankFrames,missingShellFrames},null,2));
+    assert.ok(shellDom&&shellDom.sampled>=8,'Host shell must be sampled during actual wheel input')
+    assert.equal(shellDom.missing+shellDom.changed+shellDom.maskMissing,0,'Host Settings shell, mask and DVR root must remain present during wheel input')
+    assert.deepEqual(missingShellFrames,[],'compositor must not reveal the underlying chat by dropping the Settings shell');
     assert.deepEqual(blankFrames,[],'settings surface must not collapse into a blank white compositor frame');
     console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
     if(!wasOpen)await advanced.click();
