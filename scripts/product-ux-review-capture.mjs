@@ -393,6 +393,65 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.deepEqual(blankFrames,[],'settings surface must not collapse into a blank white compositor frame');
     console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
     if(!wasOpen)await advanced.click();
+    // A native-only control in the identical macOS renderer, profile, palette
+    // and Settings shell. This is diagnostic, not a substitute for physical
+    // display evidence on the maintainer's machine.
+    if(process.platform==='darwin'){
+      const nativeManifest={palette,qualified:false,section:null,count:0,missingShellFrames:[]}
+      let nativeCdp
+      try{
+        let nativeBox
+        for(const section of [/^(Models|模型)$/, /^(General|通用(?:设置)?)$/]){
+          const entry=dialog.locator('nav').getByRole('button',{name:section})
+          if(await entry.count()!==1)continue
+          await entry.click()
+          await root.waitFor({state:'hidden'})
+          nativeBox=await dialog.evaluate(el=>{
+            const nodes=[...el.querySelectorAll('*')].filter(n=>!n.closest('nav')&&n.clientWidth>100&&n.clientHeight>100&&n.scrollHeight>n.clientHeight+8&&/auto|scroll/.test(getComputedStyle(n).overflowY))
+            const n=nodes.find(n=>getComputedStyle(n).gridArea==='options')||nodes.sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0]
+            if(!n)return null
+            const r=n.getBoundingClientRect(),left=Math.max(0,r.left),right=Math.min(innerWidth,r.right),top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom)
+            if(right<=left||bottom<=top)return null
+            return {x:(left+right)/2,y:(top+bottom)/2,range:n.scrollHeight-n.clientHeight}
+          })
+          if(nativeBox){nativeManifest.section=String(section);break}
+        }
+        if(nativeBox){
+          await page.mouse.move(nativeBox.x,nativeBox.y)
+          const nativeOpen=await railPixels(await page.screenshot({path:prefix+'-'+palette+'-native-open-control.png',animations:'disabled'}))
+          const nativeSeparation=distance(nativeOpen,closed)
+          nativeManifest.separation=nativeSeparation
+          nativeManifest.scrollRange=nativeBox.range
+          if(nativeSeparation>=5){
+            const nativeFrames=[]
+            nativeCdp=await page.context().newCDPSession(page)
+            nativeCdp.on('Page.screencastFrame',event=>{
+              if(nativeFrames.length<120)nativeFrames.push(event.data)
+              void nativeCdp.send('Page.screencastFrameAck',{sessionId:event.sessionId}).catch(()=>{})
+            })
+            await nativeCdp.send('Page.startScreencast',{format:'jpeg',quality:80,everyNthFrame:1,maxWidth:1280,maxHeight:900})
+            for(let i=0;i<40;i++){await page.mouse.wheel(0,Math.floor(i/5)%2===0?440:-440);await page.waitForTimeout(35)}
+            await page.waitForTimeout(180)
+            await nativeCdp.send('Page.stopScreencast')
+            nativeManifest.count=nativeFrames.length
+            for(let i=0;i<nativeFrames.length;i++){
+              const buffer=Buffer.from(nativeFrames[i],'base64')
+              const pixels=await railPixels(buffer),toOpen=distance(pixels,nativeOpen),toClosed=distance(pixels,closed)
+              if(toClosed<nativeSeparation*.72&&toOpen>nativeSeparation*.48&&toClosed<toOpen)nativeManifest.missingShellFrames.push({index:i,toOpen,toClosed})
+              await writeFile(prefix+'-'+palette+'-native-scroll-'+String(i).padStart(3,'0')+'.jpg',buffer)
+            }
+            nativeManifest.qualified=nativeFrames.length>=8
+            if(!nativeManifest.qualified)nativeManifest.reason='insufficient compositor frames'
+          }else nativeManifest.reason='native open/closed rail references not distinguishable'
+        }else nativeManifest.reason='no scrollable native section in disposable fixture'
+      }catch(error){nativeManifest.reason=String(error)}
+      finally{
+        if(nativeCdp)await nativeCdp.detach().catch(()=>{})
+        await writeFile(prefix+'-'+palette+'-native-scroll-control.json',JSON.stringify(nativeManifest,null,2))
+        console.log('Native Host scroll control',JSON.stringify(nativeManifest))
+        await openVisionSettings()
+      }
+    }
     await cleanHome();
     observed.push(await root.evaluate(el=>getComputedStyle(el).color))
     const existing=general.locator('.vr-ia-model-edit').first()
