@@ -1,9 +1,9 @@
-import { installClientPresentationBoundary } from '../client-presentation-boundary.js'
+import { installClientHostCompatibility } from '../client-host-compat-prelude.js'
 import { installVisionModelVisibilityBoundary } from '../vision-model-visibility-boundary.js'
 import { installWrapperScopeClientPrelude } from '../wrapper-scope-client-prelude.js'
 
 export function installVisionModelPickerPresentation(ctx) {
-  installClientPresentationBoundary(ctx)
+  installClientHostCompatibility(ctx)
   return ctx
 }
 
