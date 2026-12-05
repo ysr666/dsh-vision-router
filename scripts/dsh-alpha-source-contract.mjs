@@ -219,8 +219,13 @@ const [
   readFile(path.join(dshRoot, 'packages/client/connection/src/rpc.ts'), 'utf8'),
   readFile(path.join(dshRoot, 'packages/core/session/src/index.ts'), 'utf8'),
 ])
-assert.match(sessionControllerSource, /@Remote\(['"]modelCatalog['"]\)/)
-assert.match(sessionControllerSource, /modelCatalog\(\): Promise<ModelCatalog>/)
+if (/@Remote\(['"]modelCatalog['"]\)/.test(sessionControllerSource)) {
+  assert.match(sessionControllerSource, /modelCatalog\(\): Promise<ModelCatalog>/)
+} else {
+  const modelsControllerSource = await readFile(path.join(dshRoot, 'packages/api/settings-controller/src/models.ts'), 'utf8')
+  assert.match(modelsControllerSource, /namespace:\s*['"]models['"]/)
+  assert.match(modelsControllerSource, /@Remote\s+catalog\(\): Promise<ModelCatalog>/)
+}
 assert.match(remoteEventsSource, /['"]credentials\/reference-updated['"]/)
 assert.match(connectionRpcSource, /requestRejection\(request: ConnectionTrustRequest\): ConnectionRequestRejection/)
 
@@ -234,8 +239,13 @@ assert.match(
   /['"]session\/event['"]\(this: Scoped<Session>, session: Session, event: SessionEvent\): void/,
   'supported Hosts must expose the post-commit session/event(session, event) seam',
 )
-const sessionLogCommitAt = sessionCoreSource.search(/this\.log\.push\(event(?: as SessionEvent)?\)/)
-const sessionObserverPublishAt = sessionCoreSource.indexOf(
+const sessionStorePath = path.join(dshRoot, 'packages/core/session-store/src/index.ts')
+const splitSessionStore = existsSync(sessionStorePath)
+const sessionImplementationSource = splitSessionStore
+  ? await readFile(sessionStorePath, 'utf8')
+  : sessionCoreSource
+const sessionLogCommitAt = sessionImplementationSource.search(/this\.log\.push\(event(?: as SessionEvent)?\)/)
+const sessionObserverPublishAt = sessionImplementationSource.indexOf(
   "invokeContainedSessionObservers(entry.emitCtx, 'session/event'",
 )
 assert.ok(sessionLogCommitAt >= 0, 'supported Hosts must commit Session events before publication')
@@ -243,6 +253,13 @@ assert.ok(
   sessionObserverPublishAt > sessionLogCommitAt,
   'session/event observers must run after the exact event is committed to the Session log',
 )
+
+if (splitSessionStore) {
+  // Split Hosts publish both single events and batches only after the
+  // SessionData commit, not merely the in-memory log push.
+  assert.match(sessionImplementationSource, /this\.log\.push\(event\)\s+this\.data\.append\(\[event\]\)\s+if \(entry !== undefined && callbacks !== undefined\) \{\s+invokeContainedSessionObservers\(entry\.emitCtx, 'session\/event'/)
+  assert.match(sessionImplementationSource, /for \(const event of events\) this\.log\.push\(event\)\s+this\.data\.append\(events\)\s+acceptSurface\(\)\s+if \(entry !== undefined\) \{\s+for \(const \{ event, args, callbacks \} of publications\) \{\s+this\.batchPublication = event\s+invokeContainedSessionObservers\(entry\.emitCtx, 'session\/event'/)
+}
 
 // 7. Do not stop at proving DVR's source selector returns the intended shape.
 // Feed an actual DVR-authored durable row into the exact upstream V4 admission
