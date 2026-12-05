@@ -4,8 +4,6 @@ import {
   installVisionModelPickerPresentation,
 } from './model-picker.js'
 import { installVisionOnboarding } from './onboarding.js'
-import { installVisionRoutingSection } from './routing-section.js'
-import { installVisionBenchmarkPanel } from './benchmark-panel.js'
 import { installVisionDiagnosticsPanel } from './diagnostics-panel.js'
 
 const DEFAULT_INSTALLERS = Object.freeze({
@@ -13,8 +11,6 @@ const DEFAULT_INSTALLERS = Object.freeze({
   modelPresentation: installVisionModelPickerPresentation,
   onboarding: installVisionOnboarding,
   modelControls: installVisionModelPickerControls,
-  routingSection: installVisionRoutingSection,
-  benchmarkPanel: installVisionBenchmarkPanel,
   diagnosticsPanel: installVisionDiagnosticsPanel,
 })
 
@@ -44,8 +40,6 @@ export function installVisionWebIntegration(ctx, options = {}) {
   installers.modelPresentation(ctx)
   installers.onboarding(ctx)
   installers.modelControls(ctx)
-  installers.routingSection(ctx)
-  installers.benchmarkPanel(ctx)
   installers.diagnosticsPanel(ctx, options)
   return ctx
 }
