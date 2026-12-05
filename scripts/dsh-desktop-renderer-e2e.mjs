@@ -1208,7 +1208,6 @@ try {
     throw new Error('Desktop boot is missing its supported settings transport')
   }
   for (const retired of [
-    'data-vision-router-presentation-boundary',
     'data-vision-router-settings-factory-lifecycle',
     'data-vision-router-settings-ia',
     'data-vision-router-v2-settings-ia',
