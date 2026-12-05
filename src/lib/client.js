@@ -4710,18 +4710,18 @@ openLogFolder,
     function apply(ctx) {
       let scope
       try { scope = ctx.settingsScope.bind({ namespace: 'vision-router' }) } catch {}
-      if (legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
+      if (typeof require.async !== 'function' && legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
         return applyCore(ctx, scope, legacyGallery)
       let live = true, native
       ctx.effect(() => () => { live = false; return native?.dispose() }, 'vision-router: activation owner')
-      return require.async('./client.activation.js').then(({ createNativeClientActivation, createClientImagePresentation, createNativePresentation }) => {
+      return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule]) => {
         if (!live) return
         const mount = (context, localScope) => {
-          if (legacyGallery) return applyCore(context, localScope, legacyGallery)
+          if (legacyGallery) return applyCore(context, localScope, legacyGallery, undefined, settingsModule)
           let primitives
           try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
           const presentation = createNativePresentation(context, React, primitives)
-          applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus)
+          applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus, settingsModule)
           presentation.install()
         }
         if (typeof scope?.__visionRouterWritePlan === 'function') return mount(ctx, scope)
@@ -4737,7 +4737,7 @@ openLogFolder,
       })
     }
 
-    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus) {
+    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus, settingsModule) {
       const presentedImageResources = createPresentedImageResourceCache()
       const loadPresentedImage = (sessionId, attachment, ownerToken) => {
         const key = presentedImageResourceKey(sessionId, attachment)
@@ -4755,7 +4755,7 @@ openLogFolder,
         }, ownerToken)
       }
       // Keep card copy in sync with the app locale.
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'vision-router: card locale')
+      ctx.effect(() => ctx.locale.register(NS, settingsModule ? settingsModule.patchSettingsCopy(NS, { zh, en }) : { zh, en }), 'vision-router: card locale')
       const t = ctx.locale.bind(NS)
       const VisionPresentCard = (props) => {
         const { block, sessionId, phase } = props
@@ -4865,6 +4865,7 @@ openLogFolder,
         }
       }, 'vision-router: remote settings scope')
       ctx.effect(installStyles, 'vision-router: card styles')
+      if (settingsModule) ctx.effect(settingsModule.installSettingsStyles, 'vision-router: owned Settings styles')
       ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
       ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
       const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
@@ -4880,7 +4881,7 @@ openLogFolder,
           height: size,
           style: { display: 'block', width: size, height: size },
         })
-      const VisionRouterSettingsSection = (sectionProps) =>
+      const VisionRouterSettingsSection = settingsModule ? settingsModule.createSettingsComponent(React, exports) : (sectionProps) =>
         React.createElement(
           'ul',
           { style: { listStyle: 'none', margin: 0, padding: 0 } },
