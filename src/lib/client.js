@@ -4717,7 +4717,6 @@ openLogFolder,
       return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule]) => {
         if (!live) return
         const mount = (context, localScope) => {
-          if (legacyGallery) return applyCore(context, localScope, legacyGallery, undefined, settingsModule)
           let primitives
           try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
           const presentation = createNativePresentation(context, React, primitives)
