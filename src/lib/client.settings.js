@@ -969,10 +969,11 @@ function createSettingsComponent(React, helpers) {
       var baseGroups=React.useMemo(function(){var raw=arr(catalog.groups),filtered;if(typeof helpers.filterVisionBackendGroups==='function'){try{filtered=helpers.filterVisionBackendGroups(raw,caps.capabilities);}catch(_){filtered=undefined;}}if(!Array.isArray(filtered)){filtered=raw.map(function(group){if(!group||typeof group.id!=='string')return undefined;var models=arr(group.models).filter(function(model){if(!model||typeof model.id!=='string'||!model.id)return false;var cap=caps.capabilities&&caps.capabilities[group.id]?caps.capabilities[group.id][model.id]:undefined;return !(cap&&cap.attemptable===false);});return Object.assign({},group,{models:models});}).filter(function(group){return group&&group.models.length;});}var wrapper=wrapperRoute,chain=chainRoute;return filtered.filter(function(group){return group&&group.id!=='vision-http'&&group.id!==wrapper&&group.id!==chain&&group.id!=='deepseek-official-native'&&!String(group.id).endsWith('-vision');});},[catalog.groups,caps.capabilities,wrapperRoute,chainRoute]);
       var groups=baseGroups,groupById=React.useMemo(function(){return new Map(groups.map(function(group){return [group.id,group];}));},[groups]);
       var searchIndex=React.useMemo(function(){
+        if(!cardsOpen.picker)return [];
         var entries=[];
         groups.forEach(function(group){arr(group.models).forEach(function(model){if(!model||!model.id)return;var label=model.name&&model.name!==model.id?model.name+' ('+model.id+')':model.id;entries.push({provider:group.id,model:model.id,label:label,group:group.name||group.id,hay:(group.id+' '+(group.name||'')+' '+model.id+' '+label).toLowerCase()});});});
         return entries;
-      },[groups]);
+      },[groups,!!cardsOpen.picker]);
       if(!snapshot||snapshot.status!=='ready'){
         var loading=!snapshot||snapshot.status==='loading';
         var localFailure=snapshot&&snapshot.mode==='host';
