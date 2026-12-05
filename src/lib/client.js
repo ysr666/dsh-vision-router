@@ -4882,7 +4882,8 @@ openLogFolder,
           height: size,
           style: { display: 'block', width: size, height: size },
         })
-      const VisionRouterSettingsSection = settingsModule ? settingsModule.createSettingsComponent(React, exports) : (sectionProps) =>
+      const OwnedSettings = settingsModule?.createSettingsComponent(React, exports)
+      const VisionRouterSettingsSection = OwnedSettings ? (typeof React.memo === 'function' ? React.memo(OwnedSettings) : OwnedSettings) : (sectionProps) =>
         React.createElement(
           'ul',
           { style: { listStyle: 'none', margin: 0, padding: 0 } },
