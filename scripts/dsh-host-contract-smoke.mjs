@@ -128,10 +128,22 @@ if (expectCurrent) {
 
   const sessionEntry = requireFromHost.resolve('@deepseek-ai/dsh-session')
   const sessionApi = await import(pathToFileURL(sessionEntry).href)
-  assert.equal(typeof sessionApi.Session?.create, 'function', 'current DSH Session.create() must be exported')
   assert.equal(typeof plugin.sessionSurfaceReplacementIntent, 'function', 'plugin must expose its Session surface contract adapter')
   assert.equal(typeof llm.createUserMessage, 'function', 'current DSH createUserMessage() must be exported')
-  const surfaceSession = sessionApi.Session.create(sessionApi.SessionId('vision-router-surface-contract'))
+  const surfaceId = sessionApi.SessionId('vision-router-surface-contract')
+  let surfaceSession
+  if (typeof sessionApi.Session?.create === 'function') {
+    surfaceSession = sessionApi.Session.create(surfaceId)
+  } else {
+    // The split Session package is definitions-only. Construct from actual
+    // Host SessionData; do not recreate the old Session constructor in DVR.
+    const storeApi = await import(pathToFileURL(requireFromHost.resolve('@deepseek-ai/dsh-session-store')).href)
+    const dataApi = await import(pathToFileURL(requireFromHost.resolve('@deepseek-ai/dsh-session-data')).href)
+    assert.equal(typeof storeApi.Session?.fromData, 'function')
+    const log = sessionApi.checkSessionLog(surfaceId, sessionApi.buildSessionHeader(surfaceId), undefined, undefined, 'snapshot')
+    const data = new dataApi.ArraySessionData(log)
+    surfaceSession = storeApi.Session.fromData(data, { mode: 'create' })
+  }
   const firstSurface = surfaceSession.append(
     'user/message',
     llm.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'before' }] }),

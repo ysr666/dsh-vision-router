@@ -64,6 +64,11 @@ jobs:
           const hostDir = path.join(process.env.RUNNER_TEMP, `dvr-alpha-${v}-${process.versions.node}`)
           fs.rmSync(hostDir, { recursive: true, force: true })
           fs.mkdirSync(hostDir, { recursive: true })
+          const sessionStore = '@deepseek-ai/dsh-session-store'
+          const storeProbe = spawnSync('npm', ['view', `${sessionStore}@${v}`, 'version'], { encoding: 'utf8' })
+          const splitSessionPackages = storeProbe.status === 0 && storeProbe.stdout.trim() === v
+            ? { [sessionStore]: v, '@deepseek-ai/dsh-session-data': v, '@deepseek-ai/dsh-session-data-persisted': v }
+            : {}
           fs.writeFileSync(path.join(hostDir, 'package.json'), JSON.stringify({
             private: true,
             type: 'module',
@@ -81,6 +86,7 @@ jobs:
               '@deepseek-ai/dsh-tools': v,
               '@deepseek-ai/dsh-tool-executor-native': v,
               '@deepseek-ai/dsh-session': v,
+              ...splitSessionPackages,
               '@deepseek-ai/dsh-session-projection': v,
               '@deepseek-ai/dsh-session-persistence-jsonl': v,
               '@deepseek-ai/dsh-agent': v,

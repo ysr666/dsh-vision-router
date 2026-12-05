@@ -102,6 +102,14 @@ jobs:
             echo 'DSH_NATIVE_EXECUTOR_PUBLISHED=false' >> "$GITHUB_ENV"
             echo "No native executor published for ${DSH_VERSION}; a Host requiring one must fail the contract smoke."
           fi
+          # Session definitions and the Store are separate in new Hosts.
+          session_store='@deepseek-ai/dsh-session-store'
+          store_version="$(npm view "${session_store}@${DSH_VERSION}" version 2>/dev/null || true)"
+          if [[ "$store_version" == "$DSH_VERSION" ]]; then
+            echo 'DSH_SPLIT_SESSION_PUBLISHED=true' >> "$GITHUB_ENV"
+          else
+            echo 'DSH_SPLIT_SESSION_PUBLISHED=false' >> "$GITHUB_ENV"
+          fi
       - run: pnpm install --frozen-lockfile
       - name: Pack plugin
         run: |
@@ -132,6 +140,9 @@ jobs:
               '@deepseek-ai/dsh-llm-deepseek': v,
               '@deepseek-ai/dsh-anonymous-user-id': v,
               '@deepseek-ai/dsh-session': v,
+              ...(process.env.DSH_SPLIT_SESSION_PUBLISHED === 'true'
+                ? { '@deepseek-ai/dsh-session-store': v, '@deepseek-ai/dsh-session-data': v }
+                : {}),
               '@deepseek-ai/dsh-settings': v,
               '@deepseek-ai/dsh-tools': v,
               '@deepseek-ai/dsh-system-prompt': v,

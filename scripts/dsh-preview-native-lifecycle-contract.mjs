@@ -72,7 +72,14 @@ const { Context } = await import(pathToFileURL(llmRequire.resolve('@deepseek-ai/
 
 const LlmRuntime = llmModule.default
 const { LlmAdapter, createUserMessage } = llmModule
-const SessionStore = sessionModule.default
+const splitSessionStore = typeof sessionModule.default !== 'function'
+  && typeof sessionModule.apply !== 'function'
+const SessionStore = splitSessionStore
+  ? (await importResolved('@deepseek-ai/dsh-session-store')).default
+  : sessionModule.default ?? sessionModule
+const SessionDataProvider = splitSessionStore
+  ? (await importResolved('@deepseek-ai/dsh-session-data-persisted')).default
+  : undefined
 const { SessionId } = sessionModule
 const SessionProjectionRegistry = sessionProjectionModule.default
 const LocalAttachmentStore = attachmentModule.default
@@ -193,6 +200,7 @@ async function mount(label) {
   // Persistence must outlive AgentLoop teardown so owned write handles can
   // drain before the backend closes.
   await ctx.plugin(JsonlSessionPersistence, { root: sessionsRoot })
+  if (SessionDataProvider) await ctx.plugin(SessionDataProvider)
   await ctx.plugin(AgentLoop, { agents: [] })
 
   const adapter = new NativePreviewAdapter(label)
@@ -257,12 +265,24 @@ if (phase === 'before') {
     assert.ok(offloadedImageIds(projected).includes(String(ref.attachmentId)))
     assert.equal(retainedImageIds(projected).includes(String(ref.attachmentId)), false)
 
-    const forked = ctx.sessions.fork(
-      handle.agent.session,
-      undefined,
-      SessionId('dvr-preview-native-lifecycle-fork'),
-    )
-    const forkProjected = forked.deriveMessages()
+    const forkId = SessionId('dvr-preview-native-lifecycle-fork')
+    let forkData
+    let forkProjected
+    try {
+      if (splitSessionStore) {
+        await ctx.sessions.flush(handle.agent.session)
+        forkData = await handle.agent.session.readonlyView().fork(forkId, {
+          at: handle.agent.session.seq - 1,
+        })
+        const forked = ctx.sessions.prepare(forkData, { mode: 'create' })
+        forkProjected = forked.deriveMessages()
+      } else {
+        const forked = ctx.sessions.fork(handle.agent.session, undefined, forkId)
+        forkProjected = forked.deriveMessages()
+      }
+    } finally {
+      if (forkData) await forkData.close()
+    }
     assert.ok(
       offloadedImageIds(forkProjected).includes(String(ref.attachmentId)),
       'fork must inherit the Host-owned image/offload projection',
