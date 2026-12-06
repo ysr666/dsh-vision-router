@@ -1990,6 +1990,18 @@ function installSettingsStyles() {
   document.head.appendChild(style)
   return () => style.remove()
 }
-return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, settingsSectionOrder }
+function onboardingKeyboard(getDialog,getTitle,escape){
+    var previous=document.activeElement;
+    return {handler:function(event){
+      var dialog=getDialog(),title=getTitle();
+      if(!dialog||!dialog.isConnected)return;
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();escape();return;}
+      if(event.key!=='Tab')return;
+      var controls=Array.from(dialog.querySelectorAll('button:not(:disabled)')).filter(function(el){return el.getClientRects().length>0;}),first=controls[0],last=controls[controls.length-1],active=document.activeElement;
+      if(!first){event.preventDefault();title.focus();return;}
+      if(!dialog.contains(active)||(event.shiftKey&&(active===first||active===title))||(!event.shiftKey&&active===last)){event.preventDefault();(event.shiftKey?last:first).focus();}
+    },restore:function(){if(previous&&previous.isConnected&&typeof previous.focus==='function'){try{previous.focus({preventScroll:true});}catch(_){}}}};
+  }
+  return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }
   },
 })
