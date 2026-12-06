@@ -1647,8 +1647,7 @@ test('guide menu identifies the accessible Settings label without shortcut or de
   const settings=makeRow('Settings','⌘,')
   const menu={querySelectorAll:()=>[unrelated,settings]}
   const document={querySelectorAll:()=>[menu]}
-  const find=new Function('document','guideAccountSettingsLauncher','guideElementUsable',source.slice(begin,end)+';return guideSettingsMenuItem')
-    (document,()=>({getAttribute:()=> 'true'}),Boolean)
+  const find=vm.runInNewContext(source.slice(begin,end)+';guideSettingsMenuItem',{document,guideAccountSettingsLauncher:()=>({getAttribute:()=> 'true'}),guideElementUsable:Boolean})
   assert.equal(find(),settings)
   menu.querySelectorAll=()=>[unrelated]
   assert.equal(find(),undefined)
@@ -1661,7 +1660,7 @@ test('guide menu identifies the accessible Settings label without shortcut or de
 test('guide copy reflects the actual action and verified session toggle state',()=>{
   const source=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
   const start=source.indexOf('    function guidePromptText('),end=source.indexOf('    function buildGuidePrompt(',start)
-  const copy=new Function(source.slice(start,end)+';return guidePromptText')()
+  const copy=vm.runInNewContext(source.slice(start,end)+';guidePromptText',{})
   const target=(attrs={},disabled=false)=>({disabled,getAttribute:key=>attrs[key]??null})
   const tr=key=>key
   assert.equal(copy(tr,'step2','launcher',target({'aria-haspopup':'menu'})).action,'guideOpenMenu')

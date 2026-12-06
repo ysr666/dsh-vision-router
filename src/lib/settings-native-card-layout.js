@@ -60,7 +60,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
           var restore=function(){
             try{
               var candidates=Array.prototype.slice.call(document.querySelectorAll('[data-vr-home-add-dsh]'));
-              var target=candidates.find(function(node){return node.isConnected&&!node.disabled&&node.getClientRects().length>0;});
+              var target=previous&&previous.isConnected&&!previous.disabled&&previous.getClientRects().length>0?previous:candidates.find(function(node){return node.isConnected&&!node.disabled&&node.getClientRects().length>0;});
               if(!target){
                 var summary=document.querySelector('[data-vr-home-add-model]');
                 target=summary&&summary.isConnected&&summary.getClientRects().length>0?summary:previous;
@@ -72,7 +72,6 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
           else setTimeout(restore,0);
         };
       },[cardsOpen.picker]);
-      React.useEffect(function(){if(typeof document==='undefined'||!cardsOpen.general||!Number.isInteger(cardsOpen.editIndex))return;var row=document.querySelector('#vr-vision-backend-chain [data-vr-edit-row="'+cardsOpen.editIndex+'"]');if(!row)return;try{row.scrollIntoView({block:'nearest'});var input=row.querySelector('select:not(:disabled),input:not(:disabled)');if(input)input.focus({preventScroll:true});}catch(_){}},[cardsOpen.general,cardsOpen.editIndex,cardsOpen.editNonce]);
       React.useEffect(function(){
         var active=false,eventName='dsh-vision-router:vision-settings-guide';
         function syncGuide(){
@@ -232,7 +231,7 @@ export function transformSettingsIaToNativeCards(source = SETTINGS_IA_CLIENT_PRE
         ['advanced',tx('高级设置','Advanced settings'),tx('性能、模型范围、网络与兼容设置','Performance, model scope, network, and compatibility')],
         ['diagnostics',tx('诊断','Diagnostics'),tx('连接、模型目录、日志和版本检查','Connection, model catalog, logs, and updates')]
       ];
-      function homeActions(){return {edit:function(index){setCardsOpen(function(previous){return Object.assign({},previous,{general:true,localModels:false,editIndex:index,editNonce:(previous.editNonce||0)+1});});},local:function(key){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:true,localKey:key});});},closeLocal:function(){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:false,localKey:undefined});});},pick:function(index){pickerRestoreFocus.current=true;setCardsOpen(function(previous){return Object.assign({},previous,{picker:true,pickerIndex:index});});},closePicker:function(restore){pickerRestoreFocus.current=restore!==false;setCardsOpen(function(previous){return Object.assign({},previous,{picker:false,pickerIndex:undefined});});},pickerOpen:cardsOpen.picker===true,pickerIndex:cardsOpen.pickerIndex,localOpen:cardsOpen.localModels===true,localKey:cardsOpen.localKey,editIndex:cardsOpen.editIndex};}
+      function homeActions(){return {local:function(key){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:true,localKey:key});});},closeLocal:function(){setCardsOpen(function(previous){return Object.assign({},previous,{localModels:false,localKey:undefined});});},pick:function(index){pickerRestoreFocus.current=true;setCardsOpen(function(previous){return Object.assign({},previous,{picker:true,pickerIndex:index});});},closePicker:function(restore){pickerRestoreFocus.current=restore!==false;setCardsOpen(function(previous){return Object.assign({},previous,{picker:false,pickerIndex:undefined});});},pickerOpen:cardsOpen.picker===true,pickerIndex:cardsOpen.pickerIndex,localOpen:cardsOpen.localModels===true,localKey:cardsOpen.localKey};}
       function pageContent(id,opened){return id==='strategy'?strategyPage():id==='local'?localPageContent(false):id==='advanced'?advancedPage():id==='diagnostics'?diagnosticsPage():generalPage(!opened,homeActions());}
       function toggleCard(id){setCardsOpen(function(previous){var next=Object.assign({},previous);if(next[id]===true)delete next[id];else next[id]=true;return next;});}
       function chevron(opened){return h('svg',{className:'vr-ia-chevron'+(opened?' vr-ia-chevron-open':''),width:14,height:14,viewBox:'0 0 14 14',fill:'none','aria-hidden':'true'},h('path',{d:'M11.8486 5.5L11.4238 5.92383L8.69727 8.65137C8.44157 8.90706 8.21562 9.13382 8.01172 9.29785C7.79912 9.46883 7.55595 9.61756 7.25 9.66602C7.08435 9.69222 6.91565 9.69222 6.75 9.66602C6.44405 9.61756 6.20088 9.46883 5.98828 9.29785C5.78438 9.13382 5.55843 8.90706 5.30273 8.65137L2.57617 5.92383L2.15137 5.5L3 4.65137L3.42383 5.07617L6.15137 7.80273C6.42595 8.07732 6.59876 8.24849 6.74023 8.3623C6.87291 8.46904 6.92272 8.47813 6.9375 8.48047C6.97895 8.48703 7.02105 8.48703 7.0625 8.48047C7.07728 8.47813 7.12709 8.46904 7.25977 8.3623C7.40124 8.24849 7.57405 8.07732 7.84863 7.80273L10.5762 5.07617L11 4.65137L11.8486 5.5Z',fill:'currentColor'}));}
@@ -699,6 +698,11 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root [data-vr-strategy-expert]>summary::before,.vr-settings-ia-root .vr-ia-flow-details>summary::before{content:"";box-sizing:border-box;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none}
 .vr-settings-ia-root [data-vr-strategy-expert][open]>summary::before,.vr-settings-ia-root .vr-ia-flow-details[open]>summary::before{transform:rotate(45deg)}
 .vr-onboarding-dialog .vr-onboarding-actions button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
+
+.vr-settings-ia-root .vr-ia-picker-manual-fields{display:grid;gap:8px;margin-top:12px}
+.vr-settings-ia-root .vr-ia-picker-manual-fields label{display:grid;gap:4px;min-width:0}
+.vr-settings-ia-root .vr-ia-picker-manual-fields .vr-input{width:100%;box-sizing:border-box}
+.vr-settings-ia-root .vr-ia-picker-manual-fields>.vr-btn{justify-self:end}
 
 /* OCR follows the same flat settings-row rhythm. Only actionable operations
    compete for space; offline import remains accessible in a native disclosure. */
