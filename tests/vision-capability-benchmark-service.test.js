@@ -8,6 +8,7 @@ import {
   exactHostImageDeliveryPlan,
 } from '../lib/vision-capability-benchmark-service.js'
 import { capabilityBenchmarkFingerprint } from '../lib/vision-capability-benchmark.js'
+import { exactImageCheckFixture } from '../lib/vision-capability-benchmark-hardening.js'
 import { grantManualMeasurementFromUserAction } from '../lib/vision-routing-authority.js'
 import { currentVisionSessionAffinityId } from '../lib/session-affinity-runtime.js'
 import { currentLegacyGlobalProxyScope } from '../lib/legacy-global-proxy-boundary.js'
@@ -652,4 +653,39 @@ test('manual confirmation rejects stale endpoint or changed cost before queue ad
   assert.equal(queued.ok, true)
   await manager.waitForIdle()
   assert.equal(calls, 1)
+})
+
+
+test('quick image check accepts the exact visible code from one adapter call and strips proof', async () => {
+  let code, calls = 0, renders = 0
+  const backend = { provider: 'demo', model: 'vision', fingerprint: 'test-fingerprint' }
+  const invoke = createExactCapabilityInvoker(fakeCtx(), fakeCore(), { key: 'demo/vision', ...backend }, {}, {
+    renderFixture: async (fixture) => {
+      renders += 1
+      code = fixture.visualProofChallenge
+      assert.ok(fixture.svg.includes(code))
+      assert.ok(!fixture.prompt.includes(code))
+      return Buffer.from('png')
+    },
+    streamExact: (call) => {
+      calls += 1
+      assert.equal(call.provider, 'demo')
+      assert.equal(call.model, 'vision')
+      assert.equal(call.messages[0].content[0].type, 'image')
+      return (async function* () {
+        yield { type: 'reasoning-delta', text: 'Need to inspect the picture.' }
+        yield { type: 'text-delta', text: code.slice(0, 6) }
+        yield { type: 'text-delta', text: code.slice(6) }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+    callDirect: () => { throw Error('must not call a different transport') },
+  })
+  const fixture = exactImageCheckFixture()
+  await invoke.preflight([fixture])
+  const result = await invoke({ backend, fixture, exactBackend: true, allowFallback: false })
+  assert.equal(calls, 1)
+  assert.equal(renders, 1)
+  assert.equal(result.transport, 'adapter')
+  assert.equal(result.output, '')
 })
