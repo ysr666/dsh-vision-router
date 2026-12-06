@@ -5,7 +5,7 @@ import {
   classifyCapabilityBenchmarkFailure,
   createExactCapabilityInvoker,
 } from './vision-capability-benchmark-service.js'
-import { withHardDeadline } from './vision-capability-benchmark-hardening.js'
+import { exactImageCheckFixture, withHardDeadline } from './vision-capability-benchmark-hardening.js'
 import { resolveVisionRoutingAuthority } from './vision-routing-authority.js'
 import { redactDiagnosticText } from './diagnostic-redaction.js'
 import { createImageInputVerdictStore } from './vision-image-input-verdict.js'
@@ -492,8 +492,7 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
   if (!candidate) {
     throw Object.assign(new Error('selected model is not currently callable for an exact image check'), { code: 'VISION_CHECK_BACKEND_STALE' })
   }
-  const fixture = listCapabilityBenchmarkFixtures(['ocr'])[0]
-  if (!fixture) throw Object.assign(new Error('image-check fixture is unavailable'), { code: 'VISION_CHECK_INFRASTRUCTURE' })
+  const fixture = exactImageCheckFixture()
   const backend = {
     provider: candidate.provider,
     model: candidate.model,
