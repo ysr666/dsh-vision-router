@@ -31,7 +31,7 @@ function realRequest({ method = 'GET', remoteAddress = '192.168.1.20', host = 'd
   }
 }
 
-function registerThroughBoundary({ connection, path, method = 'GET' }) {
+function registerThroughBoundary({ connection, path, method = 'GET', onInvoke, jsonBody }) {
   let registered
   let calls = 0
   const disposers = []
@@ -65,11 +65,12 @@ function registerThroughBoundary({ connection, path, method = 'GET' }) {
   wrapped.inject(['webServer'], (ctx) => ctx.webServer.register({
     kind: 'exact',
     path,
-    handler(req, res) {
+    handler(req, res, ...args) {
       calls += 1
       assert.equal(req.method, method)
-      res.writeHead(200, { 'content-type': 'text/plain' })
-      res.end('ok')
+      onInvoke?.(this, args)
+      res.writeHead(200, { 'content-type': jsonBody ? 'application/json' : 'text/plain' })
+      res.end(jsonBody ? JSON.stringify(jsonBody) : 'ok')
     },
   }))
   return {
@@ -211,4 +212,54 @@ test('synthetic direct handler calls remain usable for Host composition tests', 
   } finally {
     mounted.dispose()
   }
+})
+
+
+test('Host-admitted identity and additive handler arguments survive the DVR boundary', () => {
+  const owner = Object.freeze({ principal: Object.freeze({ kind: 'owner' }) })
+  const reader = Object.freeze({ principal: Object.freeze({ kind: 'reader' }) })
+  const extra = Object.freeze({ future: true })
+  const calls = []
+  const mounted = registerThroughBoundary({
+    connection: {},
+    path: '/_dsh/vision-router/self-update',
+    method: 'POST',
+    onInvoke(receiver, args) { calls.push({ receiver, args }) },
+  })
+  const req = realRequest({ method: 'POST', remoteAddress: '127.0.0.1', host: 'localhost:3000' })
+  try {
+    const route = mounted.route()
+    const accepted = responseRecorder()
+    route.handler(req, accepted.response, owner, extra)
+    assert.equal(accepted.state.status, 200)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].receiver, route)
+    assert.equal(calls[0].args[0], owner)
+    assert.equal(calls[0].args[1], extra)
+
+    const rejected = responseRecorder()
+    route.handler(req, rejected.response, reader)
+    assert.equal(rejected.state.status, 403)
+    assert.equal(calls.length, 1, 'local transport alone does not grant owner authority')
+  } finally { mounted.dispose() }
+})
+
+test('remote response redaction preserves the admitted Peer without leaking local metadata', () => {
+  const peer = Object.freeze({ principal: Object.freeze({ kind: 'reader' }) })
+  const mounted = registerThroughBoundary({
+    connection: {},
+    path: '/_dsh/vision-router/logs',
+    jsonBody: { directory: '/private/path', file: '/private/path/log', value: 42 },
+    onInvoke(_receiver, args) { assert.equal(args[0], peer) },
+  })
+  try {
+    const { response, state } = responseRecorder()
+    // The redaction boundary uses the real response writer; this recorder
+    // supports the minimal streaming interface expected by that boundary.
+    response.write = () => true
+    mounted.route().handler(realRequest(), response, peer)
+    assert.equal(state.status, 200)
+    assert.equal(mounted.calls(), 1)
+    assert.deepEqual(JSON.parse(state.body), { value: 42, local: false, canOpen: false })
+  } finally { mounted.dispose() }
 })
