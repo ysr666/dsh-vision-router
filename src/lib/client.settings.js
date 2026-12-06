@@ -950,17 +950,21 @@ function createSettingsComponent(React, helpers) {
         };
       },[dataCardsOpen,props&&props.getConnection,props&&props.remote,props&&props.subscribeConnectionReset,props&&props.catalogOwner]);
 
-      function refreshOptionalOcr(){
+      function refreshOptionalOcr(silent,actionError){
         if(!localPage()||typeof fetch!=='function')return Promise.resolve();
-        setOcrState(function(previous){return {status:'loading',value:previous.value};});
+        if(!silent)setOcrState(function(previous){return {status:'loading',value:previous.value,error:actionError};});
         return fetch('/_dsh/vision-router/local-ocr',{cache:'no-store'}).then(function(response){
           return response.json().then(function(body){if(!response.ok||!body||body.ok!==true)throw Error(body&&body.error?body.error:'HTTP '+response.status);return body;});
-        }).then(function(value){setOcrState({status:'ready',value:value});},function(error){setOcrState({status:'error',error:error&&error.message?error.message:String(error)});});
+        }).then(function(value){setOcrState({status:'ready',value:value,error:actionError});},function(error){setOcrState({status:'error',error:actionError||String(error&&error.message||error)});});
       }
       React.useEffect(function(){if(localPage())void refreshOptionalOcr();},[]);
+      // An operation may have been started in another Settings mount. Poll only
+      // the status of existing work; never repeat an install/uninstall request.
+      var ocrHostBusy=ocrState.status==='ready'&&ocrState.value&&ocrState.value.busy===true;
+      React.useEffect(function(){if(!localPage()||!ocrHostBusy)return;var timer=setTimeout(function(){void refreshOptionalOcr(true,ocrState.error);},2000);return function(){clearTimeout(timer);};},[ocrHostBusy,ocrState.value]);
       function runOptionalOcr(engine,action){
         var value=ocrState.value;
-        if(!localPage()||!value||!value.token||ocrState.status!=='ready'||typeof fetch!=='function')return Promise.resolve();
+        if(!localPage()||!value||!value.token||value.busy===true||ocrState.status!=='ready'||typeof fetch!=='function')return Promise.resolve();
         if(engine==='ppocrv6'&&action==='install'&&!ocrFile)return Promise.resolve();
         if(action==='download'&&(engine!=='ppocrv6'||!value.ppocrv6||value.ppocrv6.canDownload!==true))return Promise.resolve();
         if(action==='uninstall'){
@@ -996,7 +1000,7 @@ function createSettingsComponent(React, helpers) {
             });
           });
         }).then(function(){if(action==='install')setOcrFile(undefined);return refreshOptionalOcr();},function(error){
-          setOcrState({status:'error',value:value,error:error&&error.message?error.message:String(error)});
+          return refreshOptionalOcr(false,String(error&&error.message||error));
         });
       }
       function optionalOcrPanel(){
@@ -1018,12 +1022,12 @@ function createSettingsComponent(React, helpers) {
           h('div',{className:'vr-ia-ocr-actions'},action(tx('安装所选离线包','Install selected bundle'),!ocrFile||ocrFile.size>64*1024*1024||pp.canInstallFromFile===false,function(){void runOptionalOcr('ppocrv6','install');},false),ppPrimary!==ppDownload?ppDownload:null,ppPrimary!==ppRemove?ppRemove:null)
         )):null;
         return h('div',{className:'vr-ia-subcard vr-ia-ocr-panel','data-vr-ocr-panel':'1'},
-          h('div',{className:'vr-ia-ocr-heading'},h('h4',{className:'vr-ia-subtitle'},tx('本地文字识别','Local text recognition')),h('button',{type:'button',className:'vr-btn vr-ia-ocr-refresh',disabled:busy||checking,title:tx('刷新安装状态','Refresh installation status'),'aria-label':tx('刷新安装状态','Refresh installation status'),onClick:function(){void refreshOptionalOcr();}},h('svg',{width:16,height:16,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M20 7v5h-5M4 17v-5h5M5.5 7a8 8 0 0 1 13-1L20 9M4 15l1.5 3a8 8 0 0 0 13-1',strokeLinecap:'round',strokeLinejoin:'round'})))),
+          h('div',{className:'vr-ia-ocr-heading'},h('h4',{className:'vr-ia-subtitle'},tx('本地文字识别','Local text recognition')),h('button',{type:'button',className:'vr-btn vr-ia-ocr-refresh',disabled:ocrState.status==='running'||checking,title:tx('刷新安装状态','Refresh installation status'),'aria-label':tx('刷新安装状态','Refresh installation status'),onClick:function(){void refreshOptionalOcr();}},h('svg',{width:16,height:16,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M20 7v5h-5M4 17v-5h5M5.5 7a8 8 0 0 1 13-1L20 9M4 15l1.5 3a8 8 0 0 0 13-1',strokeLinecap:'round',strokeLinejoin:'round'})))),
           row('tesseract','Tesseract',tessStatus,tess.damaged?(tess.systemInstalled?tx('系统版仍可识别中英文；可卸载损坏的插件版。','System OCR still supports Chinese and English; remove the damaged plugin copy.'):tx('卸载插件版后可重新安装；系统版不受影响。','Remove the plugin copy before reinstalling; system packages are unaffected.')):null,tessActions,null),
           row('ppocrv6','PP-OCRv6',ppStatus,pp.damaged?tx('先卸载损坏的文件，再下载或导入可信安装包。','Remove damaged files, then download or import a trusted archive.'):ready&&pp.supported&&!pp.onlineAvailable&&!pp.installed?tx('此平台仅可导入可信离线包。','This platform supports trusted offline archives only.'):null,ppPrimary,ppMore),
           h('p',{className:'vr-hint vr-ia-ocr-fallback'},tx('本地引擎均为可选；未安装时按隐私设置回退到视觉模型，云端回退可能上传图片。','Both local engines are optional. OCR follows privacy settings when falling back to a vision model; cloud fallback may upload images.')),
-          ocrState.status==='running'?h('p',{className:'vr-hint',role:'status'},tx('安装或卸载正在进行，请保持此页面打开。','Installation or removal in progress. Keep this page open.')):null,
-          ocrState.status==='error'?h('p',{className:'vr-failed',role:'alert'},String(ocrState.error||tx('本地 OCR 操作失败','Local OCR operation failed'))):null
+          busy?h('p',{className:'vr-hint',role:'status'},tx('本地 OCR 安装或卸载正在进行。','Local OCR installation or removal is in progress.')):null,
+          (ocrState.status==='error'||ocrState.error)?h('p',{className:'vr-failed',role:'alert'},String(ocrState.error||tx('本地 OCR 操作失败','Local OCR operation failed'))):null
         );
       }
       function runTestConnection(){if(!localPage()||typeof fetch!=='function'||testState.status==='running')return Promise.resolve();setTestState({status:'running'});return fetch('/_dsh/vision-router/test-connection',{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);return body;});}).then(function(body){setTestState({status:'done',result:body||{ok:false,error:'empty response'}});},function(error){setTestState({status:'done',result:{ok:false,error:error&&error.message?error.message:String(error)}});});}
