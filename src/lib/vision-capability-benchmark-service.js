@@ -296,11 +296,13 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           png,
           prompt: hardenedFixture.prompt,
           challenge: hardenedFixture.visualProofChallenge,
+          proofMode: hardenedFixture.visualProofMode,
         }
       : {
           png,
           prompt: hardenedFixture.prompt,
           challenge: hardenedFixture.visualProofChallenge,
+          proofMode: hardenedFixture.visualProofMode,
           messages: await adapterMessages(ctx, png, hardenedFixture),
         }
     prepared.set(key, value)
@@ -398,7 +400,7 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           transport = 'adapter-bridge'
         }
       }
-      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge)
+      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge, assets.proofMode)
       return { output: verifiedOutput, usedFingerprint: backend.fingerprint, transport, latencyMs }
     } catch (error) {
       throw tagInvocationError(error)
