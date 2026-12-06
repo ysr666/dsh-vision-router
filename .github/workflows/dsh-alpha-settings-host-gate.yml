@@ -18,6 +18,7 @@ on:
       - 'scripts/ci-prefer-ubuntu-archive.sh'
       - 'scripts/build-source-artifacts.mjs'
       - 'scripts/dsh-alpha-source-contract.mjs'
+      - 'scripts/alpha3-workspace-artifact-host.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
       - 'cordis.patch.yml'
       - 'scripts/dsh-peer-admission-contract.mjs'
@@ -131,6 +132,12 @@ jobs:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
           DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
         run: pnpm exec tsx ../dvr/scripts/dsh-proxy-egress-contract.mjs
+      - name: Verify real Host workspace byte publication and sandbox authority
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-workspace-artifact-host.mjs
       - name: Build exact macOS Desktop runtime
         if: matrix.os == 'macos-latest'
         working-directory: dsh-alpha

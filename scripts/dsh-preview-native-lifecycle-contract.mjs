@@ -224,6 +224,39 @@ async function mount(label) {
   return { ctx, adapter }
 }
 
+// The Host owns environment admission. Local-only DVR tool definitions
+// must never interpret a remote path on the serving process. Use the actual
+// registered DVR entry and Host pipeline, with a synthetic remote target;
+// this is not an SSH daemon integration test.
+async function assertRemoteToolRefusal(ctx, agent, attachmentId) {
+  if (typeof toolsModule.EnvironmentUnsupportedError !== 'function') return
+  const { ToolExecutionPipeline } = await importResolved('@deepseek-ai/dsh-tools/pipeline')
+  const actual = ctx.tools.get('vision_colors', agent)
+  assert.ok(actual, 'Vision-enabled Agent must expose the actual DVR color tool')
+  assert.equal(actual.environment, undefined, 'workspace-capable DVR tool is local-only until remote authority is qualified')
+  let executed = 0
+  const derived = {
+    ...actual,
+    origin: actual,
+    resolveEnvironment: () => ({ id: 'dvr-fixture-remote', cwd: '/srv/dvr-fixture' }),
+    execute(...args) { executed++; return actual.execute(...args) },
+  }
+  const pipeline = new ToolExecutionPipeline(ctx, { get: name => name === derived.name ? derived : undefined })
+  const prepared = await pipeline.prepare({
+    agent,
+    callId: llmModule.ToolCallId('dvr-remote-refusal'),
+    rootCallId: llmModule.ToolCallId('dvr-remote-refusal'),
+    name: derived.name,
+    arguments: { image: attachmentId, top: 1 },
+    signal: new AbortController().signal,
+  })
+  assert.equal(prepared.kind, 'final-result', 'remote local-only tool must be refused before dispatch')
+  assert.equal(prepared.result.isError, true)
+  assert.equal(prepared.result.error?.info?.code, 'ENVIRONMENT_UNSUPPORTED')
+  assert.equal(executed, 0)
+  console.log('DVR_REMOTE_LOCAL_ONLY_REFUSAL_OK')
+}
+
 async function turn(agent, content) {
   agent.followup(createUserMessage({ content, source: { kind: 'user' } }))
   // Session v2 no longer exposes the old mutable session.events array. Idle is
@@ -250,6 +283,7 @@ if (phase === 'before') {
   assert.equal(adapter.requests.length, 1)
   assert.equal(adapter.requests[0].provider, 'native-mm')
   assert.ok(imageIds(adapter.requests[0].messages).includes(String(ref.attachmentId)))
+  await assertRemoteToolRefusal(ctx, handle.agent, String(ref.attachmentId))
 
   const route = handle.agent.session.requestHeader()?.config
   assert.equal(route?.provider, 'native-mm-vision')
