@@ -227,7 +227,16 @@ if (/@Remote\(['"]modelCatalog['"]\)/.test(sessionControllerSource)) {
   assert.match(modelsControllerSource, /@Remote\s+catalog\(\): Promise<ModelCatalog>/)
 }
 assert.match(remoteEventsSource, /['"]credentials\/reference-updated['"]/)
-assert.match(connectionRpcSource, /requestRejection\(request: ConnectionTrustRequest\): ConnectionRequestRejection/)
+// Authentication ownership moved from Connection's legacy rejection check
+// to WebServer admission. Recognize either reviewed contract; never infer
+// authenticated access from the absence of the older method.
+const legacyRejection = /requestRejection\(request: ConnectionTrustRequest\): ConnectionRequestRejection/
+if (!legacyRejection.test(connectionRpcSource)) {
+  assert.match(connectionRpcSource, /admit\(request: ConnectionTrustRequest\): PeerAdmission/)
+  assert.match(webServerSource, /export type WebAuthPolicy = 'anonymous' \| 'required' \| 'deny'/)
+  assert.match(webServerSource, /auth\(request\) : auth \?\? 'required'/)
+  assert.match(webServerSource, /if \(policy === 'required' && admission\.peer === undefined\) return \{ kind: 'deny', status: 503 \}/)
+}
 
 // 6. Session Vision policy materialization consumes the public post-commit
 // session/event firehose. Pin only the cross-version contract DVR relies on:

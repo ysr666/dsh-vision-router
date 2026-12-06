@@ -191,7 +191,9 @@ async function mount(label) {
   await ctx.plugin(LocalAttachmentStore, { dshHome })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  if (typeof ToolRuntime.prototype.setExecutor === 'function') {
+  if (typeof ToolRuntime.prototype.setRoot === 'function') {
+    await ctx.plugin(await importResolved('@deepseek-ai/dsh-tool-registry-native'))
+  } else if (typeof ToolRuntime.prototype.setExecutor === 'function') {
     assert.ok(nativeExecutorModule, 'alpha Host requires its official native executor package')
     await ctx.plugin(nativeExecutorModule)
   }

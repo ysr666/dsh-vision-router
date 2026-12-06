@@ -102,6 +102,13 @@ jobs:
             echo 'DSH_NATIVE_EXECUTOR_PUBLISHED=false' >> "$GITHUB_ENV"
             echo "No native executor published for ${DSH_VERSION}; a Host requiring one must fail the contract smoke."
           fi
+          native_registry='@deepseek-ai/dsh-tool-registry-native'
+          registry_version="$(npm view "${native_registry}@${DSH_VERSION}" version 2>/dev/null || true)"
+          if [[ "$registry_version" == "$DSH_VERSION" ]]; then
+            echo 'DSH_NATIVE_REGISTRY_PUBLISHED=true' >> "$GITHUB_ENV"
+          else
+            echo 'DSH_NATIVE_REGISTRY_PUBLISHED=false' >> "$GITHUB_ENV"
+          fi
           # Session definitions and the Store are separate in new Hosts.
           session_store='@deepseek-ai/dsh-session-store'
           store_version="$(npm view "${session_store}@${DSH_VERSION}" version 2>/dev/null || true)"
@@ -146,6 +153,9 @@ jobs:
               '@deepseek-ai/dsh-settings': v,
               '@deepseek-ai/dsh-tools': v,
               '@deepseek-ai/dsh-system-prompt': v,
+              ...(process.env.DSH_NATIVE_REGISTRY_PUBLISHED === 'true'
+                ? { '@deepseek-ai/dsh-tool-registry-native': v }
+                : {}),
               ...(process.env.DSH_NATIVE_EXECUTOR_PUBLISHED === 'true'
                 ? { '@deepseek-ai/dsh-tool-executor-native': v }
                 : {}),

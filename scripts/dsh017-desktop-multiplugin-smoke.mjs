@@ -128,8 +128,13 @@ function hostUrl(base, pathname) {
   return url
 }
 
-async function readCookie(readyUrl) {
-  const response = await fetch(readyUrl, {
+async function readCookie(ready) {
+  // The Desktop parent is the credential owner. Use its private IPC result
+  // when present; do not attempt an unrelated browser login exchange.
+  if (typeof ready.authenticationCookie === 'string' && ready.authenticationCookie.length > 0) {
+    return ready.authenticationCookie
+  }
+  const response = await fetch(ready.url, {
     redirect: 'manual',
     signal: AbortSignal.timeout(REQUEST_DEADLINE_MS),
   })
@@ -262,7 +267,7 @@ async function runScenario(order, sequence) {
     const ready = await host.start()
     if (TIMING) console.error(`READY ${ready.url}`)
     timer.mark('hostStart')
-    const cookie = await readCookie(ready.url)
+    const cookie = await readCookie(ready)
     const indexStatus = await requireStatus(ready.url, '/', cookie, 200)
     const apiMissing = await requireStatus(ready.url, '/api/__dvr_multiplugin_missing__', cookie, 404)
     const apiHealth = await requireStatus(ready.url, '/api/health', cookie, 404)

@@ -33,13 +33,18 @@ async function assertBundleInsertRecoversFromLoaderMutation() {
   const webRequire = createRequire(join(dshRoot, 'packages/bundle/web-app/package.json'))
   const includeEntry = webRequire.resolve('@deepseek-ai/cordis-plugin-include')
   const includeUrl = pathToFileURL(includeEntry).href
-  const { applyEntryPatches, entryListSchema } = await import(includeUrl)
-  const includeRequire = createRequire(includeEntry)
-  const yaml = includeRequire('js-yaml')
+  const { applyEntryPatches, entryListSchema, parseEntryYaml } = await import(includeUrl)
   const patchText = readFileSync(join(dvrRoot, 'cordis.patch.yml'), 'utf8')
-  const patches = yaml.load(patchText, { schema: entryListSchema })
+  const patches = typeof parseEntryYaml === 'function'
+    ? parseEntryYaml(patchText)
+    : createRequire(includeEntry)('js-yaml').load(patchText, { schema: entryListSchema })
   const warnings = []
-  const apply = () => applyEntryPatches([], patches, (message, ...args) => warnings.push([message, ...args]))
+  const apply = () => {
+    const result = applyEntryPatches([], patches, (message, ...args) => warnings.push([message, ...args]))
+    const entries = Array.isArray(result) ? result : result?.data
+    if (!Array.isArray(entries)) throw new Error('unknown Host composition result')
+    return entries
+  }
 
   const first = apply()
   const row = first.find((entry) => entry?.id === 'vision-router')

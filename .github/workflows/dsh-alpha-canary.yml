@@ -64,6 +64,13 @@ jobs:
           const hostDir = path.join(process.env.RUNNER_TEMP, `dvr-alpha-${v}-${process.versions.node}`)
           fs.rmSync(hostDir, { recursive: true, force: true })
           fs.mkdirSync(hostDir, { recursive: true })
+          // Discover official packages at the resolved release, never install
+          // a different generation to make a fixture pass.
+          const toolPackages = {}
+          for (const name of ['@deepseek-ai/dsh-tool-registry-native', '@deepseek-ai/dsh-tool-executor-native']) {
+            const probe = spawnSync('npm', ['view', `${name}@${v}`, 'version'], { encoding: 'utf8' })
+            if (probe.status === 0 && probe.stdout.trim() === v) toolPackages[name] = v
+          }
           const sessionStore = '@deepseek-ai/dsh-session-store'
           const storeProbe = spawnSync('npm', ['view', `${sessionStore}@${v}`, 'version'], { encoding: 'utf8' })
           const splitSessionPackages = storeProbe.status === 0 && storeProbe.stdout.trim() === v
@@ -84,7 +91,7 @@ jobs:
               '@deepseek-ai/dsh-settings': v,
               '@deepseek-ai/dsh-system-prompt': v,
               '@deepseek-ai/dsh-tools': v,
-              '@deepseek-ai/dsh-tool-executor-native': v,
+              ...toolPackages,
               '@deepseek-ai/dsh-session': v,
               ...splitSessionPackages,
               '@deepseek-ai/dsh-session-projection': v,
