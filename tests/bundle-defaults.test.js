@@ -690,8 +690,9 @@ test('Desktop renderer E2E waits for each Vision selection transaction to settle
   assert.match(source, /page\.evaluate\(installDesktopVisionToggleAudit\)/)
   assert.match(source, /waitForSettledVisionState = async \(expected, direction, minimumMs = 300\)/, 'the default continuous readiness interval remains 300ms')
   assert.match(source, /__dvrDesktopToggleAudit\?\.stableFor\(target, minimumMs\)/)
+  assert.match(source, /totalSelections\(selectionProbe\) - totalSelections\(beforeToggleSelections\), 2/)
   assert.match(stabilitySource, /new MutationObserver/)
-  assert.match(stabilitySource, /attributeFilter: \['aria-pressed', 'aria-busy', 'disabled'\]/)
+  assert.match(stabilitySource, /attributeFilter: \['aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'\]/)
   assert.match(stabilitySource, /childList: true/)
   assert.doesNotMatch(source, /page\.waitForTimeout\(300\)/, 'two endpoint samples cannot establish uninterrupted readiness')
   const firstToggle = source.indexOf("await waitForSettledVisionState(toggledPressed, 'first transition')")
@@ -701,7 +702,7 @@ test('Desktop renderer E2E waits for each Vision selection transaction to settle
     'the first toggle must remain continuously actionable before the second click')
   assert.match(source, /const deadline = Date\.now\(\) \+ 30_000/,
     'continuous ready-state checks must have a single bounded deadline')
-  assert.match(source, /waitForSettledVisionState\(initialPressed, 'initial ready baseline'\)/,
+  assert.match(source, /waitForSettledVisionState\(initialPressed, 'initial ready baseline', 1000\)/,
     'the test must wait for a stable initial model directory before toggling')
   assert.match(source, /observed=\$\{JSON\.stringify\(observed\)\}/,
     'failed transitions must emit bounded button-state evidence')
