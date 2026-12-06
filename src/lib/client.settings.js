@@ -344,6 +344,31 @@ function createLiveCatalogOwner(ctx) {
   }
 
 
+  // The Host owns model selection and catalog data. Pin the supported
+  // access path, not the service instance; a refused or withdrawn RPC
+  // must never be retried through another authority.
+  function methodOf(read,method){
+    try{var service=read(),fn=service&&service[method];return typeof fn==='function'?fn.bind(service):undefined;}catch(_){return undefined;}
+  }
+  function catalogReader(namespace,method){
+    var readers=[function(){return typeof ctx.get==='function'?ctx.get('remote.'+namespace):undefined;},function(){return ctx.remote&&ctx.remote[namespace];}];
+    for(var i=0;i<readers.length;i++){
+      var read=readers[i];
+      if(methodOf(read,method))return function(){
+        var invoke=methodOf(read,method);
+        if(!invoke)throw Error('Host model catalog is no longer available');
+        return invoke();
+      };
+    }
+  }
+  var hostCatalog=catalogReader('models','catalog')||catalogReader('session','modelCatalog');
+  function checkedCatalog(body){
+    if(body&&typeof body.ok==='boolean')body={result:body};
+    if(body&&body.result&&body.result.ok!==true)throw Error(body.result.error&&body.result.error.message||'Host model catalog refused');
+    var value=rpcValue(body);
+    if(!value||!Array.isArray(value.groups))throw Error('Invalid Host model catalog');
+    return body;
+  }
   var live=createLiveClient(),stops=[];
   function resume(){live.resumeDemand();}
   try{if(ctx.remote&&typeof ctx.remote.$on==='function'){stops.push(ctx.remote.$on('settings/document-updated',resume));stops.push(ctx.remote.$on('llm/adapters-updated',resume));}}catch(_){}
@@ -353,9 +378,15 @@ function createLiveCatalogOwner(ctx) {
   return {
     async read(connection){
       var llm=connection&&connection.api&&connection.api.llm;
-      if(!llm||typeof llm.models!=='function')throw new Error('Host model catalog unavailable');
-      var results=await Promise.all([llm.models({}),typeof llm.providers==='function'?Promise.resolve().then(function(){return llm.providers({});}).catch(function(){return undefined;}):Promise.resolve(undefined)]);
+      if(!hostCatalog&&(!llm||typeof llm.models!=='function'))throw new Error('Host model catalog unavailable');
+      var results=await Promise.all([Promise.resolve().then(function(){return hostCatalog?hostCatalog():llm.models({});}).then(checkedCatalog),llm&&typeof llm.providers==='function'?Promise.resolve().then(function(){return llm.providers({});}).catch(function(){return undefined;}):Promise.resolve(undefined)]);
       return live.augment(results[0],results[1]);
+    },
+    subscribeInvalidations:function(listener){
+      var remote=ctx.remote,subscriptions=[];
+      if(!remote||typeof remote.$on!=='function')return function(){};
+      ['llm/adapters-updated','settings/document-updated',hostCatalog?'credentials/reference-updated':'credentials/updated'].forEach(function(event){try{subscriptions.push(remote.$on(event,listener));}catch(_){}});
+      return function(){subscriptions.splice(0).forEach(function(stop){try{if(typeof stop==='function')stop();}catch(_){}});};
     },
     subscribe:live.subscribe,
     dispose:function(){live.dispose();stops.splice(0).forEach(function(stop){try{if(typeof stop==='function')stop();}catch(_){}});}
@@ -884,8 +915,8 @@ function createSettingsComponent(React, helpers) {
         try{
           var connection=props&&typeof props.getConnection==='function'?props.getConnection():undefined;
           var models=connection&&connection.api&&connection.api.llm&&connection.api.llm.models;
-          if(typeof models!=='function'){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:tx('连接服务不可用','Connection service unavailable')});return Promise.resolve();}
-          return Promise.resolve(props.catalogOwner?props.catalogOwner.read(connection):models.call(connection.api.llm,{})).then(function(body){if(generation!==catalogGen.current)return;var value=typeof helpers.unwrapModelsResult==='function'?helpers.unwrapModelsResult(body):rpcValue(body);var groups=value&&Array.isArray(value.groups)?value.groups:[],failures=value&&Array.isArray(value.failures)?value.failures:[];publishCatalog({status:groups.length?'ready':failures.length?'error':'ready',groups:groups,failures:failures,error:groups.length||!failures.length?undefined:tx('模型目录加载失败','Model catalog failed')});},function(error){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});});
+          if(!props.catalogOwner&&typeof models!=='function'){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:tx('连接服务不可用','Connection service unavailable')});return Promise.resolve();}
+          return Promise.resolve(props.catalogOwner?props.catalogOwner.read(connection):models.call(connection.api.llm,{})).then(function(body){if(generation!==catalogGen.current)return;var value=typeof helpers.unwrapModelsResult==='function'?helpers.unwrapModelsResult(body,props.t||function(){return tx('模型目录加载失败','Model catalog failed');}):rpcValue(body);var groups=value&&Array.isArray(value.groups)?value.groups:[],failures=value&&Array.isArray(value.failures)?value.failures:[];publishCatalog({status:groups.length?'ready':failures.length?'error':'ready',groups:groups,failures:failures,error:groups.length||!failures.length?undefined:tx('模型目录加载失败','Model catalog failed')});}).catch(function(error){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});});
         }catch(error){if(generation===catalogGen.current)publishCatalog({status:'error',groups:[],failures:[],error:error&&error.message?error.message:String(error)});return Promise.resolve();}
       }
       function loadCapabilities(silent){
@@ -902,7 +933,8 @@ function createSettingsComponent(React, helpers) {
         void loadCapabilities(false);
         try{
           if(props&&props.catalogOwner)stops.push(props.catalogOwner.subscribe(refreshLive));
-          if(typeof helpers.subscribeCatalogInvalidations==='function')stops.push(helpers.subscribeCatalogInvalidations(props&&props.remote,refresh));
+          if(props.catalogOwner&&typeof props.catalogOwner.subscribeInvalidations==='function')stops.push(props.catalogOwner.subscribeInvalidations(refresh));
+          else if(typeof helpers.subscribeCatalogInvalidations==='function')stops.push(helpers.subscribeCatalogInvalidations(props&&props.remote,refresh));
           else if(props&&props.remote&&typeof props.remote.$on==='function'){
             stops.push(props.remote.$on('llm/adapters-updated',refresh));
             stops.push(props.remote.$on('settings/document-updated',refresh));
