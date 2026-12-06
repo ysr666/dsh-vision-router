@@ -238,9 +238,6 @@ openLogFolder,
       localVisionHeroHint: '这里只配置 Ollama / LM Studio 本地视觉后端；自动首遍识别统一由上方「结构化预识别（1+x）」控制，无需额外开关。',
       localVisionOff: '未开启',
       localVisionOn: '已开启',
-      localVisionStylePlainShort: '平铺',
-      localVisionStyleStructuredShort: '结构化',
-      localVisionInstantShort: '即时识别',
       localOllamaEnabled: '本地 Ollama 识别',
       localOllamaBaseURL: 'Ollama 地址（OpenAI 兼容）',
       localOllamaModel: 'Ollama 模型名',
@@ -267,9 +264,6 @@ openLogFolder,
       localLmStudioTopP: 'top_p',
       hintLocalLmStudio: '与 Ollama 同层级的本地后端：LM Studio 的兼容端点（默认 http://localhost:1234/v1）。模型名必须填写 Developer 页或 /v1/models 返回的真实模型标识。启用后 local-lmstudio 排在 local-ollama 之后、云链之前；未运行时自动跳过降级。默认关闭。',
       localDescribeStyle: '本地识别输出风格',
-      localDescribeStylePlain: '平铺描述',
-      localDescribeStyleStructured: '结构化（【初步判断】格式）',
-      hintLocalDescribeStyle: '仅影响本地识别（即时识图 / 截图识图）的输出格式；结构化对截图分析（GUI / 文档 / 聊天记录）质量更高。',
       invalidProviders: '每行需为「provider/model」，例如 openrouter/qwen3-vl-235b',
       invalidTextProvider: '格式为「provider/model」，例如 deepseek-official/deepseek-v4-pro',
       invalidTimeout: '需为 ≥1000 的整数（毫秒）',
@@ -277,8 +271,6 @@ openLogFolder,
       selectProvider: '选择供应商…',
       selectModel: '选择模型…',
       pickProviderFirst: '先选供应商',
-      freeTag: '（免费）',
-      builtinFreeTag: '（内置免费模型）',
       builtinFallbackLabel: '内置免费兜底（自动）',
       builtinFallbackEnabled: '已启用',
       builtinFallbackDisabled: '已关闭',
@@ -302,7 +294,6 @@ openLogFolder,
       catalogPartialFailure: '部分已配置供应商的模型目录加载失败：{detail}。这些供应商可能仍会显示在「设置 → 模型」中，但暂时不会出现在这里。',
       visionCapsLoading: '正在读取模型图片能力声明（仅用于提示，不影响可选模型）…',
       visionCapsError: '能力数据不可用，仍可选择模型；实际图片投递取决于Host声明及传输支持。',
-      visionCapsFiltered: '能力声明不限制后端选择；Host标为仅文本可能导致图片无法送达。',
       visionCapabilityUndeclaredWarning: '图片能力未知：调用时尝试原生adapter，失败后尝试下一后端。',
       visionCapabilityTextOnlyWarning: 'Host 将此模型标为仅文本，adapter 调用前会剥离图片；仅兼容的 HTTP Chat Completions 可桥接。若支持图片，在 DSH「设置 → 模型 → 输入类型」勾选图片；旧 Host 设 llm-pi-ai 的 input: [text, image] 或 llm-deepseek 的 inputModalities: [text, image] 后重载配置，否则跳过此后端。',
       visionCapabilityUnknownWarning: '图片能力待验证；调用失败会尝试下一后端。',
@@ -324,11 +315,8 @@ openLogFolder,
       groupDeveloper: '开发者设置',
       groupDiagnostics: '版本与诊断',
       developerHint: '这些选项用于路由覆盖、能力标记和兼容调试；一般无需修改。',
-      groupTextModel: '文字回退模型',
       textModelGroupHint:
         '通常无需设置。仅在开启「整轮交给视觉模型」且需要把纯文字消息切回聊天模型时使用。',
-      groupBehavior: '识图行为',
-      groupParams: '性能与超时',
       groupVisionOverrides: '视觉能力覆盖',
       extraVisionModelsLabel: '额外视觉模型标记',
       extraVisionModelsHint:
@@ -336,7 +324,6 @@ openLogFolder,
         '只有当你希望把某个未声明图片能力的模型明确标记为视觉模型时才需要填写。' +
         '此标记不会更改 Host 输入声明。仅经验证的 HTTP Chat Completions 渠道可直接桥接；其他纯文本声明会被安全拒绝。',
       groupRoutes: '路由名称',
-      groupProxy: '网络',
       networkAuthorityHint: '默认不接管网络出口：Vision Router 沿用 DSH/Host 当前网络路径。下方代理只用于需要给视觉请求单独指定出口的高级覆盖。',
       proxyLabel: '视觉专用代理覆盖',
       proxyHint: '留空即沿用 DSH/Host 网络路径。仅需单独覆盖视觉请求时填写，如 http://127.0.0.1:10808 或 socks5://127.0.0.1:10808；兼容旧配置 socks5h://。修改即时生效。',
@@ -552,9 +539,6 @@ openLogFolder,
       localVisionHeroHint: 'This section only configures Ollama / LM Studio backends. The automatic first visual pass is controlled solely by “Structured pre-scan (1+x)” above; no extra switch is needed.',
       localVisionOff: 'Off',
       localVisionOn: 'On',
-      localVisionStylePlainShort: 'plain',
-      localVisionStyleStructuredShort: 'structured',
-      localVisionInstantShort: 'instant',
       localOllamaEnabled: 'Local Ollama recognition',
       localOllamaBaseURL: 'Ollama base URL (OpenAI-compatible)',
       localOllamaModel: 'Ollama model name',
@@ -581,9 +565,6 @@ openLogFolder,
       localLmStudioTopP: 'Top-p',
       hintLocalLmStudio: 'A local backend on the same level as Ollama: LM Studio\'s compatible endpoint (default http://localhost:1234/v1). Model must be the real identifier shown in Developer or returned by /v1/models. When enabled, local-lmstudio sits after local-ollama and before the cloud chain; when LM Studio is down it is skipped automatically. Off by default.',
       localDescribeStyle: 'Local recognition output style',
-      localDescribeStylePlain: 'Plain description',
-      localDescribeStyleStructured: 'Structured (【初步判断】format)',
-      hintLocalDescribeStyle: 'Affects only local recognition output (instant image recognition / screenshot recognition); structured is better for screenshot analysis (GUI / documents / chat logs).',
       invalidProviders: 'Each line must be "provider/model", e.g. openrouter/qwen3-vl-235b',
       invalidTextProvider: 'Format "provider/model", e.g. deepseek-official/deepseek-v4-pro',
       invalidTimeout: 'Must be an integer ≥ 1000 (milliseconds)',
@@ -591,8 +572,6 @@ openLogFolder,
       selectProvider: 'Select provider…',
       selectModel: 'Select model…',
       pickProviderFirst: 'Pick a provider first',
-      freeTag: ' (free)',
-      builtinFreeTag: ' (built-in free model)',
       builtinFallbackLabel: 'Built-in free fallback (automatic)',
       builtinFallbackEnabled: 'Enabled',
       builtinFallbackDisabled: 'Disabled',
@@ -616,7 +595,6 @@ openLogFolder,
       catalogPartialFailure: 'Some configured providers failed to load their model catalog: {detail}. They may still appear in Settings → Models, but are temporarily unavailable here.',
       visionCapsLoading: 'Reading model image-capability metadata (advisory only; it does not hide selectable models)…',
       visionCapsError: 'Capabilities unavailable; models remain selectable, but image delivery depends on Host input declaration.',
-      visionCapsFiltered: 'Model capability labels do not restrict selection; a Host text-only label may block image delivery.',
       visionCapabilityUndeclaredWarning: 'Image capability unknown; Vision Router tries the adapter and falls through on failure.',
       visionCapabilityTextOnlyWarning: 'Host text-only strips images before adapter; only verified HTTP Chat Completions can bridge. If supported, enable Image in DSH Settings → Models → Input types. Older Hosts: llm-pi-ai input: [text, image]; llm-deepseek inputModalities: [text, image]. Otherwise skip this backend.',
       visionCapabilityUnknownWarning: 'Image capability is checked at call time; failures fall through.',
@@ -638,11 +616,8 @@ openLogFolder,
       groupDeveloper: 'Developer settings',
       groupDiagnostics: 'Version & diagnostics',
       developerHint: 'These controls are for route overrides, capability labels, and compatibility debugging. Most users can leave them alone.',
-      groupTextModel: 'Text fallback model',
       textModelGroupHint:
         'Usually unnecessary. Used only when whole-turn vision routing is enabled and plain text should return to the chat model.',
-      groupBehavior: 'Image behavior',
-      groupParams: 'Performance & timeouts',
       groupVisionOverrides: 'Vision capability overrides',
       extraVisionModelsLabel: 'Extra vision capability labels',
       extraVisionModelsHint:
@@ -650,7 +625,6 @@ openLogFolder,
         'Use it only when you want to explicitly label an undeclared model as visual. ' +
         'This label does not change Host input declarations. Verified HTTP Chat Completions can bridge; other explicit text-only routes fail safely.',
       groupRoutes: 'Route names',
-      groupProxy: 'Network',
       networkAuthorityHint: 'Vision Router does not own egress by default: it follows the current DSH/Host network path. The proxy below is only an advanced vision-request override.',
       proxyLabel: 'Vision-only proxy override',
       proxyHint: 'Leave empty to follow the DSH/Host network path. Set only to override vision requests, e.g. http://127.0.0.1:10808 or socks5://127.0.0.1:10808; legacy socks5h:// values are supported. Applies immediately.',
@@ -2436,7 +2410,7 @@ openLogFolder,
     let onboardingOverlay
     let onboardingOverlayAuto = false
     let onboardingKeyDown
-    let onboardingPreviousFocus
+    let onboardingRestoreFocus, settingsGuideUI
 
     function dismissOnboarding(remember = true) {
       if (remember) rememberOnboardingSeen()
@@ -2447,11 +2421,8 @@ openLogFolder,
       if (onboardingOverlay) onboardingOverlay.remove()
       onboardingOverlay = undefined
       onboardingOverlayAuto = false
-      const previousFocus = onboardingPreviousFocus
-      onboardingPreviousFocus = undefined
-      if (previousFocus?.isConnected && typeof previousFocus.focus === 'function') {
-        try { previousFocus.focus({ preventScroll: true }) } catch {}
-      }
+      onboardingRestoreFocus?.()
+      onboardingRestoreFocus = undefined
       if (guideSessionState === GUIDE_STATE.OVERVIEW) {
         dispatchGuide({ type: remember ? GUIDE_EVENT.DISMISS : GUIDE_EVENT.LATER }, guideTranslator)
       }
@@ -2465,21 +2436,9 @@ openLogFolder,
       dispatchGuide({ type: GUIDE_EVENT.SHOW_OVERVIEW }, guideTranslator)
 
       let savingMode = false
-      onboardingPreviousFocus = document.activeElement
-      const onKeyDown = (event) => {
-        if (!event || !onboardingOverlay) return
-        if (event.key === 'Escape') {
-          event.preventDefault(); event.stopPropagation()
-          if (!savingMode) dismissOnboarding(true)
-        } else if (event.key === 'Tab') {
-          const controls = [...dialog.querySelectorAll('button:not(:disabled)')].filter(el => el.getClientRects().length > 0)
-          const first = controls[0], last = controls.at(-1), active = document.activeElement
-          if (!first) { event.preventDefault(); title.focus(); return }
-          if (!dialog.contains(active) || (event.shiftKey && (active === first || active === title)) || (!event.shiftKey && active === last)) {
-            event.preventDefault(); (event.shiftKey ? last : first).focus()
-          }
-        }
-      }
+      const keyboard = settingsGuideUI?.onboardingKeyboard?.(() => dialog, () => title, () => { if (!savingMode) dismissOnboarding(true) })
+      const onKeyDown = keyboard?.handler ?? (event => { if (event?.key === 'Escape' && !savingMode) dismissOnboarding(true) })
+      onboardingRestoreFocus = keyboard?.restore
       onboardingKeyDown = onKeyDown
 
       const overlay = document.createElement('div')
@@ -4781,6 +4740,7 @@ openLogFolder,
     // No Gallery, composer decorator, or tool card must be constructed to
     // register Settings and its persistence lifecycle.
     function installSettingsOwner(ctx, localScope, settingsModule) {
+      settingsGuideUI = settingsModule
       // The Settings owner registers product and guide copy exactly once.
       ctx.effect(() => ctx.locale.register(NS, settingsModule ? settingsModule.patchSettingsCopy(NS, { zh, en }) : { zh, en }), 'vision-router: card locale')
       const t = ctx.locale.bind(NS)
