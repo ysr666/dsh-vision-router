@@ -14,6 +14,8 @@ on:
       - '.github/workflows/dsh-alpha-pin-refresh.yml'
       - 'config/dsh-alpha-settings-pin.json'
       - 'scripts/dsh-alpha-pin.mjs'
+      - 'scripts/ci-install-playwright-chromium.sh'
+      - 'scripts/ci-prefer-ubuntu-archive.sh'
       - 'scripts/build-source-artifacts.mjs'
       - 'scripts/dsh-alpha-source-contract.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
@@ -226,11 +228,10 @@ jobs:
       - name: Build the alpha Host runtime
         working-directory: dsh-alpha
         run: pnpm run build
-      - name: Prefer official Ubuntu apt mirror for Chromium dependencies
-        run: bash dvr/scripts/ci-prefer-ubuntu-archive.sh
       - name: Install Chromium
         working-directory: dsh-alpha
-        run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+        shell: bash
+        run: bash ../dvr/scripts/ci-install-playwright-chromium.sh
       - name: Run bundle recompose stability
         working-directory: dsh-alpha
         env:

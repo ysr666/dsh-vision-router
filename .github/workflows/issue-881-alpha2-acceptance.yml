@@ -8,6 +8,8 @@ on:
       - "src/lib/web/dsh-settings-017-root-transport.js"
       - "tests/dsh017-root-settings-transport.cases.js"
       - ".github/workflows/issue-881-alpha2-acceptance.yml"
+      - "scripts/ci-install-playwright-chromium.sh"
+      - "scripts/ci-prefer-ubuntu-archive.sh"
 
 permissions:
   contents: read
@@ -75,9 +77,7 @@ jobs:
         working-directory: dsh-alpha2
         shell: bash
         run: |
-          set -euo pipefail
-          bash ../dvr/scripts/ci-prefer-ubuntu-archive.sh
-          pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+          bash ../dvr/scripts/ci-install-playwright-chromium.sh
       - name: Verify real alpha2 Settings mount/save/reload/readback
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-alpha2
