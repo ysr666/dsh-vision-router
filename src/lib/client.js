@@ -184,6 +184,10 @@ openLogFolder,
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
       onboardingVisual3: '使用现有配置|添加 DSH 模型|配置本地模型',
       onboardingVisual4: '上传图片，提出你的问题…|＋|权限|识图|当前模型|♩|↑',
+      onboardingSetupTitle: '先配置视觉模型',
+      onboardingSetupDshBody: '下一步选择 DSH 中已配置的模型，保存后可选择测评。完成配置再回到聊天。',
+      onboardingSetupLocalBody: '下一步连接正在运行的 Ollama 或 LM Studio 服务，保存后可选择测评。',
+      onboardingSetupSteps: '选择或配置模型|保存设置|可选测评',
       onboardingStep4Title: "开始第一次识图",
       onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
       onboardingLater: '暂不需要',
@@ -494,6 +498,10 @@ openLogFolder,
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
       onboardingVisual3: 'Use current setup|Add a DSH model|Set up a local model',
       onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
+      onboardingSetupTitle: 'Set up a vision model first',
+      onboardingSetupDshBody: 'Next, select a configured DSH model. Save it and optionally test vision before returning to chat.',
+      onboardingSetupLocalBody: 'Next, connect a running Ollama or LM Studio service. Save it and optionally test vision.',
+      onboardingSetupSteps: 'Choose or configure a model|Save settings|Optional test',
       onboardingStep4Title: "Try your first image",
       onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
       onboardingLater: 'Skip for now',
@@ -2428,16 +2436,22 @@ openLogFolder,
     let onboardingOverlay
     let onboardingOverlayAuto = false
     let onboardingKeyDown
+    let onboardingPreviousFocus
 
     function dismissOnboarding(remember = true) {
       if (remember) rememberOnboardingSeen()
       if (typeof document !== 'undefined' && onboardingKeyDown) {
-        document.removeEventListener('keydown', onboardingKeyDown)
+        document.removeEventListener('keydown', onboardingKeyDown, true)
       }
       onboardingKeyDown = undefined
       if (onboardingOverlay) onboardingOverlay.remove()
       onboardingOverlay = undefined
       onboardingOverlayAuto = false
+      const previousFocus = onboardingPreviousFocus
+      onboardingPreviousFocus = undefined
+      if (previousFocus?.isConnected && typeof previousFocus.focus === 'function') {
+        try { previousFocus.focus({ preventScroll: true }) } catch {}
+      }
       if (guideSessionState === GUIDE_STATE.OVERVIEW) {
         dispatchGuide({ type: remember ? GUIDE_EVENT.DISMISS : GUIDE_EVENT.LATER }, guideTranslator)
       }
@@ -2451,8 +2465,20 @@ openLogFolder,
       dispatchGuide({ type: GUIDE_EVENT.SHOW_OVERVIEW }, guideTranslator)
 
       let savingMode = false
+      onboardingPreviousFocus = document.activeElement
       const onKeyDown = (event) => {
-        if (event && event.key === 'Escape' && !savingMode) dismissOnboarding(true)
+        if (!event || !onboardingOverlay) return
+        if (event.key === 'Escape') {
+          event.preventDefault(); event.stopPropagation()
+          if (!savingMode) dismissOnboarding(true)
+        } else if (event.key === 'Tab') {
+          const controls = [...dialog.querySelectorAll('button:not(:disabled)')].filter(el => el.getClientRects().length > 0)
+          const first = controls[0], last = controls.at(-1), active = document.activeElement
+          if (!first) { event.preventDefault(); title.focus(); return }
+          if (!dialog.contains(active) || (event.shiftKey && (active === first || active === title)) || (!event.shiftKey && active === last)) {
+            event.preventDefault(); (event.shiftKey ? last : first).focus()
+          }
+        }
       }
       onboardingKeyDown = onKeyDown
 
@@ -2465,6 +2491,7 @@ openLogFolder,
       dialog.setAttribute('role', 'dialog')
       dialog.setAttribute('aria-modal', 'true')
       dialog.setAttribute('aria-labelledby', 'vr-onboarding-title')
+      dialog.setAttribute('aria-describedby', 'vr-onboarding-body')
 
       const title = document.createElement('h2')
       title.id = 'vr-onboarding-title'
@@ -2473,15 +2500,18 @@ openLogFolder,
 
       const body = document.createElement('p')
       body.className = 'vr-onboarding-text'
+      body.id = 'vr-onboarding-body'
       let page = 1, service = 0
       const persistence = settingsPersistence
       const initialMode = persistence?.get('structuredVisionBootstrap')
       let mode = initialMode === true, modeTouched = false
       const pendingMode = () => modeTouched && mode !== initialMode ? mode : undefined
       const updateBody = () => {
-        body.textContent = page===2 && pendingMode()!==undefined
-            ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
-            : t('onboardingStep'+page+'Body')
+        body.textContent = page===4 && service!==0
+            ? t(service===1?'onboardingSetupDshBody':'onboardingSetupLocalBody')
+            : page===2 && pendingMode()!==undefined
+              ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
+              : t('onboardingStep'+page+'Body')
       }
 
       const steps = document.createElement('div')
@@ -2544,9 +2574,11 @@ openLogFolder,
       next.textContent = t('guideStepNext')
       function renderPage(focus) {
         dialog.setAttribute('data-vr-onboarding-page', String(page))
-        title.textContent = t('onboardingStep' + page + 'Title')
+        const configuring = page===4 && service!==0
+        dialog.setAttribute('data-vr-onboarding-setup', configuring?'1':'0')
+        title.textContent = t(configuring?'onboardingSetupTitle':'onboardingStep' + page + 'Title')
         updateBody()
-        steps.replaceChildren(...t('onboardingVisual' + page).split('|').map((label,i) => {
+        steps.replaceChildren(...t(configuring?'onboardingSetupSteps':'onboardingVisual' + page).split('|').map((label,i) => {
           const tile = document.createElement('div')
           if (page===1 || page===4) { tile.textContent=label; return tile }
           const b=document.createElement('button')
@@ -2572,13 +2604,13 @@ openLogFolder,
       dialog.append(progress, title, steps, body, saveError, close, actions)
       overlay.appendChild(dialog)
       document.body.appendChild(overlay)
-      document.addEventListener('keydown', onKeyDown)
+      document.addEventListener('keydown', onKeyDown, true)
       onboardingOverlay = overlay
 
       const focusWhenSafe = () => {
         const active = document.activeElement
         const pageIdle = !active || active === document.body || active === document.documentElement
-        if ((options.focus === true || pageIdle) && typeof next.focus === 'function') next.focus()
+        if (onboardingOverlay === overlay && (options.focus === true || pageIdle) && typeof title.focus === 'function') title.focus()
       }
       if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
         window.requestAnimationFrame(focusWhenSafe)
