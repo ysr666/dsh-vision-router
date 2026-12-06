@@ -4727,7 +4727,9 @@ openLogFolder,
           // component or its context. It only owns chat/tool contributions.
           if (legacyGallery) return installChatToolCards(context, t, legacyGallery)
           let primitives
-          try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
+          try { primitives = require('@deepseek-ai/dsh-client-ui-primitives/client') } catch {
+            try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
+          }
           const presentation = createNativePresentation(context, React, primitives)
           installChatToolCards(presentation.ctx, t, createClientImagePresentation(React).ImageGallery, presentation.focus)
           presentation.install()

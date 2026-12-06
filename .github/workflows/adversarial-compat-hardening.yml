@@ -83,7 +83,7 @@ jobs:
   linux-desktop-screenshot:
     name: Linux X11 desktop screenshot runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -96,9 +96,8 @@ jobs:
           node-version: '24.9.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Prefer official Ubuntu apt mirror for X11 dependencies
-        run: bash scripts/ci-prefer-ubuntu-archive.sh
       - name: Install X11 screenshot runtime
-        run: sudo apt-get update && sudo apt-get install -y xvfb imagemagick scrot
+        timeout-minutes: 9
+        run: bash scripts/ci-install-x11-apt.sh
       - name: Exercise the real Linux root-display capture
         run: xvfb-run -a node --test tests/linux-desktop-screenshot-runtime.test.js

@@ -2932,6 +2932,16 @@ export function resolveChannelBridgeTransport(rawProfile, resolvedProfile, model
   }
   const firstString = (...values) =>
     values.find((value) => typeof value === 'string' && value.trim() !== '')
+  // A registered, materialized profile is the configuration authority.
+  // An absent apiKeyEnv is intentional and cannot inherit a stale raw value.
+  const materialized = typeof resolvedProfile?.provider === 'string'
+  if (materialized) {
+    return {
+      baseURL: firstString(resolvedModel?.baseUrl, resolvedProfile.baseURL, resolvedProfile.piProvider?.baseUrl),
+      api: firstString(resolvedModel?.api, resolvedProfile.api),
+      apiKeyEnv: firstString(resolvedProfile.apiKeyEnv),
+    }
+  }
   return {
     baseURL: firstString(
       resolvedModel && resolvedModel.baseUrl,
@@ -2945,8 +2955,8 @@ export function resolveChannelBridgeTransport(rawProfile, resolvedProfile, model
       resolvedProfile && resolvedProfile.api,
     ),
     apiKeyEnv: firstString(
-      rawProfile && rawProfile.apiKeyEnv,
       resolvedProfile && resolvedProfile.apiKeyEnv,
+      rawProfile && rawProfile.apiKeyEnv,
     ),
   }
 }

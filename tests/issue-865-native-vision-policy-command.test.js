@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { createChildVisionControl } from '../lib/child-vision-control.js'
 import assert from 'node:assert/strict'
 import { createNativeVisionPolicyMutator, installNativeVisionPolicyCommand } from '../lib/native-vision-policy-command.js'
 import { readNativeVisionControlState, observeNativeVisionControlState } from '../lib/native-vision-control-state.js'
@@ -801,4 +802,249 @@ test('issue #865: known strict endpoint cannot downgrade after settings rebind',
     assert.ok(states.every(s=>s.kind!=='legacy'))
     assert.equal(calls,3)
   }finally{watch.stop()}
+})
+
+test('human Vision mutation requires a live continuable child with its own descriptor and live root', async () => {
+  const f = fixture()
+  const root = f.agent
+  const child = {
+    ...root, id: 'child-session',
+    session: { id: 'child-session', header: { origin: 'subagent', parentSession: root.id }, isOwnSeq: seq => seq >= 10 },
+  }
+  const active = new Map([[root.id, root], [child.id, child]])
+  let identity = { mode: 'continuable', seq: 10 }
+  const services = {
+    agents: { get: id => active.get(id) },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionProjections: { stateOf: (_session, key) => key === 'subagent' ? { identity } : undefined },
+  }
+  f.ctx.get = key => services[key]
+  await f.call('on')
+  const parentPolicy = f.policies.get(root.id)
+  assert.equal((await f.call('off', child)).kind, 'success')
+  assert.equal(f.policies.get(root.id), parentPolicy, 'child controls must never replace the parent policy object')
+  assert.equal(f.policies.get(root.id).enabled, true)
+  assert.equal(f.policies.get(child.id).enabled, false)
+  const store = { get: id => f.policies.get(id) }
+  assert.equal((await readNativeVisionControlState(f.ctx, store, child)).kind, 'native')
+  assert.equal((await f.call('on', child)).kind, 'success')
+  assert.equal((await f.call('off')).kind, 'success')
+  assert.equal(f.policies.get(child.id).enabled, true)
+  for (const denied of [{ mode: 'one-shot', seq: 10 }, { mode: 'unknown', seq: 10 }, { mode: 'continuable', seq: 2 }, undefined]) {
+    identity = denied
+    assert.equal((await f.call('off', child)).kind, 'error')
+    assert.equal((await readNativeVisionControlState(f.ctx, store, child)).kind, 'unavailable')
+    assert.equal(f.policies.get(child.id).enabled, true)
+  }
+  identity = { mode: 'continuable', seq: 10 }
+  let release
+  f.ctx.llm.resolveModelInfo = () => new Promise(resolve => { release = resolve })
+  const late = f.call('off', child)
+  active.delete(root.id)
+  release({ inputModalities: ['text', 'image'] })
+  assert.equal((await late).kind, 'error')
+  assert.equal(f.policies.get(child.id).enabled, true)
+  assert.equal(f.selectCount(), 0)
+})
+
+test('cold child observer returns promptly even if Host read ignores cancellation', { timeout: 1500 }, async () => {
+  let started, late
+  const entered = new Promise(resolve => { started = resolve })
+  const root = { id: 'root' }
+  const services = {
+    agents: { get: id => id === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { observeSession() {
+      started()
+      return new Promise(resolve => { late = resolve })
+    } },
+  }
+  const controller = createChildVisionControl({ get: key => services[key] }, {}, {})
+  const stream = controller.observe('cold-child')
+  const pending = stream.next()
+  await entered
+  assert.equal((await stream.return()).done, true)
+  assert.equal((await pending).done, true)
+  late({ header: { id: 'wrong' }, [Symbol.dispose]() {} })
+  assert.equal((await stream.next()).done, true)
+})
+
+test('cold child mutation denies one-shot, inherited identity, withdrawn root and stale cursor', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  let identity = { mode: 'continuable', seq: 12 }, cursor = 20, rootPresent = true
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id && rootPresent ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor, revision: 'revision-1', projections: { values: {
+          subagent: identity, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = { durable: true, get: key => f.policies.get(key), async hydrate() {},
+    async set(key, policy) { f.policies.set(key, policy); return policy }
+  }
+  const child = createChildVisionControl(f.ctx, store, { toolEnabled: () => true })
+  const request = { selection, enabled: true }
+  for (const mode of ['one-shot', 'unknown']) {
+    identity = { mode, seq: 12 }
+    assert.equal((await child.set(id, request)).kind, 'error')
+  }
+  identity = { mode: 'continuable', seq: 2 }
+  assert.equal((await child.set(id, request)).kind, 'error')
+  identity = { mode: 'continuable', seq: 12 }
+  rootPresent = false
+  assert.equal((await child.set(id, request)).kind, 'error')
+  rootPresent = true
+  f.ctx.llm.resolveModelInfo = async () => { cursor++; return { inputModalities: ['text', 'image'] } }
+  assert.equal((await child.set(id, request)).kind, 'error')
+  assert.equal(f.policies.size, 0)
+  f.ctx.llm.resolveModelInfo = async () => ({ inputModalities: ['text', 'image'] })
+  assert.equal((await child.set(id, request)).kind, 'success')
+  assert.equal(f.policies.get(id).enabled, true)
+  assert.equal(f.policies.has(root.id), false)
+})
+
+test('cold child controls reject descriptors beyond the observation cut and changed persistence revisions', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  let identity = { mode: 'continuable', seq: 12 }, cursor = 20, revision = 'revision-1'
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor, revision, projections: { values: {
+          subagent: identity, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = { durable: true, get: () => undefined, async hydrate() {}, async set() {} }
+  const child = createChildVisionControl(f.ctx, store, {})
+  identity = { mode: 'continuable', seq: 21 }
+  assert.equal((await child.read(id)).kind, 'unavailable', 'descriptor must belong to the observed event cut')
+  identity = { mode: 'continuable', seq: 12 }
+  f.ctx.llm.resolveModelInfo = async () => {
+    revision = 'revision-2'
+    return { inputModalities: ['text', 'image'] }
+  }
+  assert.deepEqual(await child.read(id), { kind: 'unavailable', reason: 'stale-selection' })
+})
+
+test('concurrent cold child ON/OFF writes commit in user-intent order', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      queryCalls++
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
+          subagent: { mode: 'continuable', seq: 12 }, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const writes = [], policies = new Map()
+  let queryCalls = 0
+  let releaseFirst
+  const store = {
+    durable: true,
+    get: key => policies.get(key),
+    async hydrate() {},
+    async set(key, policy) {
+      writes.push(policy.enabled)
+      if (writes.length === 1) await new Promise(resolve => { releaseFirst = resolve })
+      policies.set(key, policy)
+      return policy
+    },
+  }
+  const child = createChildVisionControl(f.ctx, store, { toolEnabled: () => true })
+  const on = child.set(id, { selection, enabled: true })
+  for (let i = 0; i < 100 && writes.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.deepEqual(writes, [true])
+  const off = child.set(id, { selection, enabled: false })
+  for (let i = 0; i < 100 && queryCalls < 5; i++) await new Promise(resolve => setTimeout(resolve, 2))
+  assert.ok(queryCalls >= 5, 'second request must complete capability revalidation before the first write is released')
+  await new Promise(resolve => setTimeout(resolve, 5))
+  assert.deepEqual(writes, [true], 'second write must wait behind the first durable write')
+  releaseFirst()
+  assert.equal((await on).kind, 'error', 'superseded in-flight intent must not receive a success receipt')
+  assert.equal((await off).kind, 'success')
+  assert.deepEqual(writes, [true, false])
+  assert.equal(policies.get(id).enabled, false)
+})
+
+test('cold child read is revoked if its live root disappears during policy hydration', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  let rootPresent = true
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id && rootPresent ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
+          subagent: { mode: 'continuable', seq: 12 }, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const store = {
+    durable: true,
+    get: () => undefined,
+    async hydrate() { rootPresent = false },
+  }
+  const child = createChildVisionControl(f.ctx, store, {})
+  assert.deepEqual(await child.read(id), { kind: 'unavailable', reason: 'stale-selection' })
+  assert.equal(rootPresent, false)
+  assert.equal(f.policies.size, 0, 'a cold read never activates the child or writes policy')
+})
+
+test('cold child read tolerates a durable policy store without a hydration method', async () => {
+  const f = fixture()
+  const root = f.agent
+  const id = 'cold-child'
+  const selection = root.model.current()
+  const services = {
+    agents: { get: key => key === root.id ? root : undefined },
+    subagents: { rootOf: () => root, selectModelByUser() {} },
+    sessionQuery: { async observeSession(key) {
+      if (key !== id) throw Error('no ancestor')
+      return { header: { id, origin: 'subagent', parentSession: root.id }, source: 'prepared',
+        inheritedEventCount: 10, cursor: 20, revision: 'revision-1', projections: { values: {
+          subagent: { mode: 'continuable', seq: 12 }, modelSelection: { next: selection },
+        } }, [Symbol.dispose]() {} }
+    } },
+  }
+  f.ctx.get = key => services[key]
+  const policyReads = []
+  const store = { durable: true, get: key => { policyReads.push(key); return undefined } }
+  const child = createChildVisionControl(f.ctx, store, {})
+  const state = await child.read(id)
+  assert.equal(state.kind, 'native')
+  assert.equal(state.enabled, false)
+  assert.equal(state.requestedEnabled, false)
+  assert.equal(f.policies.size, 0)
+  assert.equal(services.agents.get(id), undefined, 'reading a cold child never activates it')
+  assert.ok(policyReads.length > 0, 'a cold child read consults its own durable policy')
+  assert.deepEqual([...new Set(policyReads)], [id], 'a cold child read never inspects its parent Session policy')
 })

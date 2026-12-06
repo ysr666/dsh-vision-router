@@ -323,3 +323,19 @@ test('facade run ownership protects an active run inside .runs until release', a
     await assert.rejects(() => lstat(target), { code: 'ENOENT' })
   })
 })
+
+
+test('workspace publication and facade retention never schedule destructive background directory cleanup', async () => {
+  await withTempDir('dvr-artifact-retention-suspended-', async root => {
+    const store = createVisionArtifactStore({ workspace: root, artifactsDir: 'artifacts' })
+    const first = await runWithVisionTurnBudget({ artifactRunId: '.vision-run-old' },
+      () => store.publish('old.txt', 'preserve'))
+    const old = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000)
+    await utimes(path.dirname(first), old, old)
+    const next = await runWithVisionTurnBudget({ artifactRunId: '.vision-run-new' },
+      () => store.publish('new.txt', 'new'))
+    store.scheduleRetention(path.dirname(path.dirname(first)), { ttlMs: 1 })
+    assert.equal(await readFile(first, 'utf8'), 'preserve')
+    assert.equal(await readFile(next, 'utf8'), 'new')
+  })
+})

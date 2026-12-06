@@ -122,3 +122,56 @@ test('unverified child policy cannot be replaced by inherited ON', async () => {
   await h.created({ id: 'child' })
   assert.equal(h.store.get('child'), undefined)
 })
+
+
+test('delegation refuses ownership lost during asynchronous parent hydration', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  let owned = true
+  h.ctx.agents.isOwnedBy = () => owned
+  h.store.hydrate = async id => { if (id === 'parent') owned = false }
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
+test('delegation refuses a replacement initiator during child hydration', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  h.ctx.agents.isOwnedBy = () => true
+  h.store.hydrate = async id => {
+    if (id === 'child') h.ctx.agents.currentInitiator = () => ({ id: 'parent' })
+  }
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
+
+
+test('durable delegation revalidates exact ownership at the conditional persistence boundary', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  let owned = true
+  h.ctx.agents.isOwnedBy = () => owned
+  Object.defineProperty(h.store, 'durable', { value: true })
+  h.store.initializeDurablyIfAbsent = async (id, policy, guard) => {
+    assert.equal(guard(), true)
+    await Promise.resolve()
+    owned = false
+    if (!guard()) return undefined
+    return h.store.set(id, policy)
+  }
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})
+
+
+test('degraded durable store cannot silently fall back to a volatile inherited grant', async () => {
+  const parent = { id: 'parent' }
+  const h = harness({ parent })
+  Object.defineProperty(h.store, 'durable', { value: false })
+  h.store.initializeDurablyIfAbsent = async () => undefined
+  installSessionVisionDelegationBoundary(h.ctx, h.store, () => ({ enabled: true }))
+  await h.created({ id: 'child' })
+  assert.equal(h.store.get('child'), undefined)
+})

@@ -80,7 +80,7 @@ test('progressive tools remain an explicit opt-in', () => {
 })
 
 test('entry contract exposes routing product semantics with Auto enabled and measurement disabled by default', () => {
-  assert.equal(SETTINGS_CONTRACT_REVISION, 8)
+  assert.equal(SETTINGS_CONTRACT_REVISION, 9)
   const defaults = Config({})
   assert.equal(defaults.routingMode, 'auto')
   assert.equal(Config({ routingMode: 'ordered' }).routingMode, 'ordered')
@@ -122,10 +122,10 @@ test('walkthrough step 1 combines the Vision toggle and model selector into one 
 })
 
 test('entry contract always exposes the local remote-settings permission and handshake', () => {
-  assert.equal(SETTINGS_CONTRACT_REVISION, 8)
+  assert.equal(SETTINGS_CONTRACT_REVISION, 9)
   assert.equal(Config({}).allowRemoteSettings, true)
   assert.equal(Config({ allowRemoteSettings: true }).allowRemoteSettings, true)
-  assert.equal(Config({}).settingsContractRevision, 8)
+  assert.equal(Config({}).settingsContractRevision, 9)
 })
 
 test('entry contract exposes the custom depth tier to every settings entry point', () => {
@@ -493,7 +493,7 @@ test('model visibility changes require minimum Host real browser validation', as
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const { classifyHeavyHostImpact } = await import('../scripts/ci-heavy-host-impact.mjs')
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client-host-compat-prelude.js'] }).heavy, true)
-  assert.match(ci, /needs: \[host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
+  assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
   assert.match(source, /Run cold Vision toggle/)
   assert.match(source, /name: real Host \+ Chromium/)
 })

@@ -49,8 +49,10 @@ class NativeImageModel extends llm.LlmAdapter {
     if (pendingExecution?.issueCall) {
       pendingExecution.issueCall = false
       const id = 'dvr-ptc-probe-' + pendingExecution.serial
-      const name = 'run_code'
-      const args = JSON.stringify({ code: 'fixture-only', description: 'Verify admitted local vision capability' })
+      const name = pendingExecution.native ? 'vision_colors' : 'run_code'
+      const args = JSON.stringify(pendingExecution.native
+        ? { image: pendingExecution.attachmentId, top: 1 }
+        : { code: 'fixture-only', description: 'Verify admitted local vision capability' })
       yield { type: 'block-start', index: 0, blockType: 'tool-call' }
       yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: args }
       yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name, arguments: args } }
@@ -64,8 +66,7 @@ class NativeImageModel extends llm.LlmAdapter {
   }
 }
 
-const [{ PtcExecutor }, { PtcRuntime }, { serialize }, { provideWorkingDirectoryFixture }] = await Promise.all([
-  host('packages/core/tool-executor-ptc/src/index.ts'),
+const [{ PtcRuntime }, { serialize }, { provideWorkingDirectoryFixture }] = await Promise.all([
   host('packages/ptc-runtime/ptc-runtime/src/index.ts'),
   host('packages/llm/llm-deepseek/src/serialize.ts'),
   host('packages/test-support/agent-loop-testkit/src/working-directory-fixture.ts'),
@@ -127,7 +128,17 @@ await ctx.plugin(StorageDomain, { backend: 'json' })
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(Tools)
 await ctx.plugin(OfflinePtcRuntime)
-ctx.tools.setExecutor(new PtcExecutor(ctx))
+let ptcRoot
+let disposePtcRoot
+if (typeof ctx.tools.setRoot === 'function') {
+  const { PtcToolRegistry } = await host('packages/core/tool-registry-ptc/src/index.ts')
+  ptcRoot = new PtcToolRegistry(ctx, { name: 'run_code' })
+  disposePtcRoot = ptcRoot.mountRoot()
+  assert.deepEqual(ctx.tools.getAll().map(tool => tool.name), ['run_code'])
+} else {
+  const { PtcExecutor } = await host('packages/core/tool-executor-ptc/src/index.ts')
+  ctx.tools.setExecutor(new PtcExecutor(ctx))
+}
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(JsonlPersistence, { root: join(fixtureRoot, 'sessions'), compression: 'zstd' })
 await ctx.plugin(AgentLoop, { agents: [] })
@@ -362,8 +373,11 @@ try {
   // Historical ON SDK text can be present; the new Session's actual SDK must
   // still be OFF until it has its own explicit authorization.
   await lifeTurn(fork.agent, 'Fork has its own OFF authority', false)
-  assert.ok(ctx.tools.get('vision_describe', life.agent))
-  assert.equal(ctx.tools.get('vision_describe', fork.agent), undefined)
+  const hasDescribe = agent => ptcRoot
+    ? ptcRoot.bindings(agent).some(tool => tool.name === 'vision_describe')
+    : ctx.tools.get('vision_describe', agent) !== undefined
+  assert.equal(hasDescribe(life.agent), true)
+  assert.equal(hasDescribe(fork.agent), false)
   await dvrFiber.dispose()
   dvrFiber = await mountDvr()
   const remounted = await lifeTurn(life.agent, 'After DVR fiber replacement', true, lifeOn)
@@ -383,6 +397,50 @@ try {
     durablePolicy: true, hmrPrefixPreserved: true, resumedPrefixPreserved: true,
     resumedOffPrefixPreserved: true, forkIndependentAuthority: true,
     sameProcessFreshAgent: true, crossProcessNotClaimed: true }))
+
+  // The same actual plugin registration must also survive a different Host
+  // presentation root. Do not reconstruct a fake registry or add DVR tools
+  // directly: the Host receives the registrations already mounted by DVR.
+  if (ptcRoot) {
+    disposePtcRoot()
+    const { NativeToolRegistry } = await host('packages/core/tool-registry-native/src/index.ts')
+    const disposeNative = ctx.tools.setRoot(new NativeToolRegistry())
+    try {
+      const native = await ctx.agents.create({
+        sessionId: 'dvr-alpha3-native-root',
+        agentOptions: { provider: 'native-proof', model: 'test-mm' },
+      })
+      handles.push(native)
+      const target = native.agent
+      const rows = []
+      for (const [index, enabled] of [false, true, false, true].entries()) {
+        if (index > 0) {
+          const result = await ctx.commands.execute(target, '/vision-router ' + (enabled ? 'on' : 'off'), [], AbortSignal.timeout(8000))
+          assert.equal(result?.result?.kind, 'success')
+        }
+        const before = requests.length
+        if (enabled) pendingExecution = { issueCall: true, native: true, serial: index, attachmentId: attachment.attachmentId }
+        target.followup(llm.createUserMessage({
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: 'Native root direct tool acceptance ' + index },
+            ...(index === 0 ? [{ type: 'image', attachment }] : [])],
+        }))
+        await target.whenIdle()
+        assert.equal(requests.length, before + (enabled ? 2 : 1))
+        const names = requests[before].tools.map(tool => tool.name)
+        assert.equal(names.includes('vision_colors'), enabled)
+        assert.equal(names.includes('run_code'), false)
+        assert.equal(!!ctx.tools.get('vision_colors', target), enabled)
+        if (enabled) {
+          const continuation = JSON.stringify(requests.at(-1).messages)
+          assert.ok(continuation.includes('#f02010'), 'actual Native vision_colors result reaches the model')
+        }
+        rows.push({ enabled, nativeToolVisible: names.includes('vision_colors'), actualLocalToolSucceeded: enabled })
+        pendingExecution = undefined
+      }
+      console.log(JSON.stringify({ scenario: 'actual Native root presentation and DVR direct tool execution', rows }))
+    } finally { disposeNative() }
+  }
 } finally {
   for (const handle of handles.reverse()) await handle.dispose()
   adapter?.dispose?.()

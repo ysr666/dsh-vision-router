@@ -1,6 +1,7 @@
 // Production Session-scoped Remote registration. DSH's Typert Loader explicitly
 // supports manual registry contributions for hand-written wire schemas.
 // No eager import of a Host package, private HTTP route, or SRC fallback.
+import { installChildVisionControlRemote } from './child-vision-control-remote.js'
 import { observeNativeVisionControlState } from './native-vision-control-state.js'
 import { nativeVisionControlSessionIdSchema, nativeVisionControlViewSchema, nativeVisionMutationRequestSchema, nativeVisionMutationReceiptSchema } from './native-vision-control-wire.js'
 import { NATIVE_VISION_REMOTE, createNativeVisionControlContribution } from './native-vision-control-client.js'
@@ -27,6 +28,7 @@ export function installNativeVisionControlRemote(ctx, store, options = {}) {
         typeof registry?.lookups?.get !== 'function' ||
         typeof owner.inject !== 'function' ||
         typeof owner.effect !== 'function') return
+    if (typeof registry.lookups.register === 'function') installChildVisionControlRemote(owner, store, options)
     const contribution = createNativeVisionControlContribution({
       id: nativeVisionControlSessionIdSchema, view: nativeVisionControlViewSchema,
       request: nativeVisionMutationRequestSchema, receipt: nativeVisionMutationReceiptSchema,

@@ -425,7 +425,7 @@ test('batch3: artifact writer rejects symlink escape and never follows final sym
 test('batch3: core and secure screenshot outputs both use the canonical artifact boundary', async () => {
   const coreSource = await readFile(new URL('../index.js', import.meta.url), 'utf8')
   const hardeningSource = await readFile(new URL('../lib/adversarial-hardening.js', import.meta.url), 'utf8')
-  assert.match(coreSource, /writeArtifactFile\(workspaceOf\(exec\), artifactsRel, relPath, data\)/)
+  assert.match(coreSource, /publishWorkspaceArtifact\(ctx, exec, workspaceOf\(exec\), artifactsRel, relPath, data\)/)
   assert.doesNotMatch(coreSource, /writeFile\(path\.join\(dir, chunkRel\), chunk\)/)
-  assert.match(hardeningSource, /writeArtifactFile\(workspaceOf\(exec\), config\.artifactsDir, fileName, png\)/)
+  assert.match(hardeningSource, /publishWorkspaceArtifact\(ctx, exec, workspaceOf\(exec\), config\.artifactsDir, fileName, png\)/)
 })

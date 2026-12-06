@@ -1,3 +1,4 @@
+import { workspaceFilesystemOf } from './workspace-artifact-writer.js'
 import { combineSignals } from './vision-resilience.js'
 import { currentVisionTurnBudgetSignal } from './turn-budget-context.js'
 import { isAttachmentIdInput, sniffMediaType, mediaTypeOf } from './core-primitives.js'
@@ -48,9 +49,11 @@ export function createVisionImageInputReader(ctx, resolveAttachment, throwIfVisi
         storedMediaType = stored.ref.mediaType
       }
     } else {
-      const fs = ctx.get('fs')
+      const { fs } = workspaceFilesystemOf(ctx, exec)
       if (fs === undefined) throw new Error('vision-router: the fs service is not available')
-      const target = await fs.resolve(input)
+      const target = typeof fs.writeBytes === 'function'
+        ? await fs.resolve(input, { cwd: exec?.agent?.session?.header?.cwd, signal })
+        : await fs.resolve(input)
       throwIfVisionTaskAborted(signal)
       bytes = await fs.readBytes(target, signal, 20 * 1024 * 1024)
       throwIfVisionTaskAborted(signal)

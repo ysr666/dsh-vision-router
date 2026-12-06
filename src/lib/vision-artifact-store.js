@@ -3,10 +3,7 @@ import {
   writeArtifactFile,
   writePersistentArtifactFile,
 } from './artifact-io.js'
-import {
-  retainArtifactRun,
-  scheduleArtifactRetention,
-} from './artifact-retention.js'
+import { retainArtifactRun } from './artifact-retention.js'
 
 function live(value) {
   return typeof value === 'function' ? value() : value
@@ -74,7 +71,7 @@ export function createVisionArtifactStore({ workspace, artifactsDir, deps = {} }
 
     // Temporary placement remains authority/lifetime driven by the ambient
     // random managed artifactRunId. publishPersistent is the narrow handoff
-    // exception and uses one stable reserved run that retention still owns.
+    // exception and uses one stable reserved run.
     publishTemporary(relativePath, data, options = {}) {
       return publish(relativePath, data, options)
     },
@@ -83,8 +80,8 @@ export function createVisionArtifactStore({ workspace, artifactsDir, deps = {} }
       return retainArtifactRun(runId)
     },
 
-    scheduleRetention(root, options = {}) {
-      return scheduleArtifactRetention(root, options)
-    },
+    // Workspace deletion needs a conditional Host-owned operation. Keep
+    // this compatibility method non-destructive until that seam exists.
+    scheduleRetention() {},
   })
 }

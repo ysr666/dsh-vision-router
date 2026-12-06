@@ -362,9 +362,11 @@ function createNativePresentation(ctx, React, primitives) {
   var VISION_MODE_NS = 'vision-router-mode';
   var VISION_MODE_WRAPPER_SOURCE = 'deepseek-official';
 
-  function createNativeVisionControlContribution(schemas) {
-  const NATIVE_VISION_REMOTE = 'dvrNativeVision'
-  const PACKAGE = 'dsh-vision-router-native-control'
+  function createNativeVisionControlContribution(schemas, child = false) {
+  const NATIVE_VISION_REMOTE = child ? 'dvrChildVision' : 'dvrNativeVision'
+  const PACKAGE = child ? 'dsh-vision-router-child-control' : 'dsh-vision-router-native-control'
+  const target = child ? { name: 'child', wire: 'childId', source: 'lookup', lookup: 'dvrVisionChild' } :
+    { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent' }
   const SESSION_TYPE = '@deepseek-ai/dsh-session/types#SessionId'
   const codec = (typeSymbol, schema) => ({ mode: 'strict', typeSymbol, create: () => schema })
   return {
@@ -376,7 +378,7 @@ function createNativePresentation(ctx, React, primitives) {
       method: 'observe',
       mode: 'stream',
       invocation: { kind: 'direct' },
-      parameters: [{ name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+      parameters: [{ ...target,
         codec: codec(SESSION_TYPE, schemas.id) }],
       cancellation: { parameter: 'signal' },
       result: codec(PACKAGE + '#NativeVisionControlView', schemas.view),
@@ -387,7 +389,7 @@ function createNativePresentation(ctx, React, primitives) {
       method: 'set',
       invocation: { kind: 'direct' },
       parameters: [
-        { name: 'agent', wire: 'agentId', source: 'lookup', lookup: 'agent',
+        { ...target,
           codec: codec(SESSION_TYPE, schemas.id) },
         { name: 'request', wire: 'request', source: 'json',
           codec: codec(PACKAGE + '#NativeVisionMutationRequest', schemas.request) },
@@ -426,8 +428,9 @@ function createNativeVisionClientSchemas() {
 function nativeVisionSameRoute(a, b) {
   return !!a && !!b && a.provider === b.provider && a.model === b.model
 }
-function createNativeVisionClientBridge(scope) {
-  let snapshot = { kind: 'legacy' }
+function createNativeVisionClientBridge(scope, child = false) {
+  const namespace = child ? 'dvrChildVision' : 'dvrNativeVision'
+  let snapshot = { kind: child ? 'failed' : 'legacy' }
   const listeners = new Set()
   const publish = state => {
     snapshot = state
@@ -438,7 +441,10 @@ function createNativeVisionClientBridge(scope) {
     getSnapshot() { return snapshot },
   }
   let remote, typert
-  try { remote = scope.get?.('remote'); typert = scope.get?.('typert') } catch {}
+  try {
+    if (child && typeof scope.get?.('remote.subagents')?.selectModelByUser !== 'function') return bridge
+    remote = scope.get?.('remote'); typert = scope.get?.('typert')
+  } catch {}
   if (typeof remote?.$mount !== 'function' || !typert ||
       typeof scope.inject !== 'function' || typeof scope.effect !== 'function') return bridge
   publish({ kind: 'waiting' })
@@ -447,10 +453,10 @@ function createNativeVisionClientBridge(scope) {
       let closed = false
       let dispose
       try {
-        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas()))
-        owner.inject(['remote.dvrNativeVision'], caller => {
+        dispose = await owner.remote.$mount(createNativeVisionControlContribution(createNativeVisionClientSchemas(), child))
+        owner.inject(['remote.' + namespace], caller => {
           if (closed) return
-          const api = caller.remote.dvrNativeVision
+          const api = caller.remote[namespace]
           const ready = () => publish({ kind: 'ready', api })
           ready()
           caller.on?.('connection/reset', ready)
@@ -470,7 +476,7 @@ function createNativeVisionClientBridge(scope) {
   })
   return bridge
 }
-function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], now = Date.now, healthyMs = 1000, strictKnown = false } = {}) {
+function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], now = Date.now, healthyMs = 1000, strictKnown = false, allowLegacyFallback = true } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
@@ -554,7 +560,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
         // permanently label it legacy on the first racing lookup. Probe only
         // a bounded number of READs (no SRC call, no model mutation), then
         // report legacy compatibility if the endpoint truly stays absent.
-        const tentativeLegacy = !seen && reason === 'gateway/invocation-unavailable'
+        const tentativeLegacy = allowLegacyFallback && !seen && reason === 'gateway/invocation-unavailable'
         if (tentativeLegacy && attempt >= Math.min(3, retryDelays.length)) {
           latest = undefined
           update({ kind: 'legacy', reason })
@@ -1461,8 +1467,15 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
       try {
         session = typeof scope.get === 'function' ? scope.get('remote.session') : undefined;
       } catch (_) {}
-      if (session) scope.inject(['remote.session'], installToggle);
-      else installToggle(scope);
+      function withSubagents(owner) {
+        var subagents;
+        try { subagents = owner.get && owner.get('remote.subagents'); } catch (_) {}
+        if (subagents && typeof subagents.selectModelByUser === 'function') {
+          owner.inject(['remote.subagents'], installToggle);
+        } else installToggle(owner);
+      }
+      if (session) scope.inject(['remote.session'], withSubagents);
+      else withSubagents(scope);
     });
 
     function installToggle(scope) {
@@ -1473,7 +1486,8 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         models = undefined;
       }
       if (!models || typeof models.directoryFor !== 'function') return;
-      var nativeBridge = createNativeVisionClientBridge(scope);
+      var ordinaryBridge = createNativeVisionClientBridge(scope);
+      var childBridge = createNativeVisionClientBridge(scope, true);
 
       function fallbackTranslate(active) {
         return function(key, params) {
@@ -1485,10 +1499,12 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         };
       }
 
+      // useSyncExternalStore requires stable snapshots even before directory mount.
+      var fallbackState = { current: null, groups: [], status: 'idle', error: null };
       function VisionModeToggle(props) {
+        var nativeBridge = props.confirmedSubagent ? childBridge : ordinaryBridge;
         var directory = props.directory;
         var store = directory && directory.store;
-        var fallbackState = { current: null, groups: [], status: 'idle', error: null };
         var state = React.useSyncExternalStore(
           store && typeof store.subscribe === 'function' ? function(listener){ return store.subscribe(listener); } : function(){ return function(){}; },
           store && typeof store.getSnapshot === 'function' ? function(){ return store.getSnapshot(); } : function(){ return fallbackState; }
@@ -1525,12 +1541,12 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
             if (nativeObservation.current !== ticket) return;
             if(value.kind==='value')knownStrict.current={mount:nativeMount,sessionId:props.sessionId};
             setNativeView({ ticket: ticket, value: value });
-          },{strictKnown});
+          },{strictKnown,allowLegacyFallback: !props.confirmedSubagent});
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
-        }, [nativeMount, props.sessionId, props.available, props.session && props.session.removed,
+        }, [nativeMount, props.sessionId, props.available, props.confirmedSubagent, props.session && props.session.removed,
           directory, nativeProvider, nativeModel, nativeSettingsRevision]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
@@ -1665,6 +1681,7 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
           'data-dimmed': disabled && !ownSettling && (unavailable || blockingLoad) ? 'true' : 'false',
           onClick: function() {
             if (disabled) { announceBlocked(blockedReason); return; }
+            if (typeof props.isAvailable === 'function' && !props.isAvailable()) { announceBlocked('scopeChanged'); return; }
             var clickScope = composerScope.current;
             if (!clickScope || !clickScope.available || clickScope.directory !== directory ||
                 clickScope.sessionId !== props.sessionId) { announceBlocked('scopeChanged'); return; }
@@ -1823,22 +1840,45 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
             inject: function(sessionId) {
               var directory = typeof models.rawDirectoryFor === 'function'
                 ? models.rawDirectoryFor(sessionId) : models.directoryFor(sessionId);
-              var available = true;
+              var available = false;
               var confirmedSubagent = false;
-              try {
-                confirmedSubagent = !!(scope.sessions && typeof scope.sessions.subagentAddress === 'function' &&
-                  scope.sessions.subagentAddress(sessionId) !== undefined);
-                available = !confirmedSubagent;
-              } catch (_) {
-                available = false;
+              var address;
+              var binding;
+              function addressOf() {
+                return typeof scope.sessions.subagentAddress === 'function'
+                  ? scope.sessions.subagentAddress(sessionId) : undefined;
               }
+              function interactive(value) {
+                if (value === undefined) return true;
+                var remote = scope.get && scope.get('remote.subagents');
+                return value && value.mode === 'continuable' && value.childSessionId === sessionId &&
+                  typeof value.parentSessionId === 'string' && value.parentSessionId !== sessionId &&
+                  value.parentSessionId.length > 0 && remote && typeof remote.selectModelByUser === 'function';
+              }
+              function stillAvailable() {
+                try {
+                  var now = addressOf();
+                  if ((address === undefined) !== (now === undefined)) return false;
+                  if (address && (!now || address.mode !== now.mode ||
+                      address.parentSessionId !== now.parentSessionId || address.childSessionId !== now.childSessionId)) return false;
+                  if (address && (!binding || scope.sessions.binding(sessionId) !== binding)) return false;
+                  return !!interactive(now);
+                } catch (_) { return false; }
+              }
+              try {
+                address = addressOf();
+                confirmedSubagent = address !== undefined;
+                if (confirmedSubagent && typeof scope.sessions.binding === 'function') binding = scope.sessions.binding(sessionId);
+                available = !!interactive(address) && (!confirmedSubagent || !!binding);
+              } catch (_) { available = false; }
               return {
                 directory: directory,
                 sessionId: sessionId,
                 available: available,
                 confirmedSubagent: confirmedSubagent,
+                isAvailable: function(){ return available && stillAvailable(); },
                 select: function(selection) {
-                  if (!available || !directory || typeof directory.select !== 'function') {
+                  if (!available || !stillAvailable() || !directory || typeof directory.select !== 'function') {
                     return Promise.resolve(false);
                   }
                   try {

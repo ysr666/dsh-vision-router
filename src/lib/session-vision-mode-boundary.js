@@ -2,7 +2,7 @@ import { currentSessionVisionPolicy } from './native-image-coexistence.js'
 import { userSessionVisionPolicy } from './session-vision-policy.js'
 import { createNativeVisionPolicyMutator, installNativeVisionPolicyCommand } from './native-vision-policy-command.js'
 import { installNativeVisionControlRemote } from './native-vision-control-remote.js'
-import { nativeControlSelection } from './native-vision-control-state.js'
+import { nativeControlSelection, nativeControlTargetCurrent, resolveNativeControlTarget } from './native-vision-control-state.js'
 import {
   clearSessionVisionModeAuthorityForAgent,
   rememberSessionVisionModeAssemblyAuthorityForAgent,
@@ -16,6 +16,9 @@ import {
 
 const MODE_SYNC_VARIABLE = 'vision_router_mode_sync'
 const VISION_ROUTER_TOOL_OWNER = Symbol.for('dsh-vision-router.tool-owner')
+const SCOPED_VISIBILITY = Symbol.for('dsh-vision-router.tool-visibility')
+const supportsScopedInclusion = tools => typeof tools?.setRoot === 'function' && typeof tools?.include === 'function'
+const MOUNTED_TOOL_NAMES = Symbol.for('dsh-vision-router.mounted-tool-names')
 
 function isObject(value) {
   return value !== null && typeof value === 'object'
@@ -68,6 +71,22 @@ function ownedVisionToolNames(owned) {
 
 function restrictableOwnedVisionToolNames(tools, owned) {
   const names = ownedVisionToolNames(owned)
+  // New Host roots distinguish inherited registrations from model entries.
+  // A PTC root returns only run_code from get/getAll; testing get(name)
+  // for each nested tool would silently skip every permission restriction.
+  if (typeof tools?.setRoot === 'function') {
+    const mounted = tools[MOUNTED_TOOL_NAMES]
+    if (typeof mounted === 'function') {
+      try {
+        const actual = new Set(mounted.call(tools))
+        return names.filter(name => actual.has(name))
+      } catch {
+        // Preserve the conservative restriction if the local mount ledger
+        // cannot be read. Modern Host permits denies of future names.
+      }
+    }
+    return names
+  }
   const get = tools?.get
   if (typeof get !== 'function') return names
 
@@ -305,15 +324,30 @@ function wrapTools(tools, ctx, config, owned, sessionPolicyForAgent) {
         const registered = register.call(target, {
           ...definition,
           [VISION_ROUTER_TOOL_OWNER]: true,
+          ...(supportsScopedInclusion(target) ? {
+            [SCOPED_VISIBILITY]: agent => {
+              if (agent === undefined) return true
+              if (!agent?.session || typeof agent.id !== 'string') return false
+              return visionToolSurfaceEnabled(ctx, config, resolveSessionVisionModeAuthority(
+                ctx, agent, liveConfig(ctx, config), { sessionPolicy: sessionPolicyForAgent(agent) },
+              ))
+            },
+          } : {}),
           async execute(args, exec) {
+            const current = liveConfig(ctx, config)
+            // Direct or nested tool dispatch through the modern Host must
+            // carry an Agent. Never infer Session authority from a global
+            // root or the presence of a program entry. Older embeddings
+            // retain the historical direct-call contract.
             if (
-              exec?.agent &&
-              !visionModeEnabledForAgent(
+              current.tool === false ||
+              (typeof target.setRoot === 'function' && !exec?.agent) ||
+              (exec?.agent && !visionModeEnabledForAgent(
                 ctx,
                 exec.agent,
-                liveConfig(ctx, config),
+                current,
                 { sessionPolicy: sessionPolicyForAgent(exec.agent) },
-              )
+              ))
             ) {
               throw visionModeDisabledError(definition.name)
             }
@@ -363,6 +397,63 @@ function wrapTools(tools, ctx, config, owned, sessionPolicyForAgent) {
  * It deliberately lives outside the retired legacy-core policy bridge, whose
  * identity-only closure contract remains frozen.
  */
+// A startup notification alone is not evidence of a fresh Session: direct
+// registrations and imported/forked histories must not acquire a new grant.
+export async function initializeNewNativeVisionPolicy(ctx, store, event, {
+  requested = false, stillAllowed = () => false,
+} = {}) {
+  const { agent, source, signal } = event ?? {}
+  const session = agent?.session
+  const id = agent?.id
+  const fresh = () => requested === true && stillAllowed() === true &&
+    source === 'startup' && signal != null && !signal.aborted &&
+    typeof id === 'string' && id !== '' && session?.id === id &&
+    session.header?.id === id && session.header?.isSeeded === false &&
+    session.header?.origin === undefined && session.header?.parentSession === undefined &&
+    (session.header?.delegationDepth ?? 0) === 0 &&
+    session.firstLiveSeq === 0 && session.inheritedEventCount === 0 &&
+    (ctx.get?.('agents') ?? ctx.agents)?.get?.(id) === agent && store?.durable === true &&
+    typeof store.isUnverified === 'function' && store.isUnverified(id) === false &&
+    store.get(id) === undefined
+  // Log only bounded lifecycle facts when an explicitly opted-in initialization
+  // is refused. Never include provider/model identifiers, session IDs or content.
+  const refused = reason => {
+    try { ctx.logger?.debug?.('new native Vision default not applied: %s', reason) } catch {}
+    return false
+  }
+  let cancel
+  let capabilitySignal
+  try {
+    if (!fresh() || session.requestHeader?.() !== undefined) return refused('creation-or-policy-precondition')
+    // Do not hold up creation indefinitely when metadata lookup ignores abort.
+    capabilitySignal = AbortSignal.any([signal, AbortSignal.timeout(3000)])
+    const stopped = new Promise(resolve => {
+      cancel = () => resolve(undefined)
+      capabilitySignal.addEventListener('abort', cancel, { once: true })
+      if (capabilitySignal.aborted) cancel()
+    })
+    const result = await Promise.race([
+      resolveNativeControlTarget(ctx, agent, capabilitySignal), stopped,
+    ])
+    if (capabilitySignal.aborted || result?.kind !== 'native' || !fresh() ||
+        !nativeControlTargetCurrent(ctx, agent, result.target) ||
+        session.requestHeader?.() !== undefined) return refused('capability-or-identity-changed')
+    // Persist once at the creation edge. The authority resolver never reads
+    // the default. This also leaves legacy route selection and delegation alone.
+    if (typeof store.initializeDurablyIfAbsent !== 'function') return refused('conditional-store-unavailable')
+    const written = await store.initializeDurablyIfAbsent(id, userSessionVisionPolicy(true),
+      () => fresh() && agent.session === session &&
+        nativeControlTargetCurrent(ctx, agent, result.target) &&
+        session.requestHeader?.() === undefined)
+    if (written === undefined) return refused('conditional-initialization-lost')
+    return store.durable === true && store.get(id) === written
+  } catch {
+    return refused('initialization-error')
+  } finally {
+    if (cancel) capabilitySignal?.removeEventListener('abort', cancel)
+  }
+}
+
 export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {}) {
   if (!isObject(ctx)) return { ctx, config }
   const restrictions = new WeakMap()
@@ -379,7 +470,7 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
   let toolsView
   let generationActive = true
   const syncRestriction = (...args) => {
-    if (generationActive) syncAgentToolRestriction(...args, () => generationActive)
+    if (generationActive && !supportsScopedInclusion(ctx?.tools)) syncAgentToolRestriction(...args, () => generationActive)
   }
 
   // This boundary can install Agent-scoped restrictions whose lifetime exceeds
@@ -515,7 +606,10 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
         clearAgent(agent)
       }
     }, { global: true })
-    ctx.on?.('agent/created', ({ agent }) => {
+    ctx.on?.('agent/created', (event) => {
+      const { agent } = event
+      const initialConfig = liveConfig(ctx, config)
+      const requested = initialConfig.visionOnByDefault === true && initialConfig.tool !== false
       clearAgent(agent)
       const id = typeof agent?.id === 'string' ? agent.id : ''
       const hydrate = sessionVisionPolicyStore?.hydrate
@@ -524,7 +618,15 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
         // Creation is serial, but independent listener ordering is not
         // authority. Restore the sidecar before projecting this Agent even
         // if the delegation observer has not run yet.
-        return Promise.resolve(hydrate.call(sessionVisionPolicyStore, id)).then(() => {
+        return Promise.resolve(hydrate.call(sessionVisionPolicyStore, id)).then(async () => {
+          if (!generationActive) return
+          if (requested) await initializeNewNativeVisionPolicy(ctx, sessionVisionPolicyStore, event, {
+            requested,
+            stillAllowed: () => {
+              const current = liveConfig(ctx, config)
+              return generationActive && current.visionOnByDefault === true && current.tool !== false
+            },
+          })
           if (generationActive) syncForAgent(agent)
         })
       }

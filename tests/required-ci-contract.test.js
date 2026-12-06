@@ -56,15 +56,17 @@ test('branch protection requires trusted impact and all three real Host results'
   ]) {
     const job = workflow.split('\n  ' + name + ':\n')[1]?.split(/\n  [a-z][a-z_-]*:\n/)[0]
     assert.ok(job, name + ' must be a real called workflow')
-    assert.match(job, /needs: host_impact/)
-    assert.match(job, /if: needs\.host_impact\.outputs\.heavy == 'true'/)
+    assert.match(job, /needs: \[host_impact, test\]/)
+    assert.match(job, /if: needs\.host_impact\.outputs\.heavy == 'true' && needs\.test\.result == 'success'/)
     assert.ok(job.includes('uses: ./.github/workflows/' + target))
     assert.doesNotMatch(job, /continue-on-error:/)
   }
   const contract = workflow.match(/\n  contract:\n([\s\S]*?)(?=\n  [a-z][a-z-]*:\n|$)/)?.[1]
   assert.ok(contract)
-  assert.match(contract, /needs: \[host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
+  assert.match(contract, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
   assert.match(contract, /if: always\(\)/)
+  assert.match(contract, /CORE_RESULT: \$\{\{ needs\.test\.result \}\}/)
+  assert.match(contract, /if \[ "\$CORE_RESULT" != success \]; then/)
   assert.match(contract, /CLASSIFIER_RESULT: \$\{\{ needs\.host_impact\.result \}\}/)
   assert.match(contract, /HOST_IMPACT: \$\{\{ needs\.host_impact\.outputs\.heavy \}\}/)
   for (const key of ['FLOOR_RESULT', 'RECOMMENDED_RESULT', 'LATEST_RESULT']) {
@@ -95,11 +97,12 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
     .split('\n').map((line) => line.startsWith('          ') ? line.slice(10) : line).join('\n')
   assert.match(script, /set -euo pipefail/)
 
-  const invoke = (classifierResult, impact, floor, recommended, latest) => {
+  const invoke = (classifierResult, impact, floor, recommended, latest, coreResult = 'success') => {
     const result = spawnSync('bash', ['-c', script], {
       encoding: 'utf8',
       env: {
         ...process.env,
+        CORE_RESULT: coreResult,
         CLASSIFIER_RESULT: classifierResult,
         HOST_IMPACT: impact,
         FLOOR_RESULT: floor,
@@ -112,6 +115,10 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
   }
   assert.equal(invoke('success', 'true', 'success', 'success', 'success'), 0)
   assert.equal(invoke('success', 'false', 'skipped', 'skipped', 'skipped'), 0)
+  for (const bad of ['failure', 'cancelled', 'skipped', '', 'unknown']) {
+    assert.notEqual(invoke('success', 'true', 'success', 'success', 'success', bad), 0)
+    assert.notEqual(invoke('success', 'false', 'skipped', 'skipped', 'skipped', bad), 0)
+  }
 
   for (const bad of ['failure', 'cancelled', 'skipped', '']) {
     for (let gate = 0; gate < 3; gate += 1) {

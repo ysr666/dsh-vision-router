@@ -1,3 +1,5 @@
+import { resolveChannelProviderCredential as resolveCredential } from './provider-credential-resolution.js'
+import { providerProfilePair, sameChannelTransportAuthority } from './provider-profile-authority.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
@@ -67,32 +69,11 @@ function safeLog(logger, level, ...args) {
   try { method.apply(logger, args) } catch { /* diagnostics must not affect routing */ }
 }
 
-function rawChannelProfileOf(ctx, provider) {
-  try {
-    const settings = ctx?.get?.('settings')
-    const section = settings?.get?.('llm-pi-ai')
-    return section?.providers?.[provider]
-  } catch {
-    return undefined
-  }
-}
-
-function resolvedChannelProfileOf(llm, provider) {
-  try {
-    const registration = llm?.registration?.(provider)
-    const profiles = registration?.adapter?.config?.profiles?.()
-    return typeof profiles?.get === 'function' ? profiles.get(provider) : undefined
-  } catch {
-    return undefined
-  }
-}
-
 function bridgePlan(ctx, llm, core, provider, model) {
   if (typeof core?.resolveChannelBridgeTransport !== 'function') {
     return { ok: false, reason: 'bridge transport resolver unavailable' }
   }
-  const rawProfile = rawChannelProfileOf(ctx, provider)
-  const resolvedProfile = resolvedChannelProfileOf(llm, provider)
+  const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider, llm)
   const transport = core.resolveChannelBridgeTransport(rawProfile, resolvedProfile, model)
   const supported = typeof core?.isOpenAIHttpBridgeTransport === 'function'
     ? core.isOpenAIHttpBridgeTransport(transport)
@@ -101,31 +82,6 @@ function bridgePlan(ctx, llm, core, provider, model) {
     return { ok: false, reason: 'no safe OpenAI-compatible HTTP transport', rawProfile, resolvedProfile, transport }
   }
   return { ok: true, rawProfile, resolvedProfile, transport }
-}
-
-async function resolveCredential(ctx, plan) {
-  const ref = plan?.transport?.apiKeyEnv
-  if (typeof ref === 'string' && ref !== '') {
-    try {
-      const hit = await ctx?.get?.('credentials')?.resolve?.(ref)
-      if (typeof hit?.value === 'string' && hit.value !== '') return hit.value
-    } catch {
-      /* fall through to environment/native auth */
-    }
-    if (typeof process !== 'undefined' && typeof process.env?.[ref] === 'string' && process.env[ref] !== '') {
-      return process.env[ref]
-    }
-  }
-  try {
-    const auth = plan?.resolvedProfile?.piProvider?.auth?.apiKey
-    if (typeof auth?.resolve === 'function') {
-      const hit = await auth.resolve({ credential: undefined })
-      if (typeof hit?.auth?.apiKey === 'string' && hit.auth.apiKey !== '') return hit.auth.apiKey
-    }
-  } catch {
-    /* anonymous endpoints are allowed below */
-  }
-  return undefined
 }
 
 function contentHasImage(_core, messages) {
@@ -217,7 +173,7 @@ function failureStream(message, code = 'VISION_IMAGE_DELIVERY_UNAVAILABLE') {
   }
 }
 
-function directStream(ctx, core, plan, call, logger, source, providerTransport) {
+function directStream(ctx, llm, core, plan, call, logger, source, providerTransport) {
   return {
     async *[Symbol.asyncIterator]() {
       const started = Date.now()
@@ -240,6 +196,9 @@ function directStream(ctx, core, plan, call, logger, source, providerTransport) 
         const messages = await toOpenAIMessages(ctx, call.messages, call.signal)
         if (messages.length === 0) {
           throw new Error('vision preflight bridge unavailable: no representable image request content')
+        }
+        if (!sameChannelTransportAuthority(plan, bridgePlan(ctx, llm, core, call.provider, call.model), call.provider)) {
+          throw new Error('vision preflight bridge unavailable: channel transport changed before dispatch')
         }
         const keyRef = apiKey ? '__vision-router-preflight-channel__' : ''
         const text = await core.callOpenAICompatible(
@@ -352,7 +311,7 @@ function llmWithRuntimePolicy(ctx, llm, options) {
                 )
                 return
               }
-              yield* directStream(ctx, core, plan, call, logger, source, options.providerTransport)
+              yield* directStream(ctx, target, core, plan, call, logger, source, options.providerTransport)
               return
             }
 

@@ -82,6 +82,8 @@ Two classes must remain distinct:
 - **Host-owned attachments:** durable identities/content governed by the DSH attachment service;
 - **Vision Router derived artifacts:** temporary or managed outputs created by plugin operations.
 
+Workspace automatic recursive retention is intentionally suspended until a conditional Host-owned directory deletion boundary is available. A managed-looking directory name alone is not ownership proof. Version-bound temporary-file disposal is separate and re-resolves Session and filesystem authority before invoking the Host. The low-level retention algorithm remains available for isolated fixtures; it is not an authorized production workspace mutation.
+
 Rules:
 - never delete unknown/user-owned entries;
 - no P0 artifact layout migration;

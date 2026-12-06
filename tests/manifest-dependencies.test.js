@@ -23,22 +23,12 @@ async function discoverTests(directory = new URL('./', import.meta.url), prefix 
   return paths.sort()
 }
 
-// These historical contracts had no stable CI owner. Keep the package.json
-// command untouched for this closure patch, but execute the tests from this
-// already-default manifest file so `pnpm test` and the release workflow both
-// cover them immediately. A future discovery-runner migration can move these
-// back into ordinary automatic discovery without changing the contract below.
+// These remaining historical contracts execute through this manifest file.
+// The independently executed regression closure is counted by the coverage
+// audit below; do not import its files here a second time.
 const DEFAULT_TEST_IMPORTS = Object.freeze([
-  'tests/auto-wrap-model-removal.test.js',
   'tests/client-script-carrier.test.js',
-  'tests/guard-stop-surface-shadow.test.js',
-  'tests/settings-card-race-safety.test.js',
-  'tests/settings-guide-replay-safety.test.js',
-  'tests/settings-ia-targeted-adversarial.test.js',
-  'tests/v2-release-acceptance-regressions.test.js',
-  'tests/vision-turn-budget-client-prelude.test.js',
   'tests/vision-quality-round2-baseline.test.js',
-  'tests/wrapper-scope-client-prelude.test.js',
 ])
 
 for (const path of DEFAULT_TEST_IMPORTS) {
@@ -226,7 +216,16 @@ test('undici stays below v8 and is lazy-loaded only by scoped proxy transports',
 test('default test manifest is closed-world: every test is run or explicitly owned elsewhere', async () => {
   const pkg = await manifest()
   const defaultScript = String(pkg.scripts?.test ?? '')
-  const listedPaths = defaultScript.match(/tests\/[A-Za-z0-9._/-]+\.test\.js/g) ?? []
+  // Expand the explicitly executed closure command, not all package scripts.
+  // Only exact, unconditional && segments count; aliases in unrelated scripts
+  // cannot accidentally give a missing test a default CI owner.
+  const segments = defaultScript.split(' && ')
+  const closureCalls = segments.filter((segment) => segment.trim() === 'pnpm test:regression-closure')
+  assert.equal(closureCalls.length, 1, 'default suite must execute the standalone closure exactly once')
+  const closureScript = String(pkg.scripts?.['test:regression-closure'] ?? '')
+  assert.match(closureScript, /^node --test(?: tests\/[A-Za-z0-9._/-]+\.test\.js)+$/, 'closure must be an unconditional explicit test command')
+  const expanded = segments.map((segment) => segment.trim() === 'pnpm test:regression-closure' ? closureScript : segment).join(' && ')
+  const listedPaths = expanded.match(/tests\/[A-Za-z0-9._/-]+\.test\.js/g) ?? []
   const listed = new Set(listedPaths)
   const discovered = new Set(await discoverTests())
   const imported = new Set()
@@ -365,7 +364,7 @@ test('floating Alpha Host CI cannot restore or seed a shared build cache', async
   const gate = await readFile(new URL('../.github/workflows/dsh-alpha-settings-host-gate.yml', import.meta.url), 'utf8')
   assert.match(gate, /schedule:/)
   assert.match(gate, /workflow_dispatch:/)
-  assert.match(gate, /ref: 05b1cae8db6e674c5685101494d4eec24652424a/)
+  assert.match(gate, /ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8/)
   assert.doesNotMatch(gate, /ref: \$\{\{ steps\.pin\.outputs\.sha \}\}/)
   assert.equal(gate.split('Reject an Alpha pin change without a reviewed immutable checkout update').length - 1, 3)
   assert.doesNotMatch(gate, /actions\/cache\/(?:restore|save)@|dsh-build-cache|dsh-cache-key/)

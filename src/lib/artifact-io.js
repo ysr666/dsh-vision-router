@@ -7,7 +7,6 @@ import {
 } from './turn-budget-context.js'
 import {
   isManagedArtifactRunName,
-  scheduleArtifactRetention,
 } from './artifact-retention.js'
 
 export const DEFAULT_ARTIFACTS_DIR = '.dsh-vision-router/artifacts'
@@ -202,7 +201,7 @@ export function resolveArtifactTarget(workspace, artifactsDir, relativePath, dep
  * Resolve a stable cross-tool handoff artifact even when the caller is inside
  * a random managed per-tool run. Handoff files share one reserved managed run,
  * so their path is deterministic enough for later tool calls while existing
- * retention still bounds their lifetime and total bytes.
+ * retention can be restored when conditional workspace deletion is available.
  */
 export function resolvePersistentArtifactTarget(workspace, artifactsDir, relativePath, deps = {}) {
   return resolveArtifactTargetForRun(
@@ -240,15 +239,8 @@ async function writeArtifactFileForRun(workspace, artifactsDir, relativePath, da
       await utimesImpl(resolved.runBaseReal, touchedAt, touchedAt)
       throwIfVisionAborted()
     }
-    if (resolved.runId) {
-      // New managed runs live under `.runs`, so retention scans that directory
-      // directly. Also schedule the old artifact root so pre-P2-B direct
-      // `.vision-run-*` directories continue to age out safely.
-      if (resolved.runsBaseReal) {
-        scheduleArtifactRetention(resolved.runsBaseReal, { protectRunId: resolved.runId })
-      }
-      scheduleArtifactRetention(resolved.artifactsBaseReal, { protectRunId: resolved.runId })
-    }
+    // Automatic recursive workspace retention is suspended until a safe
+    // conditional deletion boundary is available, including on legacy Hosts.
     // Keep canonical paths for containment and atomic I/O, but return the
     // caller-visible lexical workspace path. On macOS /tmp resolves to
     // /private/tmp (and real deployments may use symlinked workspaces);
@@ -272,7 +264,7 @@ export async function writeArtifactFile(workspace, artifactsDir, relativePath, d
 /**
  * Publish a stable workspace handoff artifact under the reserved managed run
  * while preserving the exact same containment, symlink, cancellation, atomic
- * write and retention checks as writeArtifactFile.
+ * write checks as writeArtifactFile.
  */
 export async function writePersistentArtifactFile(workspace, artifactsDir, relativePath, data, deps = {}) {
   return writeArtifactFileForRun(
