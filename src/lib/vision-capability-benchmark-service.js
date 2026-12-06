@@ -215,7 +215,12 @@ async function collectStreamText(streamLike) {
       if (chunk && chunk.type !== 'finish' && chunk.type !== 'error' && chunk.type !== 'aborted') {
         observedOutput = true
       }
-      if (chunk && typeof chunk.text === 'string') text += chunk.text
+      // DSH reasoning-delta also has a text field. Only visible answer text
+      // belongs to the visual-proof and scoring contract. Untyped text is
+      // retained for legacy injected stream implementations.
+      if ((chunk?.type === 'text-delta' || chunk?.type === undefined) && typeof chunk?.text === 'string') {
+        text += chunk.text
+      }
       if (chunk?.type === 'finish') {
         const kind = chunk.reason?.kind
         if (kind === 'error' || kind === 'aborted') throw failureError(chunk.reason?.failure, kind)
