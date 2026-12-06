@@ -504,9 +504,23 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.equal(await general.locator('[data-vr-pending-model="1"]').count(),1,'new model belongs to the existing table before save')
     assert.equal(await general.locator('#vr-vision-backend-chain .vr-chain-row').count(),0,'model selection must not reopen the legacy editor')
     const save=general.locator('.vr-ia-save')
+    const benchmark=root.locator('[data-vr-capability-modal]')
+    assert.equal(await benchmark.count(),0,'staging a model must not open the post-save offer')
     assert.equal(await save.isEnabled(),true)
-    await save.click()
-    await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+    const benchmarkRequests=[]
+    const observeBenchmark=request=>{if(request.method()==='POST'&&/\/(capability-runtime|capability-benchmark)(?:\?|$)/.test(request.url()))benchmarkRequests.push(request.url())}
+    page.on('request',observeBenchmark)
+    try{
+      await save.click()
+      await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+      await benchmark.waitFor({state:'visible'})
+      assert.equal(await benchmark.getAttribute('data-vr-after-add'),'1')
+      assert.ok((await benchmark.innerText()).includes(model),'automatic offer must identify the saved model')
+      await snap(palette+'-benchmark-after-add')
+      await benchmark.locator('[data-vr-benchmark-later]').click()
+      await benchmark.waitFor({state:'hidden'})
+      assert.equal(benchmarkRequests.length,0,'saving and skipping must not send a benchmark request')
+    }finally{page.off('request',observeBenchmark)}
     await cleanHome()
     // Leave the settings section and mount again so readback cannot rely on the editor draft.
     await dialog.getByRole('button',{name:/^(General|通用(?:设置)?)$/}).click()
@@ -519,8 +533,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await snap(palette+'-saved-model-readback',persisted)
     // Open the real benchmark dialog without starting a billable request.
     await persisted.locator('[data-vr-capability-primary]').click()
-    const benchmark=root.locator('[data-vr-capability-modal]')
     await benchmark.waitFor({state:'visible'})
+    assert.equal(await benchmark.getAttribute('data-vr-after-add'),null,'manual reopening is not an add-model offer')
     await snap(palette+'-benchmark-dialog')
     await page.keyboard.press('Escape')
     await benchmark.waitFor({state:'hidden'})
