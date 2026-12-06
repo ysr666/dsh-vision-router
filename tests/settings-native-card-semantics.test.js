@@ -512,7 +512,7 @@ test('editing saved DSH model targets its own row, and local edit selects only i
 test('catalog search picks an exact Host model into the selected draft row without committing',()=>{
  const state=stateValues({cardsOpen:{general:true,picker:true,pickerIndex:0}});
  state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'qwen-vision'},{id:'other'}]},{id:'second',name:'Second',models:[{id:'qwen-vision'}]}],failures:[]};
- state[16]='demo qwen';
+ state[15]='demo qwen';
  const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});
  const tree=harness.registeredComponent({scope:harness.scope});
  findOne(tree,n=>n.props?.['data-vr-model-search']==='1');
