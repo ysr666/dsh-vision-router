@@ -1243,15 +1243,15 @@ try {
   })
   // Observe every relevant mutation, not only the state at two timestamps.
   await page.evaluate(installDesktopVisionToggleAudit)
-  const waitForSettledVisionState = async (expected, direction) => {
+  const waitForSettledVisionState = async (expected, direction, minimumMs = 300) => {
     const deadline = Date.now() + 30_000
     try {
       // A real continuous UI-ready window: MutationObserver invalidates any
       // interval interrupted by busy/loading, disabling or node replacement.
       // Preserve the one original 30s deadline and exactly two user clicks.
-      await page.waitForFunction((target) =>
-        window.__dvrDesktopToggleAudit?.stableFor(target, 300) === true,
-        expected,
+      await page.waitForFunction(({ target, minimumMs }) =>
+        window.__dvrDesktopToggleAudit?.stableFor(target, minimumMs) === true,
+        { target: expected, minimumMs },
         { timeout: Math.max(1, deadline - Date.now()) })
     } catch (error) {
       const observed = await inspectToggleState().catch(() => ({ unavailable: true }))
@@ -1292,7 +1292,12 @@ try {
   }
   // Do not start an adversarial double-toggle during the Host's initial
   // model-catalog hydration. The initial state must be stably actionable too.
-  await waitForSettledVisionState(initialPressed, 'initial ready baseline')
+  // The guide has just committed settings and performed its own two clicks.
+  // Separate the steady-state acceptance from the asynchronous Host remount;
+  // never replay a click that the Host refused during that remount.
+  await waitForSettledVisionState(initialPressed, 'initial ready baseline', 1000)
+  const beforeToggleSelections = await readHostModelSelections(authenticatedHostUrl)
+  console.log(JSON.stringify({ scenario: 'Desktop post-guide selection baseline', at: Date.now(), selections: beforeToggleSelections }))
   await page.evaluate(installDesktopModelSelectionTrace)
   const traceReady = await page.evaluate(() => window.__dvrDesktopModelTrace?.available === true)
   assert.equal(traceReady, true, 'Desktop selection transition trace was not attached to Host ModelDirectory')
@@ -1319,6 +1324,9 @@ try {
   // Otherwise the timeout-only forensic probe could silently report no events
   // even when the UI transitions, making a later failure uninterpretable.
   const selectionProbe = await readHostModelSelections(authenticatedHostUrl)
+  const totalSelections = probe => probe.sessions.reduce((sum, session) => sum + session.count, 0)
+  assert.equal(totalSelections(selectionProbe) - totalSelections(beforeToggleSelections), 2,
+    'steady-state clicks must append exactly two NEW Host selections, excluding guide history')
   const expectedProviders = initialPressed === 'true'
     ? ['desktop-e2e', 'desktop-e2e-vision']
     : ['desktop-e2e-vision', 'desktop-e2e']
