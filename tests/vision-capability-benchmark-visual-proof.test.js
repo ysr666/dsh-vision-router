@@ -90,7 +90,7 @@ test('visual proof failure diagnostics expose booleans only and never the random
       diagnostic: { responseEmpty: false, prefixSeen: false, expectedCodeSeen: true, proofLikeLineSeen: false },
     },
     {
-      output: 'VR-CODE：A1B2C3D4\nRouter Bench 7Q2',
+      output: 'VR-CODE：WRONG99\nRouter Bench 7Q2\nA1B2C3D4',
       diagnostic: { responseEmpty: false, prefixSeen: true, expectedCodeSeen: true, proofLikeLineSeen: true },
     },
   ]
@@ -105,5 +105,14 @@ test('visual proof failure diagnostics expose booleans only and never the random
         return true
       },
     )
+  }
+})
+
+test('localized punctuation and whole-line formatting do not invalidate the exact challenge', () => {
+  for (const proof of ['VR-CODE：A1B2C3D4','VR‑CODE: A1B2C3D4','**VR-CODE: A1B2C3D4**','`VR-CODE：A1B2C3D4`']) {
+    assert.equal(verifyAndStripBenchmarkVisualProof('answer\n'+proof,'A1B2C3D4'),'answer')
+  }
+  for (const proof of ['**VR-CODE：WRONG99**','answer VR-CODE：A1B2C3D4','VR-CODE: A1B2C3D5']) {
+    assert.throws(()=>verifyAndStripBenchmarkVisualProof(proof,'A1B2C3D4'))
   }
 })
