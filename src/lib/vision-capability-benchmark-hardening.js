@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto'
 
 const PROOF_PREFIX = 'VR-CODE:'
 const PROOF_JSON_KEY = '_vr_code'
-const PROOF_LINE_RE = /^\s*VR-CODE\s*:\s*([A-Z0-9-]{6,32})\s*$/i
+// A standalone proof may use localized punctuation or Markdown emphasis.
+// The random challenge itself still must match exactly; no fuzzy OCR or guessing.
+const PROOF_LINE_RE = /^\s*VR\s*[-‐‑–—]\s*CODE\s*[:：]\s*([A-Z0-9-]{6,32})\s*$/i
 const PROOF_PREFIX_LOOSE_RE = /\bVR\s*[-‐‑–—]?\s*CODE\b/i
 const PROOF_LIKE_LINE_RE = /^\s*VR\s*[-‐‑–—]?\s*CODE\s*[:：]\s*[A-Z0-9-]{6,32}\s*$/i
 
@@ -113,7 +115,14 @@ export function verifyAndStripBenchmarkVisualProof(output, expectedChallenge) {
   let verified = false
   const body = []
   for (const line of lines) {
-    const match = line.match(PROOF_LINE_RE)
+    let proofLine = line.trim()
+    // Strip only balanced whole-line formatting, not surrounding prose.
+    for (const delimiter of ['**', '__', '`']) {
+      if (proofLine.startsWith(delimiter) && proofLine.endsWith(delimiter) && proofLine.length > delimiter.length * 2) {
+        proofLine = proofLine.slice(delimiter.length, -delimiter.length).trim()
+      }
+    }
+    const match = proofLine.match(PROOF_LINE_RE)
     if (match && match[1].toUpperCase() === expected) {
       verified = true
       continue
