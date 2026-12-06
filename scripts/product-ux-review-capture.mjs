@@ -517,6 +517,14 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     for(const row of await saved.all()){const identity=await row.evaluate(el=>[el.querySelector('[data-vr-model-selection="provider"]')?.value,el.querySelector('[data-vr-model-selection="model"]')?.value]);if(identity[0]===provider&&identity[1]===model){persisted=row;break}}
     assert.ok(persisted,'saved model must survive Settings remount')
     await snap(palette+'-saved-model-readback',persisted)
+    // Open the real benchmark dialog without starting a billable request.
+    await persisted.locator('[data-vr-capability-primary]').click()
+    const benchmark=root.locator('[data-vr-capability-modal]')
+    await benchmark.waitFor({state:'visible'})
+    await snap(palette+'-benchmark-dialog')
+    await page.keyboard.press('Escape')
+    await benchmark.waitFor({state:'hidden'})
+    assert.equal(await dialog.isVisible(),true,'closing benchmark must leave Host Settings open')
     await persisted.locator('.vr-ia-model-edit').click()
     await picker.waitFor({state:'visible'})
     await snap(palette+'-saved-model-edit',picker)
