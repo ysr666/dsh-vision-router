@@ -21,35 +21,40 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
   var LEGACY_CREDENTIAL_EVENT = 'credentials/updated';
   var HOST_CREDENTIAL_EVENT = 'credentials/reference-updated';
 
-  function optionalHostNamespace(ctx, remote, namespace) {
+  function readCatalogMethod(readService, method) {
     try {
-      if (ctx && typeof ctx.get === 'function') {
-        var service = ctx.get('remote.' + namespace);
-        if (service) return service;
-      }
-    } catch (_) {}
-    try {
-      return remote && remote[namespace];
+      var service = readService();
+      var fn = service && service[method];
+      return typeof fn === 'function' ? fn.bind(service) : undefined;
     } catch (_) {
       return undefined;
     }
   }
 
-  function catalogMethod(service, method) {
-    try {
-      if (service && typeof service[method] === 'function') {
-        return service[method].bind(service);
+  function catalogReader(ctx, namespace, method) {
+    // Select the reviewed access path for this activation, not an instance
+    // of the service. Each request must use the current receiver on that
+    // path. A withdrawn service must not trigger an alternate RPC retry.
+    var readers = [
+      function() { return ctx && typeof ctx.get === 'function' ? ctx.get('remote.' + namespace) : undefined; },
+      function() { return ctx.remote && ctx.remote[namespace]; }
+    ];
+    for (var i = 0; i < readers.length; i++) {
+      var read = readers[i];
+      if (readCatalogMethod(read, method)) {
+        return function() {
+          var invoke = readCatalogMethod(read, method);
+          if (!invoke) throw new Error('Host model catalog is no longer available');
+          return invoke();
+        };
       }
-    } catch (_) {}
+    }
     return undefined;
   }
 
-  function resolveHostCatalog(ctx, remote) {
-    // Host-generation catalog is no longer owned by a Session. Prefer the
-    // new namespace, but retain the old seam on previously supported Hosts.
-    // A failed request is not a reason to retry via a different authority.
-    return catalogMethod(optionalHostNamespace(ctx, remote, 'models'), 'catalog')
-      || catalogMethod(optionalHostNamespace(ctx, remote, 'session'), 'modelCatalog');
+  function resolveHostCatalog(ctx) {
+    return catalogReader(ctx, 'models', 'catalog')
+      || catalogReader(ctx, 'session', 'modelCatalog');
   }
 
   function wrapCatalogResult(value) {
@@ -64,7 +69,7 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
 
   function catalogModels(catalog) {
     return function models() {
-      return Promise.resolve(catalog()).then(wrapCatalogResult);
+      return Promise.resolve().then(catalog).then(wrapCatalogResult);
     };
   }
 
@@ -165,7 +170,7 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
 
   function compatibleContext(ctx) {
     if (!ctx || typeof ctx !== 'object' || typeof Proxy !== 'function') return ctx;
-    var catalog = resolveHostCatalog(ctx, ctx.remote);
+    var catalog = resolveHostCatalog(ctx);
     var remote = compatibleRemote(ctx.remote, catalog);
     var locale = compatibleLocale(ctx.locale);
     return new Proxy(ctx, {

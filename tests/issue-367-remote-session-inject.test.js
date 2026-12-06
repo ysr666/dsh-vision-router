@@ -219,3 +219,45 @@ test('alpha.4: catalog refusal is propagated without legacy retry', async () => 
   await registered.factory(() => ({})).apply(ctx)
   assert.equal(legacyCalls, 0)
 })
+
+
+test('catalog reads follow the live service receiver and never retry a withdrawn authority', async () => {
+  const calls = []
+  function service(id) {
+    return {
+      id,
+      async catalog() {
+        assert.equal(this.id, id)
+        calls.push(id)
+        return { ok: true, value: { groups: [{ id }] } }
+      },
+    }
+  }
+  let current = service('first')
+  const ctx = {
+    remote: {
+      models: service('stale-proxy'),
+      session: { async modelCatalog() { calls.push('legacy'); return {} } },
+    },
+    get(name) {
+      if (name === 'remote.models') return current
+      if (name === 'connection') return {}
+    },
+  }
+  const harness = loaderHarness()
+  const registered = harness.register({
+    id: 'dsh-vision-router',
+    factory() {
+      return { async apply(compatCtx) {
+        const read = compatCtx.get('connection').api.llm.models
+        assert.equal((await read({})).result.value.groups[0].id, 'first')
+        current = service('replacement')
+        assert.equal((await read({})).result.value.groups[0].id, 'replacement')
+        current = undefined
+        await assert.rejects(read({}), /no longer available/)
+      } }
+    },
+  })
+  await registered.factory(() => ({})).apply(ctx)
+  assert.deepEqual(calls, ['first', 'replacement'])
+})

@@ -43,6 +43,12 @@ assert.equal(actualCommit, expectedCommit, `expected DSH source commit ${expecte
 
 const rootManifest = JSON.parse(await readFile(path.join(dshRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.version, expectedVersion, `expected DSH ${expectedVersion}`)
+// Runtime qualification follows the exact upstream manifest, not the Node
+// version of DVR's own support floor or an earlier alpha.
+const semver = createRequire(path.join(dvrRoot, 'package.json'))('semver')
+assert.ok(typeof rootManifest.engines?.node === 'string', 'Host must declare its Node runtime contract')
+assert.ok(semver.satisfies(process.versions.node, rootManifest.engines.node),
+  `Host ${expectedVersion} requires Node ${rootManifest.engines.node}; actual ${process.version}`)
 const expectedPnpm = String(process.env.DSH_EXPECTED_PNPM || '11.7.0').trim()
 assert.match(expectedPnpm, /^\d+\.\d+\.\d+$/, 'DSH_EXPECTED_PNPM must be an exact semver release')
 assert.equal(rootManifest.packageManager, `pnpm@${expectedPnpm}`)
