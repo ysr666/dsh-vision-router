@@ -224,7 +224,9 @@ test('endpoint-scoped DSH provider uses its exact registered adapter before cons
       adapterAffinity = currentVisionSessionAffinityId()
       return (async function* () {
         adapterProxyScope = currentLegacyGlobalProxyScope()
-        yield { text: '[672,672,901,813]' }
+        yield { type: 'reasoning-delta', index: 0, text: 'I should locate the SAVE button before answering.' }
+        yield { type: 'text-delta', index: 1, text: '[672,672,' }
+        yield { type: 'text-delta', index: 1, text: '901,813]' }
         yield { type: 'finish', reason: { kind: 'stop' } }
       })()
     },
