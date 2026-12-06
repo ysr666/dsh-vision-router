@@ -1204,12 +1204,19 @@ try {
   const markers = boot.injections.filter((row) => row?.kind === 'script' && typeof row.text === 'string')
     .map((row) => (row.text.match(/data-vision-router-[a-z0-9-]+(?::structured)?/i) || [])[0])
     .filter(Boolean)
-  for (const required of [
-    'data-vision-router-settings-017-compat:structured',
-    'data-vision-router-presentation-boundary',
+  if (!markers.includes('data-vision-router-settings-017-compat:structured')) {
+    throw new Error('Desktop boot is missing its supported settings transport')
+  }
+  for (const retired of [
     'data-vision-router-settings-factory-lifecycle',
+    'data-vision-router-settings-ia',
+    'data-vision-router-v2-settings-ia',
+    'data-vision-router-live-models',
+    'data-vision-router-capability-benchmark',
+    'data-vision-router-routing-settings',
+    'data-vision-router-exact-check',
   ]) {
-    if (!markers.includes(required)) throw new Error(`Desktop boot is missing ${required}`)
+    assert.ok(!markers.some(marker=>marker===retired||marker===retired+':structured'), `Desktop boot still installs retired UI owner ${retired}`)
   }
 
   // Pin the Host-owned default workspace inside this test's temporary world.
@@ -1221,6 +1228,8 @@ try {
   if (!existsSync(workspace)) throw new Error(`Desktop did not initialize the pinned default workspace: ${workspace}`)
   reportPhase('vision-toggle-ready')
   await exerciseVisionOnboardingSettingsPath(page)
+  assert.equal(await page.locator('style[data-vision-router-settings-direct-style]').count(), 1,
+    'Desktop must mount one lifecycle-owned native Settings stylesheet')
   reportPhase('onboarding-complete')
 
   const initialPressed = await toggle.getAttribute('aria-pressed')

@@ -8,7 +8,6 @@ import {
 import { withHardDeadline } from './vision-capability-benchmark-hardening.js'
 import { resolveVisionRoutingAuthority } from './vision-routing-authority.js'
 import { redactDiagnosticText } from './diagnostic-redaction.js'
-import { installVisionExactCheckClient } from './vision-exact-check-client.js'
 import { createImageInputVerdictStore } from './vision-image-input-verdict.js'
 import { hostImageDeliveryFromInfo, localOnlyVisionCallAllowed, resolvedHostInfo } from './vision-backend-runtime-policy.js'
 import { createBackgroundBenchmarkStopStore } from './vision-background-stop-store.js'
@@ -1107,7 +1106,6 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
   // routes, or tool wrappers after its profiler ownership was rejected.
   if (!lifecycleOwned) return { ctx, profiler }
 
-  installVisionExactCheckClient(ctx)
 
   try {
     ctx?.inject?.(['webServer'], (webCtx) => {

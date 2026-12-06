@@ -347,8 +347,8 @@ test('bridge remains behind the DSH trusted-host carrier fence', () => {
   )
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-settings-ia')),
-    true,
-    'the consolidated settings IA prelude is installed',
+    false,
+    'the remote transport must not install a second Settings owner',
   )
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-turn-budget')),

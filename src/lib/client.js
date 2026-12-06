@@ -2344,6 +2344,22 @@ openLogFolder,
       anchorGuidePrompt(visionGuidePrompt, step, phase, rect, menuOpen)
     }
 
+    // Filter at the actual consumer, never replace the Host's global observer.
+    function guideMutationRelevant(record, target) {
+      const owned = node => !!node && (node.matches?.('.vr-guide-prompt,.vr-guide-spot') ||
+        node.closest?.('.vr-guide-prompt,.vr-guide-spot') ||
+        node.parentElement?.closest?.('.vr-guide-prompt,.vr-guide-spot'))
+      if (!record || owned(record.target)) return false
+      if (record.type === 'attributes') {
+        if (record.attributeName === 'class') return false
+        if (['aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'].includes(record.attributeName))
+          return record.target === target
+        return ['aria-expanded', 'aria-hidden'].includes(record.attributeName)
+      }
+      if (record.type !== 'childList') return false
+      return [...(record.addedNodes || []), ...(record.removedNodes || [])].some(node => !owned(node))
+    }
+
     function ensureGuideRuntime(t = guideTranslator) {
       if (guideRuntimeDispose || readVisionGuideStep() === undefined) return
       if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) return
@@ -2359,19 +2375,8 @@ openLogFolder,
       let observer
       const Observer = window.MutationObserver || globalThis.MutationObserver
       if (typeof Observer === 'function') {
-        const owned=node=>!!node&&(node.matches?.('.vr-guide-prompt,.vr-guide-spot')||node.closest?.('.vr-guide-prompt,.vr-guide-spot')||node.parentElement?.closest?.('.vr-guide-prompt,.vr-guide-spot'))
         observer = new Observer(records=>{
-          if(records.some(record=>{
-            if(owned(record.target))return false
-            if(record.type==='attributes'){
-              if(record.attributeName==='class')return false
-              if(['aria-pressed','aria-busy','aria-disabled','disabled'].includes(record.attributeName))
-                return record.target===visionGuideResolved.target
-              return true
-            }
-            if(record.type!=='childList')return false
-            return [...(record.addedNodes||[]),...(record.removedNodes||[])].some(node=>!owned(node))
-          }))resolveSync()
+          if (records.some(record => guideMutationRelevant(record, visionGuideResolved.target))) resolveSync()
         })
         observer.observe(document.body, {
           childList: true,
@@ -4710,18 +4715,21 @@ openLogFolder,
     function apply(ctx) {
       let scope
       try { scope = ctx.settingsScope.bind({ namespace: 'vision-router' }) } catch {}
-      if (legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
+      if (typeof require.async !== 'function' && legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
         return applyCore(ctx, scope, legacyGallery)
       let live = true, native
       ctx.effect(() => () => { live = false; return native?.dispose() }, 'vision-router: activation owner')
-      return require.async('./client.activation.js').then(({ createNativeClientActivation, createClientImagePresentation, createNativePresentation }) => {
+      return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule]) => {
         if (!live) return
         const mount = (context, localScope) => {
-          if (legacyGallery) return applyCore(context, localScope, legacyGallery)
+          const t = installSettingsOwner(context, localScope, settingsModule)
+          // The proven chat presentation owner never supplies the Settings
+          // component or its context. It only owns chat/tool contributions.
+          if (legacyGallery) return installChatToolCards(context, t, legacyGallery)
           let primitives
           try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
           const presentation = createNativePresentation(context, React, primitives)
-          applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus)
+          installChatToolCards(presentation.ctx, t, createClientImagePresentation(React).ImageGallery, presentation.focus)
           presentation.install()
         }
         if (typeof scope?.__visionRouterWritePlan === 'function') return mount(ctx, scope)
@@ -4737,7 +4745,100 @@ openLogFolder,
       })
     }
 
-    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus) {
+    // Independent owners share only the activation context and translator.
+    // No Gallery, composer decorator, or tool card must be constructed to
+    // register Settings and its persistence lifecycle.
+    function installSettingsOwner(ctx, localScope, settingsModule) {
+      // The Settings owner registers product and guide copy exactly once.
+      ctx.effect(() => ctx.locale.register(NS, settingsModule ? settingsModule.patchSettingsCopy(NS, { zh, en }) : { zh, en }), 'vision-router: card locale')
+      const t = ctx.locale.bind(NS)
+      // Optional connection: absence degrades to free-text inputs.
+      const getConnection = () => {
+        try {
+          return ctx.get('connection')
+        } catch {
+          return undefined
+        }
+      }
+      const remoteScope = createRemoteSettingsScope(getConnection)
+      // Page authority is independent of optional Connection readiness.
+      const useRemoteSettings = shouldUseRemoteSettings(getConnection)
+      const primaryScope = useRemoteSettings ? remoteScope : localScope
+      installSettingsPersistence(primaryScope)
+      ctx.effect(() => {
+        if (!useRemoteSettings) return () => {}
+        void remoteScope.load()
+        const stopReset = ctx.on('connection/reset', () => { void remoteScope.reload() })
+        let stopSettings
+        try {
+          stopSettings = ctx.remote && typeof ctx.remote.$on === 'function'
+            ? ctx.remote.$on('settings/document-updated', (namespace) => {
+                if (namespace === undefined || namespace === 'vision-router') void remoteScope.reload()
+              })
+            : undefined
+        } catch { stopSettings = undefined }
+        return async () => {
+          stopReset()
+          if (typeof stopSettings === 'function') stopSettings()
+          await remoteScope.dispose()
+        }
+      }, 'vision-router: remote settings scope')
+      ctx.effect(installStyles, 'vision-router: card styles')
+      if (settingsModule) ctx.effect(settingsModule.installSettingsStyles, 'vision-router: owned Settings styles')
+      ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
+      ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
+      const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
+      const catalogOwner = settingsModule?.createLiveCatalogOwner(ctx)
+      if (catalogOwner) ctx.effect(() => () => catalogOwner.dispose(), 'vision-router: live catalog owner')
+      const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }
+      const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
+      const VisionRouterSettingsIcon = ({ size }) =>
+        React.createElement('img', {
+          src: VISION_ROUTER_ICON_SRC,
+          alt: '',
+          'aria-hidden': 'true',
+          draggable: false,
+          width: size,
+          height: size,
+          style: { display: 'block', width: size, height: size },
+        })
+      const OwnedSettings = settingsModule?.createSettingsComponent(React, exports)
+      const VisionRouterSettingsSection = OwnedSettings ? (typeof React.memo === 'function' ? React.memo(OwnedSettings) : OwnedSettings) : (sectionProps) =>
+        React.createElement(
+          'ul',
+          { style: { listStyle: 'none', margin: 0, padding: 0 } },
+          React.createElement(VisionRouterCardMemoized, sectionProps),
+        )
+      ctx.effect(
+        () =>
+          ctx.slots.inject('settings.section', function* () {
+            yield ctx.slots.register(
+              {
+                name: 'settings.section',
+                id: 'vision-router',
+                order: settingsModule ? settingsModule.settingsSectionOrder(ctx.slots, 'vision-router') : 12,
+                label: () => t('settingsNav'),
+                inject: () => sectionCardInject,
+              },
+              VisionRouterSettingsSection,
+            )
+          }),
+        'vision-router: primary settings section',
+      )
+      ctx.effect(
+        () =>
+          ctx.slots.inject('settings.section.icon', function* () {
+            yield ctx.slots.register(
+              { name: 'settings.section.icon', id: 'vision-router' },
+              VisionRouterSettingsIcon,
+            )
+          }),
+        'vision-router: settings navigation icon',
+      )
+      return t
+    }
+
+    function installChatToolCards(ctx, t, ImageGallery, focus = globalThis.__dvrPresentFocus) {
       const presentedImageResources = createPresentedImageResourceCache()
       const loadPresentedImage = (sessionId, attachment, ownerToken) => {
         const key = presentedImageResourceKey(sessionId, attachment)
@@ -4754,9 +4855,6 @@ openLogFolder,
           }
         }, ownerToken)
       }
-      // Keep card copy in sync with the app locale.
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'vision-router: card locale')
-      const t = ctx.locale.bind(NS)
       const VisionPresentCard = (props) => {
         const { block, sessionId, phase } = props
         const content = block && Array.isArray(block.content) ? block.content : []
@@ -4833,85 +4931,6 @@ openLogFolder,
         () => () => presentedImageResources.dispose(),
         'vision-router: presented image URL cache',
       )
-      // Optional connection: absence degrades to free-text inputs.
-      const getConnection = () => {
-        try {
-          return ctx.get('connection')
-        } catch {
-          return undefined
-        }
-      }
-      const remoteScope = createRemoteSettingsScope(getConnection)
-      // Page authority is independent of optional Connection readiness.
-      const useRemoteSettings = shouldUseRemoteSettings(getConnection)
-      const primaryScope = useRemoteSettings ? remoteScope : localScope
-      installSettingsPersistence(primaryScope)
-      ctx.effect(() => {
-        if (!useRemoteSettings) return () => {}
-        void remoteScope.load()
-        const stopReset = ctx.on('connection/reset', () => { void remoteScope.reload() })
-        let stopSettings
-        try {
-          stopSettings = ctx.remote && typeof ctx.remote.$on === 'function'
-            ? ctx.remote.$on('settings/document-updated', (namespace) => {
-                if (namespace === undefined || namespace === 'vision-router') void remoteScope.reload()
-              })
-            : undefined
-        } catch { stopSettings = undefined }
-        return async () => {
-          stopReset()
-          if (typeof stopSettings === 'function') stopSettings()
-          await remoteScope.dispose()
-        }
-      }, 'vision-router: remote settings scope')
-      ctx.effect(installStyles, 'vision-router: card styles')
-      ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
-      ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
-      const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
-      const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset }
-      const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
-      const VisionRouterSettingsIcon = ({ size }) =>
-        React.createElement('img', {
-          src: VISION_ROUTER_ICON_SRC,
-          alt: '',
-          'aria-hidden': 'true',
-          draggable: false,
-          width: size,
-          height: size,
-          style: { display: 'block', width: size, height: size },
-        })
-      const VisionRouterSettingsSection = (sectionProps) =>
-        React.createElement(
-          'ul',
-          { style: { listStyle: 'none', margin: 0, padding: 0 } },
-          React.createElement(VisionRouterCardMemoized, sectionProps),
-        )
-      ctx.effect(
-        () =>
-          ctx.slots.inject('settings.section', function* () {
-            yield ctx.slots.register(
-              {
-                name: 'settings.section',
-                id: 'vision-router',
-                order: 12,
-                label: () => t('settingsNav'),
-                inject: () => sectionCardInject,
-              },
-              VisionRouterSettingsSection,
-            )
-          }),
-        'vision-router: primary settings section',
-      )
-      ctx.effect(
-        () =>
-          ctx.slots.inject('settings.section.icon', function* () {
-            yield ctx.slots.register(
-              { name: 'settings.section.icon', id: 'vision-router' },
-              VisionRouterSettingsIcon,
-            )
-          }),
-        'vision-router: settings navigation icon',
-      )
       ctx.effect(
         () =>
           ctx.slots.inject('tool.call.toolview', function* () {
@@ -4928,6 +4947,11 @@ openLogFolder,
           }),
         'vision-router: artifact tool cards',
       )
+    }
+
+    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus, settingsModule) {
+      const t = installSettingsOwner(ctx, localScope, settingsModule)
+      return installChatToolCards(ctx, t, ImageGallery, focus)
     }
 
     exports.apply = apply

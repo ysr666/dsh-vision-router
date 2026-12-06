@@ -106,13 +106,15 @@ test('real Chromium: benchmark controls survive shell documentElement replacemen
 for (const firstAction of ['skip','direct','direct-changed']) test('real Chromium: first-run '+firstAction+' persists only explicitly confirmed settings and permits replay', async () => {
   const clientSource = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   const activationSource = await readFile(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
+  const settingsSource = await readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
   await withBrowserPage(async (page) => {
     await page.evaluate(() => {
       window.__dvrSpec = undefined
       window.__ModuleLoader__ = {
         load(spec) {
-          if (spec.chunk) window.__dvrActivationSpec = spec
+          if (spec.chunk === 'client.settings.js') window.__dvrSettingsSpec = spec
+          else if (spec.chunk) window.__dvrActivationSpec = spec
           else window.__dvrSpec = spec
           return spec
         },
@@ -120,6 +122,7 @@ for (const firstAction of ['skip','direct','direct-changed']) test('real Chromiu
     })
     await page.addScriptTag({ content: clientSource })
     await page.addScriptTag({ content: activationSource })
+    await page.addScriptTag({ content: settingsSource })
 
     const result = await page.evaluate(async (firstAction) => {
       const ReactStub = {
@@ -134,6 +137,7 @@ for (const firstAction of ['skip','direct','direct-changed']) test('real Chromiu
         throw new Error(`unexpected require: ${name}`)
       }
       require.async = async (name) => {
+        if (name === './client.settings.js') return window.__dvrSettingsSpec.factory(require)
         if (name !== './client.activation.js') throw new Error('unexpected chunk: ' + name)
         return window.__dvrActivationSpec.factory(require)
       }

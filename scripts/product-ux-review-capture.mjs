@@ -14,10 +14,10 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     else await page.screenshot({path:prefix+'-'+name+'.png',fullPage:true,animations:'disabled'})
   }
   async function cleanHome(){
+    const closeLocal=root.locator('[data-vr-local-editor-done]')
+    if(await closeLocal.count()) await closeLocal.click()
     const expert=root.locator('[data-vr-strategy-expert][open] > summary')
     if(await expert.count()) await expert.click()
-    const closeLocal=root.getByRole('button',{name:/^(收起本地连接设置|Hide local connection settings)$/})
-    if(await closeLocal.count()) await closeLocal.click()
     const header=general.locator('button.vr-ia-plugin-card-header')
     if(await header.getAttribute('aria-expanded')==='true') await header.click()
     const add=general.locator('.vr-ia-add-model[open] > summary')

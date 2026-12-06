@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 
-import { SETTINGS_NATIVE_CARD_IA_PRELUDE } from '../lib/settings-native-card-layout.js'
+import { readFileSync } from 'node:fs'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
 function reactWithEffects(cardsOpen) {
   let stateIndex = 0
@@ -46,9 +47,10 @@ function renderWith(cardsOpen) {
     window: { __ModuleLoader__: loader, location: { hostname: '127.0.0.1' } },
     document: { documentElement: { lang: 'zh-CN' } },
     navigator: {},
+    AbortController,
     fetch(url) {
       if (url === '/_dsh/vision-router/model-capabilities') capabilityCalls += 1
-      return Promise.resolve({ ok: true, json: async () => ({ capabilities: {}, builtinFallback: [] }) })
+      return Promise.resolve({ ok: true, json: async () => ({ ok: true, candidates: [], jobs: [], capabilities: {}, builtinFallback: [] }) })
     },
     Object,
     Promise,
@@ -69,33 +71,8 @@ function renderWith(cardsOpen) {
     setTimeout() { return 1 },
     clearTimeout() {},
   }
-  vm.runInNewContext(SETTINGS_NATIVE_CARD_IA_PRELUDE, sandbox)
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
-        apply(ctx) {
-          ctx.slots.register(
-            { name: 'settings.section', id: 'vision-router', order: 12 },
-            function OriginalSection() {},
-          )
-        },
-      }
-    },
-  })
-  const plugin = captured.factory((id) => {
-    assert.equal(id, 'react')
-    return React
-  })
-  plugin.apply({
-    slots: {
-      register(_options, registered) {
-        component = registered
-        return () => {}
-      },
-    },
-    locale: { define() {} },
-  })
+  vm.runInNewContext(SETTINGS_CHUNK, sandbox)
+  component = captured.factory().createSettingsComponent(React, {})
   const scope = {
     subscribe() { return () => {} },
     getSnapshot() { return { status: 'ready', writable: true, value: settingsValue(), user: {} } },

@@ -17,17 +17,17 @@ export function renderedNativePresentation(source = CLIENT_PRESENTATION_PRELUDE)
   const end = source.indexOf('  function decorateVisionRouterPlugin(')
   if (start < 0 || end <= start) throw new Error('native presentation boundary markers missing')
   let body = source.slice(start, end)
-  const fence = body.indexOf('  // #271 pre-release regression fence:')
-  const gallery = body.indexOf('function createClientImagePresentation(', fence)
-  const copy = body.indexOf('  function patchVisionModeCopy(', gallery)
-  if (fence < 0 || gallery <= fence || copy <= gallery) throw new Error('native presentation extraction markers missing')
-  body = body.slice(0, fence) + body.slice(copy)
+  const gallery = body.indexOf('  function createClientImagePresentation(')
+  const settings = body.indexOf('  function bindVisionModeSettings(', gallery)
+  if (gallery < 0 || settings <= gallery) throw new Error('native presentation extraction markers missing')
+  body = body.slice(0, gallery) + body.slice(settings)
   const focusStart = body.indexOf('  try {\n    globalThis.__dvrPresentFocus =')
   const focusEnd = body.indexOf('  function installVisionModeToggle(', focusStart)
   if (focusStart < 0 || focusEnd <= focusStart) throw new Error('native presentation focus markers missing')
   body = body.slice(0, focusStart) + body.slice(focusEnd)
   return 'function createNativePresentation(ctx, React, primitives) {\n' + body +
-    '  const decorated = contextWithVisionModeCopy(ctx)\n' +
+    '  // Settings and onboarding register their own copy on the unwrapped context.\n' +
+    '  const decorated = ctx\n' +
     '  return { ctx: decorated,\n' +
     '    focus(node, previousState, state, count) {\n' +
     '      return shouldFocusPresentedCard(previousState, state, count) && focusPresentedCard(node, globalThis.innerHeight || 0)\n' +

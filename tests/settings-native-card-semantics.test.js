@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 
-import { SETTINGS_NATIVE_CARD_IA_PRELUDE } from '../lib/settings-native-card-layout.js'
-import { V2_SETTINGS_IA_CLIENT } from '../lib/v2-settings-ia-integration.js'
+import { readFileSync } from 'node:fs'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
 function reactStub(stateValues = []) {
   let stateIndex = 0
@@ -117,12 +117,9 @@ function createHarness(React, { value = baseSettings(), guideStep, guideService 
     setTimeout() { return 1 },
     clearTimeout() {},
   }
-  vm.runInNewContext(SETTINGS_NATIVE_CARD_IA_PRELUDE, sandbox)
-
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
+  vm.runInNewContext(SETTINGS_CHUNK, sandbox)
+  const direct = captured.factory()
+  const helpers = {
         startVisionSettingsGuide() { guideStarts += 1 },
         continueVisionSettingsGuide() { guideContinues += 1; return true },
         readVisionGuideStep() { return guideStep },
@@ -132,29 +129,8 @@ function createHarness(React, { value = baseSettings(), guideStep, guideService 
           commits.push(items.map((item) => ({ key: item.key, run: item.run })))
           return { landed: true, failed: false, landedFields: items.map((item) => item.key), failures: [] }
         },
-        apply(ctx) {
-          ctx.slots.register(
-            { name: 'settings.section', id: 'vision-router', order: 12 },
-            function OriginalSection() {},
-          )
-        },
-      }
-    },
-  })
-
-  const plugin = captured.factory((id) => {
-    assert.equal(id, 'react')
-    return React
-  })
-  plugin.apply({
-    slots: {
-      register(_options, component) {
-        registeredComponent = component
-        return () => {}
-      },
-    },
-    locale: { define() {} },
-  })
+  }
+  registeredComponent = direct.createSettingsComponent(React, helpers)
 
   const scope = {
     subscribe() { return () => {} },
@@ -243,58 +219,20 @@ test('guide replay uses the exported guide API without mounting the legacy Setti
   assert.equal(guide.props.disabled, false)
   guide.props.onClick()
   assert.equal(harness.guideStarts, 1)
-  assert.doesNotMatch(SETTINGS_NATIVE_CARD_IA_PRELUDE, /data-vr-guide-bridge/)
+  assert.doesNotMatch(SETTINGS_CHUNK, /data-vr-guide-bridge/)
 })
 
-test('v2 routing blocks immediate writes from the stable root dirty contract', () => {
-  let clickHandler
-  const warning = { textContent: '', style: {} }
-  const panel = {
-    querySelector(selector) {
-      if (selector === '[data-vr-ia-routing-warning]') return warning
-      return null
-    },
-  }
-  const root = {
-    dataset: { vrDirty: '1' },
-    querySelector() { return null },
-  }
-  const target = {
-    closest(selector) {
-      if (selector === '.vr-settings-ia-root') return root
-      if (selector === '[data-vr-routing-settings-panel]') return panel
-      return target
-    },
-  }
-  const document = {
-    documentElement: { lang: 'zh-CN' },
-    addEventListener(type, handler) {
-      if (type === 'click') clickHandler = handler
-    },
-  }
-  class MutationObserver {
-    constructor() {}
-    observe() {}
-  }
-  vm.runInNewContext(V2_SETTINGS_IA_CLIENT, {
-    document,
-    MutationObserver,
-    setTimeout() { return 1 },
-    Array,
-    String,
-  })
-
-  const calls = { prevent: 0, stop: 0, immediate: 0 }
-  clickHandler({
-    target,
-    preventDefault() { calls.prevent += 1 },
-    stopPropagation() { calls.stop += 1 },
-    stopImmediatePropagation() { calls.immediate += 1 },
-  })
-
-  assert.deepEqual(calls, { prevent: 1, stop: 1, immediate: 1 })
-  assert.match(warning.textContent, /先保存或放弃当前修改/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /data-vr-dirty/)
+test('routing settings stage changes in the General transaction instead of performing an immediate write', () => {
+  const React = reactStub(stateValues({cardsOpen:{general:true},drafts:{freeFallback:false}}))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({scope:harness.scope})
+  const speed = findOne(tree, node => node.props?.className === 'vr-routing-choice' && node.props?.['data-value'] === 'speed')
+  speed.props.onClick()
+  assert.equal(harness.commits.length,0)
+  const update=React.updates.find(([index])=>index===1)
+  assert.ok(update)
+  assert.equal(update[1]({freeFallback:false}).routingPreference,'speed')
+  assert.equal(update[1]({freeFallback:false}).freeFallback,false)
 })
 
 test('General card renders the guide completion callout while the guide is on step 2', () => {
@@ -574,7 +512,7 @@ test('editing saved DSH model targets its own row, and local edit selects only i
 test('catalog search picks an exact Host model into the selected draft row without committing',()=>{
  const state=stateValues({cardsOpen:{general:true,picker:true,pickerIndex:0}});
  state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'qwen-vision'},{id:'other'}]},{id:'second',name:'Second',models:[{id:'qwen-vision'}]}],failures:[]};
- state[17]='demo qwen';
+ state[16]='demo qwen';
  const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});
  const tree=harness.registeredComponent({scope:harness.scope});
  findOne(tree,n=>n.props?.['data-vr-model-search']==='1');
@@ -661,7 +599,7 @@ test('privacy flow uses saved policy even when the switch has an opposite unsave
     assert.equal(pending.length,saved===draft?0:1)
     const free=findOne(tree,n=>n.props?.['data-vr-model-source']==='free')
     const source=findOne(free,n=>n.props?.className==='vr-ia-model-origin')
-    assert.equal(source.props.title,'OVHcloud · 云端')
+    assert.match(source.props.title,/^OVHcloud · 云端；.*发送图片/)
     assert.equal(harness.commits.length,0)
   }
 })

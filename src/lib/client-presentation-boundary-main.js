@@ -224,77 +224,6 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
 
   ${VISION_MODE_HELPER_SOURCE}
 
-  // #271 pre-release regression fence: #210 made the walkthrough runtime lazy,
-  // but its document.body MutationObserver still invalidates the 250ms target
-  // cache for every class mutation. DSH toggles transient scroll/shadow classes
-  // while the settings modal moves, turning an otherwise cheap rAF scroll frame
-  // back into several querySelectorAll passes + forced layout. Keep the observer
-  // fully authoritative for child-list and aria mutations, but suppress class-
-  // only batches for the one exact Vision Router guide observer. Normal scroll
-  // frames will still refresh the cached geometry at the existing 250ms bound.
-  function installGuideMutationFence() {
-    var NativeObserver = window.MutationObserver;
-    var doc = window.document;
-    if (
-      typeof NativeObserver !== 'function' ||
-      NativeObserver.__visionRouterGuideMutationFence ||
-      !doc || !doc.body ||
-      typeof Proxy !== 'function'
-    ) return;
-
-    function isGuideObservation(callback, target, options) {
-      if (!callback || callback.name !== 'resolveSync') return false;
-      if (
-        target !== doc.body || !options ||
-        options.childList !== true || options.subtree !== true || options.attributes !== true
-      ) return false;
-      var filter = Array.isArray(options.attributeFilter) ? options.attributeFilter.slice().sort() : [];
-      return filter.length === 3 &&
-        filter[0] === 'aria-expanded' && filter[1] === 'aria-hidden' && filter[2] === 'class';
-    }
-
-    function withoutTransientClassMutations(records) {
-      if (!records || typeof records.filter !== 'function') return records;
-      return records.filter(function(record){
-        return !(record && record.type === 'attributes' && record.attributeName === 'class');
-      });
-    }
-
-    var WrappedObserver = new Proxy(NativeObserver, {
-      construct: function(Target, args) {
-        var callback = args && args[0];
-        var guideObservation = false;
-        var wrappedObserver;
-        var nativeObserver = new Target(function(records) {
-          var next = guideObservation ? withoutTransientClassMutations(records) : records;
-          if (!next || next.length === 0) return;
-          return callback(next, wrappedObserver || nativeObserver);
-        });
-        wrappedObserver = new Proxy(nativeObserver, {
-          get: function(target, property) {
-            if (property === 'observe') {
-              return function(node, options) {
-                guideObservation = isGuideObservation(callback, node, options);
-                return target.observe(node, options);
-              };
-            }
-            if (property === 'takeRecords') {
-              return function() {
-                var records = target.takeRecords();
-                return guideObservation ? withoutTransientClassMutations(records) : records;
-              };
-            }
-            var value = Reflect.get(target, property, target);
-            return typeof value === 'function' ? value.bind(target) : value;
-          }
-        });
-        return wrappedObserver;
-      }
-    });
-    Object.defineProperty(WrappedObserver, '__visionRouterGuideMutationFence', { value: true });
-    window.MutationObserver = WrappedObserver;
-  }
-
   ${createClientImagePresentation.toString()}
 
   function patchVisionModeCopy(namespace, dictionaries) {
@@ -1363,12 +1292,15 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     }
   }
 
-  function decorateVisionRouterPlugin(plugin, React, primitives) {
+  function decorateVisionRouterPlugin(plugin, React, primitives, hasOwnedSettings) {
     if (!plugin || typeof plugin !== 'object' || typeof plugin.apply !== 'function') return plugin;
     if (plugin.apply.__visionRouterModeToggle) return plugin;
     var originalApply = plugin.apply;
     function apply(ctx) {
-      var decoratedCtx = contextWithVisionModeCopy(ctx);
+      // Async package chunks own Settings and onboarding copy. The chat
+      // compatibility carrier must not proxy their locale or settings context.
+      // Keep the legacy copy adapter only for synchronous historical bundles.
+      var decoratedCtx = hasOwnedSettings ? ctx : contextWithVisionModeCopy(ctx);
       var args = Array.prototype.slice.call(arguments);
       args[0] = decoratedCtx;
       var result = originalApply.apply(this, args);
@@ -1414,7 +1346,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               // Preserve official package-local chunk and asset capabilities.
               if (typeof require.async === 'function') scopedRequire.async = require.async.bind(require);
               if (typeof require.asset === 'function') scopedRequire.asset = require.asset.bind(require);
-              return decorateVisionRouterPlugin(factory(scopedRequire), React, primitives);
+              return decorateVisionRouterPlugin(factory(scopedRequire), React, primitives, typeof require.async === 'function');
             }
           });
         }
@@ -1443,7 +1375,6 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
   }
 
   function install() {
-    installGuideMutationFence();
     if (window.__ModuleLoader__) {
       patchLoader(window.__ModuleLoader__);
       return;
