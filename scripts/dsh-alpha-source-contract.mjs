@@ -43,6 +43,12 @@ assert.equal(actualCommit, expectedCommit, `expected DSH source commit ${expecte
 
 const rootManifest = JSON.parse(await readFile(path.join(dshRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.version, expectedVersion, `expected DSH ${expectedVersion}`)
+// Runtime qualification follows the exact upstream manifest, not the Node
+// version of DVR's own support floor or an earlier alpha.
+const semver = createRequire(path.join(dvrRoot, 'package.json'))('semver')
+assert.ok(typeof rootManifest.engines?.node === 'string', 'Host must declare its Node runtime contract')
+assert.ok(semver.satisfies(process.versions.node, rootManifest.engines.node),
+  `Host ${expectedVersion} requires Node ${rootManifest.engines.node}; actual ${process.version}`)
 const expectedPnpm = String(process.env.DSH_EXPECTED_PNPM || '11.7.0').trim()
 assert.match(expectedPnpm, /^\d+\.\d+\.\d+$/, 'DSH_EXPECTED_PNPM must be an exact semver release')
 assert.equal(rootManifest.packageManager, `pnpm@${expectedPnpm}`)
@@ -219,10 +225,24 @@ const [
   readFile(path.join(dshRoot, 'packages/client/connection/src/rpc.ts'), 'utf8'),
   readFile(path.join(dshRoot, 'packages/core/session/src/index.ts'), 'utf8'),
 ])
-assert.match(sessionControllerSource, /@Remote\(['"]modelCatalog['"]\)/)
-assert.match(sessionControllerSource, /modelCatalog\(\): Promise<ModelCatalog>/)
+if (/@Remote\(['"]modelCatalog['"]\)/.test(sessionControllerSource)) {
+  assert.match(sessionControllerSource, /modelCatalog\(\): Promise<ModelCatalog>/)
+} else {
+  const modelsControllerSource = await readFile(path.join(dshRoot, 'packages/api/settings-controller/src/models.ts'), 'utf8')
+  assert.match(modelsControllerSource, /namespace:\s*['"]models['"]/)
+  assert.match(modelsControllerSource, /@Remote\s+catalog\(\): Promise<ModelCatalog>/)
+}
 assert.match(remoteEventsSource, /['"]credentials\/reference-updated['"]/)
-assert.match(connectionRpcSource, /requestRejection\(request: ConnectionTrustRequest\): ConnectionRequestRejection/)
+// Authentication ownership moved from Connection's legacy rejection check
+// to WebServer admission. Recognize either reviewed contract; never infer
+// authenticated access from the absence of the older method.
+const legacyRejection = /requestRejection\(request: ConnectionTrustRequest\): ConnectionRequestRejection/
+if (!legacyRejection.test(connectionRpcSource)) {
+  assert.match(connectionRpcSource, /admit\(request: ConnectionTrustRequest\): PeerAdmission/)
+  assert.match(webServerSource, /export type WebAuthPolicy = 'anonymous' \| 'required' \| 'deny'/)
+  assert.match(webServerSource, /auth\(request\) : auth \?\? 'required'/)
+  assert.match(webServerSource, /if \(policy === 'required' && admission\.peer === undefined\) return \{ kind: 'deny', status: 503 \}/)
+}
 
 // 6. Session Vision policy materialization consumes the public post-commit
 // session/event firehose. Pin only the cross-version contract DVR relies on:
@@ -234,8 +254,13 @@ assert.match(
   /['"]session\/event['"]\(this: Scoped<Session>, session: Session, event: SessionEvent\): void/,
   'supported Hosts must expose the post-commit session/event(session, event) seam',
 )
-const sessionLogCommitAt = sessionCoreSource.search(/this\.log\.push\(event(?: as SessionEvent)?\)/)
-const sessionObserverPublishAt = sessionCoreSource.indexOf(
+const sessionStorePath = path.join(dshRoot, 'packages/core/session-store/src/index.ts')
+const splitSessionStore = existsSync(sessionStorePath)
+const sessionImplementationSource = splitSessionStore
+  ? await readFile(sessionStorePath, 'utf8')
+  : sessionCoreSource
+const sessionLogCommitAt = sessionImplementationSource.search(/this\.log\.push\(event(?: as SessionEvent)?\)/)
+const sessionObserverPublishAt = sessionImplementationSource.indexOf(
   "invokeContainedSessionObservers(entry.emitCtx, 'session/event'",
 )
 assert.ok(sessionLogCommitAt >= 0, 'supported Hosts must commit Session events before publication')
@@ -243,6 +268,13 @@ assert.ok(
   sessionObserverPublishAt > sessionLogCommitAt,
   'session/event observers must run after the exact event is committed to the Session log',
 )
+
+if (splitSessionStore) {
+  // Split Hosts publish both single events and batches only after the
+  // SessionData commit, not merely the in-memory log push.
+  assert.match(sessionImplementationSource, /this\.log\.push\(event\)\s+this\.data\.append\(\[event\]\)\s+if \(entry !== undefined && callbacks !== undefined\) \{\s+invokeContainedSessionObservers\(entry\.emitCtx, 'session\/event'/)
+  assert.match(sessionImplementationSource, /for \(const event of events\) this\.log\.push\(event\)\s+this\.data\.append\(events\)\s+acceptSurface\(\)\s+if \(entry !== undefined\) \{\s+for \(const \{ event, args, callbacks \} of publications\) \{\s+this\.batchPublication = event\s+invokeContainedSessionObservers\(entry\.emitCtx, 'session\/event'/)
+}
 
 // 7. Do not stop at proving DVR's source selector returns the intended shape.
 // Feed an actual DVR-authored durable row into the exact upstream V4 admission

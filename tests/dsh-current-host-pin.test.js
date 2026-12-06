@@ -88,5 +88,5 @@ test('Current Host Host Gate validates exactly pinned source across all supporte
     'floating Alpha Host may not persist a shared pnpm store')
   assert.doesNotMatch(alpha, /dsh-build-cache/,
     'all floating Alpha Host builds should execute in fresh job state')
-  assert.match(alpha, /node: \[24\.9\.0, 24\.21\.0\]/)
+  // Alpha runtime qualification is owned by its independent gate, not this RC pin test.
 })

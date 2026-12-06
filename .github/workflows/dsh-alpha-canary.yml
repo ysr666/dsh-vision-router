@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['24.9.0', '24.21.0']
+        node: ['24.22.3', '26.13.1']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -64,6 +64,18 @@ jobs:
           const hostDir = path.join(process.env.RUNNER_TEMP, `dvr-alpha-${v}-${process.versions.node}`)
           fs.rmSync(hostDir, { recursive: true, force: true })
           fs.mkdirSync(hostDir, { recursive: true })
+          // Discover official packages at the resolved release, never install
+          // a different generation to make a fixture pass.
+          const toolPackages = {}
+          for (const name of ['@deepseek-ai/dsh-tool-registry-native', '@deepseek-ai/dsh-tool-executor-native']) {
+            const probe = spawnSync('npm', ['view', `${name}@${v}`, 'version'], { encoding: 'utf8' })
+            if (probe.status === 0 && probe.stdout.trim() === v) toolPackages[name] = v
+          }
+          const sessionStore = '@deepseek-ai/dsh-session-store'
+          const storeProbe = spawnSync('npm', ['view', `${sessionStore}@${v}`, 'version'], { encoding: 'utf8' })
+          const splitSessionPackages = storeProbe.status === 0 && storeProbe.stdout.trim() === v
+            ? { [sessionStore]: v, '@deepseek-ai/dsh-session-data': v, '@deepseek-ai/dsh-session-data-persisted': v }
+            : {}
           fs.writeFileSync(path.join(hostDir, 'package.json'), JSON.stringify({
             private: true,
             type: 'module',
@@ -79,8 +91,9 @@ jobs:
               '@deepseek-ai/dsh-settings': v,
               '@deepseek-ai/dsh-system-prompt': v,
               '@deepseek-ai/dsh-tools': v,
-              '@deepseek-ai/dsh-tool-executor-native': v,
+              ...toolPackages,
               '@deepseek-ai/dsh-session': v,
+              ...splitSessionPackages,
               '@deepseek-ai/dsh-session-projection': v,
               '@deepseek-ai/dsh-session-persistence-jsonl': v,
               '@deepseek-ai/dsh-agent': v,

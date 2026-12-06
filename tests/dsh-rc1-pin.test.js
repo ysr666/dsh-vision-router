@@ -14,7 +14,8 @@ test('RC1 gate source is exact, immutable, and independent of Alpha', () => {
   assert.deepEqual(readRc1Pin(), {version:'0.2.2-rc.1',sha:source})
   assert.equal(RC1_RELEASE_SHA,source)
   const alpha=JSON.parse(readFileSync(path.join(root,'config/dsh-alpha-settings-pin.json'),'utf8'))
-  assert.equal(alpha.version,'0.2.2-alpha.3')
+  assert.match(alpha.version, /^\d+\.\d+\.\d+-alpha\.\d+$/)
+  assert.notEqual(alpha.sha, source, 'fixed RC1 pin must not follow the moving Alpha SHA')
 })
 test('RC1 pin strictly rejects version drift and malicious or malformed inputs', () => {
   for (const invalid of [null,[],{}, {version:'0.2.2-alpha.3',sha:source},{version:'0.2.2-rc.2',sha:source},{version:'0.2.2-rc.1\nfoo=1',sha:source},{version:'0.2.2-rc.1',sha:source+'\nfoo=1'},{version:'0.2.2-rc.1',sha:'f'.repeat(40)},{version:'0.2.2-rc.1',sha:'f'.repeat(40),other:true}]){
@@ -72,5 +73,5 @@ test('RC1 Host Gate validates exactly pinned source across all supported platfor
     'floating Alpha Host may not persist a shared pnpm store')
   assert.doesNotMatch(alpha, /dsh-build-cache/,
     'all floating Alpha Host builds should execute in fresh job state')
-  assert.match(alpha, /node: \[24\.9\.0, 24\.21\.0\]/)
+  // Alpha runtime qualification is owned by its independent gate, not this RC pin test.
 })
