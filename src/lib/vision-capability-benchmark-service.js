@@ -571,6 +571,8 @@ function publicJob(job, position) {
     errorClass: job.errorClass,
     errorCode: job.errorCode,
     error: job.error,
+    ...(job.failedIntent ? { failedIntent: job.failedIntent } : {}),
+    ...(job.failedFixture ? { failedFixture: job.failedFixture } : {}),
     ...(job.groundingDiagnostic ? { groundingDiagnostic: job.groundingDiagnostic } : {}),
   }
 }
@@ -797,6 +799,8 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         job.errorClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
         job.errorCode = error?.code ?? (job.errorClass === 'timeout' ? 'CAPABILITY_BENCHMARK_TIMEOUT' : 'CAPABILITY_BENCHMARK_FAILED')
         job.error = bounded(error?.message ?? error, 360)
+        job.failedIntent = job.currentIntent
+        job.failedFixture = job.currentFixture
         if (job.errorClass === 'unsupported-image') {
           try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model) } catch {}
         }
