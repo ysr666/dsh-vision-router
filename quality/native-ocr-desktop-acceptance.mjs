@@ -182,7 +182,7 @@ export async function exerciseExactDesktopOcr(page, context) {
   const secondary = panel.locator('[data-vr-ocr-offline]')
   if (await secondary.count()) {
     assert.equal(await download.count(), 0, 'installed engine must not show an unavailable download action')
-    await secondary.locator('summary').click()
+    if (!await secondary.evaluate(el => el.open)) await secondary.locator('summary').click()
     await waitEnabled(remove)
   } else {
     await waitEnabled(remove)
@@ -219,6 +219,11 @@ export async function finishExactDesktopOcr(page, context, recognized, agentEvid
   const panel = await openNativeOcrCard(page)
   const download = panel.getByRole('button', { name: /下载并安装 PP-OCRv6|Download and install PP-OCRv6/ })
   const remove = panel.getByRole('button', { name: /卸载 PP-OCRv6|Remove PP-OCRv6/ })
+  // Reopening Settings remounts its package-owned component. Its initial
+  // render has no OCR status yet, so an immediate count() can miss the
+  // disclosure and leave the subsequently mounted Remove button hidden.
+  // Wait for the same verified installed state used by the install phase.
+  await panel.getByText(/已经安装且完整性校验通过|Installed and integrity-verified|已安装 · 完整性已校验|Installed · Integrity verified/).waitFor({ state: 'visible', timeout: 30000 })
   const secondary = panel.locator('[data-vr-ocr-offline]')
   if (await secondary.count() && !await secondary.evaluate(el => el.open)) await secondary.locator('summary').click()
   await waitEnabled(remove)
