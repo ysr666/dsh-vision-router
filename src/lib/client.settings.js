@@ -736,7 +736,7 @@ function createSettingsComponent(React, helpers) {
           persisted&&current&&current.benchmarkable===true?h('div',{className:'vr-owned-benchmark-row'},h('div',{className:'vr-ia-grow'},h('span',{className:'vr-owned-benchmark-label'},tx('完整能力测评','Full capability profile')),h('p',{className:'vr-hint'},tx('约 6 次请求 · 关闭设置后继续','About 6 requests · continues after closing Settings')),current.cloudCostWarning===true?h('p',{className:'vr-hint'},tx('发送生成的测试图片，可能产生云端 API 费用。','Sends generated test images; cloud API charges may apply.')):null),h('button',{type:'button',className:'vr-btn vr-btn-save','data-modal-action':'full',disabled:!localPage()||!!benchmarkOperation.busy||!matchesConfirmedCandidate(current,confirmed),onClick:function(){void onAction('full',selection,confirmed);}},measured?tx('重新测评','Retest'):tx('开始能力测评','Start capability test')),!matchesConfirmedCandidate(current,confirmed)?h('button',{type:'button',className:'vr-btn',onClick:function(){onConfirm({selection:selection,confirmed:current});}},tx('重新确认','Confirm updated model')):null):null,
           job&&job.state==='failed'?h('details',{className:'vr-owned-benchmark-detail'},h('summary',null,tx('上次测评详情','Last benchmark details')),h('p',{className:'vr-hint'},[job.failedIntent?axisLabel(job.failedIntent):'',job.failedFixture||'',job.errorCode||''].filter(Boolean).join(' · ')),job.error?h('p',{className:'vr-hint'},job.error):null):null,
           !persisted?h('p',{className:'vr-hint'},unsavedLocal?tx('请先保存本地连接设置，再测试或测评；否则会使用旧连接。','Save the local connection before testing or profiling; otherwise the previous connection would be used.'):tx('请先保存模型配置，再开始完整能力测评。','Save the model configuration before starting a full benchmark.')):null,
-          benchmarkOperation.message?h('p',{role:'status',className:benchmarkOperation.error?'vr-failed':'vr-hint','data-vr-exact-check-status':'1'},benchmarkOperation.message):null);
+          benchmarkOperation.message?h('div',{className:'vr-owned-benchmark-result'},h('p',{role:'status',className:benchmarkOperation.error?'vr-failed':'vr-hint','data-vr-exact-check-status':'1'},benchmarkOperation.message),benchmarkOperation.detail?h('details',{className:'vr-owned-benchmark-detail'},h('summary',null,tx('本次自检详情','Quick check details')),h('p',{className:'vr-hint'},benchmarkOperation.detail)):null):null);
       }
 
       function RoutingRuntime({store}){
@@ -1164,7 +1164,7 @@ function createSettingsComponent(React, helpers) {
             if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,message:tx('已加入测评队列','Added to benchmark queue')});setBenchmarkModal(undefined);}
           }
           if(!controller.signal.aborted){void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}
-        }catch(error){if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:kind==='exact'?failureMessage(error.body,error.status):String(error.message||error),error:true});}
+        }catch(error){if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:kind==='exact'?failureMessage(error.body,error.status):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});}
         finally{if(operationRef.current===controller)operationRef.current=null;}
       }
       function benchmarkCells(row,persisted){return h(BenchmarkCells,{store:benchmarkStore,row:row,persisted:persisted,busy:!!benchmarkOperation.busy,onAction:benchmarkAction,onOpen:openModelOffer});}
