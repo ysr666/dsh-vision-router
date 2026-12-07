@@ -571,3 +571,58 @@ test('live backoff mutations cannot leave stale model or transport blocks', () =
   assert.equal(backoff.blocked(candidate, 10), false)
   assert.equal(backoff.blocked(sibling, 10), false)
 })
+
+
+test('exact check rejects a same-name deployment switch before or during the one request', async () => {
+  for (const phase of ['preflight', 'request']) {
+    const config = configFor([['relay', 'vision']])
+    const piProviders = { relay: { baseURL: 'https://one.example.invalid/v1', api: 'openai-completions' } }
+    const ctx = fakeCtx(config, { piProviders })
+    let calls = 0
+    const change = () => { piProviders.relay.baseURL = 'https://two.example.invalid/v1' }
+    await assert.rejects(runExactVisionCheck({
+      ctx, config, core: fakeCore(), store: memoryStore(), provider: 'relay', model: 'vision',
+      invokerOptions: {
+        renderFixture: async () => { if (phase === 'preflight') change(); return Buffer.from('png') },
+        streamExact() {
+          calls++
+          change()
+          throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+        },
+      },
+    }), error => error?.code === 'VISION_CHECK_STALE_CONFIG', phase)
+    assert.equal(calls, phase === 'preflight' ? 0 : 1)
+  }
+})
+
+test('property: exact verdict recording never migrates to a replacement deployment', async () => {
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.boolean(), fc.integer({ min: 1, max: 1000 }),
+    async (switchDeployment, supported, id) => {
+      const config = configFor([['relay', 'vision']])
+      const piProviders = { relay: { baseURL: 'https://one.example.invalid/v1', api: 'openai-completions' } }
+      const ctx = fakeCtx(config, { piProviders })
+      const verdicts = memoryVerdictStore()
+      const store = memoryStore()
+      const profiler = profilerFor(config, ctx, store, async () => {}, { imageVerdictStore: verdicts })
+      let observed
+      try {
+        await assert.rejects(runExactVisionCheck({
+          ctx, config, core: fakeCore(), store, provider: 'relay', model: 'vision',
+          onCandidate: candidate => { observed = candidate },
+          invokerOptions: {
+            renderFixture: async () => Buffer.from('png'),
+            streamExact() { throw new Error('test transport intentionally failed') },
+          },
+        }), /test transport intentionally failed/)
+        assert.ok(observed.endpointFingerprint)
+        if (switchDeployment) piProviders.relay.baseURL = 'https://replacement' + id + '.example.invalid/v1'
+        await profiler.recordImageUnsupported('relay', 'vision')
+        const previous = [...verdicts.records.keys()]
+        const result = supported
+          ? await profiler.recordImageSupported('relay', 'vision', observed)
+          : await profiler.recordImageUnsupported('relay', 'vision', observed)
+        assert.equal(result, !switchDeployment)
+        assert.deepEqual([...verdicts.records.keys()], !switchDeployment && supported ? [] : previous)
+      } finally { await profiler.stop() }
+    }), { numRuns: 60, seed: 9522 })
+})

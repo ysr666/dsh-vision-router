@@ -496,7 +496,7 @@ function exactAdapterCandidate(ctx, core, provider, model) {
   }
 }
 
-export async function runExactVisionCheck({ ctx, config, core, store, provider, model, signal, invokerOptions = {} }) {
+export async function runExactVisionCheck({ ctx, config, core, store, provider, model, signal, invokerOptions = {}, onCandidate }) {
   const wantedProvider = typeof provider === 'string' ? provider.trim() : ''
   const wantedModel = typeof model === 'string' ? model.trim() : ''
   if (!wantedProvider || !wantedModel) throw Object.assign(new Error('provider and model are required'), { code: 'VISION_CHECK_BACKEND_REQUIRED' })
@@ -513,6 +513,26 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
     ?? exactAdapterCandidate(ctx, core, wantedProvider, wantedModel)
   if (!candidate) {
     throw Object.assign(new Error('selected model is not currently callable for an exact image check'), { code: 'VISION_CHECK_BACKEND_STALE' })
+  }
+  // Keep the observed deployment, not just its display name, as the evidence owner.
+  onCandidate?.(candidate)
+  const assertCurrent = async () => {
+    const declaredNow = await currentHostImageDelivery(ctx, wantedProvider, wantedModel)
+    const live = activeSettings(ctx, config)
+    const liveCandidates = await collectVisionRoutingCandidates(ctx, live, core, store)
+    const currentCandidate = liveCandidates.find((entry) => entry?.provider === wantedProvider && entry?.model === wantedModel)
+      ?? exactAdapterCandidate(ctx, core, wantedProvider, wantedModel)
+    if (declaredBefore !== declaredNow
+      || !currentCandidate
+      || currentCandidate.key !== candidate.key
+      || currentCandidate.endpointFingerprint !== candidate.endpointFingerprint
+      || currentCandidate.endpointCredentialRef !== candidate.endpointCredentialRef
+      || !localOnlyVisionCallAllowed(core, live, wantedProvider, wantedModel)) {
+      const error = new Error('Model deployment or input settings changed during the test; retest the model')
+      error.code = 'VISION_CHECK_STALE_CONFIG'
+      error.benchmarkClass = 'host-configuration'
+      throw error
+    }
   }
   const fixture = exactImageCheckFixture()
   const backend = {
@@ -539,23 +559,28 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
     remaining(),
     'exact image check preparation timed out',
   )
-  const result = await withHardDeadline(
-    invoke({
-      backend,
-      fixture,
-      exactBackend: true,
-      allowFallback: false,
-      signal,
-    }),
-    remaining(),
-    'exact image check timed out',
-  )
-  if (declaredBefore !== await currentHostImageDelivery(ctx, wantedProvider, wantedModel)) {
-    const error = new Error('Host image-input declaration changed during the test; retest the model')
-    error.code = 'VISION_CHECK_STALE_CONFIG'
-    error.benchmarkClass = 'host-configuration'
+  await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
+  let result
+  try {
+    result = await withHardDeadline(
+      invoke({
+        backend,
+        fixture,
+        exactBackend: true,
+        allowFallback: false,
+        signal,
+      }),
+      remaining(),
+      'exact image check timed out',
+    )
+  } catch (error) {
+    // A rejection from an old endpoint must not mark its replacement text-only.
+    if (classifyCapabilityBenchmarkFailure(error) === 'unsupported-image') {
+      await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
+    }
     throw error
   }
+  await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
   return {
     ok: true,
     key: candidate.key,
@@ -662,10 +687,13 @@ export function createBackgroundCapabilityProfiler({
     }
   }
 
-  const recordImageUnsupported = async (provider, model) => {
+  const recordImageUnsupported = async (provider, model, expectedCandidate) => {
     try {
       const candidate = await candidateForSelection(provider, model)
       if (!candidate) return false
+      if (expectedCandidate && (!expectedCandidate.endpointFingerprint
+        || candidate.endpointFingerprint !== expectedCandidate.endpointFingerprint
+        || candidate.endpointCredentialRef !== expectedCandidate.endpointCredentialRef)) return false
       await markCandidateUnsupported(candidate)
       schedule(0)
       return true
@@ -674,10 +702,13 @@ export function createBackgroundCapabilityProfiler({
     }
   }
 
-  const recordImageSupported = async (provider, model) => {
+  const recordImageSupported = async (provider, model, expectedCandidate) => {
     try {
       const candidate = await candidateForSelection(provider, model)
       if (!candidate) return false
+      if (expectedCandidate && (!expectedCandidate.endpointFingerprint
+        || candidate.endpointFingerprint !== expectedCandidate.endpointFingerprint
+        || candidate.endpointCredentialRef !== expectedCandidate.endpointCredentialRef)) return false
       excluded.delete(candidate.key)
       clearDeferredForCandidate(candidate)
       await clearPersistentStopsForCandidate(candidate)
@@ -1165,7 +1196,7 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
             return
           }
           profiler.manualStart()
-          let body = {}
+          let body = {}, observedCandidate
           try {
             body = await readJsonBody(req)
             const result = await runExactVisionCheck({
@@ -1177,15 +1208,19 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
               model: body.model,
               signal: AbortSignal.timeout(VISION_CHECK_TIMEOUT_MS),
               invokerOptions,
+              onCandidate: (candidate) => { observedCandidate = candidate },
             })
-            await profiler.recordImageSupported(body.provider, body.model)
+            if (observedCandidate?.endpointFingerprint) {
+              await profiler.recordImageSupported(body.provider, body.model, observedCandidate)
+            }
             sendJson(res, 200, result)
           } catch (error) {
             const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError' || /timed out|timeout|deadline/i.test(String(error?.message ?? ''))
             const failureClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
             const unsupportedImage = !timedOut && failureClass === 'unsupported-image'
-            if (unsupportedImage && await currentHostImageDelivery(ctx, body.provider, body.model) === 'native-image') {
-              await profiler.recordImageUnsupported(body.provider, body.model)
+            if (unsupportedImage && observedCandidate?.endpointFingerprint
+              && await currentHostImageDelivery(ctx, body.provider, body.model) === 'native-image') {
+              await profiler.recordImageUnsupported(body.provider, body.model, observedCandidate)
             }
             const code = timedOut
               ? 'VISION_CHECK_TIMEOUT'
