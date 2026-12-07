@@ -4712,7 +4712,8 @@ openLogFolder,
         return applyCore(ctx, scope, legacyGallery)
       let live = true, native
       ctx.effect(() => () => { live = false; return native?.dispose() }, 'vision-router: activation owner')
-      return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule]) => {
+      return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js'),require.async('./client.settings.styles.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule,styles]) => {
+        settingsModule={...settingsModule,...styles}
         if (!live) return
         const mount = (context, localScope) => {
           const t = installSettingsOwner(context, localScope, settingsModule)
