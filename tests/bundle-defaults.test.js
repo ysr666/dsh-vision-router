@@ -945,3 +945,65 @@ test('same-run artifact reuse keeps platform checks, original fallback and read-
     assert.equal((workflow.match(/reuse-dvr:/g) ?? []).length, 3)
   }
 })
+
+
+test('active CI schedule retains native Desktop qualification for all production OCR changes', async () => {
+  const { classifyActiveSchedule, classifyCiImpactJsonLines } = await import('../scripts/ci-impact-classifier.mjs')
+  const verdict = paths => {
+    const plan = classifyActiveSchedule(paths)
+    assert.equal(plan.version, 1)
+    return [plan.preview, plan.ocr]
+  }
+  assert.deepEqual(verdict(['docs/architecture/doctor.md']), [false, 'none'])
+  assert.deepEqual(verdict(['src/lib/native-ocr-download.js']), [false, 'full'])
+  assert.deepEqual(verdict(['tests/optional-local-ocr.test.js']), [false, 'runtime'])
+  assert.deepEqual(verdict(['tests/native-ocr-tar-reader.test.js', 'docs/doctor.md']), [false, 'runtime'])
+  for (const path of ['src/lib/optional-ocr-routes.js', 'src/lib/optional-ocr-engines.js',
+    'src/lib/native-ocr-archive.js', 'quality/native-ocr-candidate-build.py',
+    'quality/test-native-ocr-clean-download.py', 'scripts/install-native-ocr.mjs',
+    'scripts/dsh-desktop-renderer-e2e.mjs', 'tests/native-ocr-provenance.test.js',
+    'package.json', 'pnpm-lock.yaml', 'config/dsh-current-host-pin.json',
+    '.github/workflows/ci.yml', 'scripts/ci-impact-classifier.mjs', '.gitattributes']) {
+    assert.deepEqual(verdict([path]), [true, 'full'], path)
+  }
+  assert.deepEqual(verdict(['src/lib/client.js']), [true, 'none'])
+  assert.deepEqual(verdict(['src/lib/unknown-module.js']), [true, 'none'])
+  assert.deepEqual(verdict(['src/lib/native-ocr-download.js', 'src/lib/client.js']), [true, 'full'])
+  assert.deepEqual(verdict(['tests/optional-local-ocr.test.js', 'src/lib/client.js']), [true, 'full'])
+  for (const paths of [[], [null], ['../unsafe'], ['docs//bad.md'], Array(101).fill('docs/doctor.md')]) {
+    assert.deepEqual(verdict(paths), [true, 'full'])
+  }
+  assert.equal(classifyCiImpactJsonLines('null\n').activeSchedule.ocr, 'full')
+})
+
+test('protected CI owns active preview and OCR routing without export authorization', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const preview = await readFile(new URL('../.github/workflows/dsh-pinned-preview-contracts.yml', import.meta.url), 'utf8')
+  const audit = await readFile(new URL('../.github/workflows/native-ocr-clean-audit.yml', import.meta.url), 'utf8')
+  const old = await readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url), 'utf8')
+  assert.match(preview, /workflow_call:/)
+  assert.doesNotMatch(preview, /^  pull_request:/m)
+  assert.doesNotMatch(audit, /^  pull_request:/m)
+  assert.match(workflow, /preview_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/dsh-pinned-preview-contracts\.yml/)
+  assert.match(workflow, /ocr_runtime_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/native-ocr-runtime-contracts\.yml/)
+  assert.match(workflow, /ocr_full_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/native-ocr-clean-audit\.yml[\s\S]*?verification_only: true/)
+  assert.match(workflow, /contents\/scripts\/ci-impact-classifier\.mjs\?ref=\$BASE_SHA/)
+  assert.match(workflow, /git hash-object "\$RUNNER_TEMP\/stage5-policy\.mjs"/)
+  assert.match(audit, /if \[\[ "\$VERIFY_ONLY" == true \]\]; then[\s\S]*?authorized=no[\s\S]*?exit 0/)
+  assert.match(audit, /EXPORT BOTH NPM OCR PACKAGES/)
+  assert.match(old, /workflow_dispatch:/)
+  assert.doesNotMatch(old, /^  (?:pull_request|push):/m)
+  for (const name of ['dsh-021-rc5-validation.yml', 'dsh-022-rc1-host-gate.yml']) {
+    const current = await readFile(new URL('../.github/workflows/' + name, import.meta.url), 'utf8')
+    assert.match(current, /scripts\/dsh-alpha-source-contract\.mjs/)
+    assert.match(current, /scripts\/dsh-peer-admission-contract\.mjs/)
+    assert.match(current, /scripts\/dsh-proxy-egress-contract\.mjs/)
+    assert.match(current, /scripts\/dsh-web-modules-overlay-contract\.mjs/)
+    assert.match(current, /scripts\/dsh-web-connection-overlay-contract\.mjs/)
+    for (const file of ['adapter-prepare-call-compat', 'alpha1-client-host-compat', 'alpha1-settings-factory-lifecycle',
+      'alpha1-browser-lifecycle-integration', 'alpha1-web-auth-boundary', 'attachment-admission-policy',
+      'clipboard-image-paste-compat', 'client-presentation-boundary']) {
+      assert.ok(current.includes('tests/' + file + '.test.js'), name + ': ' + file)
+    }
+  }
+})
