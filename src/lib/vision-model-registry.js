@@ -157,6 +157,19 @@ export function decorateVisionModelSnapshot(snapshot, {
 
   const ordered = []
   const byProvider = new Map()
+  // Model lists belong to this snapshot. The index is local to it and is
+  // populated from the already-normalized IDs, then extended with each append.
+  const modelIds = new Map()
+  function admitModel(entry, id) {
+    let ids = modelIds.get(entry)
+    if (!ids) {
+      ids = new Set(entry.models.map(modelId))
+      modelIds.set(entry, ids)
+    }
+    if (ids.has(id)) return false
+    ids.add(id)
+    return true
+  }
   for (const raw of Array.isArray(snapshot.providers) ? snapshot.providers : []) {
     const entry = normalizedLiveEntry(raw)
     if (!entry || byProvider.has(entry.provider)) continue
@@ -175,7 +188,7 @@ export function decorateVisionModelSnapshot(snapshot, {
       const id = modelId(model)
       if (id === undefined) continue
       hinted.push({ provider: hintEntry.provider, model: id })
-      if (entry.models.some((candidate) => modelId(candidate) === id)) continue
+      if (!admitModel(entry, id)) continue
       entry.models.push({
         ...model,
         id,
@@ -195,7 +208,7 @@ export function decorateVisionModelSnapshot(snapshot, {
       configuredOnly: true,
       visionRouterSource: 'configured',
     })
-    if (entry.models.some((model) => modelId(model) === pair.model)) continue
+    if (!admitModel(entry, pair.model)) continue
     entry.models.push({
       id: pair.model,
       name: `${pair.model} [saved]`,

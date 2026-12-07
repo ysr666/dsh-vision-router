@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 
 import {
   configuredVisionPairs,
@@ -316,4 +317,71 @@ test('model registry cleanup preserves absence of optional manager methods', () 
   assert.equal(manager.snapshot, snapshot)
   assert.equal(Object.hasOwn(manager, 'hasModel'), false)
   assert.equal(Object.hasOwn(manager, 'evidenceSource'), false)
+})
+
+test('property: registry preserves first source, order and provider scope against scan oracle', () => {
+  const id = fc.constantFrom('m0', 'm1', 'm2', 'glm-4.6v', 'glm-4.6v-flash', ' glm-4.6v ', '', ' ')
+  const provider = fc.constantFrom('zhipu-glm', 'other', 'inactive')
+  const raw = fc.record({ provider, stale: fc.boolean(), models: fc.array(fc.record({ id, name: fc.string({maxLength: 12}) }), {maxLength: 18}) })
+  const saved = fc.record({provider, model: id, fallbacks: fc.array(id, {maxLength: 5})})
+  const known = [
+    { id: 'glm-4.6v', name: 'GLM-4.6V' },
+    { id: 'glm-4.6v-flash', name: 'GLM-4.6V-Flash' },
+    { id: 'glm-4.1v-thinking-flash', name: 'GLM-4.1V-Thinking-Flash' },
+    { id: 'glm-4v-flash', name: 'GLM-4V-Flash' },
+  ]
+  fc.assert(fc.property(fc.array(raw, {maxLength: 12}), fc.array(saved, {maxLength: 20}), fc.boolean(), (providers, rows, official) => {
+    const piProviders = {'zhipu-glm': {baseURL: official ? 'https://open.bigmodel.cn/api/paas/v4' : 'https://proxy.example/v1', api: 'openai-completions'}}
+    const {ctx} = fakeContext({active: ['zhipu-glm','other'], visionSettings: {providers: rows}, piProviders})
+    const input = {ok:true, version:7, providers}
+    const prior = JSON.stringify(input)
+    const expected = []
+    const ensure = provider => {
+      let entry = expected.find(x=>x.provider===provider)
+      if(!entry) {entry={provider,models:[]};expected.push(entry)}
+      return entry
+    }
+    const add = (entry, id, source, name) => {
+      id=id.trim()
+      if(!id || entry.models.some(x=>x.id===id))return
+      entry.models.push({id,source,name: name?.trim() || id})
+    }
+    for(const raw of providers) {
+      if(expected.some(x=>x.provider===raw.provider))continue
+      const entry=ensure(raw.provider)
+      for(const m of raw.models)add(entry,m.id,raw.stale?'cached':'live',m.name)
+    }
+    if(official) {
+      const entry=ensure('zhipu-glm')
+      for(const m of known)add(entry,m.id,'known',m.name)
+    }
+    for(const row of rows) {
+      if(row.provider==='inactive')continue
+      for(const id of [row.model,...row.fallbacks]) {
+        if(id.trim())add(ensure(row.provider),id,'configured')
+      }
+    }
+    const out=decorateVisionModelSnapshot(input,{ctx})
+    const projection=out.providers.map(p=>({provider:p.provider,models:p.models.map(m=>({id:m.id,source:m.visionRouterSource,name:m.name.replace(/ \\[(?:live|cached|known|saved)\\]$/, '')}))}))
+    assert.deepEqual(projection,expected)
+    assert.equal(JSON.stringify(input),prior)
+    assert.deepEqual(decorateVisionModelSnapshot(input,{ctx}),out)
+  }),{numRuns:350,seed:9531})
+})
+
+test('property: saved models and untrusted endpoint hints do not grant direct admission', async () => {
+  await fc.assert(fc.asyncProperty(fc.boolean(),fc.boolean(),fc.boolean(),fc.boolean(),async(active,official,live,saved)=>{
+    const model='glm-4.6v-flash',provider='zhipu-glm'
+    const {ctx,effects}=fakeContext({active:active?[provider]:[],visionSettings:{providers:saved?[{provider,model}]:[]},piProviders:{[provider]:{baseURL:official?'https://open.bigmodel.cn/api/paas/v4':'https://proxy.example/v1',api:'openai-completions'}}})
+    const rawSnapshot=async()=>({ok:true,providers:[]})
+    const rawHasModel=(p,m)=>live&&p===provider&&m===model
+    const manager={snapshot:rawSnapshot,hasModel:rawHasModel}
+    installVisionModelRegistry(ctx,manager)
+    await manager.snapshot()
+    assert.equal(manager.hasModel(provider,model),live||(active&&official))
+    effects[0]()
+    assert.equal(manager.snapshot,rawSnapshot)
+    assert.equal(manager.hasModel,rawHasModel)
+    assert.equal(Object.hasOwn(manager,'evidenceSource'),false)
+  }),{numRuns:100,seed:9532})
 })
