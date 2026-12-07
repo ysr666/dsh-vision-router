@@ -1,78 +1,26 @@
-name: Product UX feature validation
+name: Product UX feature validation (Alpha.4 evidence only)
 
-# Temporary feature-branch gate. Remove before final main integration.
-# No PR, release, native package upload, write token, or shared Actions cache.
-# Only screenshots from disposable synthetic profiles are retained for UX review.
+# Isolated visual acceptance of frozen product source 78d9a50.
+# Not a landing or release workflow; never merge this evidence-only branch.
 on:
   push:
     branches:
-      - feature/product-ux-refinement
-      - 'review/product-ux-stage/**'
-      - 'review/product-ux-final/**'
-  workflow_dispatch:
-    inputs:
-      tier:
-        description: Validation scope
-        type: choice
-        options: [quick, stage, final]
-        default: quick
-
+      - 'review/product-ux-alpha4/78d9a50'
 permissions:
   contents: read
 
-concurrency:
-  group: dvr-product-ux-feature-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/feature/product-ux-refinement' && (github.event_name != 'workflow_dispatch' || inputs.tier == 'quick') }}
-
 jobs:
-  settings-and-browser:
-    if: (github.ref == 'refs/heads/feature/product-ux-refinement' || startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || startsWith(github.ref, 'refs/heads/review/product-ux-final/'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with:
-          version: 11.20.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.9.0'
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm build:check
-      - run: pnpm client:check
-      - name: Additional UI and Host contract regressions
-        run: >-
-          node --test
-          tests/architecture-contract-baseline.test.js
-          tests/alpha1-settings-factory-lifecycle.test.js
-          tests/dsh017-settings-session-compat.cases.js
-      - name: Full project regression suite
-        run: pnpm test
-      - name: Explain scope
-        run: echo 'Fast checks are not a real Host visual qualification. Stage or final review runs are separate.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Resolve Chrome executable
-        shell: bash
-        run: |
-          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          test -n "$CHROME"
-          echo "PUPPETEER_EXECUTABLE_PATH=$CHROME" >> "$GITHUB_ENV"
-          "$CHROME" --version
-      - name: Real Chromium interaction
-        run: node --test tests/browser-p1-acceptance.test.js
-
   exact-host-settings:
-    if: (github.ref == 'refs/heads/feature/product-ux-refinement' || startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || startsWith(github.ref, 'refs/heads/review/product-ux-final/')) && ((startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'stage')) || (startsWith(github.ref, 'refs/heads/review/product-ux-final/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'final')))
     name: Real Web settings / ${{ matrix.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON((startsWith(github.ref, 'refs/heads/review/product-ux-final/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'final')) && '[{"version":"0.2.2-rc.5","node":"24.9.0","host":"9c2670d3bce5275e0d1610272958121af87787bb"},{"version":"0.2.3-alpha.2","node":"24.22.3","host":"4b399c39a6d1479cd84ca591b4d7c88e24d38a96"}]' || '[{"version":"0.2.2-rc.5","node":"24.9.0","host":"9c2670d3bce5275e0d1610272958121af87787bb"}]') }}
+        include:
+          - version: '0.2.3-alpha.4'
+            node: '24.22.3'
+            host: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -115,8 +63,7 @@ jobs:
             "$CHROME" --version
             echo "DVR_SMOKE_CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
           else
-            bash ../dvr/scripts/ci-prefer-ubuntu-archive.sh
-            pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+            bash ../dvr/scripts/ci-install-playwright-chromium.sh
           fi
       - name: Real settings mount, save, reload and readback
         working-directory: dsh-host
@@ -144,79 +91,3 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  exact-desktop-settings:
-    if: (github.ref == 'refs/heads/feature/product-ux-refinement' || startsWith(github.ref, 'refs/heads/review/product-ux-stage/') || startsWith(github.ref, 'refs/heads/review/product-ux-final/')) && (startsWith(github.ref, 'refs/heads/review/product-ux-final/') || (github.event_name == 'workflow_dispatch' && inputs.tier == 'final'))
-    name: Real Desktop / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-        node: ['24.21.0']
-        version: ['0.2.2-rc.5']
-        host: ['9c2670d3bce5275e0d1610272958121af87787bb']
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          path: dvr
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: deepseek-ai/deepseek-harness
-          ref: ${{ matrix.host }}
-          persist-credentials: false
-          path: dsh-host
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with:
-          version: 11.28.5
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: ${{ matrix.node }}
-      - name: Build DVR
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
-      - name: Build reviewed exact DSH
-        working-directory: dsh-host
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
-      - name: Authenticated Desktop Host injection
-        working-directory: dsh-host
-        env:
-          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
-          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
-          DSH_EXPECTED_VERSION: ${{ matrix.version }}
-          DVR_DESKTOP_BASE_PORT: '19410'
-        run: node --import tsx ../dvr/scripts/dsh017-desktop-host-injection-smoke.mjs
-      - name: Real Desktop renderer, onboarding and settings readback
-        working-directory: dsh-host
-        env:
-          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-host
-          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
-          DSH_EXPECTED_VERSION: ${{ matrix.version }}
-          DVR_DESKTOP_BASE_PORT: '19510'
-          DVR_PRODUCT_UX_CAPTURE_ZH: '1'
-          DVR_PRODUCT_UX_SCREENSHOT_PATH: ${{ runner.temp }}/product-ux.png
-          SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/product-ux-failure.png
-          SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/product-ux-failure.json
-        run: node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
-      - name: Retain synthetic review screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: product-ux-desktop-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/product-ux*.png
-            ${{ runner.temp }}/product-ux*-scroll-frame-*.jpg
-            ${{ runner.temp }}/product-ux*-scroll-frames.json
-            ${{ runner.temp }}/product-ux*-approved-layout.json
-            ${{ runner.temp }}/product-ux-failure.json
-          if-no-files-found: ignore
-          retention-days: 7
