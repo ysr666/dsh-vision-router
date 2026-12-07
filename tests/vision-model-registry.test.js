@@ -362,7 +362,7 @@ test('property: registry preserves first source, order and provider scope agains
       }
     }
     const out=decorateVisionModelSnapshot(input,{ctx})
-    const projection=out.providers.map(p=>({provider:p.provider,models:p.models.map(m=>({id:m.id,source:m.visionRouterSource,name:m.name.replace(/ \\[(?:live|cached|known|saved)\\]$/, '')}))}))
+    const projection=out.providers.map(p=>({provider:p.provider,models:p.models.map(m=>({id:m.id,source:m.visionRouterSource,name:m.name.replace(/ \[(?:live|cached|known|saved)\]$/, '')}))}))
     assert.deepEqual(projection,expected)
     assert.equal(JSON.stringify(input),prior)
     assert.deepEqual(decorateVisionModelSnapshot(input,{ctx}),out)
