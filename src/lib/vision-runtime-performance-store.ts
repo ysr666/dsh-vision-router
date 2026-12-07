@@ -32,11 +32,13 @@ export interface VisionRuntimePerformanceStore {
   readonly maxSamples: number
   readonly minSamples: number
   bindContext(context: unknown): void
+  captureBackendIdentity(backendKey: unknown): string | undefined
   record(
     backendKey: unknown,
     axis: unknown,
     latencyMs: unknown,
     at?: unknown,
+    expectedIdentity?: string,
   ): boolean
   get(backendKey: unknown, at?: unknown): VisionRuntimePerformanceRecord | undefined
   clear(backendKey?: unknown): void
@@ -175,17 +177,21 @@ export function createVisionRuntimePerformanceSampleStore(
       identityContext = context
     },
 
+    captureBackendIdentity: resolvedStorageKey,
+
     record(
       backendKey: unknown,
       axisValue: unknown,
       latencyMsValue: unknown,
       atValue: unknown = now(),
+      expectedIdentity?: string,
     ): boolean {
       const key = resolvedStorageKey(backendKey)
       const latencyMs = finiteLatency(latencyMsValue)
       const at = Number(atValue)
       if (
         key === undefined
+        || (expectedIdentity !== undefined && key !== expectedIdentity)
         || !isBenchmarkAxis(axisValue)
         || latencyMs === undefined
         || !Number.isFinite(at)

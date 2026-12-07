@@ -289,3 +289,67 @@ test('property: valid long provider/model identities never alias or clear anothe
       assert.equal(store.get(b).runtimeLatencyMsByAxis.ocr, latency + 1)
     }), { numRuns: 100, seed: 371 })
 })
+
+test('bounded model: runtime observation publication requires stable identity, live authority and no failure', async () => {
+  // Exhaust the finite product of dispatch and publication conditions against
+  // the real wrapper/store, not a duplicate implementation of the guard.
+  const keys = ['same', 'different', 'unresolved']
+  const outcomes = ['stop', 'error', 'aborted', 'throw-after-stop', 'no-finish']
+  for (const allowedAtStart of [false, true]) {
+    for (const allowedAtEnd of [false, true]) {
+      for (const identityChange of keys) {
+        for (const cancelled of [false, true]) {
+          for (const outcome of outcomes) {
+            const context = { identity: 'A' }
+            let allowed = allowedAtStart
+            const now = clock()
+            const controller = new AbortController()
+            const store = createVisionRuntimePerformanceStore({
+              now, minSamples: 1, identityResolver: () => context.identity,
+            })
+            const base = { llm: { async *stream() {
+              now.advance(25)
+              allowed = allowedAtEnd
+              if (identityChange === 'different') context.identity = 'B'
+              if (identityChange === 'unresolved') context.identity = undefined
+              if (cancelled) controller.abort()
+              if (outcome === 'no-finish') return
+              yield { type: 'finish', reason: { kind: outcome === 'throw-after-stop' ? 'stop' : outcome } }
+              if (outcome === 'throw-after-stop') throw Error('late stream error')
+            } } }
+            const wrapped = contextWithVisionRuntimePerformanceRaw(base, store, {
+              now, observationAllowed: () => allowed,
+            })
+            const execute = () => withVisionRuntimePerformanceScope('vision_ocr', {}, () =>
+              drain(wrapped.llm.stream({ provider: 'p', model: 'm', signal: controller.signal })))
+            if (outcome === 'throw-after-stop') await assert.rejects(execute(), /late stream error/)
+            else await execute()
+            const expected = allowedAtStart && allowedAtEnd && identityChange === 'same' &&
+              !cancelled && outcome === 'stop'
+            assert.equal(store.get('p/m')?.runtimeLatencyMsByAxis.ocr, expected ? 25 : undefined,
+              JSON.stringify({ allowedAtStart, allowedAtEnd, identityChange, cancelled, outcome }))
+            context.identity = 'A'
+            assert.equal(store.get('p/m')?.sampleCountByAxis.ocr ?? 0, expected ? 1 : 0)
+          }
+        }
+      }
+    }
+  }
+})
+
+test('property: dispatch identity cannot publish into a different backend partition', () => {
+  fc.assert(fc.property(fc.constantFrom('A', 'B', 'C'), fc.constantFrom('A', 'B', 'C', undefined),
+    fc.integer({ min: 0, max: 100000 }), (initial, final, latency) => {
+      const context = { identity: initial }
+      const store = createVisionRuntimePerformanceStore({
+        context, identityResolver: (_key, ctx) => ctx.identity, minSamples: 1,
+      })
+      const witness = store.captureBackendIdentity('p/m')
+      assert.equal(typeof witness, 'string')
+      context.identity = final
+      assert.equal(store.record('p/m', 'ocr', latency, 1000, witness), initial === final)
+      assert.equal(store.get('p/m', 1000)?.runtimeLatencyMsByAxis.ocr, initial === final ? latency : undefined)
+      context.identity = initial
+      assert.equal(store.get('p/m', 1000)?.runtimeLatencyMsByAxis.ocr, initial === final ? latency : undefined)
+    }), { numRuns: 200, seed: 9371 })
+})
