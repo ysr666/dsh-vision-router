@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import fc from 'fast-check'
+import vm from 'node:vm'
 
 test('production core consumers apply scoped execution order only after building eligible bases', async () => {
   const source = await readFile(new URL('../index.js', import.meta.url), 'utf8')
@@ -33,8 +34,7 @@ test('property: one configured capability pass preserves routing admission, orde
   const start=source.indexOf('  const resolveToolVisionPairs = async (rejectedPairs) => {')
   const end=source.indexOf('\n  }',start)
   assert.ok(start>=0&&end>start)
-  const build=new Function('pairs','adapterAvailable','ctx','resolveVisionBackendCapability','HTTP_ROUTE','localProvidersOf','current','localOnlyVisionEnabled','collectVisionBackendCapabilities','ownRoutes','applyVisionExecutionOrder','currentVisionExecutionOrder',
-    source.slice(start,end+4)+'\nreturn resolveToolVisionPairs')
+  const build=vm.runInNewContext('(function(pairs,adapterAvailable,ctx,resolveVisionBackendCapability,HTTP_ROUTE,localProvidersOf,current,localOnlyVisionEnabled,collectVisionBackendCapabilities,ownRoutes,applyVisionExecutionOrder,currentVisionExecutionOrder){\n'+source.slice(start,end+4)+'\nreturn resolveToolVisionPairs\n})')
   const row=fc.record({id:fc.integer({min:0,max:2}),registered:fc.boolean(),attemptable:fc.boolean()})
   await fc.assert(fc.asyncProperty(fc.array(row,{minLength:1,maxLength:3}),fc.boolean(),fc.boolean(),async (rows,localOnly,includeLocal)=>{
     const explicit=rows.map((r,i)=>({provider:'p'+i,model:'m'+r.id}))
@@ -55,8 +55,8 @@ test('property: one configured capability pass preserves routing admission, orde
     const diagnostics=explicit.flatMap((p,i)=>!rows[i].registered
       ?[`${p.provider}/${p.model}: provider adapter is not registered`]
       :!rows[i].attemptable?[`${p.provider}/${p.model}: structurally unavailable (blocked)`]:[])
-    assert.deepEqual(eligible,expected)
-    assert.deepEqual(result,[...expected].reverse())
+    assert.deepEqual(JSON.parse(JSON.stringify(eligible)),expected)
+    assert.deepEqual(JSON.parse(JSON.stringify(result)),[...expected].reverse())
     assert.deepEqual(rejected,diagnostics)
     assert.equal(checks,rows.filter(r=>r.registered).length)
     assert.equal(discoveries,localOnly?0:1)
