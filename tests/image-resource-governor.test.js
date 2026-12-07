@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import {
   ImageResourceGovernor,
   boundedOcrTiles,
@@ -146,4 +147,81 @@ test('withBudget releases on thrown errors', async () => {
   )
   assert.equal(governor.stats().activeBytes, 0)
   assert.equal(governor.stats().activeCount, 0)
+})
+
+
+test('property: positive image dimensions respect the pixel cap even after min-one rounding', () => {
+  fc.assert(fc.property(
+    fc.integer({ min: 1, max: 1_000_000 }),
+    fc.oneof(fc.integer({ min: 1, max: 5 }), fc.integer({ min: 1, max: 1_000_000 })),
+    fc.integer({ min: 1, max: 1_000_000 }),
+    (w,h,limit) => {
+      for (const [width,height] of [[w,h],[h,w]]) {
+        const actual = scaledDimensions(width,height,limit)
+        assert.ok(actual.width >= 1 && actual.width <= width)
+        assert.ok(actual.height >= 1 && actual.height <= height)
+        assert.ok(actual.width * actual.height <= limit)
+        const oldScale = width*height <= limit ? 1 : Math.sqrt(limit/(width*height))
+        const oldWidth = Math.max(1,Math.floor(width*oldScale))
+        const oldHeight = Math.max(1,Math.floor(height*oldScale))
+        if (oldWidth*oldHeight <= limit) {
+          assert.equal(actual.width,oldWidth)
+          assert.equal(actual.height,oldHeight)
+          assert.equal(actual.scale,oldScale)
+        }
+      }
+    }
+  ), {numRuns: 1000, seed: 9651})
+  assert.deepEqual(scaledDimensions(1_000_000,1,100),{width:100,height:1,scale:0.0001})
+  assert.deepEqual(scaledDimensions(1,1_000_000,100),{width:1,height:100,scale:0.0001})
+})
+
+test('property: saturated queue shortcut preserves first runnable and bypass order', () => {
+  const item = fc.record({
+    settled:fc.boolean(), bypassCount:fc.integer({min:0,max:5}),
+    request:fc.record({exclusive:fc.boolean(),charged:fc.integer({min:1,max:100})})
+  })
+  fc.assert(fc.property(
+    fc.integer({min:1,max:5}),fc.integer({min:0,max:5}),fc.integer({min:0,max:100}),
+    fc.boolean(),fc.integer({min:0,max:5}),fc.array(item,{maxLength:100}),
+    (cap,count,bytes,exclusive,maxBypasses,queue)=>{
+      const governor = new ImageResourceGovernor({maxBytes:100,maxConcurrent:cap,maxBypasses})
+      governor.activeCount=Math.min(count,cap)
+      governor.activeBytes=governor.activeCount===0?0:Math.max(1,bytes)
+      governor.activeExclusive=governor.activeCount===1&&exclusive
+      governor.queue=queue
+      const bypassed=[]
+      let expected
+      for(let index=0;index<queue.length;index++){
+        const row=queue[index]
+        if(row.settled)continue
+        const canRun=!governor.activeExclusive&&(row.request.exclusive
+          ?governor.activeCount===0
+          :governor.activeCount<cap&&governor.activeBytes+row.request.charged<=100)
+        if(canRun){expected={index,item:row,bypassed};break}
+        if(row.request.exclusive||row.bypassCount>=maxBypasses)break
+        bypassed.push(row)
+      }
+      assert.deepEqual(governor._nextRunnable(),expected)
+    }
+  ), {numRuns:1000,seed:9652})
+})
+
+test('saturated queue does not repeatedly scan waiters and cancellation releases no active permit', async () => {
+  const governor=new ImageResourceGovernor({maxBytes:100,maxConcurrent:1})
+  const release=await governor.acquire(1)
+  const original=governor._canRun.bind(governor)
+  let checks=0
+  governor._canRun=request=>{checks++;return original(request)}
+  const controllers=Array.from({length:100},()=>new AbortController())
+  const pending=controllers.map(controller=>governor.acquire(1,{signal:controller.signal}).catch(error=>error))
+  assert.ok(checks<=1)
+  assert.equal(governor.stats().queued,100)
+  for(const controller of controllers)controller.abort()
+  for(const error of await Promise.all(pending))assert.equal(error.name,'AbortError')
+  assert.equal(governor.stats().queued,0)
+  assert.equal(governor.stats().activeCount,1)
+  release();release()
+  assert.equal(governor.stats().activeCount,0)
+  assert.equal(governor.stats().activeBytes,0)
 })

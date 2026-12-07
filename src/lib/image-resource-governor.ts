@@ -130,7 +130,8 @@ export function scaledDimensions(
   if (w <= 0 || h <= 0) return { width: w, height: h, scale: 1 }
   const pixels = w * h
   if (pixels <= limit) return { width: w, height: h, scale: 1 }
-  const scale = Math.sqrt(limit / pixels)
+  // The min-one-pixel rule can otherwise break the area cap on very thin images.
+  const scale = Math.min(Math.sqrt(limit / pixels), limit / w, limit / h)
   return {
     width: Math.max(1, Math.floor(w * scale)),
     height: Math.max(1, Math.floor(h * scale)),
@@ -255,6 +256,9 @@ export class ImageResourceGovernor {
   }
 
   _nextRunnable(): { index: number; item: QueueItem; bypassed: QueueItem[] } | undefined {
+    // No queued request, exclusive or normal, can run while a lease is
+    // exclusive or the concurrency cap is already occupied.
+    if (this.activeExclusive || this.activeCount >= this.maxConcurrent) return undefined
     const bypassed: QueueItem[] = []
     for (let index = 0; index < this.queue.length; index++) {
       const item = this.queue[index]
