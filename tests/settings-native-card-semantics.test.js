@@ -778,3 +778,27 @@ test('supplementary model options precede independent privacy controls',()=>{
   assert.deepEqual(order,['models','routing','options','privacy']);
   assert.equal(harness.commits.length,0);
 });
+
+
+test('property: scope and text fallback datalist preserve the ordered first 60 matches and exclude manual sentinel',()=>{
+  const match=SETTINGS_CHUNK.match(/  function boundedModelIdMatches\(models,current\)\{[\s\S]*?\n  \}/)
+  assert.ok(match)
+  const select=vm.runInNewContext('('+match[0].trim()+')',{arr:value=>Array.isArray(value)?value:[]})
+  const sentinel='__vision_router_manual_model__'
+  const model=fc.oneof(fc.constant(null),fc.constant(undefined),fc.record({
+    id:fc.constantFrom('alpha','BETA','Beta','model-1',sentinel,'',undefined,1),
+    name:fc.constantFrom('alpha','Beta','different','',undefined)
+  }))
+  fc.assert(fc.property(fc.array(model,{maxLength:250}),fc.constantFrom('','a','BETA','model','different','never','1',undefined),(models,current)=>{
+    const needle=String(current||'').toLowerCase()
+    const expected=models.filter(m=>m&&m.id&&m.id!==sentinel)
+      .filter(m=>!needle||String(m.id).toLowerCase().includes(needle)||String(m.name||'').toLowerCase().includes(needle)).slice(0,60)
+    const actual=select(models,current)
+    assert.equal(actual.length,expected.length)
+    for(let i=0;i<expected.length;i++)assert.equal(actual[i],expected[i])
+  }),{numRuns:400,seed:9631})
+  const large=Array.from({length:10000},(_,i)=>({id:'model-'+i}))
+  // The suffix must not be read once the full visible prefix is collected.
+  Object.defineProperty(large,60,{get(){throw Error('irrelevant suffix read')}})
+  assert.equal(select(large,'').length,60)
+})

@@ -549,6 +549,19 @@ function createSettingsComponent(React, helpers) {
     }
     return matches;
   }
+  // Datalist displays exactly the first 60 eligible matches, without overflow UI.
+  function boundedModelIdMatches(models,current){
+    var needle=String(current||'').toLowerCase(),matches=[];
+    models=arr(models);
+    for(var i=0;i<models.length;i++){
+      var model=models[i];
+      if(!model||!model.id||model.id==='__vision_router_manual_model__')continue;
+      if(needle&&!String(model.id).toLowerCase().includes(needle)&&!String(model.name||'').toLowerCase().includes(needle))continue;
+      matches.push(model);
+      if(matches.length===60)break;
+    }
+    return matches;
+  }
   function presentationBackground(candidate){
     var presentation=candidate&&candidate.presentation;
     var background=presentation&&presentation.background;
@@ -1335,7 +1348,7 @@ function createSettingsComponent(React, helpers) {
       function textareaArray(key,label,hint,disabled){return h('div',{className:'vr-field'},fieldHead(key,label),h('textarea',{className:'vr-input vr-ia-textarea',value:arr(value(key,[])).join('\n'),disabled:disabled||!writable||saving,onChange:function(event){setValue(key,event.target.value.split(/\r?\n/).map(function(x){return x.trim();}).filter(Boolean));}}),hint?h('p',{className:'vr-hint'},hint):null);}
       function providerOptions(current){var nodes=[h('option',{value:'',key:'__empty'},tx('选择供应商…','Choose provider…'))];if(current&&!groupById.has(current))nodes.push(h('option',{value:current,key:'__stale-'+current},current+' '+tx('（已保存）','(saved)')));groups.forEach(function(group){nodes.push(h('option',{value:group.id,key:group.id},group.name&&group.name!==group.id?group.name+' ('+group.id+')':group.id));});return nodes;}
       function modelIdField(provider,current,allowAll,change,id){
-        var group=groupById.get(provider),models=arr(group&&group.models).filter(function(model){return model&&model.id&&model.id!=='__vision_router_manual_model__';}),needle=String(current||'').toLowerCase(),matches=models.filter(function(model){return !needle||String(model.id).toLowerCase().includes(needle)||String(model.name||'').toLowerCase().includes(needle);}).slice(0,60);
+        var group=groupById.get(provider),matches=boundedModelIdMatches(group&&group.models,current);
         return h(React.Fragment,null,h('input',{className:'vr-input vr-select','aria-label':tx('模型','Model'),'data-vr-model-selection':'model',list:id,value:current||'',placeholder:allowAll?tx('留空表示全部模型','Empty means all models'):tx('选择或输入模型 ID','Select or enter model ID'),disabled:!writable||saving||!provider,onChange:function(event){if(event.target.value!=='__vision_router_manual_model__')change(event.target.value);}}),h('datalist',{id:id},matches.map(function(model){return h('option',{key:model.id,value:model.id},modelName(group,model.id));})));
       }
       function scopeRow(row,index,rows,setRows){var ready=groups.length>0;function update(next){var copy=rows.map(function(item){return Object.assign({},item);});copy[index]=next;setRows(copy);setSaveState({status:'idle'});}function providerChanged(provider){var next=Object.assign({},row,{provider:provider,model:''});update(next);}function remove(){var copy=rows.filter(function(_,i){return i!==index;});setRows(copy.length?copy:[{provider:'',model:'',fallbacks:[]}]);setSaveState({status:'idle'});}return h('div',{className:'vr-chain-row',key:index},ready?h('select',{className:'vr-input vr-select','aria-label':tx('供应商','Provider'),value:row.provider||'',disabled:!writable||saving,onChange:function(event){providerChanged(event.target.value);}},providerOptions(row.provider||'')):h('input',{className:'vr-input',placeholder:'provider','aria-label':tx('供应商','Provider'),'data-vr-model-selection':'provider',value:row.provider||'',disabled:!writable||saving,onChange:function(event){providerChanged(event.target.value);}}),modelIdField(row.provider,row.model,true,function(model){update(Object.assign({},row,{model:model}));},'vr-model-ids-scope-'+index),h('button',{type:'button',className:'vr-reset',disabled:!writable||saving,onClick:remove},tx('移除','Remove')));}
