@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 
-import { STRICT_LIVE_MODEL_CLIENT_PRELUDE } from '../lib/strict-live-model-client-prelude.js'
+import { readFileSync } from 'node:fs'
+import fc from 'fast-check'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
 function rpc(value) {
   return { rpcId: 'test', result: { ok: true, value } }
@@ -31,68 +33,34 @@ async function runCatalog({ baseGroups, providerRows, liveProviders, providerDir
   const loader = { load(spec) { captured = spec } }
   const sandbox = {
     window: { __ModuleLoader__: loader, prompt() { return '' } },
-    fetch: async () => new Response(JSON.stringify({
+    fetch: async () => ({
       ok: true,
-      version: 1,
-      refreshing: false,
-      providers: liveProviders,
-    }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
+      async json() { return { ok: true, version: 1, refreshing: false, providers: liveProviders } },
     }),
-    Response,
     AbortController,
     setTimeout,
     clearTimeout,
     console,
   }
-  vm.runInNewContext(STRICT_LIVE_MODEL_CLIENT_PRELUDE, sandbox)
-
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      let activeCtx
-      return {
-        async apply(ctx) {
-          activeCtx = ctx
-          // wrapContext() starts live discovery before invoking the real apply.
-          // Let that one fetch settle so this call observes the final snapshot.
-          await new Promise((resolve) => setTimeout(resolve, 0))
-          return activeCtx.get('connection').api.llm.models({})
-        },
-      }
+  vm.runInNewContext(SETTINGS_CHUNK, sandbox)
+  const owner = captured.factory().createLiveCatalogOwner({})
+  const connection = { api: { llm: {
+    async models() { return rpc({ groups: structuredClone(baseGroups), failures: [] }) },
+    async providers() {
+      if (providerDirectoryFails) throw new Error('provider directory offline')
+      return rpc({ providers: structuredClone(providerRows) })
     },
-  })
-
-  const exported = captured.factory(() => {})
-  const ctx = {
-    remote: { $on() { return () => {} } },
-    get(name) {
-      if (name !== 'connection') return undefined
-      return {
-        api: {
-          llm: {
-            async models() {
-              return rpc({ groups: structuredClone(baseGroups), failures: [] })
-            },
-            async providers() {
-              if (providerDirectoryFails) throw new Error('provider directory offline')
-              return rpc({ providers: structuredClone(providerRows) })
-            },
-          },
-        },
-      }
-    },
-    effect(factory) {
-      const disposer = factory()
-      if (typeof disposer === 'function') this.dispose = disposer
-    },
-  }
-
+  } } }
+  let notify
+  const updated = new Promise(resolve => { notify = resolve })
+  const stop = owner.subscribe(notify)
   try {
-    return await exported.apply(ctx)
+    await owner.read(connection)
+    await updated
+    return await owner.read(connection)
   } finally {
-    if (typeof ctx.dispose === 'function') ctx.dispose()
+    stop()
+    owner.dispose()
   }
 }
 
@@ -194,4 +162,35 @@ test('live fallback stays fail-soft when provider directory is unavailable but l
   })
 
   assert.deepEqual(ids(body, 'zai'), ['glm-stale-but-configured'])
+})
+
+test('property: owned catalog only adds fresh authorized model IDs or fills empty known groups', { timeout: 20000 }, async () => {
+  const modelIds = fc.uniqueArray(fc.constantFrom('m0', 'm1', 'm2', 'm3', 'm4'), { maxLength: 5 })
+  const row = fc.record({
+    basePresent: fc.boolean(), active: fc.boolean(), stale: fc.boolean(),
+    baseModels: modelIds, liveModels: modelIds,
+  })
+  await fc.assert(fc.asyncProperty(fc.array(row, { minLength: 1, maxLength: 5 }), fc.boolean(), async (rows, offline) => {
+    const baseGroups = [], providerRows = [], liveProviders = []
+    rows.forEach((r, i) => {
+      const p = 'p' + i
+      if (r.basePresent) baseGroups.push(group(p, r.baseModels))
+      if (r.active) providerRows.push(active(p))
+      liveProviders.push({ provider: p, stale: r.stale, discoveredAt: 1,
+        models: r.liveModels.map(id => ({ id })) })
+    })
+    const body = await runCatalog({ baseGroups, providerRows, liveProviders, providerDirectoryFails: offline })
+    const result = valueOf(body).groups
+    const expectedProviders = rows.flatMap((r, i) => r.basePresent || (!offline && r.active) ? ['p' + i] : [])
+    assert.deepEqual(result.map(g => g.id).sort(), expectedProviders.sort())
+    rows.forEach((r, i) => {
+      const p = 'p' + i
+      const baseline = r.basePresent ? r.baseModels : []
+      const authorized = offline ? r.basePresent : r.active
+      const canAugment = authorized && (!r.stale || baseline.length === 0)
+      const expected = [...new Set([...baseline, ...(canAugment ? r.liveModels : [])])]
+      if (!offline && r.active && expected.length === 0) expected.push('__vision_router_manual_model__')
+      assert.deepEqual(ids(body, p), expected)
+    })
+  }), { numRuns: 150, seed: 9421 })
 })
