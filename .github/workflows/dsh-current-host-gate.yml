@@ -58,6 +58,7 @@ jobs:
         with:
           root: dvr
           kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Install exact current-host Host workspace dependencies
         uses: ./dvr/.github/actions/dsh-host-prepare
         with:
@@ -245,6 +246,7 @@ jobs:
         with:
           root: dvr
           kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Install current-host Host workspace dependencies
         uses: ./dvr/.github/actions/dsh-host-prepare
         with:
@@ -398,6 +400,7 @@ jobs:
         with:
           root: dvr
           kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Install exact current-host Host workspace dependencies
         uses: ./dvr/.github/actions/dsh-host-prepare
         with:
