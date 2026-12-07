@@ -894,3 +894,52 @@ test('CI cost report distinguishes measured runner time, skipped and unfinished 
   assert.equal(report.unfinished, 1)
   assert.equal(report.prepareSteps, 1)
 })
+
+
+test('same-run runtime artifact handoff rejects wrong identities, extra files and corrupted bytes before restore', async () => {
+  const { stageRuntimeArtifact, restoreRuntimeArtifact } = await import('../scripts/ci-dvr-runtime-artifact.mjs')
+  const { mkdtemp, mkdir, writeFile, readFile: read, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = await mkdtemp(join(tmpdir(), 'dvr-ci-artifact-'))
+  try {
+    const repoRoot = join(root, 'repo'), artifactRoot = join(root, 'artifact')
+    await mkdir(join(repoRoot, 'src/lib'), { recursive: true })
+    await mkdir(join(repoRoot, 'lib'), { recursive: true })
+    for (const path of ['entry.js', 'index.js', 'lib/file.ts']) await writeFile(join(repoRoot, 'src', path), 'source')
+    for (const path of ['entry.js', 'index.js', 'lib/file.js']) await writeFile(join(repoRoot, path), 'built:' + path)
+    const ids = { repoRoot, artifactRoot, sourceSha: 'a'.repeat(40), runId: '1', attempt: '2' }
+    assert.equal(await stageRuntimeArtifact(ids), 3)
+    await writeFile(join(repoRoot, 'entry.js'), 'local sentinel')
+    await assert.rejects(restoreRuntimeArtifact({ ...ids, sourceSha: 'b'.repeat(40) }), /identity/)
+    await assert.rejects(restoreRuntimeArtifact({ ...ids, attempt: '3' }), /identity/)
+    await writeFile(join(artifactRoot, 'tree/lib/extra.js'), 'extra')
+    await assert.rejects(restoreRuntimeArtifact(ids), /surface/)
+    await rm(join(artifactRoot, 'tree/lib/extra.js'))
+    await writeFile(join(artifactRoot, 'tree/index.js'), 'tampered')
+    await assert.rejects(restoreRuntimeArtifact(ids), /integrity/)
+    assert.equal(await read(join(repoRoot, 'entry.js'), 'utf8'), 'local sentinel')
+    await writeFile(join(artifactRoot, 'tree/index.js'), 'built:index.js')
+    await writeFile(join(repoRoot, 'lib/obsolete.js'), 'obsolete')
+    assert.equal(await restoreRuntimeArtifact(ids), 3)
+    assert.equal(await read(join(repoRoot, 'entry.js'), 'utf8'), 'built:entry.js')
+    await assert.rejects(read(join(repoRoot, 'lib/obsolete.js')), { code: 'ENOENT' })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('same-run artifact reuse keeps platform checks, original fallback and read-only authority', async () => {
+  const action = await readFile(new URL('../.github/actions/dsh-host-prepare/action.yml', import.meta.url), 'utf8')
+  const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  assert.match(action, /runner\.os == 'Linux'/)
+  assert.match(action, /steps\.runtime-artifact\.outcome == 'success'/)
+  assert.match(action, /steps\.runtime-artifact\.outcome != 'success'/)
+  assert.match(action, /ci-dvr-runtime-artifact\.mjs restore[^\n]+\n\s+pnpm build:check/)
+  const artifactName = 'dvr-host-runtime-' + '$' + '{{ github.sha }}-' + '$' + '{{ github.run_attempt }}'
+  assert.ok(ci.includes(artifactName))
+  assert.ok(action.includes(artifactName))
+  assert.doesNotMatch(action, /run-id:|github-token:|actions\/cache/)
+  for (const name of ['dsh-021-rc5-validation.yml', 'dsh-022-rc1-host-gate.yml', 'dsh-current-host-gate.yml']) {
+    const workflow = await readFile(new URL('../.github/workflows/' + name, import.meta.url), 'utf8')
+    assert.equal((workflow.match(/reuse-dvr:/g) ?? []).length, 3)
+  }
+})
