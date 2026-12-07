@@ -1211,49 +1211,58 @@ export function floodFillBackground(raw, width, height, tolerance = 40) {
   const total = width * height
   const out = Buffer.from(raw)
   const marked = new Uint8Array(total)
-  let r = 0
-  let g = 0
-  let b = 0
-  const corners = [0, width - 1, (height - 1) * width, total - 1]
-  for (const c of corners) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return out
+  let r = 0, g = 0, b = 0
+  for (const c of [0, width - 1, (height - 1) * width, total - 1]) {
     const o = c * 4
-    r += raw[o]
-    g += raw[o + 1]
-    b += raw[o + 2]
+    r += raw[o]; g += raw[o + 1]; b += raw[o + 2]
   }
-  r /= 4
-  g /= 4
-  b /= 4
-  const queue = []
-  let head = 0
-  const push = (x, y) => {
-    const i = y * width + x
-    if (marked[i]) return
+  r /= 4; g /= 4; b /= 4
+
+  // Mark each pixel once, including rejected colors. A claimed horizontal
+  // run is a single work item, rather than one queued number per pixel.
+  const claim = i => {
+    if (marked[i]) return false
     const o = i * 4
-    const d = Math.max(Math.abs(raw[o] - r), Math.abs(raw[o + 1] - g), Math.abs(raw[o + 2] - b))
-    if (d > tolerance) return
+    if (Math.max(Math.abs(raw[o] - r), Math.abs(raw[o + 1] - g), Math.abs(raw[o + 2] - b)) > tolerance) {
+      marked[i] = 2
+      return false
+    }
     marked[i] = 1
-    queue.push(i)
+    out[o + 3] = 0
+    return true
   }
+  const spans = []
+  const fill = (seed, rowStart) => {
+    if (!claim(seed)) return seed
+    let left = seed, right = seed
+    const rowEnd = rowStart + width - 1
+    while (left > rowStart && claim(left - 1)) left--
+    while (right < rowEnd && claim(right + 1)) right++
+    spans.push(left, right)
+    return right
+  }
+  const bottom = total - width
   for (let x = 0; x < width; x++) {
-    push(x, 0)
-    push(x, height - 1)
+    fill(x, 0)
+    fill(bottom + x, bottom)
   }
-  for (let y = 0; y < height; y++) {
-    push(0, y)
-    push(width - 1, y)
+  for (let row = 0; row < total; row += width) {
+    fill(row, row)
+    fill(row + width - 1, row)
   }
-  while (head < queue.length) {
-    const i = queue[head++]
-    const x = i % width
-    const y = (i - x) / width
-    if (x > 0) push(x - 1, y)
-    if (x < width - 1) push(x + 1, y)
-    if (y > 0) push(x, y - 1)
-    if (y < height - 1) push(x, y + 1)
-  }
-  for (let i = 0; i < total; i++) {
-    if (marked[i]) out[i * 4 + 3] = 0
+  while (spans.length) {
+    const right = spans.pop()
+    const left = spans.pop()
+    const row = left - left % width
+    if (row > 0) {
+      const upper = row - width
+      for (let i = left - width; i <= right - width; i++) i = fill(i, upper)
+    }
+    if (row < bottom) {
+      const lower = row + width
+      for (let i = left + width; i <= right + width; i++) i = fill(i, lower)
+    }
   }
   return out
 }
