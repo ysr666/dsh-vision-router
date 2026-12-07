@@ -13,11 +13,12 @@ test('capability benchmark client injects once into the document head', () => {
   assert.equal(injectCapabilityBenchmarkClient(once), once)
 })
 
-test('benchmark client keeps one compact benchmark action with Quick and Full product modes', () => {
+test('benchmark client exposes one unified capability test and preserves legacy coverage', () => {
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /data-vr-capability-primary/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('测评','Benchmark'\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /快速测评/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /完整测评/)
+  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
+  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
+  assert.match(CAPABILITY_BENCHMARK_CLIENT, /enqueue\(row,control,'full',force,candidate\)/)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /定位测评|Grounding benchmark|mode === 'grounding'/)
   // Test Vision remains a separate exact-check client/control. The benchmark
   // client may mention that explicit path in copy, but must not own its DOM.
@@ -87,8 +88,8 @@ test('background polling is fast only while work is running and DOM writes are i
 test('benchmark product vocabulary is coverage-based and shows static request and time estimates', () => {
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /function coverageOf/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /function coverageKindText/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /约3次请求 · 预计1–3分钟 · OCR \+ 通用/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /约6次请求 · 预计3–8分钟 · 结构化 \+ OCR \+ 文档 \+ 定位 \+ 通用/)
+  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /约3次请求/)
+  assert.match(CAPABILITY_BENCHMARK_CLIENT, /约6次请求 · 预计3–8分钟 · 图像理解、文字识别、空间定位、结构化提取、文档理解/)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /低置信度|中置信度|low confidence|medium confidence/i)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /confidence/i)
   assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /已陈旧|已过期|stale|expired/i)
@@ -231,4 +232,15 @@ test('benchmark observer survives DSH documentElement replacement without a perm
     }],
   }])
   assert.equal(timeoutCalls, afterInstall + 1)
+})
+
+
+test('a unified test is bound to the exact model and cost context the user confirmed', () => {
+  const source=CAPABILITY_BENCHMARK_CLIENT;
+  assert.match(source,/function matchesConfirmedCandidate/);
+  assert.match(source,/candidate\.fingerprint===confirmed\.fingerprint/);
+  assert.match(source,/candidate\.cloudCostWarning===confirmed\.cloudCostWarning/);
+  assert.match(source,/!matchesConfirmedCandidate\(candidate,confirmed\)/);
+  assert.match(source,/data-vr-capability-progress/);
+  assert.match(source,/if\(!rows\.length\|\|!Array\.prototype\.some\.call/);
 })

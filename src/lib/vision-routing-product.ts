@@ -23,8 +23,9 @@ export interface VisionRoutingProduct {
 const MODE_SET: ReadonlySet<string> = new Set(VISION_ROUTING_MODES)
 const PREFERENCE_SET: ReadonlySet<string> = new Set(VISION_ROUTING_PREFERENCES)
 
-export function normalizeVisionRoutingMode(value: unknown, fallback: unknown = 'ordered'): VisionRoutingMode {
+export function normalizeVisionRoutingMode(value: unknown, fallback?: unknown): VisionRoutingMode {
   const normalizedFallback = typeof fallback === 'string' && MODE_SET.has(fallback) ? fallback as VisionRoutingMode : 'ordered'
+  if (value === undefined && fallback === undefined) return 'auto'
   const candidate = typeof value === 'string' ? value.trim() : ''
   return MODE_SET.has(candidate) ? candidate as VisionRoutingMode : normalizedFallback
 }

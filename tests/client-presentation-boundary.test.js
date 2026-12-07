@@ -321,3 +321,19 @@ test('presentation compatibility forwards official loader chunk and asset capabi
   assert.deepEqual(await received.async('./client.settings.js'), { id: './client.settings.js' })
   assert.equal(received.asset('icon.svg'), 'asset:icon.svg')
 })
+
+
+test('legacy boot copy preserves four-page titles; native Settings owns its own copy',async()=>{
+  const activation=await readFile(new URL('../lib/client.activation.js',import.meta.url),'utf8');
+  assert.doesNotMatch(activation,/function contextWithVisionModeCopy\(/);
+  assert.match(activation,/const decorated = ctx/);
+  for(const source of [BASE_CLIENT_PRESENTATION_PRELUDE]){
+    const start=source.indexOf('  function patchVisionModeCopy('),end=source.indexOf('  function contextWithVisionModeCopy(',start);
+    assert.ok(start>=0&&end>start);
+    const patch=vm.runInNewContext(source.slice(start,end)+'\npatchVisionModeCopy');
+    const input={zh:{onboardingVisual4:'composer',onboardingStep1Title:'新引导',onboardingStep1Body:'新介绍'},en:{onboardingVisual4:'composer',onboardingStep1Title:'New guide',onboardingStep1Body:'New introduction'}};
+    const result=patch('vision-router',input);
+    for(const lang of ['zh','en']){assert.equal(result[lang].onboardingStep1Title,input[lang].onboardingStep1Title);assert.equal(result[lang].onboardingStep1Body,input[lang].onboardingStep1Body);assert.ok(result[lang].guideStep1Body);}
+    assert.match(patch('vision-router',{en:{}}).en.onboardingStep1Title,/enable Vision/);
+  }
+});

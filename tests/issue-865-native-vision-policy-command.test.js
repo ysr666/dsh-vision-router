@@ -759,6 +759,51 @@ test('issue #865: read reconnect budget is finite; invalid frames and access den
   }
 })
 
+
+test('issue #865: separated healthy streams refill the bounded read-only recovery budget', async () => {
+  let clock=0,calls=0,release
+  const states=[]
+  const view={kind:'legacy',reason:'text-only',selection:{provider:'p',model:'m'}}
+  const watch=startNativeVisionClientObservation({
+    observe(){
+      const n=++calls
+      let first=true
+      return {[Symbol.asyncIterator](){return this},next(){
+        if(first){first=false;return Promise.resolve({done:false,value:view})}
+        return new Promise(resolve=>{release=resolve})
+      },dispose(){release?.({done:true})}}
+    },
+    set(){throw Error('recovery must never write')}
+  },'one',s=>states.push(s),{retryDelays:[0],now:()=>clock,healthyMs:1000})
+  const wait=async fn=>{for(let i=0;i<100&&!fn();i++)await new Promise(r=>setTimeout(r,2));assert.ok(fn())}
+  try {
+    await wait(()=>states.at(-1)?.kind==='value')
+    for(let i=0;i<8;i++){
+      const before=calls
+      clock+=1500;release({done:true})
+      await wait(()=>calls===before+1&&states.at(-1)?.kind==='value')
+    }
+    assert.equal(calls,9)
+    assert.equal(watch.hasStrictObservation(),true)
+    // A stream that ends immediately after a frame is still bounded.
+    release({done:true})
+    await wait(()=>states.at(-1)?.kind==='failed')
+    assert.equal(calls,9)
+  } finally {watch.stop()}
+})
+
+test('issue #865: known strict endpoint cannot downgrade after settings rebind', async () => {
+  let calls=0
+  const states=[]
+  const watch=startNativeVisionClientObservation({observe(){calls++;throw Object.assign(Error('retired'),{code:'gateway/invocation-unavailable'})}},'one',s=>states.push(s),{strictKnown:true,retryDelays:[0,0]})
+  try{
+    for(let i=0;i<100&&states.at(-1)?.kind!=='failed';i++)await new Promise(r=>setTimeout(r,2))
+    assert.equal(states.at(-1).kind,'failed')
+    assert.ok(states.every(s=>s.kind!=='legacy'))
+    assert.equal(calls,3)
+  }finally{watch.stop()}
+})
+
 test('human Vision mutation requires a live continuable child with its own descriptor and live root', async () => {
   const f = fixture()
   const root = f.agent

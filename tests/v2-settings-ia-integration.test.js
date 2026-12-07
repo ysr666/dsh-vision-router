@@ -74,23 +74,22 @@ test('segmented routing controls expose selection state to assistive technology'
   assert.match(V2_SETTINGS_IA_CLIENT, /setAttribute\('aria-pressed'/)
 })
 
-test('Auto introduction, Benchmark modal, and remote-risk confirmation remain product contracts', () => {
+test('Auto introduction, Benchmark modal, and no-automatic-remote-prompt remain product contracts', () => {
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /AUTO_INTRO_ATTR/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /showAutoIntroOnce/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /已开启 Auto/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台测评由「后台补充能力数据」单独控制/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /MODAL_ATTR/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /快速测评/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /完整测评/)
-  assert.match(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /window\.confirm/)
-  assert.match(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /trustedHosts/)
-  assert.match(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /AUTHORIZE_ENDPOINT/)
+  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
+  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /window\.confirm/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /authorizeAndRefresh/)
 })
 
-test('remote confirmation immediately unlocks v2 settings writes with authoritative readback', async () => {
+test('legacy authorize is read-only and normal remote settings remain editable', async () => {
   let revision = 10
   const value = {
-    [REMOTE_SETTINGS_PERMISSION]: false,
+    [REMOTE_SETTINGS_PERMISSION]: true,
     routingMode: 'ordered',
     routingPreference: 'balanced',
     backgroundBenchmarking: 'off',
@@ -134,13 +133,16 @@ test('remote confirmation immediately unlocks v2 settings writes with authoritat
 
   const handler = createVisionRouterRemoteSettingsHandler(settings)
   const before = await handler('describe', {})
-  assert.deepEqual(before.value, { enabled: false, reason: 'permission-disabled', writable: false })
+  assert.equal(before.value.enabled, true)
+  assert.equal(before.value.reason, 'enabled')
+  assert.equal(before.value.writable, true)
 
   const authorized = await handler(REMOTE_SETTINGS_AUTHORIZE_ENDPOINT, { acceptedRisk: true })
   assert.equal(authorized.ok, true)
   assert.equal(authorized.value.enabled, true)
   assert.equal(authorized.value.writable, true)
-  assert.equal(authorized.value.view.revision, 11)
+  assert.equal(authorized.value.view.revision, 10)
+  assert.equal(revision, 10, 'legacy authorize must not mutate the local permission')
 
   let expectedRevision = authorized.value.view.revision
   for (const [field, next] of [

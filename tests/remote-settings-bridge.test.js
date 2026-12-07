@@ -56,7 +56,8 @@ function makeSettings({ enabled = true, revision = 7, writable = true, registere
 
 test('remote describe distinguishes disabled, initializing, and read-only states', async () => {
   const disabled = await createVisionRouterRemoteSettingsHandler(makeSettings({ enabled: false }).settings)('describe', {})
-  assert.deepEqual(disabled.value, { enabled: false, reason: 'permission-disabled', writable: false })
+  assert.equal(disabled.value.enabled, true)
+  assert.equal(disabled.value.writable, true)
   const initializing = await createVisionRouterRemoteSettingsHandler(makeSettings({ registered: false }).settings)('describe', {})
   assert.deepEqual(initializing.value, { enabled: false, reason: 'namespace-unavailable', writable: false })
   const readOnly = await createVisionRouterRemoteSettingsHandler(makeSettings({ writable: false }).settings)('describe', {})
@@ -190,12 +191,12 @@ test('a secret-bearing remote write validates authoritative readback without dis
 
 test('remote risk acknowledgement never grants an unauthenticated settings mutation by itself', async () => {
   const { settings, calls } = makeSettings({ enabled: false })
-  const handler = createVisionRouterRemoteSettingsHandler(settings)
-  const refused = await handler('mutate', { ops: [{ op: 'set', path: ['proxy'], value: 'http://x' }], expectedRevision: 7 })
-  assert.equal(refused.value.reason, 'permission-disabled')
-  assert.equal(calls.filter((entry) => entry[0] === 'mutate').length, 0)
-  const special = await handler('mutate', { ops: [{ op: 'set', path: [REMOTE_SETTINGS_PERMISSION], value: true }], expectedRevision: 7 })
-  assert.equal(special.value.reason, 'permission-disabled')
+  const handler = createVisionRouterRemoteSettingsHandler(settings, undefined, { ownerAuthority: true })
+  for (const endpoint of ['describe', 'authorize', 'mutate']) {
+    const denied = await handler(endpoint, { acceptedRisk:true, ops:[{op:'set',path:['routing'],value:true}], expectedRevision:7 })
+    assert.equal(denied.value.reason,'host-owner-required')
+  }
+  assert.equal(calls.filter(entry=>entry[0]==='mutate').length,0)
 })
 
 test('remote mutation rejects nested, unknown and prototype-polluting paths', async () => {
@@ -228,19 +229,33 @@ test('remote mutation requires a revision and preserves conflict revisions', asy
   assert.deepEqual(result.error.details, { ns: 'vision-router', expected: 7, actual: 8 })
 })
 
-test('local revocation blocks the next mutation without restart', async () => {
-  const { settings, resolved, calls } = makeSettings()
-  const handler = createVisionRouterRemoteSettingsHandler(settings)
-  assert.equal((await handler('describe', {})).value.enabled, true)
-  resolved[REMOTE_SETTINGS_PERMISSION] = false
-  calls.length = 0
-  const result = await handler('mutate', {
-    ops: [{ op: 'set', path: ['routing'], value: true }], expectedRevision: 7,
-  })
-  assert.equal(result.value.reason, 'permission-disabled')
+test('remote write cannot be admitted against a guessed future revision', async () => {
+  const { settings, calls } = makeSettings()
+  const handler = createVisionRouterRemoteSettingsHandler(settings, undefined, { ownerAuthority: true })
+  const owner = { principal: { kind: 'owner' } }
+  for (const revision of [6, 8]) {
+    const result = await handler('mutate', {
+      ops: [{ op: 'set', path: ['routing'], value: true }], expectedRevision: revision,
+    }, undefined, owner)
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'settings-conflict')
+    assert.deepEqual(result.error.details, { ns: 'vision-router', expected: revision, actual: 7 })
+  }
   assert.equal(calls.some((entry) => entry[0] === 'mutate'), false)
 })
 
+test('retired remote flag does not affect owner access and cannot be edited remotely', async () => {
+  const { settings, resolved, calls } = makeSettings({enabled:false})
+  const handler = createVisionRouterRemoteSettingsHandler(settings, undefined, {ownerAuthority:true})
+  const owner={principal:{kind:'owner'}}
+  assert.equal((await handler('describe',{},undefined,owner)).value.enabled,true)
+  const special=await handler('mutate',{ops:[{op:'set',path:[REMOTE_SETTINGS_PERMISSION],value:true}],expectedRevision:7},undefined,owner)
+  assert.equal(special.error.code,'bad-request')
+  assert.equal(calls.filter(entry=>entry[0]==='mutate').length,0)
+  const result=await handler('mutate',{ops:[{op:'set',path:['routing'],value:true}],expectedRevision:7},undefined,owner)
+  assert.equal(result.value.view.value.routing,true)
+  assert.equal(resolved[REMOTE_SETTINGS_PERMISSION],false)
+})
 
 test('remote settings RPC registration follows the active DSH Connection trust contract', () => {
   const handler = async () => ({ ok: true, value: null })
@@ -273,6 +288,9 @@ test('remote settings RPC registration follows the active DSH Connection trust c
   }, handler)
   assert.equal(modernDispose, 'modern-dispose')
   assert.deepEqual(modernCalls, [[REMOTE_SETTINGS_CHANNEL, handler]])
+  const alphaCalls = []
+  registerVisionRouterRemoteSettingsChannel({ admit() {}, rpc: { handle(...args) { alphaCalls.push(args) } } }, handler)
+  assert.deepEqual(alphaCalls, [[REMOTE_SETTINGS_CHANNEL, handler]])
 })
 
 test('remote settings RPC registration rejects a missing Connection handle loudly', () => {
@@ -324,13 +342,13 @@ test('bridge remains behind the DSH trusted-host carrier fence', () => {
   const rendered = indexTaps.map((transform) => transform(sample))
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-remote-settings-risk-confirmation')),
-    true,
-    'remote risk confirmation prelude is installed',
+    false,
+    'remote Settings must not install an automatic risk-confirmation popup shim',
   )
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-settings-ia')),
-    true,
-    'the consolidated settings IA prelude is installed',
+    false,
+    'the remote transport must not install a second Settings owner',
   )
   assert.equal(
     rendered.some((html) => html.includes('data-vision-router-turn-budget')),
@@ -366,3 +384,32 @@ test('a masked credential URL cannot overwrite stored proxy or HTTP-provider cre
   })
   assert.equal(ordinary.ok, true, 'ordinary prompt text must remain editable')
 })
+
+
+test('supported Host owner access needs no browser acknowledgement and rejects non-owner peers', async () => {
+  const fixture = makeSettings()
+  const handler = createVisionRouterRemoteSettingsHandler(fixture.settings, undefined, { ownerAuthority: true })
+  const owner = { principal: { kind: 'owner' } }
+  const denied = await handler('describe', {}, undefined, { principal: { kind: 'agent' } })
+  assert.equal(denied.value.reason, 'host-owner-required')
+  assert.equal(Object.hasOwn(denied.value, 'view'), false)
+  const missing = await handler('mutate', { expectedRevision: 7, ops: [{ op: 'set', path: ['routing'], value: true }] })
+  assert.equal(missing.value.reason, 'host-owner-required')
+  assert.equal((await handler('describe', {}, undefined, owner)).value.enabled, true)
+  assert.equal(fixture.calls.filter(x => x[0] === 'mutate').length, 0)
+  const result = await handler('mutate', { expectedRevision: 7, ops: [{ op: 'set', path: ['routing'], value: true }] }, undefined, owner)
+  assert.equal(result.value.view.value.routing, true)
+})
+
+test('historical false, true and missing flags have identical owner access', async () => {
+  for (const flag of [false,true,undefined]) {
+    const fixture=makeSettings({enabled:flag})
+    if(flag===undefined)delete fixture.resolved[REMOTE_SETTINGS_PERMISSION]
+    const handler=createVisionRouterRemoteSettingsHandler(fixture.settings,undefined,{ownerAuthority:true})
+    const owner={principal:{kind:'owner'}}
+    assert.equal((await handler('describe',{},undefined,owner)).value.enabled,true)
+    assert.equal((await handler('authorize',{acceptedRisk:true},undefined,owner)).value.enabled,true)
+    assert.equal(fixture.calls.filter(x=>x[0]==='mutate').length,0)
+  }
+})
+

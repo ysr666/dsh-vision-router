@@ -944,10 +944,12 @@ function make684Button() {
   return {
     pressed: 'false',
     busy: 'false',
+    ariaDisabled: 'false',
     disabled: false,
     getAttribute(key) {
       if (key === 'aria-pressed') return this.pressed
       if (key === 'aria-busy') return this.busy
+      if (key === 'aria-disabled') return this.ariaDisabled
       return null
     },
     matches: (selector) => selector === '[data-vision-router-mode-toggle="true"]',
@@ -995,6 +997,20 @@ test('issue #684 restarts the ready window on button replacement and target reve
   assert.equal(audit.stableFor('true', 300), false)
   tick(1221)
   assert.equal(audit.stableFor('true', 300), true)
+})
+
+test('Desktop readiness rejects focusable but aria-disabled buttons during Host remount', () => {
+  const { audit, tick, mutate } = create684Harness()
+  mutate({ ariaDisabled: 'true' })
+  tick(1500)
+  assert.equal(audit.stableFor('false', 300), false)
+  mutate({ ariaDisabled: 'false' })
+  assert.equal(audit.stableFor('false', 300), false)
+  tick(1800)
+  assert.equal(audit.stableFor('false', 300), true)
+  mutate({ busy: null })
+  tick(2200)
+  assert.equal(audit.stableFor('false', 300), false)
 })
 
 test('issue #684 refuses absent or disabled buttons, keeping history bounded', () => {

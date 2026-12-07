@@ -224,77 +224,6 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
 
   ${VISION_MODE_HELPER_SOURCE}
 
-  // #271 pre-release regression fence: #210 made the walkthrough runtime lazy,
-  // but its document.body MutationObserver still invalidates the 250ms target
-  // cache for every class mutation. DSH toggles transient scroll/shadow classes
-  // while the settings modal moves, turning an otherwise cheap rAF scroll frame
-  // back into several querySelectorAll passes + forced layout. Keep the observer
-  // fully authoritative for child-list and aria mutations, but suppress class-
-  // only batches for the one exact Vision Router guide observer. Normal scroll
-  // frames will still refresh the cached geometry at the existing 250ms bound.
-  function installGuideMutationFence() {
-    var NativeObserver = window.MutationObserver;
-    var doc = window.document;
-    if (
-      typeof NativeObserver !== 'function' ||
-      NativeObserver.__visionRouterGuideMutationFence ||
-      !doc || !doc.body ||
-      typeof Proxy !== 'function'
-    ) return;
-
-    function isGuideObservation(callback, target, options) {
-      if (!callback || callback.name !== 'resolveSync') return false;
-      if (
-        target !== doc.body || !options ||
-        options.childList !== true || options.subtree !== true || options.attributes !== true
-      ) return false;
-      var filter = Array.isArray(options.attributeFilter) ? options.attributeFilter.slice().sort() : [];
-      return filter.length === 3 &&
-        filter[0] === 'aria-expanded' && filter[1] === 'aria-hidden' && filter[2] === 'class';
-    }
-
-    function withoutTransientClassMutations(records) {
-      if (!records || typeof records.filter !== 'function') return records;
-      return records.filter(function(record){
-        return !(record && record.type === 'attributes' && record.attributeName === 'class');
-      });
-    }
-
-    var WrappedObserver = new Proxy(NativeObserver, {
-      construct: function(Target, args) {
-        var callback = args && args[0];
-        var guideObservation = false;
-        var wrappedObserver;
-        var nativeObserver = new Target(function(records) {
-          var next = guideObservation ? withoutTransientClassMutations(records) : records;
-          if (!next || next.length === 0) return;
-          return callback(next, wrappedObserver || nativeObserver);
-        });
-        wrappedObserver = new Proxy(nativeObserver, {
-          get: function(target, property) {
-            if (property === 'observe') {
-              return function(node, options) {
-                guideObservation = isGuideObservation(callback, node, options);
-                return target.observe(node, options);
-              };
-            }
-            if (property === 'takeRecords') {
-              return function() {
-                var records = target.takeRecords();
-                return guideObservation ? withoutTransientClassMutations(records) : records;
-              };
-            }
-            var value = Reflect.get(target, property, target);
-            return typeof value === 'function' ? value.bind(target) : value;
-          }
-        });
-        return wrappedObserver;
-      }
-    });
-    Object.defineProperty(WrappedObserver, '__visionRouterGuideMutationFence', { value: true });
-    window.MutationObserver = WrappedObserver;
-  }
-
   ${createClientImagePresentation.toString()}
 
   function patchVisionModeCopy(namespace, dictionaries) {
@@ -308,7 +237,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         onboardingStep1Body: '先在聊天页右下角选择你平时使用的模型。需要看图时，点击模型选择器左侧的「识图」；它变成选中态（高亮底色）表示已开启，不需要时再主动关闭。',
         guideStep1Title: '第 1 步 · 选择聊天模型并认识「识图」',
         guideStep1Body: '高亮的是聊天模型选择器；它左侧就是「识图」按钮。先选择你平时使用的聊天模型；需要看图时点击「识图」，它变成选中态（高亮底色）表示已开启。开启后会持续生效；在同一模型组内切换到另一个支持识图模式的模型也会保持开启，直到你主动关闭或切到没有对应识图模式的普通模型。选好后点击「下一步」。'
-      });
+      }, dictionaries.zh.onboardingVisual4 ? { onboardingStep1Title: dictionaries.zh.onboardingStep1Title, onboardingStep1Body: dictionaries.zh.onboardingStep1Body } : {});
     }
     if (next.en && typeof next.en === 'object') {
       next.en = Object.assign({}, next.en, {
@@ -318,7 +247,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         onboardingStep1Body: 'Choose the model you normally use from the lower-right chat selector. When you need image understanding, click “Vision” immediately to the left of the model selector; the chip lights up in its selected state to mean it is on. Turn it off again when you no longer need it.',
         guideStep1Title: 'Step 1 · Choose your chat model and find “Vision”',
         guideStep1Body: 'The highlighted control is the chat model selector; the “Vision” button is immediately to its left. Choose your normal chat model first, then click “Vision” when you need image understanding. The chip lights up in its selected state to mean it is on. It stays on when you switch to another Vision-enabled model in the same model group, until you turn it off or choose a normal model with no matching Vision route. Click “Next” when done.'
-      });
+      }, dictionaries.en.onboardingVisual4 ? { onboardingStep1Title: dictionaries.en.onboardingStep1Title, onboardingStep1Body: dictionaries.en.onboardingStep1Body } : {});
     }
     return next;
   }
@@ -1054,24 +983,32 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         // ID and client namespace stay the same. Re-resolve through Gateway.
         var nativeProvider = state.current && state.current.provider;
         var nativeModel = state.current && state.current.model;
+        // An accepted settings revision can restart the Host Agent while the
+        // composer Session and selection stay unchanged. Rebind the strict
+        // read to that revision, and fence the old view before the effect runs.
+        var nativeSettingsRevision = Number.isInteger(settingsState?.revision) ? settingsState.revision : undefined;
+        var knownStrict = React.useRef(null);
         React.useEffect(function(){
           if (nativeMount.kind !== 'ready' || props.available !== true || !props.sessionId || (props.session && props.session.removed)) return undefined;
           var ticket = { mount: nativeMount, sessionId: props.sessionId, directory: directory,
-            provider: nativeProvider, model: nativeModel, controller: null };
+            provider: nativeProvider, model: nativeModel, revision: nativeSettingsRevision, controller: null };
+          var strictKnown = knownStrict.current?.mount === nativeMount && knownStrict.current?.sessionId === props.sessionId;
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
-            if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          }, { allowLegacyFallback: !props.confirmedSubagent });
+            if (nativeObservation.current !== ticket) return;
+            if(value.kind==='value')knownStrict.current={mount:nativeMount,sessionId:props.sessionId};
+            setNativeView({ ticket: ticket, value: value });
+          },{strictKnown,allowLegacyFallback: !props.confirmedSubagent});
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
         }, [nativeMount, props.sessionId, props.available, props.confirmedSubagent, props.session && props.session.removed,
-          directory, nativeProvider, nativeModel]);
+          directory, nativeProvider, nativeModel, nativeSettingsRevision]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
           nativeView.ticket.directory === directory && nativeView.ticket.provider === nativeProvider &&
-          nativeView.ticket.model === nativeModel;
+          nativeView.ticket.model === nativeModel && nativeView.ticket.revision === nativeSettingsRevision;
         var read = observationCurrent ? nativeView.value : null;
         var nativePending = nativeMount.kind === 'waiting' || (nativeMount.kind === 'ready' && (!read || read.kind === 'waiting'));
         var unsupportedHost = read && read.kind === 'value' &&
@@ -1389,12 +1326,15 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
     }
   }
 
-  function decorateVisionRouterPlugin(plugin, React, primitives) {
+  function decorateVisionRouterPlugin(plugin, React, primitives, hasOwnedSettings) {
     if (!plugin || typeof plugin !== 'object' || typeof plugin.apply !== 'function') return plugin;
     if (plugin.apply.__visionRouterModeToggle) return plugin;
     var originalApply = plugin.apply;
     function apply(ctx) {
-      var decoratedCtx = contextWithVisionModeCopy(ctx);
+      // Async package chunks own Settings and onboarding copy. The chat
+      // compatibility carrier must not proxy their locale or settings context.
+      // Keep the legacy copy adapter only for synchronous historical bundles.
+      var decoratedCtx = hasOwnedSettings ? ctx : contextWithVisionModeCopy(ctx);
       var args = Array.prototype.slice.call(arguments);
       args[0] = decoratedCtx;
       var result = originalApply.apply(this, args);
@@ -1441,7 +1381,7 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
               // Preserve official package-local chunk and asset capabilities.
               if (typeof require.async === 'function') scopedRequire.async = require.async.bind(require);
               if (typeof require.asset === 'function') scopedRequire.asset = require.asset.bind(require);
-              return decorateVisionRouterPlugin(factory(scopedRequire), React, primitives);
+              return decorateVisionRouterPlugin(factory(scopedRequire), React, primitives, typeof require.async === 'function');
             }
           });
         }
@@ -1470,7 +1410,6 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
   }
 
   function install() {
-    installGuideMutationFence();
     if (window.__ModuleLoader__) {
       patchLoader(window.__ModuleLoader__);
       return;

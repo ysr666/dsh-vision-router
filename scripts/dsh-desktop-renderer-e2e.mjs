@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { captureProductUxReview } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -528,18 +529,45 @@ async function waitForAppPage(browser, deadlineMs = 30_000) {
 async function exerciseVisionOnboardingSettingsPath(page) {
   const onboarding = page.locator('.vr-onboarding-backdrop')
   await onboarding.waitFor({ state: 'visible', timeout: 15_000 })
+  for (let index = 1; index <= 3; index++) {
+    await page.waitForFunction(expected => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === String(expected), index)
+    if(index===1) assert.equal(await onboarding.locator('.vr-onboarding-steps button').count(),0)
+    if(index===2) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
+    if(index===3) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
+    await onboarding.locator('.vr-onboarding-next').click()
+  }
+  await page.waitForFunction(() => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === '4')
+  assert.equal(await onboarding.locator('.vr-onboarding-primary').count(),1)
+  assert.equal(await onboarding.locator('.vr-onboarding-setup').count(),0)
   await onboarding.locator('.vr-onboarding-primary').click()
   await onboarding.waitFor({ state: 'hidden', timeout: 10_000 })
 
   const prompt = page.locator('.vr-guide-prompt')
   await prompt.waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrStep === 'step1')
-  await prompt.locator('.vr-btn-save').click()
+  async function assertGuideRing(phase, selector) {
+    await page.waitForFunction(({phase,selector})=>{
+      const prompt=document.querySelector('.vr-guide-prompt');
+      if(prompt?.dataset.vrPhase!==phase)return false;
+      const ring=document.querySelector('.vr-guide-spot-ring');
+      if(!ring||!ring.getClientRects().length)return false;
+      const r=ring.getBoundingClientRect();
+      return [...document.querySelectorAll(selector)].some(el=>{
+        const a=el.getBoundingClientRect();
+        return a.width>0&&a.height>0&&Math.abs(r.left-Math.max(0,a.left-3))<=2&&Math.abs(r.top-Math.max(0,a.top-3))<=2&&Math.abs(r.right-Math.min(innerWidth,a.right+3))<=2&&Math.abs(r.bottom-Math.min(innerHeight,a.bottom+3))<=2;
+      });
+    },{phase,selector},{timeout:10000});
+    const style=await page.evaluate(()=>{const ring=document.querySelector('.vr-guide-spot-ring'),p=document.querySelector('.vr-guide-prompt'),r=ring.getBoundingClientRect(),b=p.getBoundingClientRect(),s=getComputedStyle(ring);return {ringCount:document.querySelectorAll('.vr-guide-spot-ring').length,arrowCount:document.querySelectorAll('.vr-guide-arrow,.vr-guide-spot-hole').length,shadow:s.boxShadow,animation:s.animationName,border:parseFloat(s.borderTopWidth),overlap:Math.max(0,Math.min(r.right,b.right)-Math.max(r.left,b.left))*Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top))}})
+    assert.equal(style.ringCount,1);assert.equal(style.arrowCount,0);assert.equal(style.shadow,'none');assert.equal(style.animation,'none');assert.ok(style.border>0&&style.border<=2);assert.equal(style.overlap,0,'guide cannot cover its target on Desktop')
+    if(process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH)await page.screenshot({path:process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH.replace(/\.png$/i,'')+'-live-guide-'+phase+'.png',animations:'disabled'})
+    console.log('Live guide visual evidence',JSON.stringify({phase,...style}))
+  }
   await page.waitForFunction(() => {
     const guide = document.querySelector('.vr-guide-prompt')
     return guide?.dataset.vrStep === 'step2' && guide?.dataset.vrPhase === 'launcher'
   })
 
+  await assertGuideRing('launcher','[data-slot="sidebar.settings"] button[aria-haspopup="menu"], [data-slot="sidebar.settings"] button[aria-haspopup="dialog"], button[aria-haspopup="menu"][data-collapsed][data-signed-out], button[aria-haspopup="dialog"][aria-label="Settings"], button[aria-haspopup="dialog"][aria-label="设置"]')
+  assert.match(await prompt.locator('.vr-btn-save').innerText(),/^(Open menu|打开菜单|Open Settings|打开设置)$/)
   // Desktop replaces the direct Settings gear with the account-owned launcher
   // (avatar/More menu). Drive the guide itself so this E2E fails if its “Next”
   // action cannot traverse launcher -> Settings menu -> Settings panel.
@@ -551,6 +579,8 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   let phase = await prompt.getAttribute('data-vr-phase')
   if (phase === 'menu') {
     await page.getByRole('menuitem', { name: /设置|Settings/i }).first().waitFor({ state: 'visible', timeout: 10_000 })
+    await assertGuideRing('menu','[role="menu"] button[role="menuitem"][aria-keyshortcuts]')
+    assert.match(await prompt.locator('.vr-btn-save').innerText(),/^(Open Settings|打开设置)$/)
     await prompt.locator('.vr-btn-save').click()
     await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrPhase === 'nav')
     phase = 'nav'
@@ -558,13 +588,40 @@ async function exerciseVisionOnboardingSettingsPath(page) {
   if (phase !== 'nav') throw new Error(`Vision onboarding did not reach Settings navigation (phase=${phase})`)
 
   await page.getByText('Vision Router', { exact: true }).last().waitFor({ state: 'visible', timeout: 10_000 })
+  await assertGuideRing('nav','[role="dialog"] nav button')
+  assert.match(await prompt.locator('.vr-btn-save').innerText(),/^(Open Vision Router|进入 Vision Router)$/)
   await prompt.locator('.vr-btn-save').click()
   await page.locator('[data-vr-guide-target="vision-backend"]').waitFor({ state: 'visible', timeout: 10_000 })
+  const picker=page.locator('[data-vr-model-picker]')
+  await picker.waitFor({state:'visible',timeout:10000})
+  if(process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH)await page.screenshot({path:process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH.replace(/\.png$/i,'')+'-live-guide-setup.png',animations:'disabled'})
+  await picker.getByRole('button',{name:/^(Close|关闭)$/}).click()
+  const deep = page.locator('[data-vr-vision-mode-choice="structured"]')
+  await deep.waitFor({state:'visible'})
+  assert.equal(await deep.isChecked(),true,'wizard mode must be persisted and reflected in Settings')
+  assert.equal(await page.locator('[data-vr-settings-ia]').getAttribute('data-vr-dirty'),'0','wizard must not leave an uncommitted strategy draft')
   const done = page.locator('.vr-guide-callout .vr-btn-save')
   await done.waitFor({ state: 'visible', timeout: 10_000 })
   await done.click()
   await page.locator('.vr-guide-callout').waitFor({ state: 'hidden', timeout: 10_000 })
-  await page.getByRole('button', { name: /关闭|Close/i }).first().click()
+  await page.waitForFunction(() => document.querySelector('.vr-guide-prompt')?.dataset.vrStep === 'step3')
+  await assertGuideRing('try-image','[data-vision-router-mode-toggle="true"]')
+  const guideToggle=page.locator('[data-vision-router-mode-toggle="true"]')
+  const awaitGuideState=async state=>page.waitForFunction(state=>{
+    const toggle=document.querySelector('[data-vision-router-mode-toggle="true"]')
+    const prompt=document.querySelector('.vr-guide-prompt')
+    return toggle?.getAttribute('aria-busy')==='false'&&toggle?.getAttribute('aria-disabled')==='false'&&prompt?.dataset.vrGuideState===state
+  },state,{timeout:30000})
+  await page.waitForFunction(()=>{const el=document.querySelector('[data-vision-router-mode-toggle="true"]');return el?.getAttribute('aria-disabled')==='false'&&el?.getAttribute('aria-busy')==='false'})
+  const originalOn=await guideToggle.getAttribute('aria-pressed')==='true'
+  await awaitGuideState(originalOn?'on':'off')
+  await guideToggle.click()
+  await awaitGuideState(originalOn?'off':'on')
+  if(process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH)await page.screenshot({path:process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH.replace(/\.png$/i,'')+'-live-guide-'+(originalOn?'off':'on')+'.png',animations:'disabled'})
+  await guideToggle.click()
+  await awaitGuideState(originalOn?'on':'off')
+  await page.locator('.vr-guide-prompt[data-vr-step="step3"] .vr-btn-save').click()
+  await page.locator('.vr-guide-prompt').waitFor({ state: 'hidden', timeout: 10_000 })
 }
 
 const fetchHostProbe = (url, init = {}, timeoutMs = 8_000) =>
@@ -1147,12 +1204,19 @@ try {
   const markers = boot.injections.filter((row) => row?.kind === 'script' && typeof row.text === 'string')
     .map((row) => (row.text.match(/data-vision-router-[a-z0-9-]+(?::structured)?/i) || [])[0])
     .filter(Boolean)
-  for (const required of [
-    'data-vision-router-settings-017-compat:structured',
-    'data-vision-router-presentation-boundary',
+  if (!markers.includes('data-vision-router-settings-017-compat:structured')) {
+    throw new Error('Desktop boot is missing its supported settings transport')
+  }
+  for (const retired of [
     'data-vision-router-settings-factory-lifecycle',
+    'data-vision-router-settings-ia',
+    'data-vision-router-v2-settings-ia',
+    'data-vision-router-live-models',
+    'data-vision-router-capability-benchmark',
+    'data-vision-router-routing-settings',
+    'data-vision-router-exact-check',
   ]) {
-    if (!markers.includes(required)) throw new Error(`Desktop boot is missing ${required}`)
+    assert.ok(!markers.some(marker=>marker===retired||marker===retired+':structured'), `Desktop boot still installs retired UI owner ${retired}`)
   }
 
   // Pin the Host-owned default workspace inside this test's temporary world.
@@ -1164,6 +1228,8 @@ try {
   if (!existsSync(workspace)) throw new Error(`Desktop did not initialize the pinned default workspace: ${workspace}`)
   reportPhase('vision-toggle-ready')
   await exerciseVisionOnboardingSettingsPath(page)
+  assert.equal(await page.locator('style[data-vision-router-settings-direct-style]').count(), 1,
+    'Desktop must mount one lifecycle-owned native Settings stylesheet')
   reportPhase('onboarding-complete')
 
   const initialPressed = await toggle.getAttribute('aria-pressed')
@@ -1186,15 +1252,15 @@ try {
   })
   // Observe every relevant mutation, not only the state at two timestamps.
   await page.evaluate(installDesktopVisionToggleAudit)
-  const waitForSettledVisionState = async (expected, direction) => {
+  const waitForSettledVisionState = async (expected, direction, minimumMs = 300) => {
     const deadline = Date.now() + 30_000
     try {
       // A real continuous UI-ready window: MutationObserver invalidates any
       // interval interrupted by busy/loading, disabling or node replacement.
       // Preserve the one original 30s deadline and exactly two user clicks.
-      await page.waitForFunction((target) =>
-        window.__dvrDesktopToggleAudit?.stableFor(target, 300) === true,
-        expected,
+      await page.waitForFunction(({ target, minimumMs }) =>
+        window.__dvrDesktopToggleAudit?.stableFor(target, minimumMs) === true,
+        { target: expected, minimumMs },
         { timeout: Math.max(1, deadline - Date.now()) })
     } catch (error) {
       const observed = await inspectToggleState().catch(() => ({ unavailable: true }))
@@ -1235,7 +1301,12 @@ try {
   }
   // Do not start an adversarial double-toggle during the Host's initial
   // model-catalog hydration. The initial state must be stably actionable too.
-  await waitForSettledVisionState(initialPressed, 'initial ready baseline')
+  // The guide has just committed settings and performed its own two clicks.
+  // Separate the steady-state acceptance from the asynchronous Host remount;
+  // never replay a click that the Host refused during that remount.
+  await waitForSettledVisionState(initialPressed, 'initial ready baseline', 1000)
+  const beforeToggleSelections = await readHostModelSelections(authenticatedHostUrl)
+  console.log(JSON.stringify({ scenario: 'Desktop post-guide selection baseline', at: Date.now(), selections: beforeToggleSelections }))
   await page.evaluate(installDesktopModelSelectionTrace)
   const traceReady = await page.evaluate(() => window.__dvrDesktopModelTrace?.available === true)
   assert.equal(traceReady, true, 'Desktop selection transition trace was not attached to Host ModelDirectory')
@@ -1262,6 +1333,9 @@ try {
   // Otherwise the timeout-only forensic probe could silently report no events
   // even when the UI transitions, making a later failure uninterpretable.
   const selectionProbe = await readHostModelSelections(authenticatedHostUrl)
+  const totalSelections = probe => probe.sessions.reduce((sum, session) => sum + session.count, 0)
+  assert.equal(totalSelections(selectionProbe) - totalSelections(beforeToggleSelections), 2,
+    'steady-state clicks must append exactly two NEW Host selections, excluding guide history')
   const expectedProviders = initialPressed === 'true'
     ? ['desktop-e2e', 'desktop-e2e-vision']
     : ['desktop-e2e-vision', 'desktop-e2e']
@@ -1308,8 +1382,14 @@ try {
     throw new Error('official dsh-app://app entered the remote-settings permission gate')
   }
 
-  const strategyCard = page.locator('.vr-ia-plugin-card').filter({ hasText: /识图策略|Vision strategy/i })
-  await strategyCard.locator('.vr-ia-plugin-card-header').click()
+  const strategyCard = page.locator('[data-vr-settings-card="strategy"]')
+  async function exposeDepthCap(card) {
+    const header = card.locator('.vr-ia-plugin-card-header')
+    if (await header.getAttribute('aria-expanded') !== 'true') await header.click()
+    const expert = card.locator('[data-vr-strategy-expert]')
+    if (await expert.count() && await expert.getAttribute('open') === null) await expert.locator('summary').click()
+  }
+  await exposeDepthCap(strategyCard)
   const depthToggle = strategyCard.locator('[data-vr-depth-cap-toggle="1"]')
   await depthToggle.waitFor({ state: 'visible', timeout: 5000 })
   const originalChecked = await depthToggle.isChecked()
@@ -1318,11 +1398,7 @@ try {
   const save = strategyCard.locator('.vr-ia-save')
   await save.click()
   await strategyCard.locator('.vr-ia-plugin-card-header').waitFor({ state: 'visible' })
-  await page.waitForFunction(() => {
-    const card = [...document.querySelectorAll('.vr-ia-plugin-card')]
-      .find((node) => /识图策略|Vision strategy/i.test(node.textContent || ''))
-    return card?.querySelector('.vr-ia-plugin-card-header')?.getAttribute('aria-expanded') === 'false'
-  })
+  await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
 
   await page.getByRole('button', { name: /关闭|Close/i }).first().click()
   await accountMenu.click()
@@ -1333,8 +1409,8 @@ try {
   if (/远程设置未启用|Remote settings (?:are )?disabled/i.test(settingsText)) {
     throw new Error('Desktop Settings regressed to remote permission warning after reopen')
   }
-  const reopenedCard = page.locator('.vr-ia-plugin-card').filter({ hasText: /识图策略|Vision strategy/i })
-  await reopenedCard.locator('.vr-ia-plugin-card-header').click()
+  const reopenedCard = page.locator('[data-vr-settings-card="strategy"]')
+  await exposeDepthCap(reopenedCard)
   const reopenedToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await reopenedToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await reopenedToggle.isChecked() !== expectedChecked) throw new Error('Desktop Settings save did not survive reopen')
@@ -1342,16 +1418,36 @@ try {
   // Restore the fixture's original value and require the same durable save path.
   await reopenedToggle.click()
   await reopenedCard.locator('.vr-ia-save').click()
-  await page.waitForFunction(() => {
-    const card = [...document.querySelectorAll('.vr-ia-plugin-card')]
-      .find((node) => /识图策略|Vision strategy/i.test(node.textContent || ''))
-    return card?.querySelector('.vr-ia-plugin-card-header')?.getAttribute('aria-expanded') === 'false'
-  })
+  await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
   // Re-open once more to verify the restoration survived the same save path.
-  await reopenedCard.locator('.vr-ia-plugin-card-header').click()
+  await exposeDepthCap(reopenedCard)
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) {
+    await captureProductUxReview(page, process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, async () => {
+      if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
+        await accountMenu.click()
+        await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
+      }
+      await page.getByText('Vision Router', { exact: true }).last().click()
+      await page.locator('[data-vr-settings-ia="1"]').waitFor({ state: 'visible' })
+    })
+  }
+  // The wizard intentionally persisted deep inspection. Verify its durable
+  // readback on this later mount, then explicitly select on-demand for the
+  // pre-existing vision_describe / native OCR functional scenarios. This is
+  // a real user settings transaction, not a test-only config mutation.
+  const modeRoot = page.locator('[data-vr-settings-ia="1"]')
+  const structuredMode = modeRoot.locator('[data-vr-vision-mode-choice="structured"]')
+  await structuredMode.waitFor({state:'visible'})
+  assert.equal(await structuredMode.isChecked(),true,'onboarding strategy must survive later settings mounts')
+  const onDemandMode = modeRoot.locator('[data-vr-vision-mode-choice="on-demand"]')
+  await onDemandMode.check()
+  await modeRoot.locator('[data-vr-settings-card="strategy"] .vr-ia-save').click()
+  await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty')==='0')
+  assert.equal(await onDemandMode.isChecked(),true)
+  reportPhase('onboarding-strategy-readback-and-tool-fixture-reset')
   if (exactNativeOcr) {
     exactNativeRecognition = await exactNativeOcrModule.exerciseExactDesktopOcr(page, exactNativeOcr)
     reportPhase('exact-native-ocr-gui-installed')

@@ -287,18 +287,11 @@ test('acceptance: remote disabled/unavailable settings render an actionable stat
   assert.match(text, /重试/)
 })
 
-test('acceptance: the local permission shim string form still renders allowRemoteSettings as enabled', () => {
-  const view = harness({
-    page: 'advanced',
-    value: baseSettings({ allowRemoteSettings: 'true' }),
-    user: { allowRemoteSettings: 'true' },
-  })
-  const section = containing(view.tree(), '允许可信 Host 远程修改设置')
-  assert.ok(section)
-  const checkbox = findAll(section, (node) => node.type === 'input' && node.props.type === 'checkbox')[0]
-  assert.ok(checkbox)
-  assert.equal(checkbox.props.checked, true)
-  assert.match(textOf(section), /恢复默认/)
+test('acceptance: retired remote permission has no setting control regardless of stored value', () => {
+  for(const value of [false,true,'true']) {
+    const view=harness({page:'advanced',value:baseSettings({allowRemoteSettings:value}),user:{allowRemoteSettings:value}})
+    assert.doesNotMatch(textOf(view.tree()),/允许可信 Host 远程修改设置/)
+  }
 })
 
 test('acceptance: a resolved-but-unlanded write is retried and never treated as success', async () => {
@@ -409,7 +402,7 @@ test('acceptance: every necessary editable setting from the old surface has one 
     'localOllama', 'localLmStudio', 'desktopScreenshot',
     'downscale', 'downscaleMaxPixels', 'cache', 'cacheTtlSeconds', 'cacheMaxEntries',
     'timeoutMs', 'visionTaskTimeoutMs', 'visionTurnBudgetMs', 'ocrTimeoutMs', 'freeCloudFirst',
-    'autoWrapProviders', 'wrappedProviders', 'allowRemoteSettings', 'proxy', 'proxyHosts',
+    'autoWrapProviders', 'wrappedProviders', 'proxy', 'proxyHosts',
     'rewriteImages', 'routing', 'reverseRouting', 'textProvider',
     'progressiveTools', 'stealth', 'wrapperRoute', 'chainRoute', 'extraVisionModels',
   ]

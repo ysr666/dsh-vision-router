@@ -156,42 +156,73 @@ openLogFolder,
 }
     // </generated:client-maintenance-actions>
 
-    // ── locale dictionaries (follow the app's language setting) ─────────────
+    // ── locale dictionaries (follow the app's language setting)
     const NS = 'vision-router'
     const zh = {
+      visionCapsFiltered: '能力声明不限制后端选择；Host标为仅文本可能导致图片无法送达。',
       nav: 'Vision Router · 图片识别',
       settingsNav: 'Vision Router',
       desc: '聊天模型负责思考与回答，识图模型负责看图片；两者可以独立设置',
       quickStartTitle: '聊天和看图分别设置',
-      quickStartBody: '聊天模型负责思考和回答，识图模型负责看图片。发图片时，在聊天页选择带「+ 自动识图」的模型即可。',
+      quickStartBody: "聊天模型在聊天页选择；需要看图时点击「👁 识图」。这里仅配置视觉模型。",
       quickStartLive: '只想更换识图模型？直接修改下面的「识图模型」，不会影响当前聊天模型。',
       quickStartGuide: '重新查看新手引导',
-      onboardingTitle: 'Vision Router 已准备好 🎉',
-      onboardingBody: '第一次使用只需要记住：聊天模型负责回答，识图模型负责看图。跟着下面 3 步设置即可。',
-      onboardingStep1Title: '1 · 选择聊天模型',
-      onboardingStep1Body: '在聊天页右下角选择你平时使用的模型。需要发图片时，请选择带「+ 自动识图」的版本。',
-      onboardingStep2Title: '2 · 选择识图模型',
-      onboardingStep2Body: '打开「设置 → Vision Router」，在「识图模型」里选择。它只负责读取图片，不会替换你的聊天模型。',
-      onboardingStep3Title: '3 · 设置备用模型',
-      onboardingStep3Body: '可以添加多个识图模型；前一个不可用时会自动尝试下一个。全部失败后，还可以使用内置免费兜底。',
-      onboardingGuide: '带我设置识图模型',
-      onboardingLater: '稍后',
+      onboardingStep1Title: "让你的 AI 更好地看图",
+      onboardingStep1Body: "无需选择或更换聊天模型；纯文本模型可以借助视觉服务看图，原生视觉模型获得 OCR、定位、裁剪工具。",
+      onboardingStep2Title: "选择识图方式",
+      onboardingStep2Body: "按需识图更省；深度识图（1+x）可能增加耗时与用量。",
+      onboardingStep3Title: "选择开始方式",
+      onboardingStep3Body: "这里仅选择下一步，不会启用服务或更改隐私设置。云端会上传图片、裁剪及提示词；敏感图片先确认仅本地视觉生效，结果文字仍可能出网。",
+      onboardingGuide: '直接体验识图',
+      onboardingSetup: '配置自己的模型',
+      onboardingBack: '上一步',
+      onboardingVisual1: '纯文本模型 → 获得识图|原生视觉模型 → 额外工具',
+      onboardingModeDraft: '完成时保存此识图方式；跳过不会改变设置。',
+      onboardingSaveFailed: '未能确认设置已保存，请重试或返回设置页检查。',
+      onboardingSaving: '正在保存…',
+      onboardingSaveSetup: '保存并配置模型',
+      onboardingConfirmSettings: '保存并体验识图',
+      onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
+      onboardingVisual3: '使用现有配置|添加 DSH 模型|配置本地模型',
+      onboardingVisual4: '上传图片，提出你的问题…|＋|权限|识图|当前模型|♩|↑',
+      onboardingSetupTitle: '先配置视觉模型',
+      onboardingSetupDshBody: '下一步选择 DSH 中已配置的模型，保存后可选择测评。完成配置再回到聊天。',
+      onboardingSetupLocalBody: '下一步连接正在运行的 Ollama 或 LM Studio 服务，保存后可选择测评。',
+      onboardingSetupSteps: '选择或配置模型|保存设置|可选测评',
+      onboardingStep4Title: "开始第一次识图",
+      onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
+      onboardingLater: '暂不需要',
       onboardingClose: '关闭',
       guideStep1Title: '第 1 步 · 选择聊天模型',
-      guideStep1Body: '聊天页右下角、输入框旁的模型选择器已经被高亮。选择你平时使用的聊天模型；发图片时请选择带「+ 自动识图」的版本。选好后点击「下一步」。',
+      guideStep1Body: "模型选择器和「👁 识图」已高亮。选择平时使用的聊天模型，需要看图时开启识图，再点击下一步。",
       guideStepNext: '下一步',
-      guidePromptTitle: '第 2 步 · 选择识图模型',
-      guidePromptLauncherBody: '点击侧边栏左下角被高亮的设置入口；Desktop 中这里可能显示为账号头像或「更多」。也可以直接点「下一步」继续。',
-      guidePromptMenuBody: '在弹出的账号菜单中点击被高亮的「设置」（或点「下一步」自动打开设置面板）。',
-      guidePromptNavBody: '在设置面板左侧点击被高亮的「Vision Router」入口（或点「下一步」自动进入）。我会直接定位到「识图模型」。',
+      guidePromptTitle: '配置识图模型',
+      guidePromptLauncherBody: '从侧边栏底部打开设置。',
+      guideOpenSettings: '打开设置',
+      guideOpenMenu: '打开菜单',
+      guideMenuTitle: '打开设置菜单',
+      guideSettingsTitle: '进入设置',
+      guideReadyTitle: '识图已就绪',
+      guideReadyBody: '当前会话已开启识图。上传非敏感图片，像平时一样提问。',
+      guideReadyAction: '开始体验',
+      guideWaitingTitle: '正在确认识图状态',
+      guideWaitingBody: '识图状态尚未确认，请稍后查看识图按钮。',
+      guideUnknownTitle: '识图暂不可用',
+      guideUnknownBody: '当前无法确认识图权限，请查看识图按钮的提示。',
+      guideOpenRouter: '进入 Vision Router',
+      guideAck: '知道了',
+      guidePromptMenuBody: '打开账号菜单中的设置。',
+      guidePromptNavBody: '进入 Vision Router，添加需要的模型。',
       guidePromptCancel: '结束引导',
-      guideChainTitle: '第 3 步 · 设置备用模型',
-      guideChainBody: '这里的识图模型会从上到下依次尝试。可以添加多个备用模型，也可以全部留空；内置 OVH 免费模型会在最后自动兜底。选好后点击页面底部「保存」。',
+      guideChainTitle: "准备开始识图",
+      guideChainBody: "可保留免费服务，也可配置自己的模型或连接本地模型。保存修改后继续；测评可选。",
       guideDone: '完成引导',
+      guideTryTitle: '开启识图',
+      guideTryBody: '点击识图按钮开启识图，再上传非敏感图片并提问。',
       pending: '未保存',
       readOnly: '当前设置提供方只读。',
       remoteSettingsDisabledTitle: '远程设置未启用',
-      remoteSettingsDisabledBody: '出于安全考虑，远程修改默认关闭。请先在运行 DSH 的机器上通过回环地址打开「设置 → Vision Router → 高级设置 → 网络」，启用「允许可信 Host 远程修改设置」。',
+      remoteSettingsDisabledBody: '此 Host 的本机配置禁止远程修改。若需恢复，请由设备所有者在本机高级设置中调整。',
       remoteSettingsUnavailableTitle: '远程设置通道不可用',
       remoteSettingsUnavailableBody: '无法连接 Vision Router 的远程设置通道。请确认插件已更新，并且当前远程地址已按 DSH 的方式配置为 trusted host。',
       remoteSettingsRetry: '重试',
@@ -199,7 +230,7 @@ openLogFolder,
       remoteSettingsInitializingBody: 'Vision Router 设置命名空间尚未就绪，页面会自动重试。',
       remoteSettingsProxyBody: '远程设置路由返回 404。若使用 Nginx/Caddy/其他反向代理，请同时转发 /vision-router-settings/* 到 DSH。',
       remoteSafeScopeHint: '远程页面已启用完整配置，设置仍由 DSH Host 校验和持久保存。',
-      settingsConflict: '设置已被另一端修改。已刷新最新配置，请确认你的修改后重新保存。',
+      settingsConflict: '设置已在另一端修改。请检查草稿后重新保存。',
       overridden: '已覆盖',
       reset: '恢复默认',
       toggleInstantDescribe: '即时本地识图',
@@ -208,9 +239,6 @@ openLogFolder,
       localVisionHeroHint: '这里只配置 Ollama / LM Studio 本地视觉后端；自动首遍识别统一由上方「结构化预识别（1+x）」控制，无需额外开关。',
       localVisionOff: '未开启',
       localVisionOn: '已开启',
-      localVisionStylePlainShort: '平铺',
-      localVisionStyleStructuredShort: '结构化',
-      localVisionInstantShort: '即时识别',
       localOllamaEnabled: '本地 Ollama 识别',
       localOllamaBaseURL: 'Ollama 地址（OpenAI 兼容）',
       localOllamaModel: 'Ollama 模型名',
@@ -237,9 +265,6 @@ openLogFolder,
       localLmStudioTopP: 'top_p',
       hintLocalLmStudio: '与 Ollama 同层级的本地后端：LM Studio 的兼容端点（默认 http://localhost:1234/v1）。模型名必须填写 Developer 页或 /v1/models 返回的真实模型标识。启用后 local-lmstudio 排在 local-ollama 之后、云链之前；未运行时自动跳过降级。默认关闭。',
       localDescribeStyle: '本地识别输出风格',
-      localDescribeStylePlain: '平铺描述',
-      localDescribeStyleStructured: '结构化（【初步判断】格式）',
-      hintLocalDescribeStyle: '仅影响本地识别（即时识图 / 截图识图）的输出格式；结构化对截图分析（GUI / 文档 / 聊天记录）质量更高。',
       invalidProviders: '每行需为「provider/model」，例如 openrouter/qwen3-vl-235b',
       invalidTextProvider: '格式为「provider/model」，例如 deepseek-official/deepseek-v4-pro',
       invalidTimeout: '需为 ≥1000 的整数（毫秒）',
@@ -247,8 +272,6 @@ openLogFolder,
       selectProvider: '选择供应商…',
       selectModel: '选择模型…',
       pickProviderFirst: '先选供应商',
-      freeTag: '（免费）',
-      builtinFreeTag: '（内置免费模型）',
       builtinFallbackLabel: '内置免费兜底（自动）',
       builtinFallbackEnabled: '已启用',
       builtinFallbackDisabled: '已关闭',
@@ -272,7 +295,6 @@ openLogFolder,
       catalogPartialFailure: '部分已配置供应商的模型目录加载失败：{detail}。这些供应商可能仍会显示在「设置 → 模型」中，但暂时不会出现在这里。',
       visionCapsLoading: '正在读取模型图片能力声明（仅用于提示，不影响可选模型）…',
       visionCapsError: '能力数据不可用，仍可选择模型；实际图片投递取决于Host声明及传输支持。',
-      visionCapsFiltered: '能力声明不限制后端选择；Host标为仅文本可能导致图片无法送达。',
       visionCapabilityUndeclaredWarning: '图片能力未知：调用时尝试原生adapter，失败后尝试下一后端。',
       visionCapabilityTextOnlyWarning: 'Host 将此模型标为仅文本，adapter 调用前会剥离图片；仅兼容的 HTTP Chat Completions 可桥接。若支持图片，在 DSH「设置 → 模型 → 输入类型」勾选图片；旧 Host 设 llm-pi-ai 的 input: [text, image] 或 llm-deepseek 的 inputModalities: [text, image] 后重载配置，否则跳过此后端。',
       visionCapabilityUnknownWarning: '图片能力待验证；调用失败会尝试下一后端。',
@@ -294,11 +316,8 @@ openLogFolder,
       groupDeveloper: '开发者设置',
       groupDiagnostics: '版本与诊断',
       developerHint: '这些选项用于路由覆盖、能力标记和兼容调试；一般无需修改。',
-      groupTextModel: '文字回退模型',
       textModelGroupHint:
         '通常无需设置。仅在开启「整轮交给视觉模型」且需要把纯文字消息切回聊天模型时使用。',
-      groupBehavior: '识图行为',
-      groupParams: '性能与超时',
       groupVisionOverrides: '视觉能力覆盖',
       extraVisionModelsLabel: '额外视觉模型标记',
       extraVisionModelsHint:
@@ -306,12 +325,9 @@ openLogFolder,
         '只有当你希望把某个未声明图片能力的模型明确标记为视觉模型时才需要填写。' +
         '此标记不会更改 Host 输入声明。仅经验证的 HTTP Chat Completions 渠道可直接桥接；其他纯文本声明会被安全拒绝。',
       groupRoutes: '路由名称',
-      groupProxy: '网络',
       networkAuthorityHint: '默认不接管网络出口：Vision Router 沿用 DSH/Host 当前网络路径。下方代理只用于需要给视觉请求单独指定出口的高级覆盖。',
       proxyLabel: '视觉专用代理覆盖',
       proxyHint: '留空即沿用 DSH/Host 网络路径。仅需单独覆盖视觉请求时填写，如 http://127.0.0.1:10808 或 socks5://127.0.0.1:10808；兼容旧配置 socks5h://。修改即时生效。',
-      allowRemoteSettingsLabel: '允许可信 Host 远程修改设置',
-      allowRemoteSettingsHint: '默认关闭。仅在你信任能访问该 DSH 实例的客户端时开启；trustedHosts 不是身份认证。首次确认后，经过 DSH 认证的远程浏览器也可修改完整的 Vision Router 配置；已保存的凭据不会以明文回显。',
       proxyHostsLabel: '视觉代理覆盖域名（每行一个）',
       proxyHostsHint: '仅在上方填写视觉专用代理时生效；这些域名使用插件覆盖，其余请求继续沿用 DSH/Host 网络路径。留空清除覆盖。',
       saveFailed: '保存失败：部分配置未写入。未写入的修改已保留，请重试。',
@@ -445,39 +461,70 @@ openLogFolder,
       closeImagePreview: '关闭预览',
     }
     const en = {
+      visionCapsFiltered: 'Model capability labels do not restrict selection; a Host text-only label may block image delivery.',
       nav: 'Vision Router · Image understanding',
       settingsNav: 'Vision Router',
       desc: 'Your chat model thinks and answers; the vision model reads images. Configure them independently.',
       quickStartTitle: 'Chat and image understanding are separate',
-      quickStartBody: 'Your chat model handles reasoning and answers; the vision model reads images. When sending images, choose a model marked “+ Auto Vision” in chat.',
+      quickStartBody: "Choose your chat model in chat. Use “👁 Vision” when needed. Configure vision models here.",
       quickStartLive: 'To change only image understanding, edit “Vision model” below. Your current chat model will not change.',
       quickStartGuide: 'Show beginner guide again',
-      onboardingTitle: 'Vision Router is ready 🎉',
-      onboardingBody: 'For first use, remember one thing: the chat model answers, and the vision model reads images. Follow these 3 steps.',
-      onboardingStep1Title: '1 · Choose your chat model',
-      onboardingStep1Body: 'Choose the model you normally use from the lower-right chat selector. For images, choose its “+ Auto Vision” version.',
-      onboardingStep2Title: '2 · Choose the vision model',
-      onboardingStep2Body: 'Open Settings → Vision Router and choose it under “Vision model”. It only reads images and does not replace your chat model.',
-      onboardingStep3Title: '3 · Add fallback models',
-      onboardingStep3Body: 'Add more than one vision model if you want. If one fails, Vision Router tries the next; the built-in free fallback remains available at the end.',
-      onboardingGuide: 'Guide me through vision setup',
-      onboardingLater: 'Later',
+      onboardingStep1Title: "Help your AI see better",
+      onboardingStep1Body: "Keep your chat model. Text models gain image understanding; native vision models gain OCR, locating and cropping. No selection is needed here.",
+      onboardingStep2Title: "Choose how to inspect images",
+      onboardingStep2Body: "Deep vision (1+x) may add time and usage.",
+      onboardingStep3Title: "Choose how to get started",
+      onboardingStep3Body: "This only chooses your next step, not a service or privacy setting. Cloud vision uploads images, crops and prompts. Verify Local-only vision for sensitive images; result text may still leave your device.",
+      onboardingGuide: 'Try vision now',
+      onboardingSetup: 'Set up my models',
+      onboardingBack: 'Back',
+      onboardingVisual1: 'Text model → Image understanding|Vision model → Extra tools',
+      onboardingModeDraft: 'Your selected mode is saved on completion. Skipping leaves your settings unchanged.',
+      onboardingSaveFailed: 'Could not confirm that settings were saved. Retry or check Settings.',
+      onboardingSaving: 'Saving…',
+      onboardingSaveSetup: 'Save and set up models',
+      onboardingConfirmSettings: 'Save and try vision',
+      onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
+      onboardingVisual3: 'Use current setup|Add a DSH model|Set up a local model',
+      onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
+      onboardingSetupTitle: 'Set up a vision model first',
+      onboardingSetupDshBody: 'Next, select a configured DSH model. Save it and optionally test vision before returning to chat.',
+      onboardingSetupLocalBody: 'Next, connect a running Ollama or LM Studio service. Save it and optionally test vision.',
+      onboardingSetupSteps: 'Choose or configure a model|Save settings|Optional test',
+      onboardingStep4Title: "Try your first image",
+      onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
+      onboardingLater: 'Skip for now',
       onboardingClose: 'Close',
       guideStep1Title: 'Step 1 · Choose your chat model',
-      guideStep1Body: 'The model selector next to the chat input in the lower-right corner is now highlighted. For image turns, pick a group marked “+ Auto Vision”; the model inside still handles chat, reasoning, and tool calls. Click “Next” when done.',
+      guideStep1Body: "The model selector and “👁 Vision” are highlighted. Keep your chat model, enable Vision when needed, then click Next.",
       guideStepNext: 'Next',
-      guidePromptTitle: 'Step 2 · Choose the vision model',
-      guidePromptLauncherBody: 'Click the highlighted settings launcher at the bottom-left of the sidebar. In Desktop it may appear as your account avatar or the More menu. You can also press “Next”.',
-      guidePromptMenuBody: 'In the account menu, click the highlighted “Settings” item (or press “Next” to open Settings automatically).',
-      guidePromptNavBody: 'In Settings, click the highlighted “Vision Router” entry (or press “Next”). I will take you directly to “Vision model”.',
+      guidePromptTitle: 'Set up vision models',
+      guidePromptLauncherBody: 'Open Settings from the sidebar footer.',
+      guideOpenSettings: 'Open Settings',
+      guideOpenMenu: 'Open menu',
+      guideMenuTitle: 'Open the Settings menu',
+      guideSettingsTitle: 'Enter Settings',
+      guideReadyTitle: 'Vision is ready',
+      guideReadyBody: 'Vision is enabled in this session. Attach a non-sensitive image and ask as usual.',
+      guideReadyAction: 'Try vision',
+      guideWaitingTitle: 'Checking Vision status',
+      guideWaitingBody: 'Vision status is not confirmed yet. Check the Vision button shortly.',
+      guideUnknownTitle: 'Vision is unavailable',
+      guideUnknownBody: 'Vision permission cannot be confirmed. Check the Vision button for details.',
+      guideOpenRouter: 'Open Vision Router',
+      guideAck: 'Got it',
+      guidePromptMenuBody: 'Open Settings in the account menu.',
+      guidePromptNavBody: 'Open Vision Router to add a model.',
       guidePromptCancel: 'End guide',
-      guideChainTitle: 'Step 3 · Add fallback models',
-      guideChainBody: 'Vision models are tried from top to bottom. You may add several fallbacks or leave them empty; the built-in OVH free model remains the final fallback. Save when done.',
+      guideChainTitle: "Ready to try vision",
+      guideChainBody: "Keep free vision or add your own DSH or local models. Save changes before continuing; testing is optional.",
       guideDone: 'Finish guide',
+      guideTryTitle: 'Enable Vision',
+      guideTryBody: 'Enable Vision, then attach a non-sensitive image and ask a question.',
       pending: 'Unsaved',
       readOnly: 'The active settings provider is read-only.',
       remoteSettingsDisabledTitle: 'Remote settings are disabled',
-      remoteSettingsDisabledBody: 'Remote writes are off by default. On the machine running DSH, open the loopback UI and enable “Allow trusted-host remote settings” under Settings → Vision Router → Advanced settings → Network.',
+      remoteSettingsDisabledBody: 'This Host has disabled remote edits locally. The device owner may restore them in local advanced settings.',
       remoteSettingsUnavailableTitle: 'Remote settings channel unavailable',
       remoteSettingsUnavailableBody: 'Vision Router could not reach its scoped remote-settings channel. Update the plugin and make sure this remote address is configured as a DSH trusted host.',
       remoteSettingsRetry: 'Retry',
@@ -485,7 +532,7 @@ openLogFolder,
       remoteSettingsInitializingBody: 'The Vision Router settings namespace is not ready yet. This page will retry automatically.',
       remoteSettingsProxyBody: 'The remote-settings route returned 404. If DSH is behind Nginx, Caddy, or another reverse proxy, also forward /vision-router-settings/* to DSH.',
       remoteSafeScopeHint: 'Remote settings are enabled for this authenticated DSH browser. Changes use the same Host settings schema and persistence as local settings.',
-      settingsConflict: 'Settings changed on another client. The latest values were refreshed; review your draft and save again.',
+      settingsConflict: 'Settings changed elsewhere. Review your draft and save again.',
       overridden: 'Overridden',
       reset: 'Reset',
       toggleInstantDescribe: 'Instant local image recognition',
@@ -494,9 +541,6 @@ openLogFolder,
       localVisionHeroHint: 'This section only configures Ollama / LM Studio backends. The automatic first visual pass is controlled solely by “Structured pre-scan (1+x)” above; no extra switch is needed.',
       localVisionOff: 'Off',
       localVisionOn: 'On',
-      localVisionStylePlainShort: 'plain',
-      localVisionStyleStructuredShort: 'structured',
-      localVisionInstantShort: 'instant',
       localOllamaEnabled: 'Local Ollama recognition',
       localOllamaBaseURL: 'Ollama base URL (OpenAI-compatible)',
       localOllamaModel: 'Ollama model name',
@@ -523,9 +567,6 @@ openLogFolder,
       localLmStudioTopP: 'Top-p',
       hintLocalLmStudio: 'A local backend on the same level as Ollama: LM Studio\'s compatible endpoint (default http://localhost:1234/v1). Model must be the real identifier shown in Developer or returned by /v1/models. When enabled, local-lmstudio sits after local-ollama and before the cloud chain; when LM Studio is down it is skipped automatically. Off by default.',
       localDescribeStyle: 'Local recognition output style',
-      localDescribeStylePlain: 'Plain description',
-      localDescribeStyleStructured: 'Structured (【初步判断】format)',
-      hintLocalDescribeStyle: 'Affects only local recognition output (instant image recognition / screenshot recognition); structured is better for screenshot analysis (GUI / documents / chat logs).',
       invalidProviders: 'Each line must be "provider/model", e.g. openrouter/qwen3-vl-235b',
       invalidTextProvider: 'Format "provider/model", e.g. deepseek-official/deepseek-v4-pro',
       invalidTimeout: 'Must be an integer ≥ 1000 (milliseconds)',
@@ -533,8 +574,6 @@ openLogFolder,
       selectProvider: 'Select provider…',
       selectModel: 'Select model…',
       pickProviderFirst: 'Pick a provider first',
-      freeTag: ' (free)',
-      builtinFreeTag: ' (built-in free model)',
       builtinFallbackLabel: 'Built-in free fallback (automatic)',
       builtinFallbackEnabled: 'Enabled',
       builtinFallbackDisabled: 'Disabled',
@@ -558,7 +597,6 @@ openLogFolder,
       catalogPartialFailure: 'Some configured providers failed to load their model catalog: {detail}. They may still appear in Settings → Models, but are temporarily unavailable here.',
       visionCapsLoading: 'Reading model image-capability metadata (advisory only; it does not hide selectable models)…',
       visionCapsError: 'Capabilities unavailable; models remain selectable, but image delivery depends on Host input declaration.',
-      visionCapsFiltered: 'Model capability labels do not restrict selection; a Host text-only label may block image delivery.',
       visionCapabilityUndeclaredWarning: 'Image capability unknown; Vision Router tries the adapter and falls through on failure.',
       visionCapabilityTextOnlyWarning: 'Host text-only strips images before adapter; only verified HTTP Chat Completions can bridge. If supported, enable Image in DSH Settings → Models → Input types. Older Hosts: llm-pi-ai input: [text, image]; llm-deepseek inputModalities: [text, image]. Otherwise skip this backend.',
       visionCapabilityUnknownWarning: 'Image capability is checked at call time; failures fall through.',
@@ -580,11 +618,8 @@ openLogFolder,
       groupDeveloper: 'Developer settings',
       groupDiagnostics: 'Version & diagnostics',
       developerHint: 'These controls are for route overrides, capability labels, and compatibility debugging. Most users can leave them alone.',
-      groupTextModel: 'Text fallback model',
       textModelGroupHint:
         'Usually unnecessary. Used only when whole-turn vision routing is enabled and plain text should return to the chat model.',
-      groupBehavior: 'Image behavior',
-      groupParams: 'Performance & timeouts',
       groupVisionOverrides: 'Vision capability overrides',
       extraVisionModelsLabel: 'Extra vision capability labels',
       extraVisionModelsHint:
@@ -592,12 +627,9 @@ openLogFolder,
         'Use it only when you want to explicitly label an undeclared model as visual. ' +
         'This label does not change Host input declarations. Verified HTTP Chat Completions can bridge; other explicit text-only routes fail safely.',
       groupRoutes: 'Route names',
-      groupProxy: 'Network',
       networkAuthorityHint: 'Vision Router does not own egress by default: it follows the current DSH/Host network path. The proxy below is only an advanced vision-request override.',
       proxyLabel: 'Vision-only proxy override',
       proxyHint: 'Leave empty to follow the DSH/Host network path. Set only to override vision requests, e.g. http://127.0.0.1:10808 or socks5://127.0.0.1:10808; legacy socks5h:// values are supported. Applies immediately.',
-      allowRemoteSettingsLabel: 'Allow trusted-host remote settings',
-      allowRemoteSettingsHint: 'Off by default. Enable only when you trust clients that can reach this DSH instance; trustedHosts is not authentication. After a one-time confirmation, DSH-authenticated remote browsers can edit the full Vision Router configuration; stored credentials are not echoed as plaintext.',
       proxyHostsLabel: 'Vision proxy override hosts (one per line)',
       proxyHostsHint: 'Used only when the vision-only proxy override above is set. These hosts use the plugin override; all other requests keep the DSH/Host network path. Empty clears the override.',
       saveFailed: 'Save failed: some changes were not written. Unwritten changes were kept; please retry.',
@@ -812,9 +844,7 @@ openLogFolder,
           const models = (Array.isArray(group.models) ? group.models : []).filter((model) => {
             if (!model || typeof model.id !== 'string' || model.id === '') return false
             const capability = caps[group.id] && caps[group.id][model.id]
-            // Missing/negative image metadata is advisory. Only a positive
-            // structural rejection (non-generative endpoint, generated wrapper,
-            // missing adapter) removes an entry from the picker.
+            // Image metadata is advisory; only structural rejection removes a picker entry.
             return !(capability && capability.attemptable === false)
           })
           return { ...group, models }
@@ -822,9 +852,7 @@ openLogFolder,
         .filter((group) => group.models.length > 0)
     }
 
-    // Retained for the optional capability-label override editor. These models
-    // are no longer hidden from the backend chain; they merely lack a positive
-    // image declaration/inference and can be explicitly relabelled by experts.
+    // Experts can relabel models lacking positive image metadata; keep them in the chain.
     function collectFilteredVisionBackends(groups, capabilities) {
       const caps = capabilities && typeof capabilities === 'object' ? capabilities : {}
       const uncertain = []
@@ -856,7 +884,7 @@ openLogFolder,
       return capability.image === true ? undefined : 'visionCapabilityUndeclaredWarning'
     }
 
-    // ── field specs ──────────────────────────────────────────────────────────
+    // ── field specs
     const TOGGLE_KEYS = ['autoWrapProviders', 'tool', 'structuredVisionBootstrap', 'routing']
     const PERFORMANCE_TOGGLE_KEYS = ['downscale', 'cache']
     const COMPATIBILITY_TOGGLE_KEYS = ['reverseRouting', 'rewriteImages', 'freeFallback']
@@ -1077,10 +1105,7 @@ openLogFolder,
       const batchWrite = scope && typeof scope.__visionRouterWritePlan === 'function'
         ? scope.__visionRouterWritePlan.bind(scope)
         : undefined
-      // DSH 0.1.7's local compatibility transport is ConfigEditor-backed.
-      // ConfigEditor reloads the plugin after a successful edit, so serial POSTs
-      // from one Save can cross generations and strand the second mutation.
-      // Its private scope seam commits the entire UI plan in one atomic edit.
+      // Lifecycle note 5 in docs/architecture/client-ui-lifecycle-notes.md.
       if (plan.length > 1 && batchWrite) {
         try {
           await batchWrite(plan)
@@ -1206,7 +1231,7 @@ openLogFolder,
       const unavailable = (options = {}) => publish({
         status: 'unavailable', value: undefined, base: undefined, user: undefined,
         revision: undefined, writable: false, mode: 'remote',
-        remoteDisabled: options.reason === 'permission-disabled',
+        remoteDisabled: options.reason === 'permission-disabled' || options.reason === 'local-policy-disabled',
         remoteReason: options.reason,
         remoteError: options.error,
         remoteErrorCode: options.errorCode,
@@ -1344,17 +1369,11 @@ openLogFolder,
     }
 
     function shouldUseRemoteSettings(getConnection, locationLike) {
-      // Browser page authority is the security boundary. DSH 0.1.7 can report
-      // Connection.isLoopback=false even for a real 127.0.0.1 page, so letting
-      // that hint win would incorrectly force the local Settings page onto the
-      // trusted-host RPC path. Conversely, a non-loopback browser URL must not
-      // become local merely because a stale Connection says true.
+      // Lifecycle note 1 in docs/architecture/client-ui-lifecycle-notes.md.
       const location = locationLike ?? (typeof window !== 'undefined' ? window.location : undefined)
       const hostname = typeof location?.hostname === 'string' ? location.hostname.toLowerCase().replace(/^\[|\]$/g, '') : ''
       const protocol = typeof location?.protocol === 'string' ? location.protocol.toLowerCase() : ''
-      // The official Desktop shell uses dsh-app://app instead of an HTTP
-      // loopback URL. Trust only that exact scheme/host pair: broad custom-
-      // protocol trust would let an unrelated embedded page gain local UI.
+      // Trust only the exact Desktop scheme/host, never arbitrary custom-protocol pages.
       if (protocol === 'dsh-app:' && hostname === 'app') return false
       if (hostname !== '') {
         if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '::1') return false
@@ -1435,7 +1454,7 @@ openLogFolder,
         : undefined
     }
 
-    // ── styles: mirrors the built-in plugin cards (same design tokens) ──────
+    // ── styles: mirrors the built-in plugin cards (same design tokens)
     const CSS =
       '.vr-card{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-3);border-radius:12px;list-style:none;transition:border-color .16s,background .16s}' +
       '.vr-card:hover{border-color:var(--dsw-alias-label-dimmed)}' +
@@ -1512,59 +1531,29 @@ openLogFolder,
       '.vr-btn:disabled{opacity:.4;cursor:default}' +
       '.vr-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}' +
       '.vr-onboarding-backdrop{position:fixed;inset:0;z-index:10000;background:#0006;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}' +
-      '.vr-onboarding-dialog{position:relative;width:min(480px,100%);box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 18px 60px #0005;padding:22px;display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary)}' +
+      '.vr-onboarding-dialog{position:relative;width:min(480px,100%);max-height:calc(100dvh - 48px);overflow:auto;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 18px 60px #0005;padding:22px;display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary)}' +
       '.vr-onboarding-title{margin:0;padding-right:32px;font-size:18px;font-weight:700;line-height:1.4}' +
       '.vr-onboarding-text{margin:0;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1.65}' +
-      '.vr-onboarding-example{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;font-size:13px}' +
-      '.vr-onboarding-example-label{color:var(--dsw-alias-label-tertiary)}' +
-      '.vr-onboarding-example-value{font-weight:650;color:var(--dsw-alias-brand-primary)}' +
       '.vr-onboarding-close{position:absolute;top:12px;right:12px;appearance:none;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:22px;line-height:1;cursor:pointer;padding:5px 8px;border-radius:8px}' +
       '.vr-onboarding-close:hover{background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary)}' +
-      '.vr-onboarding-steps{display:flex;flex-direction:column;gap:8px}' +
-      '.vr-onboarding-step{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;display:flex;flex-direction:column;gap:3px}' +
-      '.vr-onboarding-step-title{font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary);line-height:1.5}' +
-      '.vr-onboarding-step-body{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}' +
+      '.vr-onboarding-steps{display:grid;gap:6px}.vr-onboarding-steps>div{padding:12px;border-radius:8px;background:var(--dsw-alias-bg-layer-3);font-weight:600;text-align:center}' +
       '.vr-onboarding-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:2px;flex-wrap:wrap}' +
-      '.vr-onboarding-primary,.vr-onboarding-secondary{appearance:none;border-radius:9px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 18px}' +
-      '.vr-onboarding-primary{border:0;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}' +
+      '.vr-onboarding-next,.vr-onboarding-primary,.vr-onboarding-secondary{appearance:none;border-radius:9px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 18px}' +
+      '.vr-onboarding-next,.vr-onboarding-primary{border:0;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}' +
       '.vr-onboarding-secondary{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary)}' +
-      '.vr-onboarding-primary:focus-visible,.vr-onboarding-secondary:focus-visible,.vr-onboarding-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}' +
-      '.vr-guide-prompt{position:fixed;z-index:10002;width:min(360px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--dsw-alias-brand-primary);border-radius:12px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 12px 40px #0006;padding:14px;display:flex;flex-direction:column;gap:7px;color:var(--dsw-alias-label-primary);transition:left .22s ease,top .22s ease,opacity .18s ease,transform .18s ease}' +
-      '.vr-guide-prompt-title{font-size:13px;font-weight:700;line-height:1.5}' +
-      '.vr-guide-prompt-body{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}' +
+      '.vr-onboarding-next:focus-visible,.vr-onboarding-primary:focus-visible,.vr-onboarding-secondary:focus-visible,.vr-onboarding-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}' +
+      '.vr-guide-prompt{position:fixed;z-index:10002;width:min(296px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 4px 16px #0002;padding:12px;display:flex;flex-direction:column;gap:8px;color:var(--dsw-alias-label-primary)}' +
+      '.vr-guide-prompt-title{font-size:14px;font-weight:500;line-height:22px}' +
+      '.vr-guide-prompt-body{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}' +
       '.vr-guide-prompt-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}' +
       '.vr-guide-prompt-veiled{opacity:0;transform:translateY(10px);pointer-events:none}' +
-      '.vr-guide-arrow{position:absolute;width:20px;height:20px;pointer-events:none}' +
-      '.vr-guide-arrow::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:9px solid #0000}' +
-      '.vr-guide-arrow::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:8px solid #0000}' +
-      '.vr-guide-arrow-bottom{bottom:-11px;left:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-bottom::before{border-bottom-width:0;border-top-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-bottom::after{border-bottom-width:0;border-top-color:var(--dsw-alias-bg-layer-2);margin-top:1px}' +
-      '.vr-guide-arrow-top{top:-11px;left:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-top::before{border-top-width:0;border-bottom-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-top::after{border-top-width:0;border-bottom-color:var(--dsw-alias-bg-layer-2);margin-top:-1px}' +
-      '.vr-guide-arrow-left{left:-11px;top:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-left::before{border-left-width:0;border-right-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-left::after{border-left-width:0;border-right-color:var(--dsw-alias-bg-layer-2);margin-left:1px}' +
-      '.vr-guide-arrow-right{right:-11px;top:var(--vr-arrow-pos)}' +
-      '.vr-guide-arrow-right::before{border-right-width:0;border-left-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-right::after{border-right-width:0;border-left-color:var(--dsw-alias-bg-layer-2);margin-left:-1px}' +
-      '.vr-guide-arrow-corner-se{bottom:-10px;right:0;transform:rotate(-45deg)}' +
-      '.vr-guide-arrow-corner-sw{bottom:-10px;left:0;transform:rotate(45deg)}' +
-      '.vr-guide-arrow-corner-se::before,.vr-guide-arrow-corner-sw::before{border-bottom-width:0;border-top-color:var(--dsw-alias-brand-primary)}' +
-      '.vr-guide-arrow-corner-se::after,.vr-guide-arrow-corner-sw::after{border-bottom-width:0;border-top-color:var(--dsw-alias-bg-layer-2);margin-top:1px}' +
       '.vr-guide-spot{position:fixed;inset:0;z-index:10000;pointer-events:none}' +
-      '.vr-guide-spot-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px #10101499;transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease}' +
-      '.vr-guide-spot-ring{position:fixed;border:2px solid var(--dsw-alias-brand-primary);border-radius:16px;animation:vr-guide-pulse 1.6s ease-in-out infinite;transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease}' +
-      '@keyframes vr-guide-pulse{0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,#0000),0 0 18px color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,#0000)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,#0000),0 0 30px color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,#0000)}}' +
-      '.vr-guide-target{border:2px solid var(--dsw-alias-brand-primary)!important;border-radius:12px;padding:12px!important;margin:8px -12px!important;background:var(--dsw-alias-bg-module-platform);animation:vr-guide-target-pulse 1.6s ease-in-out infinite}' +
-      '@keyframes vr-guide-target-pulse{0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,#0000)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,#0000)}}' +
+      '.vr-guide-spot-ring{position:fixed;border:1.5px solid var(--dsw-alias-brand-primary);border-radius:8px;box-sizing:border-box}' +
       '.vr-guide-callout{border-radius:9px;background:var(--dsw-alias-bg-layer-3);padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-bottom:4px}' +
       '.vr-guide-callout-title{font-size:13px;font-weight:700;color:var(--dsw-alias-brand-primary)}' +
       '.vr-guide-callout-body{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}' +
-      '@media(prefers-reduced-motion:reduce){.vr-guide-spot-ring,.vr-guide-target{animation:none}.vr-guide-prompt{transition:none}}' +
       '@media(max-width:640px){.vr-local-row,.vr-local-row-pair{grid-template-columns:minmax(0,1fr)}.vr-local-row-pair .vr-local-label:not(:first-child){margin-top:4px}.vr-local-options{align-items:flex-start}}' +
-      '@media(max-width:640px){.vr-onboarding-backdrop{align-items:flex-end;padding:0}.vr-onboarding-dialog{width:100%;border-radius:16px 16px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}.vr-guide-arrow{display:none}.vr-guide-prompt{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;top:auto!important;width:auto}}'
+      '@media(max-width:640px){.vr-onboarding-backdrop{align-items:flex-end;padding:0} .vr-onboarding-dialog{width:100%;max-height:calc(100dvh - 12px);border-radius:16px 16px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}}'
 
     let stylesInstalled = false
     function installStyles() {
@@ -1582,10 +1571,7 @@ openLogFolder,
     }
 
     const ONBOARDING_STORAGE_KEY = 'dsh-vision-router:onboarding:model-guide-v2'
-    // Durable onboarding suppression survives DSH Desktop's random Web port
-    // (#78). Only the disposition is durable; the active walkthrough step is
-    // deliberately session-only so a half-finished guide never resumes from a
-    // stale settings snapshot on the next launch.
+    // Lifecycle note 9 in docs/architecture/client-ui-lifecycle-notes.md.
     const ONBOARDING_SETTINGS_KEY = 'onboardingSeen'
     const LEGACY_VISION_GUIDE_STORAGE_KEY = 'dsh-vision-router:guide:vision-backend-v2'
     const LEGACY_VISION_GUIDE_SETTINGS_KEY = 'visionGuideStep'
@@ -1597,6 +1583,7 @@ openLogFolder,
       CHAT_MODEL: 'chat-model',
       SETTINGS: 'settings',
       VISION_MODEL: 'vision-model',
+      TRY_IMAGE: 'try-image',
     })
     const GUIDE_EVENT = Object.freeze({
       SHOW_OVERVIEW: 'show-overview',
@@ -1605,11 +1592,14 @@ openLogFolder,
       DISMISS: 'dismiss',
       NEXT: 'next',
       TARGET_READY: 'target-ready',
+      TRY_IMAGE: 'try-image',
       SETTINGS_CLOSED: 'settings-closed',
       CANCEL: 'cancel',
       COMPLETE: 'complete',
     })
 
+    let guideService=0
+    let guideMode
     let guideSessionState = GUIDE_STATE.IDLE
     let guideTranslator
     let onboardingSeenMemory = false
@@ -1631,9 +1621,7 @@ openLogFolder,
       at: 0,
     }
 
-    // Installed by apply(): a narrow, defensive view of the settings scope.
-    // Hidden onboarding durability is best-effort and idempotent. Guide
-    // progress no longer flows through this channel at all (#207).
+    // Best-effort idempotent onboarding persistence; never persist guide progress (#207).
     let settingsPersistence
     function installSettingsPersistence(scope) {
       const pending = new Map()
@@ -1719,6 +1707,19 @@ openLogFolder,
         unset(field) {
           queue(field, 'unset')
         },
+        async commitOnboardingMode(initial, desired) {
+          const key = 'structuredVisionBootstrap'
+          const snapshot = readSnapshot()
+          if (typeof desired !== 'boolean' || typeof initial !== 'boolean' ||
+              !snapshot || snapshot.status !== 'ready' || snapshot.writable !== true ||
+              typeof snapshot.value?.[key] !== 'boolean') return false
+          if (snapshot.value[key] === desired) return true
+          if (snapshot.value[key] !== initial) return false
+          const outcome = await commitSettingsPlan(scope, [{ key, run: { value: desired } }])
+          const confirmed = readSnapshot()
+          return outcome.landed === true && confirmed?.status === 'ready' &&
+            confirmed.value?.[key] === desired && confirmed.user?.[key] === desired
+        },
         snapshot() {
           return readSnapshot()
         },
@@ -1738,9 +1739,7 @@ openLogFolder,
       return settingsPersistence
     }
 
-    // Tri-state by construction: "unknown" is not silently collapsed into
-    // "unseen" while the settings snapshot is still loading. This removes the
-    // old fixed 650ms guess and the late/flashy first-run race (#207).
+    // Preserve unknown vs unseen until the snapshot is ready; avoid the #207 race.
     function readOnboardingDisposition() {
       if (onboardingSeenMemory) return 'seen'
       try {
@@ -1787,8 +1786,7 @@ openLogFolder,
           : undefined
       if (!snapshot || snapshot.status !== 'ready') return
       legacyGuideCleanupDone = true
-      // v1.2-v1.6 persisted the current walkthrough step. New lifecycle state
-      // is session-owned, so remove the stale field once and never read it.
+      // Remove legacy persisted guide steps once; current state is session-owned.
       try {
         if (settingsPersistence) settingsPersistence.unset(LEGACY_VISION_GUIDE_SETTINGS_KEY)
       } catch {
@@ -1806,6 +1804,7 @@ openLogFolder,
       if (type === GUIDE_EVENT.SHOW_OVERVIEW) return GUIDE_STATE.OVERVIEW
       if (type === GUIDE_EVENT.COMPLETE) return GUIDE_STATE.IDLE
       if (type === GUIDE_EVENT.CANCEL) return GUIDE_STATE.IDLE
+      if ((state === GUIDE_STATE.IDLE || state === GUIDE_STATE.OVERVIEW) && type === GUIDE_EVENT.TRY_IMAGE) return GUIDE_STATE.TRY_IMAGE
       if (state === GUIDE_STATE.IDLE) {
         return type === GUIDE_EVENT.START ? GUIDE_STATE.CHAT_MODEL : state
       }
@@ -1826,7 +1825,9 @@ openLogFolder,
         if (type === GUIDE_EVENT.SETTINGS_CLOSED) return GUIDE_STATE.IDLE
         return state
       }
+      if (state === GUIDE_STATE.TRY_IMAGE) return state
       if (state === GUIDE_STATE.VISION_MODEL) {
+        if (type === GUIDE_EVENT.TRY_IMAGE) return GUIDE_STATE.TRY_IMAGE
         if (type === GUIDE_EVENT.SETTINGS_CLOSED) return GUIDE_STATE.IDLE
         return state
       }
@@ -1840,6 +1841,7 @@ openLogFolder,
     }
     function readVisionGuideStep() {
       if (guideSessionState === GUIDE_STATE.CHAT_MODEL) return 'step1'
+      if (guideSessionState === GUIDE_STATE.TRY_IMAGE) return 'step3'
       if (guideSessionState === GUIDE_STATE.SETTINGS || guideSessionState === GUIDE_STATE.VISION_MODEL) return 'step2'
       return undefined
     }
@@ -1897,6 +1899,7 @@ openLogFolder,
         return guideSessionState
       }
       guideSessionState = next
+      if (next === GUIDE_STATE.IDLE || next === GUIDE_STATE.TRY_IMAGE) { guideService=0; guideMode=undefined }
       if (next !== GUIDE_STATE.SETTINGS && next !== GUIDE_STATE.VISION_MODEL) {
         guideSettingsPanelSeen = false
         cancelGuidePanelCloseCheck()
@@ -1922,9 +1925,7 @@ openLogFolder,
       return setGuideState(GUIDE_STATE.IDLE, guideTranslator)
     }
 
-    // Host UI adapter boundary. The Escape fallback is still necessary because
-    // current DSH exposes no public close-settings API, but lifecycle/business
-    // state never depends on the key event itself.
+    // Escape is a Host UI fallback, never a guide state transition.
     function closeSettingsShell() {
       if (typeof document === 'undefined' || typeof window === 'undefined') return false
       try {
@@ -1938,23 +1939,26 @@ openLogFolder,
     // Details: docs/architecture/client-ui-lifecycle-notes.md (Walkthrough spotlight geometry).
     const GUIDE_SELECTOR_TARGETS = [
       '[data-slot="conversation.input.model"] button[aria-haspopup="menu"]',
-      '[aria-label^="选择模型"], [aria-label^="Select model"]',
-      '[data-composer-card] button[aria-haspopup="menu"]',
+      '[data-composer-card] [aria-label^="选择模型"], [data-composer-card] [aria-label^="Select model"]',
     ]
-    // Settings is a modal, not a URL route: detect it purely by DOM. Exclude
-    // our own onboarding dialog (also aria-modal) from the panel lookup.
+    // Detect the Host Settings modal, excluding the onboarding dialog.
     function guideSettingsPanel() {
       if (typeof document === 'undefined') return undefined
       const dialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'))
-      return dialogs.find((dialog) => !dialog.closest || !dialog.closest('.vr-onboarding-dialog'))
+      return dialogs.find((dialog) => dialog.getAttribute?.('data-shortcut-modal') === 'settings') || dialogs.find((dialog) => {
+        const name = dialog.getAttribute?.('aria-label') || (typeof document.getElementById === 'function' ? document.getElementById(dialog.getAttribute?.('aria-labelledby'))?.textContent : '') || ''
+        return /^(?:设置|Settings)$/.test(name.trim())
+      })
     }
-    // The settings modal can close by unmounting or by the host hiding it in
-    // place; a panel that is gone or not visibly rendered counts as closed.
     function guideSettingsPanelOpen() {
       return guideElementUsable(guideSettingsPanel())
     }
     function guideElementUsable(el) {
-      if (!el || typeof el.getBoundingClientRect !== 'function') return false
+      if (!el || el.isConnected === false || typeof el.getBoundingClientRect !== 'function') return false
+      if (typeof window.getComputedStyle === 'function') {
+        const style = window.getComputedStyle(el)
+        if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return false
+      }
       const rect = el.getBoundingClientRect()
       if (!rect || rect.width < 6 || rect.height < 6) return false
       const vw = window.innerWidth || 1
@@ -1970,17 +1974,12 @@ openLogFolder,
         } catch {
           continue
         }
-        // Walk backwards: among ambiguous matches (e.g. several menu buttons
-        // inside the composer) the trailing row holds the model seat and is
-        // the safest pick.
         for (let index = list.length - 1; index >= 0; index--) {
           if (guideElementUsable(list[index])) return list[index]
         }
       }
       return undefined
     }
-    // Web/older Hosts expose a direct Settings dialog button; Desktop can
-    // replace it with an account launcher. Anchor that shape to sidebar.settings.
     function guideSidebarSettingsRoot() {
       if (typeof document === 'undefined') return undefined
       return document.querySelector('[data-slot="sidebar.settings"]') || undefined
@@ -1990,20 +1989,19 @@ openLogFolder,
       const root = guideSidebarSettingsRoot()
       const direct = root && root.querySelector('button[aria-haspopup="dialog"]')
       if (guideElementUsable(direct)) return direct
-      // Older supported Hosts may predate the sidebar.settings wrapper.
-      const list = Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]')).filter(
-        (el) => !el.closest || !el.closest('[data-composer-card]'),
-      )
-      return list.find(guideElementUsable)
+      const list = Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]')).filter(el =>
+        /^(?:设置|Settings)$/.test((el.getAttribute?.('aria-label') || el.textContent || '').trim()) && guideElementUsable(el))
+      return list.length === 1 ? list[0] : undefined
     }
     function guideAccountSettingsLauncher() {
       const root = guideSidebarSettingsRoot()
-      if (!root) return undefined
-      const launcher = root.querySelector('button[aria-haspopup="menu"]')
-      return guideElementUsable(launcher) ? launcher : undefined
+      const launcher = root && root.querySelector('button[aria-haspopup="menu"]')
+      if (guideElementUsable(launcher)) return launcher
+      const matches = Array.from(document.querySelectorAll('button[aria-haspopup="menu"][data-collapsed][data-signed-out]')).filter(guideElementUsable)
+      return matches.length === 1 ? matches[0] : undefined
     }
     function guideSettingsLauncher() {
-      return guideDirectSettingsButton() || guideAccountSettingsLauncher()
+      return guideAccountSettingsLauncher() || guideDirectSettingsButton()
     }
     function guideSettingsMenuItem() {
       if (typeof document === 'undefined') return undefined
@@ -2015,15 +2013,14 @@ openLogFolder,
         if (!guideElementUsable(menu)) continue
         const rows = Array.from(menu.querySelectorAll('button[role="menuitem"]'))
         const match = rows.find((row) => {
-          const label = (row.textContent || '').trim()
-          return label.startsWith('设置') || label.startsWith('Settings')
+          const copy = row.cloneNode(true)
+          copy.querySelectorAll('[aria-hidden="true"],[hidden]').forEach(el=>el.remove())
+          return /^(?:设置|Settings)$/.test((row.getAttribute('aria-label') || copy.textContent || '').trim())
         })
         if (guideElementUsable(match)) return match
       }
       return undefined
     }
-    // The walkthrough has one canonical destination: the first-class
-    // Vision Router settings section registered below.
     function guideVisionRouterNav() {
       const panel = guideSettingsPanel()
       if (!panel) return undefined
@@ -2033,11 +2030,8 @@ openLogFolder,
       const match = rows.find((row) =>
         /^Vision Router(?: · (?:图片识别|Image understanding))?$/.test((row.textContent || '').trim()),
       )
-      return match || nav
+      return guideElementUsable(match) ? match : undefined
     }
-    // DOM details are isolated behind a narrow host adapter. A future DSH
-    // settings/navigation API can replace these selectors without touching the
-    // guide state machine.
     const guideHostUi = Object.freeze({
       settingsPanel: guideSettingsPanel,
       settingsOpen: guideSettingsPanelOpen,
@@ -2065,25 +2059,26 @@ openLogFolder,
         return true
       },
     })
-
-    // Presentation phase is derived from the explicit session state. DOM
-    // presence may choose an anchor/fallback, but can no longer decide which
-    // business step the user is in.
     function guidePhase(_step) {
       if (guideSessionState === GUIDE_STATE.IDLE) return 'none'
       if (guideSessionState === GUIDE_STATE.OVERVIEW) return 'suspend'
       if (guideSessionState === GUIDE_STATE.CHAT_MODEL) {
         return guideHostUi.chatModelTarget() ? 'selector' : 'corner'
       }
+      if (guideSessionState === GUIDE_STATE.TRY_IMAGE) return guideHostUi.settingsOpen() ? 'suspend' : 'try-image'
       if (guideSessionState === GUIDE_STATE.VISION_MODEL) return 'done'
       if (typeof document === 'undefined') return 'launcher'
       if (document.querySelector('[data-vr-guide-target="vision-backend"]')) return 'done'
-      if (guideHostUi.settingsPanel()) return 'nav'
+      if (guideHostUi.settingsOpen()) return 'nav'
       if (guideHostUi.settingsMenuItem()) return 'menu'
       return 'launcher'
     }
     function guideTarget(step, phase) {
       if (step === 'step1') return guideHostUi.chatModelTarget()
+      if (step === 'step3') {
+        const matches = Array.from(document.querySelectorAll('[data-vision-router-mode-toggle="true"]')).filter(guideElementUsable)
+        return matches.length === 1 ? matches[0] : undefined
+      }
       if (phase === 'nav') return guideHostUi.visionRouterNav()
       if (phase === 'menu') return guideHostUi.settingsMenuItem()
       return guideHostUi.settingsLauncher()
@@ -2094,55 +2089,51 @@ openLogFolder,
       const root = document.createElement('div')
       root.className = 'vr-guide-spot'
       root.setAttribute('aria-hidden', 'true')
-      const hole = document.createElement('div')
-      hole.className = 'vr-guide-spot-hole'
       const ring = document.createElement('div')
       ring.className = 'vr-guide-spot-ring'
-      root.append(hole, ring)
+      root.append(ring)
       document.body.appendChild(root)
-      visionGuideSpotlight = { root, hole, ring }
+      visionGuideSpotlight = { root, ring }
       return visionGuideSpotlight
     }
-    function applyGuideSpotlight(rect) {
+    function applyGuideSpotlight(rect,target) {
       const spot = ensureGuideSpotlight()
       if (!spot) return
-      if (!rect) {
-        spot.root.style.display = 'none'
-        return
-      }
-      spot.root.style.display = ''
-      const parts = [
-        [spot.hole, 9, 14],
-        [spot.ring, 5, 16],
-      ]
-      for (const [el, pad, radius] of parts) {
-        el.style.left = Math.max(0, rect.x - pad) + 'px'
-        el.style.top = Math.max(0, rect.y - pad) + 'px'
-        el.style.width = rect.width + pad * 2 + 'px'
-        el.style.height = rect.height + pad * 2 + 'px'
-        el.style.borderRadius = radius + 'px'
-      }
+      spot.root.style.display = rect ? '' : 'none'
+      if (!rect) return
+      const left=Math.max(0,rect.x-3),top=Math.max(0,rect.y-3)
+      const right=Math.min(window.innerWidth,rect.x+rect.width+3),bottom=Math.min(window.innerHeight,rect.y+rect.height+3)
+      const radius=Math.min((parseFloat(window.getComputedStyle?.(target)?.borderTopLeftRadius)||5)+3,(bottom-top)/2,(right-left)/2)
+      const next={left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px',borderRadius:radius+'px'}
+      for(const [key,value] of Object.entries(next))if(spot.ring.style[key]!==value)spot.ring.style[key]=value
     }
-    function guidePromptText(t, step, phase) {
-      if (step === 'step1') return { title: t('guideStep1Title'), body: t('guideStep1Body') }
-      return {
-        title: t('guidePromptTitle'),
-        body: phase === 'nav'
-          ? t('guidePromptNavBody')
-          : phase === 'menu'
-            ? t('guidePromptMenuBody')
-            : t('guidePromptLauncherBody'),
+    function guidePromptText(t, step, phase, target) {
+      const copy=(title,body,action,state)=>({title:t(title),body:t(body),action:t(action),state})
+      if(step==='step1')return copy('guideStep1Title','guideStep1Body','guideStepNext','intro')
+      if(step==='step3'){
+        const attr=key=>target?.getAttribute(key)
+        const busy=attr('aria-busy')==='true'
+        const verified=!!target&&!target.disabled&&attr('aria-disabled')==='false'&&attr('aria-busy')==='false'
+        if(verified&&attr('aria-pressed')==='true')return copy('guideReadyTitle','guideReadyBody','guideReadyAction','on')
+        if(verified&&attr('aria-pressed')==='false')return copy('guideTryTitle','guideTryBody','guideAck','off')
+        return busy?copy('guideWaitingTitle','guideWaitingBody','guideAck','waiting'):copy('guideUnknownTitle','guideUnknownBody','guideAck','unavailable')
       }
+      if(phase==='nav')return copy('guidePromptTitle','guidePromptNavBody','guideOpenRouter','nav')
+      if(phase==='menu')return copy('guideSettingsTitle','guidePromptMenuBody','guideOpenSettings','menu')
+      const menu=target?.getAttribute('aria-haspopup')==='menu'
+      return copy(menu?'guideMenuTitle':'guideSettingsTitle','guidePromptLauncherBody',menu?'guideOpenMenu':'guideOpenSettings',menu?'launcher-menu':'launcher-settings')
     }
-    function buildGuidePrompt(t, step, phase) {
+    function buildGuidePrompt(t, step, phase, target) {
       const prompt = document.createElement('div')
       prompt.className = 'vr-guide-prompt'
       prompt.setAttribute('role', 'dialog')
       prompt.setAttribute('aria-modal', 'false')
+      prompt.setAttribute('aria-labelledby','vr-guide-current-title')
       prompt.dataset.vrStep = step
       prompt.dataset.vrPhase = phase
       const title = document.createElement('div')
       title.className = 'vr-guide-prompt-title'
+      title.id='vr-guide-current-title'
       const body = document.createElement('p')
       body.className = 'vr-guide-prompt-body'
       const actions = document.createElement('div')
@@ -2150,22 +2141,25 @@ openLogFolder,
       const cancel = document.createElement('button')
       cancel.type = 'button'
       cancel.className = 'vr-btn'
-      cancel.textContent = t('guidePromptCancel')
+      cancel.textContent = t(step === 'step3' ? 'onboardingLater' : 'guidePromptCancel')
       cancel.addEventListener('click', () => {
         finishVisionSettingsGuide({ remember: true })
       })
-      actions.append(cancel)
-      // Details: docs/architecture/client-ui-lifecycle-notes.md (Onboarding step controls).
+      if(step!=='step3')actions.append(cancel)
       const next = document.createElement('button')
       next.type = 'button'
       next.className = 'vr-btn vr-btn-save'
-      next.textContent = t('guideStepNext')
+      next.textContent = guidePromptText(t,step,phase,target).action
       const keepSettingsMenuOpen = (event) => {
         if (step !== 'step2' || prompt.dataset.vrPhase !== 'menu') return
         event.preventDefault(); event.stopPropagation()
       }
       next.addEventListener('pointerdown', keepSettingsMenuOpen)
       next.addEventListener('click', (event) => {
+        if (step === 'step3') {
+          finishVisionSettingsGuide({ complete: true })
+          return
+        }
         if (step === 'step1') {
           dispatchGuide({ type: GUIDE_EVENT.NEXT }, t)
         } else {
@@ -2179,23 +2173,24 @@ openLogFolder,
         scheduleGuideSync(t)
       })
       actions.append(next)
-      const arrow = document.createElement('div')
-      arrow.className = 'vr-guide-arrow'
-      arrow.setAttribute('aria-hidden', 'true')
-      const text = guidePromptText(t, step, phase)
+      const text = guidePromptText(t, step, phase, target)
+      prompt.dataset.vrGuideState = text.state
       title.textContent = text.title
       body.textContent = text.body
-      prompt.append(title, body, actions, arrow)
+      prompt.append(title, body, actions)
       return prompt
     }
-    function updateGuidePrompt(prompt, t, step, phase) {
-      const text = guidePromptText(t, step, phase)
+    function updateGuidePrompt(prompt, t, step, phase, target) {
+      const text = guidePromptText(t, step, phase, target)
       const title = prompt.querySelector('.vr-guide-prompt-title')
       const body = prompt.querySelector('.vr-guide-prompt-body')
-      if (title) title.textContent = text.title
-      if (body) body.textContent = text.body
-      prompt.dataset.vrStep = step
-      prompt.dataset.vrPhase = phase
+      if(title&&title.textContent!==text.title)title.textContent=text.title
+      if(body&&body.textContent!==text.body)body.textContent=text.body
+      const next=prompt.querySelector('.vr-btn-save')
+      if(next&&next.textContent!==text.action)next.textContent=text.action
+      if(prompt.dataset.vrGuideState!==text.state)prompt.dataset.vrGuideState=text.state
+      if(prompt.dataset.vrStep!==step)prompt.dataset.vrStep=step
+      if(prompt.dataset.vrPhase!==phase)prompt.dataset.vrPhase=phase
     }
     function guideAnchorCandidate(side, rect, pw, ph, gap) {
       if (side === 'top') return { side, left: rect.x + rect.width / 2 - pw / 2, top: rect.y - ph - gap }
@@ -2205,80 +2200,23 @@ openLogFolder,
     }
     function anchorGuidePrompt(prompt, step, phase, rect, veil) {
       prompt.classList.toggle('vr-guide-prompt-veiled', !!veil)
-      const arrow = prompt.querySelector('.vr-guide-arrow')
-      const arrowSides = [
-        'vr-guide-arrow-bottom',
-        'vr-guide-arrow-top',
-        'vr-guide-arrow-left',
-        'vr-guide-arrow-right',
-        'vr-guide-arrow-corner-se',
-        'vr-guide-arrow-corner-sw',
-      ]
-      if (arrow) {
-        for (const cls of arrowSides) arrow.classList.remove(cls)
-        arrow.style.removeProperty('--vr-arrow-pos')
-      }
-      const margin = 12
-      const gap = 16
-      const vw = window.innerWidth || 1
-      const vh = window.innerHeight || 1
-      const pw = prompt.offsetWidth || 360
-      const ph = prompt.offsetHeight || 160
-      if (!rect) {
-        // No target found: park the prompt in a corner with an arrow pointing
-        // toward where the control normally lives.
-        prompt.style.left = step === 'step1' ? margin + 'px' : 'auto'
-        prompt.style.right = step === 'step1' ? 'auto' : margin + 'px'
-        prompt.style.top = 'auto'
-        prompt.style.bottom = margin + 'px'
-        if (arrow) arrow.classList.add(step === 'step1' ? 'vr-guide-arrow-corner-se' : 'vr-guide-arrow-corner-sw')
-        return
-      }
-      // The bottom-left Settings launcher reads best with the prompt above it.
-      const prefer = phase === 'launcher' ? ['top', 'right', 'bottom', 'left'] : ['right', 'top', 'bottom', 'left']
-      const clampX = (value) => Math.min(Math.max(value, margin), Math.max(margin, vw - pw - margin))
-      const clampY = (value) => Math.min(Math.max(value, margin), Math.max(margin, vh - ph - margin))
-      // Keep a small halo around the target clear so the prompt never sits
-      // flush against (or on top of) the highlighted control.
-      const halo = 10
-      const hx = rect.x - halo
-      const hy = rect.y - halo
-      const hw = rect.width + halo * 2
-      const hh = rect.height + halo * 2
-      let picked
-      for (const side of prefer) {
-        const candidate = guideAnchorCandidate(side, rect, pw, ph, gap)
-        const left = clampX(candidate.left)
-        const top = clampY(candidate.top)
-        // Judge coverage on the CLAMPED box: clamping next to a viewport edge
-        // can push a prompt back over the target, which is exactly how step 1
-        // used to hide the model selector.
-        const covers = left < hx + hw && left + pw > hx && top < hy + hh && top + ph > hy
-        if (!covers) {
-          picked = { side, left, top }
-          break
+      const margin=12,gap=12,vw=window.innerWidth||1,vh=window.innerHeight||1
+      const pw=prompt.offsetWidth||296,ph=prompt.offsetHeight||140
+      const clampX=value=>Math.min(Math.max(value,margin),Math.max(margin,vw-pw-margin))
+      const clampY=value=>Math.min(Math.max(value,margin),Math.max(margin,vh-ph-margin))
+      let picked={left:clampX(vw-pw-margin),top:clampY(vh-ph-margin)}
+      if(rect){
+        const prefer=phase==='launcher'||step==='step3'?['top','right','bottom','left']:['right','top','bottom','left']
+        let least=Infinity
+        for(const side of prefer){
+          const candidate=guideAnchorCandidate(side,rect,pw,ph,gap)
+          const left=clampX(candidate.left),top=clampY(candidate.top)
+          const overlap=Math.max(0,Math.min(left+pw,rect.right+3)-Math.max(left,rect.left-3))*Math.max(0,Math.min(top+ph,rect.bottom+3)-Math.max(top,rect.top-3))
+          if(overlap<least){least=overlap;picked={left,top}}
+          if(!overlap)break
         }
       }
-      if (!picked) {
-        const fallback = guideAnchorCandidate(prefer[0], rect, pw, ph, gap)
-        picked = { side: fallback.side, left: clampX(fallback.left), top: clampY(fallback.top) }
-      }
-      prompt.style.left = picked.left + 'px'
-      prompt.style.top = picked.top + 'px'
-      prompt.style.right = 'auto'
-      prompt.style.bottom = 'auto'
-      if (arrow) {
-        // The arrow lives on the prompt's edge that FACES the target: a
-        // prompt placed above the target shows a bottom arrow pointing down,
-        // a prompt to the right of the target shows a left arrow, and so on.
-        const arrowSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[picked.side]
-        arrow.classList.add('vr-guide-arrow-' + arrowSide)
-        const pos =
-          picked.side === 'top' || picked.side === 'bottom'
-            ? Math.min(Math.max(rect.x + rect.width / 2 - picked.left, 16), pw - 16)
-            : Math.min(Math.max(rect.y + rect.height / 2 - picked.top, 16), ph - 16)
-        arrow.style.setProperty('--vr-arrow-pos', pos + 'px')
-      }
+      Object.assign(prompt.style,{left:picked.left+'px',top:picked.top+'px',right:'auto',bottom:'auto'})
     }
     function refreshGuideResolution(step) {
       const now = Date.now()
@@ -2349,10 +2287,6 @@ openLogFolder,
       }
       const { phase, panelOpen, target } = refreshGuideResolution(step)
       const settingsPhase = state === GUIDE_STATE.SETTINGS || state === GUIDE_STATE.VISION_MODEL
-
-      // Only the settings/vision states care about the Settings panel. Step 1
-      // intentionally ignores a pre-existing panel, so closing Settings to get
-      // back to chat can never kill the guide (#207).
       if (settingsPhase && guideSettingsPanelSeen && !panelOpen) {
         clearGuidePromptUI()
         scheduleGuidePanelCloseCheck(t)
@@ -2373,17 +2307,19 @@ openLogFolder,
         return
       }
 
+      const liveTarget=guideElementUsable(target)?target:undefined
       if (!visionGuidePrompt || visionGuidePrompt.dataset.vrStep !== step) {
         if (visionGuidePrompt) visionGuidePrompt.remove()
         removeGuideSpotlight()
-        visionGuidePrompt = buildGuidePrompt(t, step, phase)
+        visionGuidePrompt = buildGuidePrompt(t, step, phase, liveTarget)
         document.body.appendChild(visionGuidePrompt)
-      } else if (visionGuidePrompt.dataset.vrPhase !== phase) {
-        updateGuidePrompt(visionGuidePrompt, t, step, phase)
+      } else {
+        updateGuidePrompt(visionGuidePrompt,t,step,phase,liveTarget)
       }
-      const rect =
-        target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : undefined
-      applyGuideSpotlight(rect)
+      const rect=liveTarget?.getBoundingClientRect()
+      applyGuideSpotlight(rect,liveTarget)
+      const advance = visionGuidePrompt.querySelector('.vr-btn-save')
+      if(advance&&step==='step2'&&advance.disabled!==!rect)advance.disabled=!rect
       const menuOpen =
         phase === 'selector' &&
         typeof target !== 'undefined' &&
@@ -2392,14 +2328,27 @@ openLogFolder,
       anchorGuidePrompt(visionGuidePrompt, step, phase, rect, menuOpen)
     }
 
+    // Filter at the actual consumer, never replace the Host's global observer.
+    function guideMutationRelevant(record, target) {
+      const owned = node => !!node && (node.matches?.('.vr-guide-prompt,.vr-guide-spot') ||
+        node.closest?.('.vr-guide-prompt,.vr-guide-spot') ||
+        node.parentElement?.closest?.('.vr-guide-prompt,.vr-guide-spot'))
+      if (!record || owned(record.target)) return false
+      if (record.type === 'attributes') {
+        if (record.attributeName === 'class') return false
+        if (['aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'].includes(record.attributeName))
+          return record.target === target
+        return ['aria-expanded', 'aria-hidden'].includes(record.attributeName)
+      }
+      if (record.type !== 'childList') return false
+      return [...(record.addedNodes || []), ...(record.removedNodes || [])].some(node => !owned(node))
+    }
+
     function ensureGuideRuntime(t = guideTranslator) {
       if (guideRuntimeDispose || readVisionGuideStep() === undefined) return
       if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) return
       if (t) guideTranslator = t
-      const sync = () => scheduleGuideSync(guideTranslator)
-      // Structural host changes must bypass the short geometry cache. With the
-      // old 600ms keep-alive removed, swallowing the one mutation that opens or
-      // closes Settings could otherwise leave the guide stuck forever.
+      const sync = () => { if(guideSessionState!==GUIDE_STATE.VISION_MODEL) scheduleGuideSync(guideTranslator) }
       const resolveSync = () => {
         visionGuideResolved.at = 0
         scheduleGuideSync(guideTranslator)
@@ -2410,12 +2359,14 @@ openLogFolder,
       let observer
       const Observer = window.MutationObserver || globalThis.MutationObserver
       if (typeof Observer === 'function') {
-        observer = new Observer(resolveSync)
+        observer = new Observer(records=>{
+          if (records.some(record => guideMutationRelevant(record, visionGuideResolved.target))) resolveSync()
+        })
         observer.observe(document.body, {
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['aria-expanded', 'aria-hidden', 'class'],
+          attributeFilter: ['aria-expanded', 'aria-hidden', 'aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'],
         })
       }
       guideRuntimeDispose = () => {
@@ -2427,11 +2378,21 @@ openLogFolder,
       syncVisionGuidePrompt(guideTranslator)
     }
 
-    function startVisionSettingsGuide(t) {
+    function startVisionSettingsGuide(t,service=0,mode,skipIntro=false) {
+      guideService=service
+      guideMode=typeof mode==='boolean'?mode:undefined
       guideTranslator = t || guideTranslator
       guideSettingsPanelSeen = false
       cancelGuidePanelCloseCheck()
-      dispatchGuide({ type: GUIDE_EVENT.START }, guideTranslator)
+      if (skipIntro) setGuideState(GUIDE_STATE.SETTINGS, guideTranslator)
+      else dispatchGuide({ type: GUIDE_EVENT.START }, guideTranslator)
+    }
+    function continueVisionSettingsGuide() {
+      if (guideSessionState !== GUIDE_STATE.VISION_MODEL) return false
+      dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, guideTranslator)
+      guideHostUi.closeSettings()
+      scheduleGuideSync(guideTranslator)
+      return true
     }
     function finishVisionSettingsGuide(options = {}) {
       const remember = options.remember === true || options.complete === true
@@ -2451,16 +2412,19 @@ openLogFolder,
     let onboardingOverlay
     let onboardingOverlayAuto = false
     let onboardingKeyDown
+    let onboardingRestoreFocus, settingsGuideUI
 
     function dismissOnboarding(remember = true) {
       if (remember) rememberOnboardingSeen()
       if (typeof document !== 'undefined' && onboardingKeyDown) {
-        document.removeEventListener('keydown', onboardingKeyDown)
+        document.removeEventListener('keydown', onboardingKeyDown, true)
       }
       onboardingKeyDown = undefined
       if (onboardingOverlay) onboardingOverlay.remove()
       onboardingOverlay = undefined
       onboardingOverlayAuto = false
+      onboardingRestoreFocus?.()
+      onboardingRestoreFocus = undefined
       if (guideSessionState === GUIDE_STATE.OVERVIEW) {
         dispatchGuide({ type: remember ? GUIDE_EVENT.DISMISS : GUIDE_EVENT.LATER }, guideTranslator)
       }
@@ -2473,9 +2437,10 @@ openLogFolder,
       if (onboardingOverlayAuto) onboardingAutoPresented = true
       dispatchGuide({ type: GUIDE_EVENT.SHOW_OVERVIEW }, guideTranslator)
 
-      const onKeyDown = (event) => {
-        if (event && event.key === 'Escape') dismissOnboarding(true)
-      }
+      let savingMode = false
+      const keyboard = settingsGuideUI?.onboardingKeyboard?.(() => dialog, () => title, () => { if (!savingMode) dismissOnboarding(true) })
+      const onKeyDown = keyboard?.handler ?? (event => { if (event?.key === 'Escape' && !savingMode) dismissOnboarding(true) })
+      onboardingRestoreFocus = keyboard?.restore
       onboardingKeyDown = onKeyDown
 
       const overlay = document.createElement('div')
@@ -2487,37 +2452,40 @@ openLogFolder,
       dialog.setAttribute('role', 'dialog')
       dialog.setAttribute('aria-modal', 'true')
       dialog.setAttribute('aria-labelledby', 'vr-onboarding-title')
+      dialog.setAttribute('aria-describedby', 'vr-onboarding-body')
 
       const title = document.createElement('h2')
       title.id = 'vr-onboarding-title'
       title.className = 'vr-onboarding-title'
-      title.textContent = t('onboardingTitle')
+      title.tabIndex = -1
 
       const body = document.createElement('p')
       body.className = 'vr-onboarding-text'
-      body.textContent = t('onboardingBody')
+      body.id = 'vr-onboarding-body'
+      let page = 1, service = 0
+      const persistence = settingsPersistence
+      const initialMode = persistence?.get('structuredVisionBootstrap')
+      let mode = initialMode === true, modeTouched = false
+      const pendingMode = () => modeTouched && mode !== initialMode ? mode : undefined
+      const updateBody = () => {
+        body.textContent = page===4 && service!==0
+            ? t(service===1?'onboardingSetupDshBody':'onboardingSetupLocalBody')
+            : page===2 && pendingMode()!==undefined
+              ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
+              : t('onboardingStep'+page+'Body')
+      }
 
       const steps = document.createElement('div')
       steps.className = 'vr-onboarding-steps'
-      for (const index of [1, 2, 3]) {
-        const step = document.createElement('div')
-        step.className = 'vr-onboarding-step'
-        const stepTitle = document.createElement('div')
-        stepTitle.className = 'vr-onboarding-step-title'
-        stepTitle.textContent = t('onboardingStep' + index + 'Title')
-        const stepBody = document.createElement('p')
-        stepBody.className = 'vr-onboarding-step-body'
-        stepBody.textContent = t('onboardingStep' + index + 'Body')
-        step.append(stepTitle, stepBody)
-        steps.appendChild(step)
-      }
+      const progress = document.createElement('p')
+      progress.className = 'vr-onboarding-text'
 
       const close = document.createElement('button')
       close.type = 'button'
       close.className = 'vr-onboarding-close'
       close.setAttribute('aria-label', t('onboardingClose'))
       close.textContent = '×'
-      close.addEventListener('click', () => dismissOnboarding(true))
+      close.addEventListener('click', () => { if(!savingMode) dismissOnboarding(true) })
 
       const actions = document.createElement('div')
       actions.className = 'vr-onboarding-actions'
@@ -2525,33 +2493,85 @@ openLogFolder,
       secondary.type = 'button'
       secondary.className = 'vr-onboarding-secondary'
       secondary.textContent = t('onboardingLater')
-      // "Later" really means later: suppress only this automatic presentation
-      // for the current page; do not persist onboardingSeen.
-      secondary.addEventListener('click', () => dismissOnboarding(false))
+      secondary.addEventListener('click', () => { if(!savingMode) dismissOnboarding(true) })
       const primary = document.createElement('button')
       primary.type = 'button'
       primary.className = 'vr-onboarding-primary'
       primary.textContent = t('onboardingGuide')
-      primary.addEventListener('click', () => {
-        // Starting the guide is not completion. Remove the overview without
-        // writing durable state, then enter the explicit session state machine.
+      const saveError = document.createElement('p')
+      saveError.className = 'vr-onboarding-save-error'
+      saveError.setAttribute('role','alert')
+      saveError.hidden = true
+      async function finishOverview(openSettings) {
+        if (savingMode) return
+        const desired = pendingMode()
+        if (desired !== undefined) {
+          savingMode = true
+          saveError.hidden = true
+          for (const button of [close,secondary,primary,back,next]) button.disabled = true
+          const previous = primary.textContent
+          primary.textContent = t('onboardingSaving')
+          let confirmed = false
+          try { confirmed = persistence === settingsPersistence && await persistence?.commitOnboardingMode(initialMode,desired) === true && persistence === settingsPersistence }
+          catch {}
+          savingMode = false
+          for (const button of [close,secondary,primary,back,next]) button.disabled = false
+          primary.textContent = previous
+          if (!confirmed) { saveError.textContent = t('onboardingSaveFailed'); saveError.hidden = false; return }
+        }
+        if (onboardingOverlay !== overlay) return
         dismissOnboarding(false)
-        startVisionSettingsGuide(t)
-      })
-      actions.append(secondary, primary)
+        if (openSettings) return startVisionSettingsGuide(t,service,undefined,true)
+        dispatchGuide({ type: GUIDE_EVENT.TRY_IMAGE }, t)
+        if (guideHostUi.settingsOpen()) guideHostUi.closeSettings()
+      }
+      primary.addEventListener('click', () => { void finishOverview(service !== 0) })
+      const back = document.createElement('button')
+      const next = document.createElement('button')
+      back.type = next.type = 'button'
+      back.className = 'vr-onboarding-secondary vr-onboarding-back'
+      next.className = 'vr-onboarding-next'
+      back.textContent = t('onboardingBack')
+      next.textContent = t('guideStepNext')
+      function renderPage(focus) {
+        dialog.setAttribute('data-vr-onboarding-page', String(page))
+        const configuring = page===4 && service!==0
+        dialog.setAttribute('data-vr-onboarding-setup', configuring?'1':'0')
+        title.textContent = t(configuring?'onboardingSetupTitle':'onboardingStep' + page + 'Title')
+        updateBody()
+        steps.replaceChildren(...t(configuring?'onboardingSetupSteps':'onboardingVisual' + page).split('|').map((label,i) => {
+          const tile = document.createElement('div')
+          if (page===1 || page===4) { tile.textContent=label; return tile }
+          const b=document.createElement('button')
+          const selected=page===2?mode===(i===1):service===i
+          b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',String(selected))
+          b.addEventListener('click',()=>{
+            if(page===2){mode=i===1;modeTouched=true}
+            else if(page===3)service=i
+            for(const el of steps.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b))
+            updateBody()
+          })
+          tile.append(b); return tile
+        }))
+        primary.textContent=t(service?(pendingMode()!==undefined?'onboardingSaveSetup':'onboardingSetup'):(pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide'))
+        progress.textContent = page + ' / 4'
+        actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [primary]))
+        if (focus) title.focus()
+      }
+      back.addEventListener('click', () => { if (page > 1) { page--; renderPage(true) } })
+      next.addEventListener('click', () => { if (page < 4) { page++; renderPage(true) } })
+      renderPage(false)
 
-      dialog.append(title, body, steps, close, actions)
+      dialog.append(progress, title, steps, body, saveError, close, actions)
       overlay.appendChild(dialog)
       document.body.appendChild(overlay)
-      document.addEventListener('keydown', onKeyDown)
+      document.addEventListener('keydown', onKeyDown, true)
       onboardingOverlay = overlay
 
-      // Never steal focus from a field the user has already started using while
-      // an asynchronous settings snapshot resolves. Manual replay may opt in.
       const focusWhenSafe = () => {
         const active = document.activeElement
         const pageIdle = !active || active === document.body || active === document.documentElement
-        if ((options.focus === true || pageIdle) && typeof primary.focus === 'function') primary.focus()
+        if (onboardingOverlay === overlay && (options.focus === true || pageIdle) && typeof title.focus === 'function') title.focus()
       }
       if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
         window.requestAnimationFrame(focusWhenSafe)
@@ -2611,7 +2631,6 @@ openLogFolder,
       visionDepthMaxCalls: 'labelVisionDepthMaxCalls',
       guidanceOverrides: 'guidanceOverridesLabel',
       extraVisionModels: 'extraVisionModelsLabel',
-      allowRemoteSettings: 'allowRemoteSettingsLabel',
     }
     const HINT_KEY = {
       routing: 'hintRouting',
@@ -2641,18 +2660,13 @@ openLogFolder,
       visionDepthMaxCalls: 'hintVisionDepthMaxCalls',
       guidanceOverrides: 'guidanceOverridesHint',
       extraVisionModels: 'extraVisionModelsHint',
-      allowRemoteSettings: 'allowRemoteSettingsHint',
     }
 
     function VisionRouterCard(props) {
       const scope = props.scope
       const t = props.t
       const locale = props.locale
-      // Re-render on language switches: t() re-reads the active dictionary.
-      // The locale face's subscribe/getSnapshot are prototype methods using
-      // `this` exactly like the settings binder — bind them before handing
-      // them to useSyncExternalStore, or the card crashes with "Cannot read
-      // properties of undefined" and gets abdicated.
+      // Lifecycle note 3 in docs/architecture/client-ui-lifecycle-notes.md.
       const localeSubscribe = useMemo(
         () => (locale && typeof locale.subscribe === 'function' ? locale.subscribe.bind(locale) : () => () => {}),
         [locale],
@@ -2662,10 +2676,7 @@ openLogFolder,
         [locale],
       )
       React.useSyncExternalStore(localeSubscribe, localeGetSnapshot)
-      // The binder's getSnapshot/subscribe are prototype methods using `this`:
-      // passing them bare to useSyncExternalStore detaches the receiver and
-      // crashes with "Cannot read properties of undefined (reading 'store')".
-      // Bind them so a crash can never abdicate the card again.
+      // Lifecycle note 7 in docs/architecture/client-ui-lifecycle-notes.md.
       const subscribe = useMemo(() => scope.subscribe.bind(scope), [scope])
       const getSnapshot = useMemo(() => scope.getSnapshot.bind(scope), [scope])
       const [drafts, setDrafts] = useState({})
@@ -2695,10 +2706,7 @@ openLogFolder,
         () => collectFilteredVisionBackends(catalog.groups, visionCaps.capabilities),
         [catalog.groups, visionCaps.capabilities],
       )
-      // Hooks must live at the component top level — the editor below is a
-      // conditionally rendered plain function, so it must NOT call hooks
-      // (a changing hook count across renders crashes React and takes the
-      // whole settings card down). Derive the editor's option sets here.
+      // Lifecycle note 8 in docs/architecture/client-ui-lifecycle-notes.md.
       const hiddenVisionProviders = useMemo(
         () => [...new Set(hiddenVisionBackends.map((entry) => entry.provider))].sort(),
         [hiddenVisionBackends],
@@ -2812,11 +2820,7 @@ openLogFolder,
       const loadVisionCapabilities = (force = false, silent = false) => {
         if (!force && (visionCaps.status === 'loading' || visionCaps.status === 'ready')) return
         const generation = ++visionCapsGeneration.current
-        // Silent refresh (after saving/resetting the extraVisionModels
-        // override) keeps the current capabilities on screen while the new
-        // snapshot is fetched — a visible loading state here blanks the
-        // dropdown and the hidden-models panel, which reads as a full page
-        // refresh and churns the scroll.
+        // Lifecycle note 4 in docs/architecture/client-ui-lifecycle-notes.md.
         if (!silent) {
           setVisionCaps({ status: 'loading', capabilities: {}, builtinFallback: [], anonymousRpmPerModel: 2, error: undefined })
         }
@@ -2865,10 +2869,7 @@ openLogFolder,
         renderError = error
       }
       const h = React.createElement
-      // The model catalog can carry hundreds of models per provider (e.g.
-      // openrouter), so the option vnode lists are built once per catalog /
-      // selection instead of on every render, and the per-provider model
-      // lists are cached by the models-array identity.
+      // Lifecycle note 10 in docs/architecture/client-ui-lifecycle-notes.md.
       const modelOptionCache = React.useRef(new Map())
       const modelOptionsOf = (models) => {
         if (!Array.isArray(models) || models.length === 0) return []
@@ -2930,7 +2931,7 @@ openLogFolder,
       }
       if (!snapshot || snapshot.status !== 'ready') {
         if (props.surface === 'section' && snapshot && snapshot.mode === 'remote' && snapshot.status === 'unavailable') {
-          const disabled = snapshot.remoteReason === 'permission-disabled'
+          const disabled = snapshot.remoteReason === 'permission-disabled' || snapshot.remoteReason === 'local-policy-disabled'
           const initializing = snapshot.remoteReason === 'namespace-unavailable'
           const proxyMissing = snapshot.remoteErrorCode === 'remote-route-missing'
           const titleKey = initializing
@@ -4023,11 +4024,7 @@ openLogFolder,
           result && typeof result.releasesUrl === 'string' && result.releasesUrl
             ? result.releasesUrl
             : projectUrl + '/releases/latest'
-        // Manual recovery is executable only when an exact target was
-        // confirmed by npm metadata or GitHub Releases. If every version source
-        // is unavailable, show a non-executable <version> template instead of
-        // falling back to @latest / plain update, both of which pnpm 11 may
-        // silently withhold while still reporting success.
+        // Lifecycle note 2 in docs/architecture/client-ui-lifecycle-notes.md.
         const manualVersion =
           result && typeof result.latestVersion === 'string' && result.latestVersion.trim()
             ? result.latestVersion.trim()
@@ -4338,7 +4335,6 @@ openLogFolder,
           h('div', { className: 'vr-group' },
             h('p', { className: 'vr-group-title' }, t('groupNetwork')),
             h('p', { className: 'vr-hint' }, t('networkAuthorityHint')),
-            !remoteMode ? toggleField('allowRemoteSettings') : null,
             textField('proxy', t('proxyLabel'), t('proxyHint'), false),
             textField('proxyHosts', t('proxyHostsLabel'), t('proxyHostsHint'), true),
           ),
@@ -4384,10 +4380,7 @@ openLogFolder,
       )
     }
 
-    // Skip re-renders when the app re-renders the settings panel for unrelated
-    // reasons (tab switches, other cards' stores): the card's props come from
-    // a stable inject object, so a shallow memo keeps the heavy field/select
-    // DOM untouched until its own state or the settings scope changes.
+    // Lifecycle note 6 in docs/architecture/client-ui-lifecycle-notes.md.
     const VisionRouterCardMemoized =
       typeof React.memo === 'function' ? React.memo(VisionRouterCard) : VisionRouterCard
 
@@ -4715,20 +4708,23 @@ openLogFolder,
     function apply(ctx) {
       let scope
       try { scope = ctx.settingsScope.bind({ namespace: 'vision-router' }) } catch {}
-      if (legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
+      if (typeof require.async !== 'function' && legacyGallery && typeof scope?.__visionRouterWritePlan === 'function')
         return applyCore(ctx, scope, legacyGallery)
       let live = true, native
       ctx.effect(() => () => { live = false; return native?.dispose() }, 'vision-router: activation owner')
-      return require.async('./client.activation.js').then(({ createNativeClientActivation, createClientImagePresentation, createNativePresentation }) => {
+      return Promise.all([require.async('./client.activation.js'), require.async('./client.settings.js')]).then(([{ createNativeClientActivation, createClientImagePresentation, createNativePresentation }, settingsModule]) => {
         if (!live) return
         const mount = (context, localScope) => {
-          if (legacyGallery) return applyCore(context, localScope, legacyGallery)
+          const t = installSettingsOwner(context, localScope, settingsModule)
+          // The proven chat presentation owner never supplies the Settings
+          // component or its context. It only owns chat/tool contributions.
+          if (legacyGallery) return installChatToolCards(context, t, legacyGallery)
           let primitives
           try { primitives = require('@deepseek-ai/dsh-client-ui-primitives/client') } catch {
             try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') } catch {}
           }
           const presentation = createNativePresentation(context, React, primitives)
-          applyCore(presentation.ctx, localScope, createClientImagePresentation(React).ImageGallery, presentation.focus)
+          installChatToolCards(presentation.ctx, t, createClientImagePresentation(React).ImageGallery, presentation.focus)
           presentation.install()
         }
         if (typeof scope?.__visionRouterWritePlan === 'function') return mount(ctx, scope)
@@ -4744,7 +4740,101 @@ openLogFolder,
       })
     }
 
-    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus) {
+    // Independent owners share only the activation context and translator.
+    // No Gallery, composer decorator, or tool card must be constructed to
+    // register Settings and its persistence lifecycle.
+    function installSettingsOwner(ctx, localScope, settingsModule) {
+      settingsGuideUI = settingsModule
+      // The Settings owner registers product and guide copy exactly once.
+      ctx.effect(() => ctx.locale.register(NS, settingsModule ? settingsModule.patchSettingsCopy(NS, { zh, en }) : { zh, en }), 'vision-router: card locale')
+      const t = ctx.locale.bind(NS)
+      // Optional connection: absence degrades to free-text inputs.
+      const getConnection = () => {
+        try {
+          return ctx.get('connection')
+        } catch {
+          return undefined
+        }
+      }
+      const remoteScope = createRemoteSettingsScope(getConnection)
+      // Page authority is independent of optional Connection readiness.
+      const useRemoteSettings = shouldUseRemoteSettings(getConnection)
+      const primaryScope = useRemoteSettings ? remoteScope : localScope
+      installSettingsPersistence(primaryScope)
+      ctx.effect(() => {
+        if (!useRemoteSettings) return () => {}
+        void remoteScope.load()
+        const stopReset = ctx.on('connection/reset', () => { void remoteScope.reload() })
+        let stopSettings
+        try {
+          stopSettings = ctx.remote && typeof ctx.remote.$on === 'function'
+            ? ctx.remote.$on('settings/document-updated', (namespace) => {
+                if (namespace === undefined || namespace === 'vision-router') void remoteScope.reload()
+              })
+            : undefined
+        } catch { stopSettings = undefined }
+        return async () => {
+          stopReset()
+          if (typeof stopSettings === 'function') stopSettings()
+          await remoteScope.dispose()
+        }
+      }, 'vision-router: remote settings scope')
+      ctx.effect(installStyles, 'vision-router: card styles')
+      if (settingsModule) ctx.effect(settingsModule.installSettingsStyles, 'vision-router: owned Settings styles')
+      ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
+      ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
+      const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
+      const catalogOwner = settingsModule?.createLiveCatalogOwner(ctx)
+      if (catalogOwner) ctx.effect(() => () => catalogOwner.dispose(), 'vision-router: live catalog owner')
+      const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }
+      const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
+      const VisionRouterSettingsIcon = ({ size }) =>
+        React.createElement('img', {
+          src: VISION_ROUTER_ICON_SRC,
+          alt: '',
+          'aria-hidden': 'true',
+          draggable: false,
+          width: size,
+          height: size,
+          style: { display: 'block', width: size, height: size },
+        })
+      const OwnedSettings = settingsModule?.createSettingsComponent(React, exports)
+      const VisionRouterSettingsSection = OwnedSettings ? (typeof React.memo === 'function' ? React.memo(OwnedSettings) : OwnedSettings) : (sectionProps) =>
+        React.createElement(
+          'ul',
+          { style: { listStyle: 'none', margin: 0, padding: 0 } },
+          React.createElement(VisionRouterCardMemoized, sectionProps),
+        )
+      ctx.effect(
+        () =>
+          ctx.slots.inject('settings.section', function* () {
+            yield ctx.slots.register(
+              {
+                name: 'settings.section',
+                id: 'vision-router',
+                order: settingsModule ? settingsModule.settingsSectionOrder(ctx.slots, 'vision-router') : 12,
+                label: () => t('settingsNav'),
+                inject: () => sectionCardInject,
+              },
+              VisionRouterSettingsSection,
+            )
+          }),
+        'vision-router: primary settings section',
+      )
+      ctx.effect(
+        () =>
+          ctx.slots.inject('settings.section.icon', function* () {
+            yield ctx.slots.register(
+              { name: 'settings.section.icon', id: 'vision-router' },
+              VisionRouterSettingsIcon,
+            )
+          }),
+        'vision-router: settings navigation icon',
+      )
+      return t
+    }
+
+    function installChatToolCards(ctx, t, ImageGallery, focus = globalThis.__dvrPresentFocus) {
       const presentedImageResources = createPresentedImageResourceCache()
       const loadPresentedImage = (sessionId, attachment, ownerToken) => {
         const key = presentedImageResourceKey(sessionId, attachment)
@@ -4761,9 +4851,6 @@ openLogFolder,
           }
         }, ownerToken)
       }
-      // Keep card copy in sync with the app locale.
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'vision-router: card locale')
-      const t = ctx.locale.bind(NS)
       const VisionPresentCard = (props) => {
         const { block, sessionId, phase } = props
         const content = block && Array.isArray(block.content) ? block.content : []
@@ -4840,85 +4927,6 @@ openLogFolder,
         () => () => presentedImageResources.dispose(),
         'vision-router: presented image URL cache',
       )
-      // Optional connection: absence degrades to free-text inputs.
-      const getConnection = () => {
-        try {
-          return ctx.get('connection')
-        } catch {
-          return undefined
-        }
-      }
-      const remoteScope = createRemoteSettingsScope(getConnection)
-      // Page authority is independent of optional Connection readiness.
-      const useRemoteSettings = shouldUseRemoteSettings(getConnection)
-      const primaryScope = useRemoteSettings ? remoteScope : localScope
-      installSettingsPersistence(primaryScope)
-      ctx.effect(() => {
-        if (!useRemoteSettings) return () => {}
-        void remoteScope.load()
-        const stopReset = ctx.on('connection/reset', () => { void remoteScope.reload() })
-        let stopSettings
-        try {
-          stopSettings = ctx.remote && typeof ctx.remote.$on === 'function'
-            ? ctx.remote.$on('settings/document-updated', (namespace) => {
-                if (namespace === undefined || namespace === 'vision-router') void remoteScope.reload()
-              })
-            : undefined
-        } catch { stopSettings = undefined }
-        return async () => {
-          stopReset()
-          if (typeof stopSettings === 'function') stopSettings()
-          await remoteScope.dispose()
-        }
-      }, 'vision-router: remote settings scope')
-      ctx.effect(installStyles, 'vision-router: card styles')
-      ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
-      ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
-      const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
-      const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset }
-      const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
-      const VisionRouterSettingsIcon = ({ size }) =>
-        React.createElement('img', {
-          src: VISION_ROUTER_ICON_SRC,
-          alt: '',
-          'aria-hidden': 'true',
-          draggable: false,
-          width: size,
-          height: size,
-          style: { display: 'block', width: size, height: size },
-        })
-      const VisionRouterSettingsSection = (sectionProps) =>
-        React.createElement(
-          'ul',
-          { style: { listStyle: 'none', margin: 0, padding: 0 } },
-          React.createElement(VisionRouterCardMemoized, sectionProps),
-        )
-      ctx.effect(
-        () =>
-          ctx.slots.inject('settings.section', function* () {
-            yield ctx.slots.register(
-              {
-                name: 'settings.section',
-                id: 'vision-router',
-                order: 12,
-                label: () => t('settingsNav'),
-                inject: () => sectionCardInject,
-              },
-              VisionRouterSettingsSection,
-            )
-          }),
-        'vision-router: primary settings section',
-      )
-      ctx.effect(
-        () =>
-          ctx.slots.inject('settings.section.icon', function* () {
-            yield ctx.slots.register(
-              { name: 'settings.section.icon', id: 'vision-router' },
-              VisionRouterSettingsIcon,
-            )
-          }),
-        'vision-router: settings navigation icon',
-      )
       ctx.effect(
         () =>
           ctx.slots.inject('tool.call.toolview', function* () {
@@ -4935,6 +4943,11 @@ openLogFolder,
           }),
         'vision-router: artifact tool cards',
       )
+    }
+
+    function applyCore(ctx, localScope, ImageGallery, focus = globalThis.__dvrPresentFocus, settingsModule) {
+      const t = installSettingsOwner(ctx, localScope, settingsModule)
+      return installChatToolCards(ctx, t, ImageGallery, focus)
     }
 
     exports.apply = apply
@@ -4968,11 +4981,12 @@ openLogFolder,
     exports.guideTransition = guideTransition
     exports.guideState = guideState
     exports.readOnboardingDisposition = readOnboardingDisposition
+    exports.showVisionOnboarding = () => { if (guideTranslator) showOnboarding(guideTranslator, { auto: false, focus: true }) }
+    exports.takeVisionGuideService=()=>{const v=guideService;guideService=0;return v}
+    exports.takeVisionGuideMode=()=>{const v=guideMode;guideMode=undefined;return v}
     exports.startVisionSettingsGuide = startVisionSettingsGuide
     exports.finishVisionSettingsGuide = finishVisionSettingsGuide
-    // Guide lifecycle hooks for behavioral tests: the idle-path layout-cost
-    // gate and the per-frame sync coalescing are the exact regression guards
-    // against settings panel scroll stutter.
+    exports.continueVisionSettingsGuide = continueVisionSettingsGuide
     exports.syncVisionGuidePrompt = syncVisionGuidePrompt
     exports.installVisionSettingsGuide = installVisionSettingsGuide
     exports.stopGuideSync = stopGuideSync

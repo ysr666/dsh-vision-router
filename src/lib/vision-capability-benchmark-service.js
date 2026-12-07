@@ -215,7 +215,12 @@ async function collectStreamText(streamLike) {
       if (chunk && chunk.type !== 'finish' && chunk.type !== 'error' && chunk.type !== 'aborted') {
         observedOutput = true
       }
-      if (chunk && typeof chunk.text === 'string') text += chunk.text
+      // DSH reasoning-delta also has a text field. Only visible answer text
+      // belongs to the visual-proof and scoring contract. Untyped text is
+      // retained for legacy injected stream implementations.
+      if ((chunk?.type === 'text-delta' || chunk?.type === undefined) && typeof chunk?.text === 'string') {
+        text += chunk.text
+      }
       if (chunk?.type === 'finish') {
         const kind = chunk.reason?.kind
         if (kind === 'error' || kind === 'aborted') throw failureError(chunk.reason?.failure, kind)
@@ -291,11 +296,13 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           png,
           prompt: hardenedFixture.prompt,
           challenge: hardenedFixture.visualProofChallenge,
+          proofMode: hardenedFixture.visualProofMode,
         }
       : {
           png,
           prompt: hardenedFixture.prompt,
           challenge: hardenedFixture.visualProofChallenge,
+          proofMode: hardenedFixture.visualProofMode,
           messages: await adapterMessages(ctx, png, hardenedFixture),
         }
     prepared.set(key, value)
@@ -393,7 +400,7 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           transport = 'adapter-bridge'
         }
       }
-      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge)
+      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge, assets.proofMode)
       return { output: verifiedOutput, usedFingerprint: backend.fingerprint, transport, latencyMs }
     } catch (error) {
       throw tagInvocationError(error)
@@ -571,6 +578,8 @@ function publicJob(job, position) {
     errorClass: job.errorClass,
     errorCode: job.errorCode,
     error: job.error,
+    ...(job.failedIntent ? { failedIntent: job.failedIntent } : {}),
+    ...(job.failedFixture ? { failedFixture: job.failedFixture } : {}),
     ...(job.groundingDiagnostic ? { groundingDiagnostic: job.groundingDiagnostic } : {}),
   }
 }
@@ -579,6 +588,7 @@ function statusForError(error) {
   const code = error?.code
   if (code === 'CAPABILITY_BENCHMARK_AUTHORITY_REQUIRED') return 403
   if (code === 'CAPABILITY_BENCHMARK_QUEUE_FULL') return 429
+  if (code === 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE') return 409
   if (code === 'CAPABILITY_BENCHMARK_BODY_TOO_LARGE') return 413
   if (
     code === 'CAPABILITY_BENCHMARK_NO_USABLE_EVIDENCE' ||
@@ -752,7 +762,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       const { current, candidate } = await candidateFor(job.key)
       job.provider = candidate.provider
       job.model = candidate.model
-      if (candidate.endpointFingerprint !== job.fingerprint) {
+      if (candidate.endpointFingerprint !== job.fingerprint || (job.confirmedCloudCostWarning !== undefined && job.confirmedCloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
         const error = new Error('queued backend changed before the benchmark started')
         error.code = 'CAPABILITY_BENCHMARK_BACKEND_STALE'
         throw error
@@ -796,6 +806,8 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         job.errorClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
         job.errorCode = error?.code ?? (job.errorClass === 'timeout' ? 'CAPABILITY_BENCHMARK_TIMEOUT' : 'CAPABILITY_BENCHMARK_FAILED')
         job.error = bounded(error?.message ?? error, 360)
+        job.failedIntent = job.currentIntent
+        job.failedFixture = job.currentFixture
         if (job.errorClass === 'unsupported-image') {
           try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model) } catch {}
         }
@@ -881,7 +893,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         jobs: publicJobs,
       }
     },
-    async enqueue(key, mode = 'quick', force = false, authority) {
+    async enqueue(key, mode = 'quick', force = false, authority, confirmation) {
       assertManualMeasurementAuthority(authority)
       pruneHistory()
       const wanted = typeof key === 'string' ? key.trim() : ''
@@ -895,6 +907,12 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         throw error
       }
       const { current, candidate } = await candidateFor(wanted)
+      // Bind new-client consent to the authoritative candidate; preserve old callers.
+      if (confirmation !== undefined && (!confirmation || confirmation.fingerprint !== candidate.endpointFingerprint || confirmation.cloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
+        const error = new Error('model configuration or cost context changed; confirm the benchmark again')
+        error.code = 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE'
+        throw error
+      }
       const imageCapability = await declaredImageState(ctx, core, current, candidate)
       if (imageCapability === 'text-only' && force !== true) {
         const error = new Error('DSH currently declares this model as text-only; force verification is required')
@@ -905,6 +923,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         id: `bench-${Date.now().toString(36)}-${(++sequence).toString(36)}`,
         key: candidate.key,
         fingerprint: candidate.endpointFingerprint,
+        ...(confirmation !== undefined ? { confirmedCloudCostWarning: confirmation.cloudCostWarning } : {}),
         mode: wantedMode,
         state: 'queued',
         completed: 0,
@@ -1007,7 +1026,7 @@ export function installCapabilityBenchmarkService(ctx, config, core, options = {
           // Reify that explicit user POST as an opaque one-job authority grant
           // instead of letting manager callers inherit "manual" by convention.
           const authority = grantManualMeasurementFromUserAction('local-ui')
-          const result = await manager.enqueue(body.key, body.mode, body.force === true, authority)
+          const result = await manager.enqueue(body.key, body.mode, body.force === true, authority, body.confirmation)
           sendJson(res, 202, result)
         } catch (error) {
           const code = error?.code ?? 'CAPABILITY_BENCHMARK_FAILED'

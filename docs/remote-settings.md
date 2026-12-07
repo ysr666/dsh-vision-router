@@ -11,29 +11,22 @@ configuration fields**:
   the Host's authenticated browser-session rejection result before any read or
   write. No user-facing remote risk prompt is needed.
 - **Remote Web:** `/vision-router-settings/*` over DSH Connection RPC.
-  The authenticated Host carrier is mandatory, and the first disabled
-  `describe` triggers the user's explicit risk notice. Accepting persists
-  `allowRemoteSettings=true` in the Host profile and immediately refreshes
-  the settings. Once enabled, ordinary DVR configuration fields have the same
-  editability as on the local page.
+  The authenticated Host carrier is mandatory. On the supported Host floor
+  (DSH 0.2.1-rc.5 and later), each RPC supplies its authenticated owner Peer.
+  DVR requires that owner principal before reading or writing settings, with
+  no additional risk dialog or implicit settings write. Ordinary DVR settings
+  share the local schema and editability.
 
 The remote transport does **not** maintain a separate capability allow-list for
 ordinary configuration. Network and proxy overrides, local Ollama / LM Studio
 definitions, HTTP provider settings, route names, desktop screenshot preference
 and the `localOnlyVision` privacy switch use the same Host schema and
-authoritative revisioned mutation path after the acknowledgement. The local-only
+authoritative revisioned mutation path after Host owner admission. The local-only
 privacy switch is visible remotely, so take special care when changing it:
 disabling it can permit image traffic to cloud vision providers. A remote change
 does not itself grant operating-system screen-recording permission.
 
-`allowRemoteSettings` itself is **not** an ordinary remote mutation: it is
-enabled by the risk-confirmation flow and can be revoked from the local settings
-page. It remains opt-in and off by default. Revocation takes effect on the
-next RPC request; it does not erase the prior acknowledgement from history.
-The acknowledgement is a UX safeguard, **not authentication or proof of local
-presence**. DSH `trustedHosts` alone is likewise *not* authentication.
-Browser-session authentication, Host/Origin policy, and the Connection RPC
-contract are the actual access controls.
+DVR no longer exposes a remote access switch or interprets historical `allowRemoteSettings` values. DSH-authenticated owner access and Host writability govern settings; the retired field is accepted only to avoid invalidating existing configuration documents. The historical `authorize` RPC is read-only. DSH `trustedHosts` alone is not authentication; BrowserAuth, Host/Origin policy and the Connection RPC contract remain the actual access controls.
 
 ## Sensitive information and remaining local capabilities
 
@@ -66,8 +59,7 @@ Neither case exposes unauthenticated remote configuration.
 
 If using Nginx/Caddy, forward `/vision-router-settings/*` to the same DSH origin
 as the rest of the app. A 404 on this channel means the proxy or plugin runtime
-has not registered/forwarded that route, **not** that the risk prompt needs to be
-clicked again.
+has not registered/forwarded that route, **not** a request for additional consent. Opening remote Settings does not show a risk popup or enable writes; if access is disabled, the device owner must change the local/profile permission.
 
 Follow the [official DSH reverse proxy deployment contract](https://github.com/deepseek-ai/deepseek-harness/blob/d743267388641bc76f17c45ce8b4c231aed1d32c/docs/user/guide/public-deployments.md):
 preserve the browser-facing `Host`, explicitly configure trusted hosts, and
@@ -81,8 +73,7 @@ See [Issue #680](https://github.com/ysr666/dsh-vision-router/issues/680).
 
 The settings contract tests cover both compatibility-wrapper load orders
 (Issue #822), local ConfigEditor read/write/reconciliation, request-origin and
-BrowserAuth rejection, remote permission-disabled and consented flows, live
-permission revocation, full configuration admission, prototype/resource guards,
+BrowserAuth rejection, authenticated owner admission regardless of historical flag, full configuration admission, prototype/resource guards,
 secret redaction, and independent local-only system operations.
 
 Historical release and architecture notes describing a remote field allow-list

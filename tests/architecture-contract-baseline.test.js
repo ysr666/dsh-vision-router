@@ -48,7 +48,7 @@ test('public entry remains schema/export only and delegates runtime composition 
 
 test('2.0.x routing and background-authority defaults stay unchanged', async () => {
   const publicConfig = await text('lib/public-config.js')
-  assert.match(publicConfig, /coreConfig\.set\('routingMode', z\.union\(\['ordered', 'auto'\]\)\.default\('ordered'\)\)/)
+  assert.match(publicConfig, /coreConfig\.set\('routingMode', z\.union\(\['ordered', 'auto'\]\)\.default\('auto'\)\)/)
   assert.match(
     publicConfig,
     /z\.union\(\['balanced', 'quality', 'speed', 'local'\]\)\.default\('balanced'\)/,
@@ -57,7 +57,7 @@ test('2.0.x routing and background-authority defaults stay unchanged', async () 
     publicConfig,
     /z\.union\(\['local-free', 'all', 'off'\]\)\.default\('off'\)/,
   )
-  assert.match(publicConfig, /coreConfig\.set\('allowRemoteSettings', z\.boolean\(\)\.default\(false\)\)/)
+  assert.match(publicConfig, /coreConfig\.set\('allowRemoteSettings', z\.boolean\(\)\.default\(true\)\)/)
 })
 
 test('legacy route identity and default provider chain remain compatible', async () => {

@@ -4,7 +4,7 @@
 
 <h1 align="center">dsh-vision-router</h1>
 
-<p align="center"><strong>Turn vision on when you need it — eyes for text-only agents on DeepSeek Harness. Free out of the box, no key, no Python, one command.</strong></p>
+<p align="center"><strong>Turn vision on when you need it — eyes for text-only agents on DeepSeek Harness. Free out of the box, no key, no Python, easy installation.</strong></p>
 
 <p align="center">DeepSeek keeps thinking; the built-in free vision chain and fourteen deep tools do the seeing. When an image matters, enable the composer’s “👁 Vision” control and use image turns like ordinary tool-calling turns — grounded, measurable, repeatable.</p>
 
@@ -26,7 +26,11 @@
 
 ## Start here
 
-**1. Install in an existing DSH Web profile:**
+**1. Install Vision Router.**
+
+**Official Desktop (Windows/macOS):** open **Settings → Plugins → Add plugin**, enter `dsh-vision-router`, and click **Install**. Enable the plugin if needed.
+
+**DSH Web:** install into an existing Web profile:
 
 ```sh
 npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
@@ -36,7 +40,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 
 **3. Paste or upload an image** and ask the agent what to inspect. The built-in keyless cloud fallback is available out of the box.
 
-Using Desktop? Change `--profile web` to `--profile desktop` and reload the app. For Oh-DSH and manual setups, follow the [complete installation guide](#quick-start).
+For local packages, Desktop updates, Oh-DSH and manual setups, follow the [complete installation guide](#quick-start).
 
 [Full quick start](#quick-start) · [What it can do](#highlights) · [Data flow and local-only use](#data-flow-and-strict-local-only-use)
 
@@ -74,7 +78,7 @@ These are ordinary chat requests: your normal model reasons through the task and
 ## Highlights
 
 - **Capability-aware Auto routing.** Keep configured order for deterministic control, or explicitly enable Auto to prioritize already-configured models using measured capability evidence. Auto never infers capability from model names, and enabling Auto alone does not start benchmarks.
-- **Verifiable model profiling.** Exact Test Vision sends one request to one exact model; Quick and Full benchmark OCR / general / structured / document / grounding capabilities. Background profiling is separately authorized and yields to real foreground vision work.
+- **Verifiable model profiling.** Exact Test Vision sends one request to one exact model; One optional six-request capability test covers OCR / general / structured / document / grounding capabilities. Background profiling is separately authorized and yields to real foreground vision work.
 - **Original pixels, real answers.** The vision chain reads the image at original resolution (auto-downscaled only to protect latency/quota); the agent's question travels with the image, so answers are about *your* question, not a generic description.
 - **Automatic failover with classified errors.** Region blocks, ToS filtering, 402 quota, 429 rate limits, context overflow, network failures — the chain walks providers one by one and only reports after all of them failed, with actionable advice. A 429 immediately advances to the next backend and opens a Retry-After-aware cooldown instead of sleeping inside the request.
 - **Image memory.** Vision answers are cached by attachment content hash; later text turns substitute the recorded description (marked as untrusted evidence), so DeepSeek genuinely remembers earlier images without re-spending vision calls.
@@ -152,7 +156,7 @@ vision_long_screenshot_ocr image="chat-log.png" chunkHeight=1200 overlap=120
 
 ### 1. Install the plugin
 
-For normal npm/npx installs, installation is a single command:
+For the official Desktop app, use the [in-app plugin manager](#official-deepseek-harness-desktop). For DSH Web, installation via npm/npx is a single command:
 
 ```sh
 npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
@@ -162,7 +166,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 > **Which profile?** Install into an **existing profile that already serves the Web UI**:
 >
 > - Web DSH: `--profile web` (default data directory `~/.dsh`);
-> - the official DeepSeek Harness desktop app: `--profile desktop` (same `~/.dsh` data directory; reload the plugin or restart the app afterwards);
+> - official DeepSeek Harness Desktop: use **Settings → Plugins → Add plugin**; the standalone npm/npx CLI rejects the Desktop profile;
 > - Oh-DSH Desktop: its data directory is `~/.ohdsh`, see [Oh-DSH Desktop](#oh-dsh-desktop) below.
 >
 > `dsh plugin add` only adds the plugin to the profile you name. A **brand-new** profile contains just `@deepseek-ai/dsh-base`, and `dsh web` never binds a port in that state (no Web surface). Install into an existing profile, or give the new profile a Web surface first.
@@ -171,7 +175,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 > If this profile already loads community plugins manually through `cordis.patch.yml`, do **not** mix that legacy setup with `dsh plugin add` / `dsh plugin list`: current DSH CLI behavior can also append bundle-patch dependencies to `dsh.profile.bundles`, causing those plugins to register twice. Migrate the existing manual plugin rows to bundle-managed loading first, or keep using the manual installation path. See [deepseek-harness discussion #2889](https://github.com/deepseek-ai/deepseek-harness/discussions/2889).
 
 > [!NOTE]
-> Third-party `dsh-web-plugin-manager` / `dshpm` **v0.4.2+** is also compatible: its quality gate now correctly allows `@deepseek-ai/schemastery` as a runtime dependency. The official DSH CLI above remains the recommended install path.
+> Third-party `dsh-web-plugin-manager` / `dshpm` **v0.4.2+** is also compatible: its quality gate now correctly allows `@deepseek-ai/schemastery` as a runtime dependency. The official DSH CLI above remains the recommended Web install path.
 
 If you run DeepSeek Harness from a source checkout with pnpm, use the workspace script instead — `dsh` is not necessarily on your shell `PATH`:
 
@@ -184,6 +188,12 @@ If you already installed the DSH CLI globally and `dsh` is on `PATH`, the shorte
 
 > [!NOTE]
 > If you install the plugin **into a Web process that was already running long-term**, let that DSH Web process reload once so the plugin bundle itself is discovered. After the plugin is loaded, adding/removing models or changing wrapper scope **hot-updates without further DSH restarts**.
+
+### Configure vision only when needed
+
+Open **Settings → Vision Router**. Choose On-demand vision or Deep vision (1+x); configure vision models separately from your chat model. Use **Add vision model** to select an existing DSH model or connect Ollama / LM Studio, then save the intended changes. Hover over the information icon for a brief explanation. The beginner guide can be replayed from this page. Selecting a service in the guide opens its setup path; it does not change settings or send images automatically.
+
+The free cloud service uploads image data and prompts. Review the data-flow disclosure and verify Local-only vision is active before using sensitive images; native Host image input and cloud chat result text remain outside this switch.
 
 ### 2. Pick your normal model, then enable “👁 Vision” when needed
 
@@ -234,7 +244,7 @@ Vision Router does not operate fully offline in its default configuration. The e
 | User-configured cloud model / HTTP provider | Sent to that provider's configured endpoint under its own retention and privacy terms. |
 | Local Ollama / LM Studio | Image pixels are sent to the configured local endpoint. The resulting text still returns to the current chat model, which may itself be remote. |
 
-To stop **Vision Router itself** from sending image data to remote vision endpoints, enable **Settings → Vision Router → General → Local-only vision**. This is a runtime policy, not a destructive rewrite: saved cloud rows and `freeFallback` stay configured but cannot execute while the switch is on. Only loopback visual endpoints (`localhost`, `127.0.0.0/8`, `::1`) are eligible, including Ollama, LM Studio, and custom local HTTP backends. For a **strict local-only workflow**, also use a local chat model because vision result text still returns to the current chat model. Test the final network boundary in your own environment; Vision Router cannot make a remote chat model, proxy or Host integration local.
+To stop **Vision Router itself** from sending image data to remote vision endpoints, enable **Settings → Vision Router → Local-only vision**. This is a runtime policy, not a destructive rewrite: saved cloud rows and `freeFallback` stay configured but cannot execute while the switch is on. Only loopback visual endpoints (`localhost`, `127.0.0.0/8`, `::1`) are eligible, including Ollama, LM Studio, and custom local HTTP backends. For a **strict local-only workflow**, also use a local chat model: vision result text still returns to the current chat model, and this plugin switch does not govern native Host multimodal image input. Test the final network boundary in your own environment; Vision Router cannot make a remote chat model, proxy or Host integration local.
 
 ## Configure your own vision models
 
@@ -248,7 +258,7 @@ The built-in anonymous OVH fallback is a separate Vision Router `httpProviders` 
 
 Most DSH vision plugins bridge images to DeepSeek as *text descriptions* — lossy, one-shot, and blind to pixels. This plugin keeps the **Host-canonical image pixels on the vision model's side** and DeepSeek on the reasoning side, and makes looking at an image an **ordinary tool call**:
 
-- **One command install.** The package ships its own composition patch (`dsh.bundle.patch`): `dsh plugin add` wires the row, the admission wrapper and the attachment limits automatically — zero manual file edits. Taking over the official DeepSeek route is an optional setting (stealth mode, off by default).
+- **Easy installation.** The package ships its own composition patch (`dsh.bundle.patch`): `dsh plugin add` wires the row, the admission wrapper and the attachment limits automatically — zero manual file edits. Taking over the official DeepSeek route is an optional setting (stealth mode, off by default).
 - **Free by default.** Vision tools end with a four-model OVHcloud anonymous fallback: no account, no key, 2 requests/minute per IP per model, roughly 8 RPM in theory across independent buckets. User-provided vision models run first.
 - **No Python.** The whole pipeline — downscale, grounding, crop, pixel diff, palette, OCR, SVG trace, cutout, HTML screenshot — runs on sharp / VTracer / tesseract / system Chrome.
 - **Continuous multi-step image work.** An image turn is a text turn that calls tools: `vision_ground` → `vision_crop` → `vision_describe` → `vision_pixel_diff` → fix → screenshot again. The agent keeps iterating until the work is done.
@@ -332,7 +342,7 @@ The Web profile registers a first-class **Settings → Vision Router** surface. 
 - **Vision model chain**: the real image-capable models used by `vision_describe` and friends; the built-in free chain remains the final fallback;
 - **Model selection**: keep the configured order, or explicitly enable capability-aware Auto with Balanced / Quality / Speed / Local preference;
 - **Background capability data**: `off`, `local-free`, or `all`; this is separately authorized and never turns on merely because Auto was enabled;
-- **Test Vision / Benchmark**: exact one-request image verification plus Quick (~3 requests, OCR + General) and Full (~6 requests, Structured + OCR + Document + Grounding + General) profiling; benchmark work continues if Settings is closed;
+- **Test Vision / Benchmark**: exact one-request image verification plus one combined capability test (~6 requests, Structured + OCR + Document + Grounding + General); benchmark work continues if Settings is closed;
 - **Local & Device**: Ollama / LM Studio and privacy-gated desktop screenshot controls;
 - **Advanced / Diagnostics**: timeout, wrapper scope, proxy/network, compatibility, version, runtime status and troubleshooting.
 
@@ -346,7 +356,7 @@ Everything is optional; defaults work out of the box. Prefer **Settings → Visi
 
 | Field | Default | Meaning |
 |---|---|---|
-| `routingMode` | `ordered` | `ordered` keeps the configured model-chain order; `auto` delegates prioritization to measured capability evidence. Auto is never enabled by migration |
+| `routingMode` | `auto` | `ordered` keeps the configured model-chain order; `auto` uses measured capability evidence, falling back to configured order without reliable evidence. Explicit `ordered` is preserved |
 | `routingPreference` | `balanced` | Auto preference: `balanced`, `quality`, `speed`, or `local`; changes ordering only among already-authorized candidates |
 | `backgroundBenchmarking` | `off` | background capability profiling authority: `off`, `local-free`, or `all`; enabling Auto does not change it, and authorized background work runs only while Auto is active |
 | `provider` / `model` | `vision-http` / `ovh/Qwen2.5-VL-72B-Instruct` | shorthand **vision backend** route (adapter-backed provider + model that genuinely accepts images) |
@@ -423,7 +433,7 @@ ollama pull qwen2.5vl
 
 ## Requirements
 
-- DeepSeek Harness Web profile. Normal installs can use `npx @deepseek-ai/dsh ...`; source checkouts use `pnpm dsh ...`. A bare `dsh ...` command only works when the CLI is already on your shell `PATH`.
+- DeepSeek Harness Web or official Desktop. Desktop uses its in-app plugin manager; Web installs can use `npx @deepseek-ai/dsh ...`; source checkouts use `pnpm dsh ...`. A bare `dsh ...` command only works when the CLI is already on your shell `PATH`.
 - **DSH Host policy (DVR 3.2+ / 3.3.0 candidate):** Minimum DSH 0.2.1-rc.5; currently recommended DSH 0.2.2-rc.1. DSH 0.1.x, 0.2.0 and earlier 0.2.1 prereleases are retired. DSH owns native Connection authentication, routing and trustedHosts. Older sessions, attachments and Settings data remain readable. See [new Host support window](docs/architecture/dsh-support-window.md) and [retirement plan](docs/architecture/dvr32-host-retirement.md).
 - Node.js >=24.9.0 (Host side; Node 22 is retired).
 - No API key for the default free chain; a credential reference (`apiKeyEnv`) only for paid `httpProviders`.
@@ -438,7 +448,7 @@ ollama pull qwen2.5vl
 
 ### Install
 
-Normal npm/npx install — one command:
+For official Desktop, see [Official DeepSeek Harness Desktop](#official-deepseek-harness-desktop). For Web, use npm/npx:
 
 ```sh
 npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
@@ -462,24 +472,26 @@ npx @deepseek-ai/dsh --profile web --dump-config | grep vision-router
 
 When first adding the plugin to an already long-lived Web profile, let that Web process reload the plugin bundle; the host discovers the browser bundle through `dsh.client` at startup. **After the plugin is loaded, model-catalog and wrapper-scope changes hot-update and do not require a restart.**
 
+### Official DeepSeek Harness Desktop
+
+1. Open **Settings → Plugins → Add plugin**.
+2. Enter `dsh-vision-router` (or an explicit package version such as `dsh-vision-router@<version>`). For a trusted local development build, enter its absolute local directory path.
+3. Click **Install** and enable the plugin if needed. Check **Settings → Vision Router → Diagnostics** to verify the loaded version. If the old UI persists, fully quit and reopen the app (macOS: Cmd+Q).
+
+Do not substitute `--profile desktop` into the Web npm/npx command. The standalone DSH CLI rejects this profile with `profile "desktop" is managed exclusively by the Electron application`. A separate system Node installation is not needed for the in-app installation path; external Web CLI users must meet the Node.js requirement above.
+
 ### Oh-DSH Desktop
 
 [Oh-DSH Desktop](https://github.com/hust-open-atom-club/oh-dsh) ships its own packaged DSH runtime and its own home layout: the desktop surface runs the `desktop` profile under `~/.ohdsh` and does **not** load ordinary `~/.dsh` profiles. The `--profile web` commands above therefore install into the wrong environment on that product.
 
-Install into the desktop profile by pointing `DSH_HOME` at the Oh-DSH home:
-
-```sh
-DSH_HOME=~/.ohdsh npx @deepseek-ai/dsh plugin --profile desktop add dsh-vision-router
-```
-
-(Windows PowerShell: run `$env:DSH_HOME = "$env:USERPROFILE\.ohdsh"` first, then the same command.)
+Prefer Oh-DSH's own plugin marketplace or its documented, version-matched management tools. Do not assume a current standalone DSH CLI can manage this Desktop profile merely by setting `DSH_HOME`.
 
 > [!WARNING]
 > Oh-DSH Desktop ≤ 0.1.5 bundles DSH `0.1.0-rc.5`. `dsh-vision-router` v1.4.1 and earlier crash that runtime at startup (`configurable provider "deepseek-official" is already declared`, surfacing as `DSH runtime exited before readiness`). Install v1.4.2+.
 
 If a broken install already keeps the Desktop from starting, open `~/.ohdsh/profiles/desktop/package.json`, remove the `dsh-vision-router` entry from both `dependencies` and `dsh.profile.bundles`, save, and restart the Desktop.
 
-Oh-DSH Desktop's built-in plugin marketplace (search → prepare → isolated preview → apply, with a `previous` snapshot for recovery) also works once the community catalog lists this plugin; do not mix marketplace installs with the direct command above. The bundled `@oh-dsh/vision` (`view_image`) coexists with this plugin — the tool names do not collide.
+Oh-DSH Desktop's built-in plugin marketplace (search → prepare → isolated preview → apply, with a `previous` snapshot for recovery) can be used once the community catalog lists this plugin; do not mix marketplace and manual installs. The bundled `@oh-dsh/vision` (`view_image`) coexists with this plugin — the tool names do not collide.
 
 ### Disable / re-enable
 
@@ -490,6 +502,10 @@ Oh-DSH Desktop's built-in plugin marketplace (search → prepare → isolated pr
 Set it back to `false` to re-enable. Unloading removes the wrapper routes, tools, skill and settings card; cached artifact files remain.
 
 ### Upgrade
+
+For official Desktop, use the in-app plugin manager. If it requires removing a community plugin before installing a new version, back up your settings first, then reinstall the desired package/version through **Add plugin**. Do not use the standalone CLI for the Desktop profile.
+
+For Web:
 
 ```sh
 # normal npm/npx install — install the version you want explicitly; a bare
@@ -535,6 +551,8 @@ Settings live in the profile's settings provider and survive upgrades. The setti
 > stale version at runtime and prints the same guidance itself.
 
 ### Uninstall
+
+For official Desktop, remove the plugin using **Settings → Plugins**. For Web:
 
 ```sh
 # normal npm/npx install

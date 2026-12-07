@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 
-import { SETTINGS_NATIVE_CARD_IA_PRELUDE } from '../lib/settings-native-card-layout.js'
-import { V2_SETTINGS_IA_CLIENT } from '../lib/v2-settings-ia-integration.js'
+import { readFileSync } from 'node:fs'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
 function reactStub(stateValues = []) {
   let stateIndex = 0
@@ -18,7 +18,7 @@ function reactStub(stateValues = []) {
     useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
     useState(initial) {
       const index = stateIndex++
-      const value = index < stateValues.length ? stateValues[index] : initial
+      const value = index in stateValues ? stateValues[index] : initial
       return [value, (next) => { updates.push([index, next]) }]
     },
     useEffect() {},
@@ -85,15 +85,17 @@ function baseSettings(overrides = {}) {
   }
 }
 
-function createHarness(React, { value = baseSettings(), guideStep } = {}) {
+function createHarness(React, { value = baseSettings(), guideStep, guideService = 0 } = {}) {
   let captured
   let registeredComponent
   let guideStarts = 0
+  let guideContinues = 0
   const finishCalls = []
   const commits = []
   const loader = { load(spec) { captured = spec; return spec } }
+  const events = new Map()
   const sandbox = {
-    window: { __ModuleLoader__: loader, location: { hostname: '127.0.0.1' } },
+    window: { __ModuleLoader__: loader, location: { hostname: '127.0.0.1' }, addEventListener(name,fn){events.set(name,fn)}, removeEventListener(name,fn){if(events.get(name)===fn)events.delete(name)} },
     document: { documentElement: { lang: 'zh-CN' } },
     navigator: {},
     Object,
@@ -115,42 +117,20 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
     setTimeout() { return 1 },
     clearTimeout() {},
   }
-  vm.runInNewContext(SETTINGS_NATIVE_CARD_IA_PRELUDE, sandbox)
-
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
+  vm.runInNewContext(SETTINGS_CHUNK, sandbox)
+  const direct = captured.factory()
+  const helpers = {
         startVisionSettingsGuide() { guideStarts += 1 },
+        continueVisionSettingsGuide() { guideContinues += 1; return true },
         readVisionGuideStep() { return guideStep },
+        takeVisionGuideService() { const service=guideService; guideService=0; return service },
         finishVisionSettingsGuide(options) { finishCalls.push(options) },
         async commitSettingsPlan(_scope, items) {
           commits.push(items.map((item) => ({ key: item.key, run: item.run })))
           return { landed: true, failed: false, landedFields: items.map((item) => item.key), failures: [] }
         },
-        apply(ctx) {
-          ctx.slots.register(
-            { name: 'settings.section', id: 'vision-router', order: 12 },
-            function OriginalSection() {},
-          )
-        },
-      }
-    },
-  })
-
-  const plugin = captured.factory((id) => {
-    assert.equal(id, 'react')
-    return React
-  })
-  plugin.apply({
-    slots: {
-      register(_options, component) {
-        registeredComponent = component
-        return () => {}
-      },
-    },
-    locale: { define() {} },
-  })
+  }
+  registeredComponent = direct.createSettingsComponent(React, helpers)
 
   const scope = {
     subscribe() { return () => {} },
@@ -163,7 +143,9 @@ function createHarness(React, { value = baseSettings(), guideStep } = {}) {
     scope,
     commits,
     registeredComponent,
+    changeGuide(step,service=0){guideStep=step;guideService=service;events.get('dsh-vision-router:vision-settings-guide')?.()},
     get guideStarts() { return guideStarts },
+    get guideContinues() { return guideContinues },
     get finishCalls() { return finishCalls },
   }
 }
@@ -211,7 +193,7 @@ test('saving General commits only General-owned fields', () => {
   assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['freeFallback'])
 })
 
-test('Diagnostics never exposes a settings save/discard footer even when another card is dirty', () => {
+test('Diagnostics never owns a settings save/discard footer; staged home settings remain saveable', () => {
   const React = reactStub(stateValues({
     cardsOpen: { diagnostics: true },
     drafts: { freeFallback: false },
@@ -222,7 +204,10 @@ test('Diagnostics never exposes a settings save/discard footer even when another
   walk(tree, (node) => {
     if (node.props?.className === 'vr-ia-card-footer') footers.push(node)
   })
-  assert.equal(footers.length, 0)
+  assert.equal(footers.length, 1)
+  const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  save.props.onClick()
+  assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['freeFallback'])
 })
 
 test('guide replay uses the exported guide API without mounting the legacy Settings section', () => {
@@ -234,58 +219,20 @@ test('guide replay uses the exported guide API without mounting the legacy Setti
   assert.equal(guide.props.disabled, false)
   guide.props.onClick()
   assert.equal(harness.guideStarts, 1)
-  assert.doesNotMatch(SETTINGS_NATIVE_CARD_IA_PRELUDE, /data-vr-guide-bridge/)
+  assert.doesNotMatch(SETTINGS_CHUNK, /data-vr-guide-bridge/)
 })
 
-test('v2 routing blocks immediate writes from the stable root dirty contract', () => {
-  let clickHandler
-  const warning = { textContent: '', style: {} }
-  const panel = {
-    querySelector(selector) {
-      if (selector === '[data-vr-ia-routing-warning]') return warning
-      return null
-    },
-  }
-  const root = {
-    dataset: { vrDirty: '1' },
-    querySelector() { return null },
-  }
-  const target = {
-    closest(selector) {
-      if (selector === '.vr-settings-ia-root') return root
-      if (selector === '[data-vr-routing-settings-panel]') return panel
-      return target
-    },
-  }
-  const document = {
-    documentElement: { lang: 'zh-CN' },
-    addEventListener(type, handler) {
-      if (type === 'click') clickHandler = handler
-    },
-  }
-  class MutationObserver {
-    constructor() {}
-    observe() {}
-  }
-  vm.runInNewContext(V2_SETTINGS_IA_CLIENT, {
-    document,
-    MutationObserver,
-    setTimeout() { return 1 },
-    Array,
-    String,
-  })
-
-  const calls = { prevent: 0, stop: 0, immediate: 0 }
-  clickHandler({
-    target,
-    preventDefault() { calls.prevent += 1 },
-    stopPropagation() { calls.stop += 1 },
-    stopImmediatePropagation() { calls.immediate += 1 },
-  })
-
-  assert.deepEqual(calls, { prevent: 1, stop: 1, immediate: 1 })
-  assert.match(warning.textContent, /先保存或放弃当前修改/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /data-vr-dirty/)
+test('routing settings stage changes in the General transaction instead of performing an immediate write', () => {
+  const React = reactStub(stateValues({cardsOpen:{general:true},drafts:{freeFallback:false}}))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({scope:harness.scope})
+  const speed = findOne(tree, node => node.props?.className === 'vr-routing-choice' && node.props?.['data-value'] === 'speed')
+  speed.props.onClick()
+  assert.equal(harness.commits.length,0)
+  const update=React.updates.find(([index])=>index===1)
+  assert.ok(update)
+  assert.equal(update[1]({freeFallback:false}).routingPreference,'speed')
+  assert.equal(update[1]({freeFallback:false}).freeFallback,false)
 })
 
 test('General card renders the guide completion callout while the guide is on step 2', () => {
@@ -297,16 +244,14 @@ test('General card renders the guide completion callout while the guide is on st
   const done = findOne(tree, (node) => {
     if (node.props?.className !== 'vr-btn vr-btn-save') return false
     const children = Array.isArray(node.children) ? node.children : [node.children]
-    return children.some((child) => child === '完成')
+    return children.some((child) => child === '继续体验识图')
   })
 
-  assert.match(String(title.children), /确认识图模型/)
+  assert.match(String(title.children), /准备开始识图/)
   assert.equal(harness.finishCalls.length, 0)
   done.props.onClick()
-  assert.equal(harness.finishCalls.length, 1)
-  // The options object is created inside the vm sandbox realm; compare its
-  // fields instead of deepStrictEqual against a host-realm object.
-  assert.equal(harness.finishCalls[0].complete, true)
+  assert.equal(harness.guideContinues, 1)
+  assert.equal(harness.finishCalls.length, 0)
   assert.ok(callout)
 })
 
@@ -319,7 +264,7 @@ test('guide completion callout stays hidden when the guide is not on step 2', ()
   assert.equal(callouts.length, 0)
 })
 
-test('saving General completes an active guide', async () => {
+test('saving General keeps the active guide available for optional tests', async () => {
   const React = reactStub(stateValues({
     cardsOpen: { general: true },
     drafts: { freeFallback: false },
@@ -331,8 +276,8 @@ test('saving General completes an active guide', async () => {
   save.props.onClick()
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(harness.commits.length, 1)
-  assert.equal(harness.finishCalls.length, 1)
-  assert.equal(harness.finishCalls[0].complete, true)
+  assert.equal(harness.finishCalls.length, 0)
+  assert.equal(harness.guideContinues, 0)
 })
 
 test('saving General does not touch the guide when it is not active', () => {
@@ -389,8 +334,9 @@ test('Local settings reuses a working system Tesseract without a duplicate insta
   }))
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
-  assert.equal(buttonWithText(tree, '安装 Tesseract').props.disabled, true)
-  assert.equal(buttonWithText(tree, '卸载插件版').props.disabled, true)
+  const unnecessary = []
+  walk(tree, node => { if (node.type === 'button' && node.children.some(child => child === '安装 Tesseract' || child === '卸载插件版')) unnecessary.push(node) })
+  assert.equal(unnecessary.length, 0, 'available system OCR should not show disabled installation actions')
   const available = []
   walk(tree, node => {
     for (const child of node.children ?? []) if (typeof child === 'string' &&
@@ -406,8 +352,12 @@ test('Local settings offers private Tesseract install only when no usable system
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
   assert.equal(buttonWithText(tree, '安装 Tesseract').props.disabled, false)
-  assert.equal(buttonWithText(tree, '卸载插件版').props.disabled, true)
-  assert.equal(buttonWithText(tree, '安装所选离线包').props.disabled, true,
+  const removal = []
+  walk(tree, node => { if (node.type === 'button' && node.children.some(child => child === '卸载插件版')) removal.push(node) })
+  assert.equal(removal.length, 0)
+  const offline = findOne(tree, node => node.type === 'details' && node.props['data-vr-ocr-offline'] === '1')
+  assert.equal(offline.props.open, undefined, 'offline import is collapsed by default')
+  assert.equal(buttonWithText(offline, '安装所选离线包').props.disabled, true,
     'PP-OCRv6 may only install after explicit local archive selection')
 })
 
@@ -418,11 +368,238 @@ test('Local settings offers PP-OCRv6 removal if owner-installed files are damage
   }, { installed: false, damaged: true, supported: true, canUninstall: true }))
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
-  assert.equal(buttonWithText(tree, '卸载 PP-OCRv6').props.disabled, false)
+  const ppRow = findOne(tree, node => node.props?.['data-vr-ocr-engine'] === 'ppocrv6')
+  assert.equal(buttonWithText(ppRow, '卸载 PP-OCRv6').props.disabled, false)
+  assert.equal(findOne(ppRow, node => node.props?.['data-vr-ocr-status'] === 'warning').type, 'p')
   const warnings = []
   walk(tree, node => {
     for (const child of node.children ?? []) if (typeof child === 'string' &&
       child.includes('检测到插件管理的安装文件损坏')) warnings.push(child)
   })
   assert.equal(warnings.length, 1)
+})
+
+
+test('installed PP-OCRv6 exposes removal only in the secondary disclosure', () => {
+  const React = reactStub(localOcrReactState({ systemInstalled: true }, { installed: true, supported: true, canUninstall: true, onlineAvailable: true, canDownload: false }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const ppRow = findOne(tree, node => node.props?.['data-vr-ocr-engine'] === 'ppocrv6')
+  const offline = findOne(ppRow, node => node.props?.['data-vr-ocr-offline'] === '1')
+  assert.equal(buttonWithText(offline, '卸载 PP-OCRv6').props.disabled, false)
+  assert.equal(findOne(ppRow, node => node.props?.['data-vr-ocr-status'] === 'ready').type, 'p')
+  const downloads = []
+  walk(ppRow, node => { if (node.type === 'button' && node.children.includes('下载并安装 PP-OCRv6')) downloads.push(node) })
+  assert.equal(downloads.length, 0)
+})
+
+test('homepage shows smart routing without loading the model editor and preserves the explicit save boundary', () => {
+  const React = reactStub(stateValues({ cardsOpen: {}, drafts: { routingMode: 'ordered' } }))
+  const harness = createHarness(React, { value: baseSettings({ routingMode: 'auto' }) })
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  findOne(tree, (node) => node.props?.['data-vr-home-routing'] === '1')
+  let chain = 0
+  walk(tree, (node) => { if (node.props?.id === 'vr-vision-backend-chain') chain += 1 })
+  assert.equal(chain, 0)
+  assert.equal(harness.commits.length, 0)
+  const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  save.props.onClick()
+  assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['routingMode'])
+})
+
+test('the guide cannot advance to chat while any card has unsaved changes', () => {
+  const React = reactStub(stateValues({ cardsOpen: { general: true }, drafts: { freeFallback: false } }))
+  const harness = createHarness(React, { guideStep: 'step2' })
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const next = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save' && node.children?.includes('继续体验识图'))
+  assert.equal(next.props.disabled, true)
+  next.props.onClick()
+  assert.equal(harness.guideContinues, 0)
+})
+
+test('homepage offers two explicit mutually exclusive vision modes and stages the existing config key', () => {
+  const React = reactStub(stateValues({ cardsOpen: { strategy: true } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const onDemand = findOne(tree, (node) => node.props?.['data-vr-vision-mode-choice'] === 'on-demand')
+  const deep = findOne(tree, (node) => node.props?.['data-vr-vision-mode-choice'] === 'structured')
+  assert.equal(onDemand.props.checked, true)
+  assert.equal(deep.props.checked, false)
+  findOne(tree, (node) => node.props?.['data-vr-mode-help'] === 'structured')
+  findOne(tree, (node) => node.props?.['data-vr-mode-help'] === 'on-demand')
+  deep.props.onChange()
+  assert.equal(harness.commits.length, 0)
+  const draftUpdate = React.updates.find(([index]) => index === 1)
+  assert.equal(draftUpdate[1]({}).structuredVisionBootstrap, true)
+})
+
+test('OCR default engine is owned by Local and stays independently saveable', async () => {
+  const React = reactStub(stateValues({ cardsOpen: { local: true }, drafts: { ocrEngine: 'vision' } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const card = findOne(tree, (node) => node.props?.['data-vr-settings-card'] === 'local')
+  const save = findOne(card, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.deepEqual([...harness.commits[0].map(item => item.key)], ['ocrEngine'])
+})
+
+
+test('home lists saved DSH and local models without mounting the catalog editor', () => {
+  const React=reactStub(stateValues({cardsOpen:{strategy:true}}));
+  const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'vision-a',fallbacks:[]}],localOllama:{enabled:true,model:'vision-local'}})});
+  const tree=harness.registeredComponent({scope:harness.scope});
+  const list=findOne(tree,node=>node.props?.['data-vr-home-model-list']==='1');
+  assert.match(JSON.stringify(list),/vision-a/);assert.match(JSON.stringify(list),/vision-local/);
+  assert.doesNotMatch(JSON.stringify(tree),/vr-vision-backend-chain/);
+  assert.equal(harness.commits.length,0);
+})
+
+test('home local model connection uses the same explicit save transaction', async()=>{
+  const React=reactStub(stateValues({cardsOpen:{general:true,localModels:true},drafts:{localOllama:{enabled:true,model:'vision-local',baseURL:'http://127.0.0.1:11434/v1'}}}));
+  const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
+  findOne(tree,node=>node.props?.['data-vr-local-model-editor']==='1');
+  const card=findOne(tree,node=>node.props?.['data-vr-settings-card']==='general');
+  const save=findOne(card,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
+  save.props.onClick();await new Promise(resolve=>setTimeout(resolve,0));assert.deepEqual([...harness.commits[0].map(item=>item.key)],['localOllama']);
+})
+
+test('first-page add model opens explicit DSH or local source without writing configuration', () => {
+  const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
+  findOne(tree,node=>node.props?.['data-vr-home-add-model']==='1');
+  const add=findOne(tree,node=>node.props?.['data-vr-home-add-dsh']==='1');add.props.onClick();
+  assert.equal(harness.commits.length,0);
+  assert.ok(React.updates.some(([index,fn])=>index===0&&fn({}).picker===true));
+  assert.equal(React.updates.some(([index])=>index===2),false);
+})
+
+
+test('smart selection is visible and enabled without measurements; explicit ordered stays off', () => {
+  for (const [mode, expected] of [[undefined, true], ['ordered', false]]) {
+    const React = reactStub(stateValues({cardsOpen:{}}));
+    const harness = createHarness(React,{value:baseSettings({routingMode:mode})});
+    const tree = harness.registeredComponent({scope:harness.scope});
+    const row=findOne(tree,node=>node.props?.['data-vr-home-routing']==='1');
+    const toggle=findOne(row,node=>node.props?.type==='checkbox');
+    assert.equal(toggle.props.checked,expected);
+    assert.equal(harness.commits.length,0);
+  }
+})
+
+
+test('vision mode remains on the home page and smart routing precedes the model list', () => {
+  const React=reactStub(stateValues({cardsOpen:{}}));
+  const harness=createHarness(React);
+  const tree=harness.registeredComponent({scope:harness.scope});
+  const order=[];
+  walk(tree,node=>{
+    if(node.props?.['data-vr-settings-card'])order.push(node.props['data-vr-settings-card']);
+    if(node.props?.['data-vr-home-routing'])order.push('routing');
+    if(node.props?.['data-vr-home-model-list'])order.push('models');
+  });
+  assert.equal(order[0],'strategy');
+  assert.ok(order.indexOf('routing')<order.indexOf('models'));
+  findOne(tree,node=>node.props?.['data-vr-vision-mode-choice']==='structured');
+  assert.equal(harness.commits.length,0);
+})
+
+
+test('editing saved DSH model targets its own row, and local edit selects only its backend',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'a',fallbacks:[]},{provider:'demo',model:'b',fallbacks:[]}],localOllama:{enabled:true,model:'local-a'}})});const tree=harness.registeredComponent({scope:harness.scope});const edits=[];walk(tree,n=>{if(n.props?.className==='vr-btn vr-ia-model-edit')edits.push(n)});assert.equal(edits.length,3);edits[1].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).picker===true&&fn({}).pickerIndex===1));edits[2].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).localKey==='localOllama'));assert.equal(harness.commits.length,0);
+});
+
+test('catalog search picks an exact Host model into the selected draft row without committing',()=>{
+ const state=stateValues({cardsOpen:{general:true,picker:true,pickerIndex:0}});
+ state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'qwen-vision'},{id:'other'}]},{id:'second',name:'Second',models:[{id:'qwen-vision'}]}],failures:[]};
+ state[15]='demo qwen';
+ const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ findOne(tree,n=>n.props?.['data-vr-model-search']==='1');
+ const result=findOne(tree,n=>n.props?.['data-vr-model-search-result']==='1');
+ result.props.onClick();
+ const change=React.updates.find(([index,value])=>index===2&&Array.isArray(value));
+ assert.equal(change[1][0].provider,'demo');assert.equal(change[1][0].model,'qwen-vision');
+ assert.equal(harness.commits.length,0);
+});
+
+
+test('picker cancellation leaves chain and configuration untouched',()=>{
+ const state=stateValues({cardsOpen:{picker:true}});const React=reactStub(state);const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
+ const cancel=findOne(tree,n=>n.props?.['data-vr-picker-cancel']==='1');cancel.props.onClick();assert.equal(harness.commits.length,0);assert.equal(React.updates.some(([index])=>index===2),false);assert.ok(React.updates.some(([index,fn])=>index===0&&fn({picker:true}).picker===false));
+});
+test('picker disables duplicates and appends without replacing existing order',()=>{
+ const state=stateValues({cardsOpen:{picker:true}});state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'old'},{id:'new'}]}],failures:[]};const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});const tree=harness.registeredComponent({scope:harness.scope});const entries=[];walk(tree,n=>{if(n.props?.['data-vr-model-search-result'])entries.push(n)});assert.equal(entries.length,2);assert.equal(entries[0].props.disabled,true);entries[0].props.onClick();assert.equal(React.updates.some(([index])=>index===2),false);entries[1].props.onClick();const update=React.updates.find(([index,value])=>index===2&&Array.isArray(value));assert.deepEqual(Array.from(update[1],r=>r.model),['old','new']);assert.equal(harness.commits.length,0);
+});
+
+test('mounted Settings consumes each guide handoff once and switches service without saving', () => {
+  const React = reactStub()
+  let effect
+  React.useEffect = (fn) => { if(String(fn).includes('takeVisionGuideService')) effect=fn }
+  const harness = createHarness(React)
+  harness.registeredComponent({scope:harness.scope})
+  assert.equal(typeof effect,'function')
+  const dispose=effect()
+  assert.equal(React.updates.length,0)
+  harness.changeGuide('step2',1)
+  let state=React.updates.at(-1)[1]({})
+  assert.equal(state.general,true)
+  assert.equal(state.picker,true)
+  assert.equal(state.localModels,false)
+  const count=React.updates.length
+  harness.changeGuide('step2')
+  assert.equal(React.updates.length,count,'same step must not reopen a dismissed editor')
+  harness.changeGuide(undefined)
+  harness.changeGuide('step2',2)
+  state=React.updates.at(-1)[1](state)
+  assert.equal(state.picker,false)
+  assert.equal(state.localModels,true)
+  assert.equal(harness.commits.length,0)
+  dispose()
+  const disposed=React.updates.length
+  harness.changeGuide(undefined)
+  assert.equal(React.updates.length,disposed)
+})
+
+
+test('home presents all three source types in one model list with persistent privacy disclosure',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));
+ const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'vision-a',fallbacks:[]}],localOllama:{enabled:true,model:'vision-local'}})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ const list=findOne(tree,n=>n.props?.['data-vr-home-model-list']==='1');
+ const sources=[];walk(list,n=>{if(n.props?.['data-vr-model-source'])sources.push(n.props['data-vr-model-source']);});
+ assert.deepEqual(sources,['dsh','local','free']);
+ findOne(tree,n=>n.props?.['data-vr-egress-notice']==='visible');
+ assert.equal(harness.commits.length,0);
+});
+
+
+test('approved model table exposes source, capability and action columns with independent privacy section',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));
+ const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'vision-a',fallbacks:[]}]})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ const table=findOne(tree,n=>n.props?.['data-vr-model-table']==='1');
+ findOne(table,n=>n.props?.className==='vr-ia-table-head');
+ findOne(table,n=>n.props?.className==='vr-ia-model-origin'&&n.children?.includes('demo'));
+ findOne(tree,n=>n.props?.['data-vr-home-privacy']==='1');
+ const general=findOne(tree,n=>n.props?.['data-vr-settings-card']==='general');
+ const toolbar=findOne(general,n=>n.props?.className==='vr-ia-section-toolbar');
+ findOne(toolbar,n=>n.props?.['data-vr-home-add-model']==='1');
+ assert.equal(harness.commits.length,0);
+});
+
+
+test('privacy flow uses saved policy even when the switch has an opposite unsaved draft',()=>{
+  for(const [saved,draft,expected] of [[false,true,'cloud-allowed'],[true,false,'local-only'],[true,true,'local-only'],[false,false,'cloud-allowed']]){
+    const React=reactStub(stateValues({cardsOpen:{},drafts:{localOnlyVision:draft}}))
+    const harness=createHarness(React,{value:baseSettings({localOnlyVision:saved})})
+    const tree=harness.registeredComponent({scope:harness.scope})
+    const flow=findOne(tree,n=>n.props?.['data-vr-egress-policy']===expected)
+    const pending=[];walk(flow,n=>{if(n.props?.['data-vr-egress-pending'])pending.push(n)})
+    assert.equal(pending.length,saved===draft?0:1)
+    const free=findOne(tree,n=>n.props?.['data-vr-model-source']==='free')
+    const source=findOne(free,n=>n.props?.className==='vr-ia-model-origin')
+    assert.match(source.props.title,/^OVHcloud · 云端；.*发送图片/)
+    assert.equal(harness.commits.length,0)
+  }
 })

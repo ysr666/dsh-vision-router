@@ -1,8 +1,4 @@
-import { installLocalRemoteSettingsPermissionBridge } from './local-remote-settings-permission.js'
-import { installRemoteSettingsRiskConfirmationBridge } from './remote-settings-risk-confirmation.js'
-import { installSettingsIaClientPrelude } from './settings-ia-client-prelude.js'
 import { installLegacySettingsMigration } from './settings-migration.js'
-import { installV2SettingsIaIntegration } from './v2-settings-ia-integration.js'
 import { remoteConfigFieldAdmissionError } from './runtime-config-normalizer.js'
 
 const SETTINGS_NS = 'vision-router'
@@ -11,11 +7,8 @@ export const REMOTE_SETTINGS_CHANNEL = '/vision-router-settings'
 export const REMOTE_SETTINGS_PERMISSION = 'allowRemoteSettings'
 export const REMOTE_SETTINGS_AUTHORIZE_ENDPOINT = 'authorize'
 
-// Remote settings are an opt-in view of the *same* Host-owned DVR namespace.
-// No second field allow-list: after the once-per-profile risk acknowledgement,
-// DSH-authenticated clients can edit any ordinary field admitted by the Host
-// schema. The permission flag itself is managed through the explicit
-// risk-confirmation/revocation flow, not as an ordinary settings mutation.
+// DSH-authenticated owner access is the only remote admission policy.
+// The retired configuration field is inert and never exposed for editing.
 const REDACTED = '[REDACTED]'
 const SECRET_KEY = /(?:password|passwd|private.?key|(?:api|access|refresh).?token|token|secret|credential|api.?key|authorization)/i
 
@@ -110,12 +103,9 @@ function namespaceDescriptor(settings) {
   return descriptors.find((entry) => entry && entry.ns === SETTINGS_NS)
 }
 
-function accessSnapshot(settings) {
+function accessSnapshot(settings, ownerAuthority = false) {
   const descriptor = namespaceDescriptor(settings)
   if (!descriptor) return { enabled: false, reason: 'namespace-unavailable', writable: false }
-  const value = descriptor.value
-  const enabled = !!value && typeof value === 'object' && value[REMOTE_SETTINGS_PERMISSION] === true
-  if (!enabled) return { enabled: false, reason: 'permission-disabled', writable: false }
   return { enabled: true, reason: 'enabled', writable: settings.writable === true, view: publicView(descriptor) }
 }
 
@@ -130,7 +120,7 @@ function validateMutation(payload, descriptor) {
   if (!Array.isArray(op.path) || op.path.length !== 1 || typeof op.path[0] !== 'string' || op.path[0] === '') return { error: 'remote settings may edit one top-level field at a time' }
   const field = op.path[0]
   if (field === '__proto__' || field === 'prototype' || field === 'constructor') return { error: 'unsafe settings field name' }
-  if (field === REMOTE_SETTINGS_PERMISSION) return { error: 'Remote permission is managed by risk confirmation and local revocation' }
+  if (field === REMOTE_SETTINGS_PERMISSION) return { error: 'The retired remote settings flag is not editable' }
   const value = descriptor && descriptor.value
   if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.prototype.hasOwnProperty.call(value, field)) return { error: 'unknown Vision Router settings field ' + JSON.stringify(field) }
   if (op.op === 'set') {
@@ -160,59 +150,24 @@ function conflictResult(error) {
 }
 
 /**
- * PRODUCT CONTRACT (2.3+): remote-settings enablement is reminder-only.
- *
- * `acceptedRisk === true` is an acknowledgement bit for the UX flow, not an
- * authentication/authorization credential, proof of local presence, challenge
- * response, one-time secret, or administrator approval. Do not strengthen this
- * endpoint into a second authentication mechanism. Security is enforced by
- * the DSH-authenticated Connection carrier, the persisted opt-in, the Host
- * schema and resource bounds. Sensitive stored values are redacted on reads.
- * The historical RPC name "authorize" does not mean user authentication.
+ * Legacy RPC retained for older clients. It is deliberately read-only:
+ * remote consent cannot grant access; DSH Connection admission remains mandatory.
+ * The historical endpoint name and acceptedRisk field are compatibility only.
  */
 export async function authorizeRemoteSettingsAfterRiskConfirmation(settings, payload, logger) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.acceptedRisk !== true) {
     return badRequest('acceptedRisk must be true')
   }
-
   let descriptor
   try {
     descriptor = namespaceDescriptor(settings)
   } catch (error) {
-    logger?.warn?.('vision-router: remote settings authorization describe failed: %s', error?.message ?? String(error))
+    logger?.warn?.('vision-router: remote settings compatibility check failed: %s', error?.message ?? String(error))
     return settingsRejected('Vision Router settings could not be read')
   }
   if (!descriptor) return settingsRejected('Vision Router settings namespace is unavailable')
   if (settings.writable !== true) return settingsRejected('Vision Router settings provider is read-only')
-
-  const value = descriptor.value
-  if (value && typeof value === 'object' && value[REMOTE_SETTINGS_PERMISSION] === true) {
-    return { ok: true, value: accessSnapshot(settings) }
-  }
-  if (!Number.isInteger(descriptor.revision) || descriptor.revision < 0) {
-    return settingsRejected('Vision Router settings revision is unavailable')
-  }
-
-  try {
-    await settings.mutate(
-      SETTINGS_NS,
-      [{ op: 'set', path: [REMOTE_SETTINGS_PERMISSION], value: true }],
-      descriptor.revision,
-    )
-  } catch (error) {
-    const conflict = conflictResult(error)
-    if (conflict) return conflict
-    logger?.warn?.('vision-router: remote settings authorization rejected: %s', error?.message ?? String(error))
-    return settingsRejected(error?.message ?? 'Vision Router remote settings authorization was rejected')
-  }
-
-  try {
-    const access = accessSnapshot(settings)
-    if (access.enabled !== true) return settingsRejected('Vision Router remote settings authorization did not persist')
-    return { ok: true, value: access }
-  } catch {
-    return settingsRejected('Vision Router remote settings were enabled but could not be read back')
-  }
+  return { ok: true, value: accessSnapshot(settings) }
 }
 
 /**
@@ -227,22 +182,33 @@ export function registerVisionRouterRemoteSettingsChannel(connection, handler) {
   if (!connection || typeof connection !== 'object' || !connection.rpc || typeof connection.rpc.handle !== 'function') {
     throw new TypeError('Vision Router remote settings requires DSH Connection RPC handle()')
   }
-  if (typeof connection.requestRejection === 'function') {
+  if (typeof connection.admit === 'function' || typeof connection.requestRejection === 'function') {
     return connection.rpc.handle(REMOTE_SETTINGS_CHANNEL, handler)
   }
   return connection.rpc.handle(REMOTE_SETTINGS_CHANNEL, handler, { authority: 'trusted-host' })
 }
 
-export function createVisionRouterRemoteSettingsHandler(settings, logger) {
-  return async (endpoint, payload) => {
+export function createVisionRouterRemoteSettingsHandler(settings, logger, { ownerAuthority = false } = {}) {
+  return async (endpoint, payload, _signal, peer) => {
+    // DSH >=0.2.1-rc.5 admits the request and passes its authenticated Peer.
+    // Never infer ownership from a caller-supplied payload, origin or trustedHosts.
+    if (ownerAuthority && peer?.principal?.kind !== 'owner') {
+      return { ok: true, value: { enabled: false, reason: 'host-owner-required', writable: false } }
+    }
     if (endpoint === 'describe') {
-      try { return { ok: true, value: accessSnapshot(settings) } }
+      try { return { ok: true, value: accessSnapshot(settings, ownerAuthority) } }
       catch (error) {
         logger?.warn?.('vision-router: remote settings describe failed: %s', error?.message ?? String(error))
         return settingsRejected('Vision Router settings could not be read')
       }
     }
     if (endpoint === REMOTE_SETTINGS_AUTHORIZE_ENDPOINT) {
+      // Mixed-generation clients may still call the historical endpoint. It
+      // is a read-only compatibility endpoint; it cannot grant access.
+      if (ownerAuthority) {
+        try { return { ok: true, value: accessSnapshot(settings, true) } }
+        catch { return settingsRejected('Vision Router settings could not be read') }
+      }
       return authorizeRemoteSettingsAfterRiskConfirmation(settings, payload, logger)
     }
     if (endpoint !== 'mutate') return badRequest('unknown Vision Router remote settings endpoint ' + JSON.stringify(endpoint))
@@ -252,8 +218,6 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger) {
     try {
       descriptor = namespaceDescriptor(settings)
       if (!descriptor) return { ok: true, value: { enabled: false, reason: 'namespace-unavailable', writable: false } }
-      const enabled = !!descriptor.value && typeof descriptor.value === 'object' && descriptor.value[REMOTE_SETTINGS_PERMISSION] === true
-      if (!enabled) return { ok: true, value: { enabled: false, reason: 'permission-disabled', writable: false } }
       access = { enabled: true, reason: 'enabled', writable: settings.writable === true, view: publicView(descriptor) }
     } catch {
       return settingsRejected('Vision Router settings could not be read before the write')
@@ -262,6 +226,18 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger) {
 
     const validated = validateMutation(payload, descriptor)
     if (validated.error) return badRequest(validated.error)
+    // Bind validation to the exact descriptor revision; do not accept a
+    // guessed future revision while the Host serializes a settings mutation.
+    if (validated.expectedRevision !== descriptor.revision) {
+      return {
+        ok: false,
+        error: {
+          code: 'settings-conflict',
+          message: 'Vision Router settings changed before this write was admitted',
+          details: { ns: SETTINGS_NS, expected: validated.expectedRevision, actual: descriptor.revision },
+        },
+      }
+    }
     try { await settings.mutate(SETTINGS_NS, validated.ops, validated.expectedRevision) }
     catch (error) {
       const conflict = conflictResult(error)
@@ -271,7 +247,7 @@ export function createVisionRouterRemoteSettingsHandler(settings, logger) {
     }
     try {
       const after = namespaceDescriptor(settings)
-      const result = accessSnapshot(settings)
+      const result = accessSnapshot(settings, ownerAuthority)
       if (validated.ops[0].op === 'set' && result.enabled && after) {
         const field = validated.ops[0].path[0]
         const requested = validated.ops[0].value
@@ -295,15 +271,11 @@ export function installVisionRouterRemoteSettingsBridge(ctx, logger) {
   // provider fiber; cordis.patch.yml therefore keeps that provider activated
   // on webServer as a separate compatibility boundary (#478).
   ctx.inject(['settings', 'connection', 'webServer'], (remoteCtx) => {
-    const handler = createVisionRouterRemoteSettingsHandler(remoteCtx.settings, logger ?? remoteCtx.logger)
+    const handler = createVisionRouterRemoteSettingsHandler(remoteCtx.settings, logger ?? remoteCtx.logger, { ownerAuthority: true })
     remoteCtx.effect(
       () => registerVisionRouterRemoteSettingsChannel(remoteCtx.connection, handler),
-      'vision-router: opt-in remote settings channel',
+      'vision-router: authenticated owner remote settings channel',
     )
   })
-  installRemoteSettingsRiskConfirmationBridge(ctx)
-  installLocalRemoteSettingsPermissionBridge(ctx, logger)
-  installV2SettingsIaIntegration(ctx)
-  installSettingsIaClientPrelude(ctx)
   installLegacySettingsMigration(ctx, logger)
 }

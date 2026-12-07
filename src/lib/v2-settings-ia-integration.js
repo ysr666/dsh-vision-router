@@ -19,6 +19,10 @@ export const V2_SETTINGS_IA_STYLE = String.raw`
 .vr-settings-ia-root #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-head{
   margin:0 0 8px;
 }
+/* The homepage owns the primary Auto switch. Keep advanced preferences, not a duplicate heading or empty status space. */
+.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-head{display:none;}
+.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-state-line[style*="visibility: hidden"]{display:none;}
+.vr-settings-ia-root:has([data-vr-home-routing]) #vr-vision-backend-chain > [data-vr-routing-settings-panel].vr-routing-panel{margin:0 0 8px;padding:0 0 8px}
 .vr-settings-ia-root #vr-vision-backend-chain > [data-vr-routing-settings-panel] .vr-routing-title{
   font-size:14px;
   font-weight:650;
@@ -232,7 +236,23 @@ export const V2_SETTINGS_IA_CLIENT = String.raw`(function(){
       schedule();
     },true);
     if(typeof MutationObserver==='function'&&document.documentElement){
-      var observer=new MutationObserver(schedule);
+      // Ignore chat updates, wallpaper and unrelated Host settings churn.
+      // Detect insertion/removal of an actual DVR subtree as well as updates
+      // inside the routing panel. Do not treat our own text edits as triggers.
+      function elementOf(node){return node&&node.nodeType===1?node:node&&node.parentElement;}
+      function containsDvr(node){return node&&node.nodeType===1&&((node.matches&&node.matches(ROOT+','+CHAIN+','+PANEL))||(node.querySelector&&node.querySelector(ROOT+','+CHAIN+','+PANEL)));}
+      var observer=new MutationObserver(function(records){
+        for(var i=0;i<records.length;i++){
+          var record=records[i],target=elementOf(record.target);
+          if(record.type==='attributes'){
+            if(target&&target.closest&&target.closest(ROOT)){schedule();return;}
+            continue;
+          }
+          var nodes=Array.prototype.slice.call(record.addedNodes||[]).concat(Array.prototype.slice.call(record.removedNodes||[]));
+          if(nodes.some(containsDvr)){schedule();return;}
+          if(target&&target.closest&&target.closest(ROOT)&&!target.closest(PANEL)&&nodes.some(function(node){return node&&node.nodeType===1;})){schedule();return;}
+        }
+      });
       observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-vr-dirty','data-vr-routing-mode','data-active','disabled']});
     }
     schedule();

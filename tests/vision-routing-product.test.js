@@ -19,6 +19,9 @@ test('product vocabulary is auto/ordered plus plain-language preferences', () =>
   assert.deepEqual(VISION_ROUTING_PREFERENCES, ['balanced', 'quality', 'speed', 'local'])
   assert.equal(normalizeVisionRoutingMode('auto'), 'auto')
   assert.equal(normalizeVisionRoutingMode('v2'), 'ordered')
+  assert.equal(normalizeVisionRoutingMode(undefined), 'auto')
+  assert.equal(normalizeVisionRoutingMode('ordered'), 'ordered')
+  assert.equal(normalizeVisionRoutingMode(undefined, 'ordered'), 'ordered')
   assert.equal(normalizeVisionRoutingPreference('local'), 'local')
   assert.equal(normalizeVisionRoutingPreference('privacy'), 'balanced')
 })
@@ -28,12 +31,12 @@ test('internal privacy strategy is emitted only from the public local preference
   assert.equal(routingPreferenceToCapabilityStrategy('quality'), 'quality')
 })
 
-test('release defaults to ordered and enables Auto only when explicitly selected', () => {
+test('release defaults to Auto while explicit ordered remains available', () => {
   assert.deepEqual(resolveVisionRoutingProduct({}), {
-    mode: 'ordered',
+    mode: 'auto',
     preference: 'balanced',
     strategy: 'balanced',
-    automatic: false,
+    automatic: true,
   })
   assert.deepEqual(resolveVisionRoutingProduct({ routingMode: 'auto', routingPreference: 'local' }), {
     mode: 'auto',
@@ -48,26 +51,26 @@ test('prototype routing fields are ignored by the release product contract', () 
     capabilityRoutingShadow: true,
     capabilityRoutingStrategy: 'privacy',
   }), {
-    mode: 'ordered',
+    mode: 'auto',
     preference: 'balanced',
     strategy: 'balanced',
-    automatic: false,
+    automatic: true,
   })
   const normalized = normalizeRuntimeVisionConfig({ capabilityRoutingStrategy: 'quality' })
-  assert.equal(normalized.routingMode, 'ordered')
+  assert.equal(normalized.routingMode, 'auto')
   assert.equal(normalized.routingPreference, 'balanced')
 })
 
-test('routing authority fails closed and does not infer measurement from Auto', () => {
+test('default routing authority permits Auto but never infers measurement from Auto', () => {
   assert.equal(normalizeBackgroundMeasurementAuthority(undefined), 'off')
   assert.equal(normalizeBackgroundMeasurementAuthority('unexpected'), 'off')
   assert.deepEqual(resolveVisionRoutingAuthority({}), {
-    execution: 'ordered',
-    autoSelectionAuthorized: false,
+    execution: 'auto',
+    autoSelectionAuthorized: true,
     backgroundMeasurement: 'off',
     backgroundMeasurementAuthorized: false,
     backgroundMeasurementActive: false,
-    ephemeralRuntimeObservation: false,
+    ephemeralRuntimeObservation: true,
     persistentLearning: false,
   })
   assert.deepEqual(resolveVisionRoutingAuthority({ routingMode: 'auto' }), {

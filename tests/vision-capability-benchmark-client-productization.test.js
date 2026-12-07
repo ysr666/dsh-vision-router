@@ -22,6 +22,7 @@ test('background UI shows Host-projected live progress and elapsed time for unat
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /var run=background\.running\|\|\{\}/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /run\.completed/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /run\.total/)
+  assert.match(CAPABILITY_BENCHMARK_CLIENT, /setProgress\(control,run\.completed,run\.total\)/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /run\.elapsedMs/)
   assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台自动/)
 })

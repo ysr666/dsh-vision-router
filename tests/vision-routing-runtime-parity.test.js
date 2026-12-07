@@ -254,7 +254,7 @@ test('prototype strategy is ignored when the product preference is absent', asyn
     toolName: 'vision_describe',
     args: { question: 'what is in this photo?' },
   })
-  assert.equal(plan.routingMode, 'ordered')
+  assert.equal(plan.routingMode, 'auto')
   assert.equal(plan.routingPreference, 'balanced')
   assert.equal(plan.strategy, 'balanced')
 })

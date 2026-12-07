@@ -79,10 +79,11 @@ test('progressive tools remain an explicit opt-in', () => {
   assert.equal(Config({ progressiveTools: true }).progressiveTools, true)
 })
 
-test('entry contract exposes routing product semantics without enabling auto execution or measurement by default', () => {
+test('entry contract exposes routing product semantics with Auto enabled and measurement disabled by default', () => {
   assert.equal(SETTINGS_CONTRACT_REVISION, 9)
   const defaults = Config({})
-  assert.equal(defaults.routingMode, 'ordered')
+  assert.equal(defaults.routingMode, 'auto')
+  assert.equal(Config({ routingMode: 'ordered' }).routingMode, 'ordered')
   assert.equal(defaults.routingPreference, 'balanced')
   assert.equal(defaults.backgroundBenchmarking, 'off')
   assert.equal(Config({ routingMode: 'auto', routingPreference: 'local' }).routingMode, 'auto')
@@ -122,7 +123,7 @@ test('walkthrough step 1 combines the Vision toggle and model selector into one 
 
 test('entry contract always exposes the local remote-settings permission and handshake', () => {
   assert.equal(SETTINGS_CONTRACT_REVISION, 9)
-  assert.equal(Config({}).allowRemoteSettings, false)
+  assert.equal(Config({}).allowRemoteSettings, true)
   assert.equal(Config({ allowRemoteSettings: true }).allowRemoteSettings, true)
   assert.equal(Config({}).settingsContractRevision, 9)
 })
@@ -499,20 +500,21 @@ test('model visibility changes require minimum Host real browser validation', as
 test('release runtime exposes one benchmark UI and no production v2 acceptance control surface', async () => {
   const entry = await readFile(new URL('../entry.js', import.meta.url), 'utf8')
   const runtimeComposition = await readFile(new URL('../lib/runtime-composition.js', import.meta.url), 'utf8')
-  const benchmarkPanel = await readFile(new URL('../lib/web/benchmark-panel.js', import.meta.url), 'utf8')
+  const settingsClient = await readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
   const webComposition = await readFile(new URL('../lib/web/index.js', import.meta.url), 'utf8')
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 
-  const releaseSurface = `${entry}\n${runtimeComposition}\n${benchmarkPanel}\n${webComposition}`
+  const releaseSurface = `${entry}\n${runtimeComposition}\n${settingsClient}\n${webComposition}`
   assert.doesNotMatch(releaseSurface, /installExactVisionTestClient/)
   assert.doesNotMatch(releaseSurface, /installV2AcceptanceService/)
   assert.doesNotMatch(releaseSurface, /createV2ExecutionAcceptanceObserver/)
   assert.doesNotMatch(releaseSurface, /installVisionRoutingPreviewService/)
   assert.match(entry, /applyVisionRuntimeComposition/)
   assert.match(runtimeComposition, /installVisionWebIntegration/)
-  assert.match(benchmarkPanel, /installCapabilityBenchmarkClient/)
-  assert.doesNotMatch(benchmarkPanel, /installSwitchedCapabilityBenchmarkClient/)
-  assert.match(webComposition, /benchmarkPanel/)
+  assert.match(settingsClient, /function BenchmarkDialog\(/)
+  assert.match(settingsClient, /function useBenchmarkStore\(/)
+  assert.doesNotMatch(webComposition, /benchmarkPanel|routingSection|settingsController/)
+  assert.doesNotMatch(settingsClient, /MutationObserver|document\.querySelector\(/)
   assert.equal(pkg.bin['dsh-vision-router'], './lib/repair-cli.js')
   assert.equal(Object.prototype.hasOwnProperty.call(pkg.bin, 'dsh-vision-router-acceptance'), false)
   assert.equal(Object.prototype.hasOwnProperty.call(pkg.scripts, 'test:acceptance:v2'), false)
@@ -686,19 +688,21 @@ test('Desktop renderer E2E waits for each Vision selection transaction to settle
     'the real Host check must exercise the opposite state regardless of its persisted initial mode')
   const stabilitySource = await readFile(new URL('../scripts/dsh-desktop-toggle-stability.mjs', import.meta.url), 'utf8')
   assert.match(source, /page\.evaluate\(installDesktopVisionToggleAudit\)/)
-  assert.match(source, /__dvrDesktopToggleAudit\?\.stableFor\(target, 300\)/)
+  assert.match(source, /waitForSettledVisionState = async \(expected, direction, minimumMs = 300\)/, 'the default continuous readiness interval remains 300ms')
+  assert.match(source, /__dvrDesktopToggleAudit\?\.stableFor\(target, minimumMs\)/)
+  assert.match(source, /totalSelections\(selectionProbe\) - totalSelections\(beforeToggleSelections\), 2/)
   assert.match(stabilitySource, /new MutationObserver/)
-  assert.match(stabilitySource, /attributeFilter: \['aria-pressed', 'aria-busy', 'disabled'\]/)
+  assert.match(stabilitySource, /attributeFilter: \['aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'\]/)
   assert.match(stabilitySource, /childList: true/)
   assert.doesNotMatch(source, /page\.waitForTimeout\(300\)/, 'two endpoint samples cannot establish uninterrupted readiness')
   const firstToggle = source.indexOf("await waitForSettledVisionState(toggledPressed, 'first transition')")
   const secondClick = source.indexOf('await toggle.click()', firstToggle)
   const restored = source.indexOf("await waitForSettledVisionState(initialPressed, 'return transition')", secondClick)
-  assert.match(source, /window\.__dvrDesktopToggleAudit\?\.stableFor\(target, 300\)/,
+  assert.match(source, /window\.__dvrDesktopToggleAudit\?\.stableFor\(target, minimumMs\)/,
     'the first toggle must remain continuously actionable before the second click')
   assert.match(source, /const deadline = Date\.now\(\) \+ 30_000/,
     'continuous ready-state checks must have a single bounded deadline')
-  assert.match(source, /waitForSettledVisionState\(initialPressed, 'initial ready baseline'\)/,
+  assert.match(source, /waitForSettledVisionState\(initialPressed, 'initial ready baseline', 1000\)/,
     'the test must wait for a stable initial model directory before toggling')
   assert.match(source, /observed=\$\{JSON\.stringify\(observed\)\}/,
     'failed transitions must emit bounded button-state evidence')

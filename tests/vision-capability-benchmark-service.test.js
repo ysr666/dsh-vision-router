@@ -8,6 +8,7 @@ import {
   exactHostImageDeliveryPlan,
 } from '../lib/vision-capability-benchmark-service.js'
 import { capabilityBenchmarkFingerprint } from '../lib/vision-capability-benchmark.js'
+import { exactImageCheckFixture } from '../lib/vision-capability-benchmark-hardening.js'
 import { grantManualMeasurementFromUserAction } from '../lib/vision-routing-authority.js'
 import { currentVisionSessionAffinityId } from '../lib/session-affinity-runtime.js'
 import { currentLegacyGlobalProxyScope } from '../lib/legacy-global-proxy-boundary.js'
@@ -224,7 +225,9 @@ test('endpoint-scoped DSH provider uses its exact registered adapter before cons
       adapterAffinity = currentVisionSessionAffinityId()
       return (async function* () {
         adapterProxyScope = currentLegacyGlobalProxyScope()
-        yield { text: '[672,672,901,813]' }
+        yield { type: 'reasoning-delta', index: 0, text: 'I should locate the SAVE button before answering.' }
+        yield { type: 'text-delta', index: 1, text: '[672,672,' }
+        yield { type: 'text-delta', index: 1, text: '901,813]' }
         yield { type: 'finish', reason: { kind: 'stop' } }
       })()
     },
@@ -624,4 +627,65 @@ test('failure classifier separates auth, rate limit, timeout, image support, pro
   assert.equal(classifyCapabilityBenchmarkFailure('model does not support image input'), 'unsupported-image')
   assert.equal(classifyCapabilityBenchmarkFailure('unsupported protocol openai-responses'), 'protocol')
   assert.equal(classifyCapabilityBenchmarkFailure('fetch failed ECONNRESET'), 'network')
+})
+
+test('manual confirmation rejects stale endpoint or changed cost before queue admission', async () => {
+  let calls = 0
+  const manager = createCapabilityBenchmarkManagerRaw(fakeCtx({ providers: [] }), { providers: [] }, fakeCore(), {
+    store: memoryStore(),
+    runBenchmark: async ({ backend }) => { calls++; return successfulResult(backend) },
+  })
+  const key = 'vision-http/local-ollama/qwen2.5vl'
+  const { candidates } = await manager.snapshot()
+  const candidate = candidates.find(row => row.key === key)
+  assert.ok(candidate?.fingerprint)
+  const authority = grantManualMeasurementFromUserAction('local-ui')
+  for (const confirmation of [
+    { fingerprint: candidate.fingerprint + '-stale', cloudCostWarning: candidate.cloudCostWarning },
+    { fingerprint: candidate.fingerprint, cloudCostWarning: !candidate.cloudCostWarning },
+    null,
+  ]) {
+    await assert.rejects(manager.enqueue(key, 'full', false, authority, confirmation),
+      error => error?.code === 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
+  }
+  assert.equal(calls, 0)
+  const queued = await manager.enqueue(key, 'quick', false, authority, { fingerprint: candidate.fingerprint, cloudCostWarning: candidate.cloudCostWarning })
+  assert.equal(queued.ok, true)
+  await manager.waitForIdle()
+  assert.equal(calls, 1)
+})
+
+
+test('quick image check accepts the exact visible code from one adapter call and strips proof', async () => {
+  let code, calls = 0, renders = 0
+  const backend = { provider: 'demo', model: 'vision', fingerprint: 'test-fingerprint' }
+  const invoke = createExactCapabilityInvoker(fakeCtx(), fakeCore(), { key: 'demo/vision', ...backend }, {}, {
+    renderFixture: async (fixture) => {
+      renders += 1
+      code = fixture.visualProofChallenge
+      assert.ok(fixture.svg.includes(code))
+      assert.ok(!fixture.prompt.includes(code))
+      return Buffer.from('png')
+    },
+    streamExact: (call) => {
+      calls += 1
+      assert.equal(call.provider, 'demo')
+      assert.equal(call.model, 'vision')
+      assert.equal(call.messages[0].content[0].type, 'image')
+      return (async function* () {
+        yield { type: 'reasoning-delta', text: 'Need to inspect the picture.' }
+        yield { type: 'text-delta', text: code.slice(0, 6) }
+        yield { type: 'text-delta', text: code.slice(6) }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+    callDirect: () => { throw Error('must not call a different transport') },
+  })
+  const fixture = exactImageCheckFixture()
+  await invoke.preflight([fixture])
+  const result = await invoke({ backend, fixture, exactBackend: true, allowFallback: false })
+  assert.equal(calls, 1)
+  assert.equal(renders, 1)
+  assert.equal(result.transport, 'adapter')
+  assert.equal(result.output, '')
 })

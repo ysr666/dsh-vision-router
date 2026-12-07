@@ -270,249 +270,23 @@ function createClientImagePresentation(React) {
   return { ImageGallery: ImageGallery };
 }
 
-function createLocalRemoteSettingsPermissionClientBoundary(options = {}) {
-  var fetchImpl = options.fetchImpl
-  var ENDPOINT = options.endpoint
-  var FIELD = options.field
-  if (typeof ENDPOINT !== 'string' || ENDPOINT === '') throw new TypeError('local permission boundary requires endpoint')
-  if (typeof FIELD !== 'string' || FIELD === '') throw new TypeError('local permission boundary requires field')
-  var scopeCache = typeof WeakMap === 'function' ? new WeakMap() : undefined;
-  var binderCache = typeof WeakMap === 'function' ? new WeakMap() : undefined;
-  var contextCache = typeof WeakMap === 'function' ? new WeakMap() : undefined;
-
-  function normalizePermissionValue(value) {
-    if (typeof value === 'boolean') return value;
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return undefined;
-  }
-
-  async function writePermission(operation, value, revision) {
-    if (typeof fetchImpl !== 'function') throw new Error('Vision Router local settings transport is unavailable');
-    var payload = { operation: operation };
-    if (operation === 'set') payload.value = value;
-    if (Number.isInteger(revision) && revision >= 0) payload.expectedRevision = revision;
-    var response = await fetchImpl(ENDPOINT, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    var body;
-    try { body = await response.json(); } catch (_) { body = undefined; }
-    if (!response.ok || !body || body.ok !== true) {
-      var message = body && body.error && body.error.message ? body.error.message : ('HTTP ' + response.status);
-      var error = new Error(message);
-      if (body && body.error && body.error.code) error.code = body.error.code;
-      throw error;
-    }
-    return body.value;
-  }
-
-  function wrapScope(scope) {
-    if (!scope || (typeof scope !== 'object' && typeof scope !== 'function')) return scope;
-    if (scopeCache && scopeCache.has(scope)) return scopeCache.get(scope);
-    var overlay;
-    var cachedRawSnapshot;
-    var cachedOverlayKey;
-    var cachedClientSnapshot;
-
-    function overlayKey() {
-      if (!overlay) return 'none';
-      return (overlay.present ? '1' : '0') + ':' + String(overlay.value) + ':' + String(overlay.revision);
-    }
-
-    function rawSnapshot() {
-      try { return typeof scope.getSnapshot === 'function' ? scope.getSnapshot() : undefined; } catch (_) { return undefined; }
-    }
-
-    function snapshotWithOverlay(snapshot) {
-      if (!overlay || !snapshot || typeof snapshot !== 'object') return snapshot;
-      var user = snapshot.user && typeof snapshot.user === 'object' && !Array.isArray(snapshot.user) ? snapshot.user : {};
-      var present = Object.prototype.hasOwnProperty.call(user, FIELD);
-      var matches = overlay.present ? present && user[FIELD] === overlay.value : !present;
-      if (matches && (!Number.isInteger(overlay.revision) || !Number.isInteger(snapshot.revision) || snapshot.revision >= overlay.revision)) {
-        overlay = undefined;
-        return snapshot;
-      }
-      var nextUser = Object.assign({}, user);
-      if (overlay.present) nextUser[FIELD] = overlay.value;
-      else delete nextUser[FIELD];
-      var nextValue = snapshot.value && typeof snapshot.value === 'object' && !Array.isArray(snapshot.value)
-        ? Object.assign({}, snapshot.value)
-        : snapshot.value;
-      if (nextValue && typeof nextValue === 'object') nextValue[FIELD] = overlay.present ? overlay.value : false;
-      return Object.assign({}, snapshot, {
-        user: nextUser,
-        value: nextValue,
-        revision: Number.isInteger(overlay.revision) ? overlay.revision : snapshot.revision
-      });
-    }
-
-    // v1.6.4 rendered allowRemoteSettings with toggleField(), but accidentally
-    // omitted it from ALL_TOGGLE_KEYS. Keep a client-only compatibility view,
-    // but memoize it by the underlying store snapshot and overlay state. React's
-    // external-store contract requires repeated getSnapshot() calls to return
-    // the same object until the store actually changes.
-    function snapshotForClient(snapshot) {
-      var keyBefore = overlayKey();
-      if (snapshot === cachedRawSnapshot && keyBefore === cachedOverlayKey) return cachedClientSnapshot;
-
-      var effective = snapshotWithOverlay(snapshot);
-      var keyAfter = overlayKey();
-      if (snapshot === cachedRawSnapshot && keyAfter === cachedOverlayKey) return cachedClientSnapshot;
-      if (!effective || typeof effective !== 'object' || effective.mode !== 'host') {
-        cachedRawSnapshot = snapshot;
-        cachedOverlayKey = keyAfter;
-        cachedClientSnapshot = effective;
-        return effective;
-      }
-
-      var next = effective;
-      var value = effective.value;
-      if (value && typeof value === 'object' && !Array.isArray(value)
-          && Object.prototype.hasOwnProperty.call(value, FIELD)
-          && typeof value[FIELD] === 'boolean') {
-        value = Object.assign({}, value, { [FIELD]: value[FIELD] ? 'true' : '' });
-        next = Object.assign({}, next, { value: value });
-      }
-      var user = effective.user;
-      if (user && typeof user === 'object' && !Array.isArray(user)
-          && Object.prototype.hasOwnProperty.call(user, FIELD)
-          && typeof user[FIELD] === 'boolean') {
-        user = Object.assign({}, user, { [FIELD]: user[FIELD] ? 'true' : 'false' });
-        next = Object.assign({}, next, { user: user });
-      }
-
-      cachedRawSnapshot = snapshot;
-      cachedOverlayKey = keyAfter;
-      cachedClientSnapshot = next;
-      return next;
-    }
-
-    var wrapped = new Proxy(scope, {
-      get: function(target, property) {
-        if (property === 'getSnapshot') return function(){ return snapshotForClient(rawSnapshot()); };
-        if (property === 'set') {
-          var set = Reflect.get(target, property, target);
-          return async function(field, value) {
-            var snapshot = rawSnapshot();
-            if (field === FIELD && snapshot && snapshot.mode === 'host') {
-              var normalized = normalizePermissionValue(value);
-              if (normalized === undefined) throw new TypeError('allowRemoteSettings must be boolean');
-              var result = await writePermission('set', normalized, snapshot.revision);
-              overlay = { present: true, value: normalized, revision: result && result.revision };
-              cachedRawSnapshot = undefined;
-              if (typeof target.load === 'function') await target.load();
-              return;
-            }
-            return typeof set === 'function' ? set.apply(target, arguments) : undefined;
-          };
-        }
-        if (property === 'unset') {
-          var unset = Reflect.get(target, property, target);
-          return async function(field) {
-            var snapshot = rawSnapshot();
-            if (field === FIELD && snapshot && snapshot.mode === 'host') {
-              var result = await writePermission('unset', undefined, snapshot.revision);
-              overlay = { present: false, revision: result && result.revision };
-              cachedRawSnapshot = undefined;
-              if (typeof target.load === 'function') await target.load();
-              return;
-            }
-            return typeof unset === 'function' ? unset.apply(target, arguments) : undefined;
-          };
-        }
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    if (scopeCache) scopeCache.set(scope, wrapped);
-    return wrapped;
-  }
-
-  function wrapBinder(binder) {
-    if (!binder || (typeof binder !== 'object' && typeof binder !== 'function')) return binder;
-    if (binderCache && binderCache.has(binder)) return binderCache.get(binder);
-    var wrapped = new Proxy(binder, {
-      get: function(target, property) {
-        if (property === 'bind') {
-          var bind = Reflect.get(target, property, target);
-          if (typeof bind !== 'function') return bind;
-          return function(spec) {
-            var scope = bind.apply(target, arguments);
-            return spec && spec.namespace === 'vision-router' ? wrapScope(scope) : scope;
-          };
-        }
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    if (binderCache) binderCache.set(binder, wrapped);
-    return wrapped;
-  }
-
-  function wrapContext(ctx) {
-    if (!ctx || typeof ctx !== 'object') return ctx;
-    if (contextCache && contextCache.has(ctx)) return contextCache.get(ctx);
-    var wrapped = new Proxy(ctx, {
-      get: function(target, property) {
-        if (property === 'settingsScope') return wrapBinder(Reflect.get(target, property, target));
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    if (contextCache) contextCache.set(ctx, wrapped);
-    return wrapped;
-  }
-
-
-  return { wrapContext: wrapContext }
-}
-
 function createRemoteSettingsRiskClientBoundary(rawOptions) {
   var options = rawOptions !== null && typeof rawOptions === 'object' ? rawOptions : {}
-  var confirmImpl = options.confirmImpl
-  var alertImpl = options.alertImpl
-  var locale = options.locale
   var location = options.location
   var normalizeLoopback = options.normalizeLoopback === true
   var connectionCache = typeof WeakMap === 'function' ? new WeakMap() : undefined
-  var rpcCache = typeof WeakMap === 'function' ? new WeakMap() : undefined
   var contextCache = typeof WeakMap === 'function' ? new WeakMap() : undefined
-  var authorizationByRpc = typeof WeakMap === 'function' ? new WeakMap() : undefined
-  var CHANNEL = '/vision-router-settings'
-  var AUTHORIZE_ENDPOINT = 'authorize'
-
-  function localeValue() {
-    try {
-      var value = typeof locale === 'function' ? locale() : locale
-      return String(value || '').toLowerCase()
-    } catch (_) {
-      return ''
-    }
-  }
-
-  function chineseLocale() {
-    var lang = localeValue()
-    return lang === '' || lang.indexOf('zh') === 0
-  }
-
-  function riskMessage() {
-    return chineseLocale()
-      ? '启用完整远程设置？\n\n当前页面通过远程地址访问 DSH。确认后，通过 DSH 登录认证且能访问该 Host 的客户端可修改完整的 Vision Router 普通配置，包括代理/网络出口、HTTP Provider、本地 Ollama / LM Studio、产物路径、仅本地视觉策略和桌面截图开关。这些修改会影响运行 DSH 的设备和图片数据流向。\n\n已保存的密钥和 URL 凭据不会以明文回显，但远程用户可以替换相应配置。远程修改桌面截图开关不会自动授予操作系统录屏权限；打开仅本地视觉之前，云端识图仍可能上传图片。\n\nDSH trustedHosts 本身不是身份认证，风险确认也不是身份认证。请只在信任 DSH 登录用户及网络访问环境时继续。\n\n确定允许远程修改完整配置吗？'
-      : 'Enable full remote settings?\n\nThis page is accessing DSH through a remote address. After confirmation, clients authenticated to DSH that can reach this Host can edit the full ordinary Vision Router configuration, including proxy/network egress, HTTP providers, local Ollama / LM Studio, artifact paths, the Local-only vision policy and the desktop-capture toggle. Changes affect the machine running DSH and where image data may be sent.\n\nSaved keys and URL credentials are not echoed in plaintext, but remote users can replace their configuration. Editing the capture toggle does not grant OS screen-recording permission. Cloud vision may still upload images until Local-only vision is enabled.\n\nDSH trustedHosts is not authentication, and this risk confirmation is not authentication. Continue only if you trust the authenticated DSH users and network access.\n\nAllow full remote configuration edits?'
-  }
 
   function isLoopbackLocation(locationLike) {
     var hostname = locationLike && typeof locationLike.hostname === 'string'
-      ? locationLike.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+      ? locationLike.hostname.toLowerCase().replace(/^\\[|\\]$/g, '')
       : ''
     var protocol = locationLike && typeof locationLike.protocol === 'string'
       ? locationLike.protocol.toLowerCase()
       : ''
     if (protocol === 'dsh-app:' && hostname === 'app') return true
     if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '::1') return true
-    return /^127(?:\.\d{1,3}){3}$/.test(hostname)
+    return /^127(?:\\.\\d{1,3}){3}$/.test(hostname)
   }
 
   function currentLocation() {
@@ -520,68 +294,13 @@ function createRemoteSettingsRiskClientBoundary(rawOptions) {
     catch (_) { return undefined }
   }
 
-  function isPermissionDisabledDescribe(channel, endpoint, result) {
-    return channel === CHANNEL
-      && endpoint === 'describe'
-      && result && result.ok === true
-      && result.value && result.value.enabled !== true
-      && result.value.reason === 'permission-disabled'
-  }
-
-  async function authorizeAndRefresh(target, call) {
-    var existing = authorizationByRpc && authorizationByRpc.get(target)
-    if (existing) return existing
-    var pending = (async function() {
-      if (typeof confirmImpl !== 'function' || confirmImpl(riskMessage()) !== true) return undefined
-      var authorized = await call.call(target, CHANNEL, AUTHORIZE_ENDPOINT, { acceptedRisk: true })
-      if (!authorized || authorized.ok !== true) {
-        var message = authorized && authorized.error && authorized.error.message
-          ? authorized.error.message
-          : 'Vision Router could not enable remote settings.'
-        try { if (typeof alertImpl === 'function') alertImpl(message) } catch (_) {}
-        return undefined
-      }
-      return call.call(target, CHANNEL, 'describe', {})
-    })()
-    if (authorizationByRpc) authorizationByRpc.set(target, pending)
-    try { return await pending }
-    finally {
-      if (authorizationByRpc && authorizationByRpc.get(target) === pending) {
-        authorizationByRpc.delete(target)
-      }
-    }
-  }
-
-  function wrapRpc(rpc) {
-    if (!rpc || (typeof rpc !== 'object' && typeof rpc !== 'function')) return rpc
-    if (rpcCache && rpcCache.has(rpc)) return rpcCache.get(rpc)
-    var wrapped = new Proxy(rpc, {
-      get: function(target, property) {
-        if (property === 'call') {
-          var call = Reflect.get(target, property, target)
-          if (typeof call !== 'function') return call
-          return async function(channel, endpoint) {
-            var result = await call.apply(target, arguments)
-            if (!isPermissionDisabledDescribe(channel, endpoint, result)) return result
-            var refreshed = await authorizeAndRefresh(target, call)
-            return refreshed || result
-          }
-        }
-        var value = Reflect.get(target, property, target)
-        return typeof value === 'function' ? value.bind(target) : value
-      }
-    })
-    if (rpcCache) rpcCache.set(rpc, wrapped)
-    return wrapped
-  }
-
   function wrapConnection(connection) {
+    if (!normalizeLoopback || !isLoopbackLocation(currentLocation())) return connection
     if (!connection || (typeof connection !== 'object' && typeof connection !== 'function')) return connection
     if (connectionCache && connectionCache.has(connection)) return connectionCache.get(connection)
     var wrapped = new Proxy(connection, {
       get: function(target, property) {
-        if (property === 'isLoopback' && normalizeLoopback && isLoopbackLocation(currentLocation())) return true
-        if (property === 'rpc') return wrapRpc(Reflect.get(target, property, target))
+        if (property === 'isLoopback') return true
         var value = Reflect.get(target, property, target)
         return typeof value === 'function' ? value.bind(target) : value
       }
@@ -591,7 +310,7 @@ function createRemoteSettingsRiskClientBoundary(rawOptions) {
   }
 
   function wrapContext(ctx) {
-    if (!ctx || typeof ctx !== 'object') return ctx
+    if (!normalizeLoopback || !ctx || typeof ctx !== 'object') return ctx
     if (contextCache && contextCache.has(ctx)) return contextCache.get(ctx)
     var wrapped = new Proxy(ctx, {
       get: function(target, property) {
@@ -629,14 +348,10 @@ function createNativeClientActivation(ctx, { remote, fetchImpl, confirmImpl, ale
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
-  const permission = createLocalRemoteSettingsPermissionClientBoundary({
-    endpoint: '/_dsh/vision-router/remote-settings-permission',
-    field: 'allowRemoteSettings', fetchImpl,
-  })
   const risk = createRemoteSettingsRiskClientBoundary({
     confirmImpl, alertImpl, locale, location, normalizeLoopback: true,
   })
-  const wrapped = risk.wrapContext(permission.wrapContext(facade))
+  const wrapped = risk.wrapContext(facade)
   return {
     ctx: wrapped,
     localScope: scope ? wrapped.settingsScope.bind({ namespace: 'vision-router' }) : undefined,
@@ -761,12 +476,12 @@ function createNativeVisionClientBridge(scope, child = false) {
   })
   return bridge
 }
-function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], allowLegacyFallback = true } = {}) {
+function startNativeVisionClientObservation(api, sessionId, publish, { retryDelays = [100, 350, 1000, 2000, 3000], now = Date.now, healthyMs = 1000, strictKnown = false, allowLegacyFallback = true } = {}) {
   const schemas = createNativeVisionClientSchemas()
   const ctl = new AbortController()
   let active = true
   let stream
-  let seen = false
+  let seen = strictKnown
   let latest
   let writing = false
   let snapshot
@@ -819,6 +534,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
       const epoch = ++generation
       let reason = 'stream-ended'
       let retryable = true
+      let healthySince
       try {
         stream = api.observe(schemas.id.parse(sessionId), ctl.signal)
         for await (const value of stream) {
@@ -826,6 +542,11 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
           try { latest = schemas.view.parse(value) }
           catch { reason = 'invalid-frame'; retryable = false; break }
           seen = true
+          // A valid, actionable baseline starts a new healthy interval. A
+          // brief empty/unavailable stream or rapid churn cannot refill the
+          // retry budget. Stable successful streams separate outages.
+          if (latest.kind === 'native' || latest.kind === 'legacy') healthySince ??= now()
+          else healthySince = undefined
           update({ kind: 'value', view: latest, writing })
         }
       } catch (error) {
@@ -852,7 +573,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
         // definition may reappear after a plugin generation swap; retry the
         // SAME strict read endpoint, never SRC fallback. Writes are never
         // replayed. Provider mismatch and principal denial stay hard errors.
-        retryable = tentativeLegacy || ['transport-failed', 'gateway/internal', 'session/not-found',
+        retryable = reason === 'gateway/invocation-unavailable' || ['transport-failed', 'gateway/internal', 'session/not-found',
           'gateway/lookup-unavailable', 'gateway/service-unavailable',
           'gateway/definition-unavailable'].includes(reason)
       } finally {
@@ -862,6 +583,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
       if (!active) return
       latest = undefined
       ++generation
+      if (healthySince !== undefined && now() - healthySince >= healthyMs) attempt = 0
       // A model selection can retire its live Agent or interrupt the carrier.
       // Retry ONLY the read subscription, with a bounded budget. No write is
       // replayed, no stale frame stays actionable, denial/malformed data stops.
@@ -875,6 +597,7 @@ function startNativeVisionClientObservation(api, sessionId, publish, { retryDela
   })()
   return {
     stop,
+    hasStrictObservation() { return seen },
     isCurrent(state) { return active && snapshot === state },
     isLegacyCurrent,
     // Preserve one explicit legacy click during a same-observer read gap.
@@ -1079,59 +802,6 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
   }
   return { mode: 'off', target: visionModeTarget(current, twinProvider) }
 }
-
-  function patchVisionModeCopy(namespace, dictionaries) {
-    if (namespace !== 'vision-router' || !dictionaries || typeof dictionaries !== 'object') return dictionaries;
-    var next = Object.assign({}, dictionaries);
-    if (next.zh && typeof next.zh === 'object') {
-      next.zh = Object.assign({}, next.zh, {
-        quickStartTitle: '聊天模型 + 识图模式',
-        quickStartBody: '先选择你平时使用的聊天模型。需要看图时，点击输入框旁的「识图」；它变成选中态（高亮底色）表示已开启。开启后会持续生效；在同一模型组内切换到另一个支持识图模式的模型也会保持开启，直到你主动关闭或切到没有对应识图模式的普通模型。',
-        onboardingStep1Title: '1 · 选择聊天模型并开启识图',
-        onboardingStep1Body: '先在聊天页右下角选择你平时使用的模型。需要看图时，点击模型选择器左侧的「识图」；它变成选中态（高亮底色）表示已开启，不需要时再主动关闭。',
-        guideStep1Title: '第 1 步 · 选择聊天模型并认识「识图」',
-        guideStep1Body: '高亮的是聊天模型选择器；它左侧就是「识图」按钮。先选择你平时使用的聊天模型；需要看图时点击「识图」，它变成选中态（高亮底色）表示已开启。开启后会持续生效；在同一模型组内切换到另一个支持识图模式的模型也会保持开启，直到你主动关闭或切到没有对应识图模式的普通模型。选好后点击「下一步」。'
-      });
-    }
-    if (next.en && typeof next.en === 'object') {
-      next.en = Object.assign({}, next.en, {
-        quickStartTitle: 'Chat model + Vision mode',
-        quickStartBody: 'Choose the chat model you normally use first. When you need image understanding, click “Vision” beside the composer; the chip lights up in its selected state to mean it is on. It stays on when you switch to another Vision-enabled model in the same model group, until you turn it off or choose a normal model with no matching Vision route.',
-        onboardingStep1Title: '1 · Choose your chat model and enable Vision',
-        onboardingStep1Body: 'Choose the model you normally use from the lower-right chat selector. When you need image understanding, click “Vision” immediately to the left of the model selector; the chip lights up in its selected state to mean it is on. Turn it off again when you no longer need it.',
-        guideStep1Title: 'Step 1 · Choose your chat model and find “Vision”',
-        guideStep1Body: 'The highlighted control is the chat model selector; the “Vision” button is immediately to its left. Choose your normal chat model first, then click “Vision” when you need image understanding. The chip lights up in its selected state to mean it is on. It stays on when you switch to another Vision-enabled model in the same model group, until you turn it off or choose a normal model with no matching Vision route. Click “Next” when done.'
-      });
-    }
-    return next;
-  }
-
-  function contextWithVisionModeCopy(ctx) {
-    if (!ctx || typeof ctx !== 'object' || typeof Proxy !== 'function') return ctx;
-    var locale = ctx.locale;
-    if (!locale || (typeof locale !== 'object' && typeof locale !== 'function')) return ctx;
-    var wrappedLocale = new Proxy(locale, {
-      get: function(target, property) {
-        if (property === 'register') {
-          var register = Reflect.get(target, property, target);
-          if (typeof register !== 'function') return register;
-          return function(namespace, dictionaries) {
-            var rest = Array.prototype.slice.call(arguments, 2);
-            return register.apply(target, [namespace, patchVisionModeCopy(namespace, dictionaries)].concat(rest));
-          };
-        }
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-    return new Proxy(ctx, {
-      get: function(target, property) {
-        if (property === 'locale') return wrappedLocale;
-        var value = Reflect.get(target, property, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-  }
 
   function bindVisionModeSettings(ctx) {
     try {
@@ -1856,24 +1526,32 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
         // ID and client namespace stay the same. Re-resolve through Gateway.
         var nativeProvider = state.current && state.current.provider;
         var nativeModel = state.current && state.current.model;
+        // An accepted settings revision can restart the Host Agent while the
+        // composer Session and selection stay unchanged. Rebind the strict
+        // read to that revision, and fence the old view before the effect runs.
+        var nativeSettingsRevision = Number.isInteger(settingsState?.revision) ? settingsState.revision : undefined;
+        var knownStrict = React.useRef(null);
         React.useEffect(function(){
           if (nativeMount.kind !== 'ready' || props.available !== true || !props.sessionId || (props.session && props.session.removed)) return undefined;
           var ticket = { mount: nativeMount, sessionId: props.sessionId, directory: directory,
-            provider: nativeProvider, model: nativeModel, controller: null };
+            provider: nativeProvider, model: nativeModel, revision: nativeSettingsRevision, controller: null };
+          var strictKnown = knownStrict.current?.mount === nativeMount && knownStrict.current?.sessionId === props.sessionId;
           nativeObservation.current = ticket;
           ticket.controller = startNativeVisionClientObservation(nativeMount.api, props.sessionId, function(value){
-            if (nativeObservation.current === ticket) setNativeView({ ticket: ticket, value: value });
-          }, { allowLegacyFallback: !props.confirmedSubagent });
+            if (nativeObservation.current !== ticket) return;
+            if(value.kind==='value')knownStrict.current={mount:nativeMount,sessionId:props.sessionId};
+            setNativeView({ ticket: ticket, value: value });
+          },{strictKnown,allowLegacyFallback: !props.confirmedSubagent});
           return function(){
             if (nativeObservation.current === ticket) nativeObservation.current = null;
             ticket.controller.stop();
           };
         }, [nativeMount, props.sessionId, props.available, props.confirmedSubagent, props.session && props.session.removed,
-          directory, nativeProvider, nativeModel]);
+          directory, nativeProvider, nativeModel, nativeSettingsRevision]);
         var observationCurrent = nativeView && nativeView.ticket === nativeObservation.current &&
           nativeView.ticket.mount === nativeMount && nativeView.ticket.sessionId === props.sessionId &&
           nativeView.ticket.directory === directory && nativeView.ticket.provider === nativeProvider &&
-          nativeView.ticket.model === nativeModel;
+          nativeView.ticket.model === nativeModel && nativeView.ticket.revision === nativeSettingsRevision;
         var read = observationCurrent ? nativeView.value : null;
         var nativePending = nativeMount.kind === 'waiting' || (nativeMount.kind === 'ready' && (!read || read.kind === 'waiting'));
         var unsupportedHost = read && read.kind === 'value' &&
@@ -2220,7 +1898,8 @@ function resolveVisionModePair(groups, current, config = {}, ownership) {
     }
   }
 
-  const decorated = contextWithVisionModeCopy(ctx)
+  // Settings and onboarding register their own copy on the unwrapped context.
+  const decorated = ctx
   return { ctx: decorated,
     focus(node, previousState, state, count) {
       return shouldFocusPresentedCard(previousState, state, count) && focusPresentedCard(node, globalThis.innerHeight || 0)

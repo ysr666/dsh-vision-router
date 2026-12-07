@@ -71,7 +71,7 @@ function harness() {
   const counters = { queries: 0, rects: 0 }
   const listeners = new Map()
   const frames = []
-  let mutationCallback
+  let mutationCallback, mutationOptions
 
   const target = fakeElement()
   target.getBoundingClientRect = () => {
@@ -113,7 +113,7 @@ function harness() {
     constructor(callback) {
       mutationCallback = callback
     }
-    observe() {}
+    observe(_target,options) { mutationOptions=options }
     disconnect() {
       mutationCallback = undefined
     }
@@ -158,8 +158,10 @@ function harness() {
       const fn = listeners.get('document:scroll')
       if (fn) fn()
     },
-    mutate() {
-      if (typeof mutationCallback === 'function') mutationCallback([])
+    target,
+    get mutationOptions(){return mutationOptions},
+    mutate(records=[{type:'childList',target:document.body,addedNodes:[target],removedNodes:[]}]) {
+      if (typeof mutationCallback === 'function') mutationCallback(records)
     },
     frame() {
       const work = frames.splice(0)
@@ -247,6 +249,37 @@ test('ending a guide disposes global listeners so later scrolls stay inert', () 
     }
     assert.equal(h.counters.queries, queries)
   } finally {
+    dispose()
+  }
+})
+
+
+test('real guide observer ignores transient class, unrelated controls and its own DOM writes', () => {
+  const { h, bundle, dispose } = boot()
+  const realNow = Date.now
+  Date.now = () => 1000
+  try {
+    bundle.startVisionSettingsGuide(key=>key)
+    h.frame()
+    assert.equal(h.mutationOptions.attributeFilter.includes('class'),false)
+    const before=h.counters.queries
+    const outside=fakeElement()
+    const owned=fakeElement()
+    owned.closest=()=>owned
+    for(let i=0;i<60;i++){
+      h.mutate([{type:'attributes',attributeName:'class',target:outside}])
+      h.mutate([{type:'attributes',attributeName:'aria-busy',target:outside}])
+      h.mutate([{type:'childList',target:owned,addedNodes:[{}],removedNodes:[]}])
+      h.scroll()
+      h.frame()
+    }
+    assert.equal(h.counters.queries,before,'no expensive resolution after irrelevant or guide-owned mutations')
+    h.mutate([{type:'attributes',attributeName:'aria-pressed',target:h.target}])
+    h.frame()
+    assert.ok(h.counters.queries>before,'live target changes must still refresh')
+  }finally{
+    Date.now=realNow
+    bundle.finishVisionSettingsGuide()
     dispose()
   }
 })

@@ -416,14 +416,17 @@ test('settings save failure copy says unwritten drafts were kept', () => {
 
 test('model-selection guide separates session and vision models and targets the vision chain', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("onboardingStep1Title: '1 · 选择聊天模型'"), true)
+  assert.match(source,/onboardingStep1Title: ["']让你的 AI 更好地看图["']/)
+  assert.match(source,/原生视觉模型获得 OCR、定位、裁剪/)
   assert.equal(source.includes("quickStartTitle: '聊天和看图分别设置'"), true)
   assert.equal(source.includes("quickStartTitle: 'Chat and image understanding are separate'"), true)
-  assert.equal(source.includes("onboardingStep2Body: '打开「设置 → Vision Router」"), true)
+  assert.match(source,/onboardingStep2Body: ["']按需识图.*深度识图/)
+  assert.match(source,/guidePromptNavBody: .*Vision Router/)
   assert.equal(source.includes("GUIDE_STATE = Object.freeze"), true)
   assert.equal(source.includes("CHAT_MODEL: 'chat-model'"), true)
   assert.equal(source.includes("VISION_MODEL: 'vision-model'"), true)
-  assert.equal(source.includes('startVisionSettingsGuide(t)'), true)
+  assert.match(source,/startVisionSettingsGuide\(t,service,undefined,true\)/)
+  assert.match(source,/page===1 \|\| page===4/)
   assert.equal(source.includes("id: 'vr-vision-backend-chain'"), true)
   assert.equal(source.includes("'data-vr-guide-target': 'vision-backend'"), true)
   assert.equal(source.includes("target.scrollIntoView({ behavior: 'smooth', block: 'center' })"), true)
@@ -438,7 +441,8 @@ test('re-viewing the guide is explicit and first-run display waits for a real se
   assert.equal(source.includes("if (!snapshot || snapshot.status !== 'ready') return 'unknown'"), true)
   assert.equal(source.includes('onboardingAutoPresented'), true)
   assert.equal(source.includes('}, 650)'), false)
-  assert.equal(source.includes('dismissOnboarding(false)\n        startVisionSettingsGuide(t)'), true)
+  assert.match(source,/await persistence\?\.commitOnboardingMode\(initialMode,desired\)/)
+  assert.match(source,/if \(!confirmed\).*return/)
 })
 
 test('walkthrough completion and Settings-close semantics are explicit state transitions', () => {
@@ -450,6 +454,9 @@ test('walkthrough completion and Settings-close semantics are explicit state tra
   assert.equal(bundle.guideTransition(S.SETTINGS, { type: E.TARGET_READY }), S.VISION_MODEL)
   assert.equal(bundle.guideTransition(S.SETTINGS, { type: E.SETTINGS_CLOSED }), S.IDLE)
   assert.equal(bundle.guideTransition(S.VISION_MODEL, { type: E.COMPLETE }), S.IDLE)
+  assert.equal(bundle.guideTransition(S.VISION_MODEL, { type: E.TRY_IMAGE }), S.TRY_IMAGE)
+  assert.equal(bundle.guideTransition(S.TRY_IMAGE, { type: E.SETTINGS_CLOSED }), S.TRY_IMAGE)
+  assert.equal(bundle.guideTransition(S.TRY_IMAGE, { type: E.COMPLETE }), S.IDLE)
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes('guideSettingsPanelSeen'), true)
   assert.equal(source.includes('scheduleGuidePanelCloseCheck'), true)
@@ -463,6 +470,7 @@ test('only onboarding disposition is durable; legacy guide progress is cleaned a
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("const ONBOARDING_SETTINGS_KEY = 'onboardingSeen'"), true)
   assert.equal(source.includes('settingsPersistence.set(ONBOARDING_SETTINGS_KEY, true)'), true)
+  assert.equal(source.includes("secondary.addEventListener('click', () => { if(!savingMode) dismissOnboarding(true) })"), true)
   assert.equal(source.includes("ONBOARDING_STORAGE_KEY = 'dsh-vision-router:onboarding:model-guide-v2'"), true)
   assert.equal(source.includes("LEGACY_VISION_GUIDE_SETTINGS_KEY = 'visionGuideStep'"), true)
   assert.equal(source.includes('settingsPersistence.unset(LEGACY_VISION_GUIDE_SETTINGS_KEY)'), true)
@@ -479,15 +487,18 @@ test('the walkthrough is an explicit state machine with visual fallbacks for all
   const S = bundle.GUIDE_STATE
   const E = bundle.GUIDE_EVENT
   assert.equal(bundle.guideTransition(S.IDLE, { type: E.START }), S.CHAT_MODEL)
+  assert.equal(bundle.guideTransition(S.IDLE, { type: E.TRY_IMAGE }), S.TRY_IMAGE)
+  assert.equal(bundle.guideTransition(S.OVERVIEW, { type: E.TRY_IMAGE }), S.TRY_IMAGE)
   assert.equal(bundle.guideTransition(S.CHAT_MODEL, { type: E.NEXT }), S.SETTINGS)
   assert.equal(bundle.guideTransition(S.SETTINGS, { type: E.TARGET_READY }), S.VISION_MODEL)
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("guideStep1Title: '第 1 步 · 选择聊天模型'"), true)
-  assert.equal(source.includes("guidePromptTitle: '第 2 步 · 选择识图模型'"), true)
-  assert.equal(source.includes("guideChainTitle: '第 3 步 · 设置备用模型'"), true)
-  assert.equal(source.includes('vr-guide-spot-hole'), true)
+  assert.equal(source.includes("guidePromptTitle: '配置识图模型'"), true)
+  assert.match(source,/guideChainTitle: ["']准备开始识图["']/)
+  assert.equal(source.includes('vr-guide-spot-hole'), false)
   assert.equal(source.includes('vr-guide-spot-ring'), true)
-  assert.equal(source.includes('vr-guide-arrow'), true)
+  assert.equal(source.includes('vr-guide-arrow'), false)
+  assert.equal(source.includes('vr-guide-target-pulse'), false)
   assert.equal(source.includes('[data-slot="conversation.input.model"] button[aria-haspopup="menu"]'), true)
   assert.equal(source.includes('[data-slot="sidebar.settings"]'), true)
   assert.equal(source.includes('button[aria-haspopup="dialog"]'), true)
@@ -503,8 +514,9 @@ test('the walkthrough is an explicit state machine with visual fallbacks for all
   assert.equal(source.includes('guideHostUi.openVisionRouter()'), true)
   assert.equal(source.includes("phase === 'menu'"), true)
   assert.equal(source.includes('guidePromptGearBody'), false)
-  assert.equal(source.includes('Judge coverage on the CLAMPED box'), true)
-  assert.equal(source.includes('const halo = 10'), true)
+  assert.match(source,/const overlap=Math\.max/)
+  assert.match(source,/if\(!overlap\)break/)
+  assert.equal(source.includes('const halo = 10'), false)
 })
 
 test('manual update help uses a dedicated vertical command card and never falls back to bare update', () => {
@@ -550,7 +562,7 @@ test('the settings card skips offscreen paint and reuses bounded model-option ca
   // The card is memoized with a stable props object so app re-renders of the
   // settings panel skip it.
   assert.equal(source.includes('React.memo(VisionRouterCard)'), true)
-  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset }'), true)
+  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }'), true)
   assert.equal(source.includes("const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })"), true)
   assert.equal(source.includes('const legacyEntryInject = Object.freeze({ t })'), false)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
@@ -875,6 +887,29 @@ test('hidden settings persistence sends an identical mutation at most once (issu
   assert.equal(writes, 1)
 })
 
+test('onboarding mode commits to the actual settings user layer, not hidden progress', async () => {
+  const bundle = loadClientBundle()
+  const snapshot = { status:'ready', writable:true, value:{structuredVisionBootstrap:false},user:{} }
+  const writes=[]
+  const persistence=bundle.installSettingsPersistence({getSnapshot:()=>snapshot,async set(key,value){writes.push([key,value]);snapshot.user[key]=value;snapshot.value[key]=value}})
+  assert.equal(await persistence.commitOnboardingMode(false,true),true)
+  assert.deepEqual(writes,[['structuredVisionBootstrap',true]])
+  assert.equal(snapshot.value.structuredVisionBootstrap,true)
+  assert.equal(await persistence.commitOnboardingMode(false,true),true)
+  assert.equal(writes.length,1)
+  snapshot.writable=false
+  assert.equal(await persistence.commitOnboardingMode(true,false),false)
+  assert.equal(writes.length,1)
+})
+test('onboarding cannot claim a rejected settings write succeeded', async () => {
+  const bundle=loadClientBundle()
+  const snapshot={status:'ready',writable:true,value:{structuredVisionBootstrap:false},user:{}}
+  const persistence=bundle.installSettingsPersistence({getSnapshot:()=>snapshot,async set(){}})
+  assert.equal(await persistence.commitOnboardingMode(false,true),false)
+  assert.equal(snapshot.value.structuredVisionBootstrap,false)
+  assert.equal(await persistence.commitOnboardingMode(true,true),false,'a stale initial value must not overwrite a different current setting')
+})
+
 test('hidden settings persistence skips mutations already present in the user layer', async () => {
   const bundle = loadClientBundle()
   const snapshot = {
@@ -983,7 +1018,7 @@ test('Vision Router owns exactly one primary Settings section', () => {
   assert.equal(source.includes("ctx.slots.inject('settings.section'"), true)
   assert.equal(source.includes("name: 'settings.section'"), true)
   assert.equal(source.includes("id: 'vision-router'"), true)
-  assert.equal(source.includes('order: 12'), true)
+  assert.equal(source.includes("order: settingsModule ? settingsModule.settingsSectionOrder(ctx.slots, 'vision-router') : 12"), true)
   assert.equal(source.includes("label: () => t('settingsNav')"), true)
   assert.equal(source.includes("ctx.slots.inject('settings.plugin.item'"), false)
   assert.equal(source.includes('VisionRouterSettingsSection'), true)
@@ -996,25 +1031,26 @@ test('Vision Router owns exactly one primary Settings section', () => {
 
 test('beginner guide teaches only the first-class Vision Router settings path', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("onboardingStep2Body: '打开「设置 → Vision Router」"), true)
+  assert.match(source,/onboardingStep2Body: ["']按需识图.*深度识图/)
+  assert.match(source,/guidePromptNavBody: .*Vision Router/)
   assert.equal(source.includes('设置 → 插件 → Vision Router'), false)
   assert.equal(source.includes('Settings → Plugins → Vision Router'), false)
   assert.equal(source.includes('function guideVisionRouterNav()'), true)
   assert.equal(source.includes('function guideAccountSettingsLauncher()'), true)
   assert.equal(source.includes('function guideSettingsMenuItem()'), true)
-  assert.equal(source.includes("guidePromptMenuBody: '在弹出的账号菜单中点击被高亮的「设置」"), true)
+  assert.equal(source.includes("guidePromptMenuBody: '打开账号菜单中的设置。'"), true)
   assert.equal(source.includes('「设置」齿轮'), false)
   assert.equal(source.includes('guideHostUi.openVisionRouter()'), true)
   assert.equal(source.includes('guidePluginsNav'), false)
   assert.equal(source.includes('openPlugins()'), false)
 })
 
-test('remote settings UI is opt-in, first-class-only, and keeps permission local', () => {
+test('remote settings UI delegates authorization to DSH', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("const REMOTE_SETTINGS_CHANNEL = '/vision-router-settings'"), true)
   assert.equal(source.includes("const useRemoteSettings = shouldUseRemoteSettings(getConnection)"), true)
   assert.equal(source.includes('function shouldUseRemoteSettings(getConnection, locationLike)'), true)
-  assert.equal(source.includes("toggleField('allowRemoteSettings')"), true)
+  assert.equal(source.includes("toggleField('allowRemoteSettings')"), false)
   assert.equal(source.includes("!remoteMode ? h('div', { className: 'vr-group' }"), true)
   assert.equal(source.includes("scope: primaryScope, surface: 'section'"), true)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
@@ -1539,7 +1575,7 @@ test('native activation cancellation prevents a late chunk from mounting an unlo
     if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
     throw new Error('no legacy module: ' + name)
   }
-  require.async = () => new Promise(resolve => { finish = resolve })
+  require.async = (name) => name === './client.settings.js' ? Promise.resolve({}) : new Promise(resolve => { finish = resolve })
   const plugin = spec.factory(require)
   const pending = plugin.apply({ effect(factory) { cleanup = factory() } })
   cleanup()
@@ -1599,4 +1635,45 @@ test('Settings maintenance failure rendering binds its diagnostic formatter from
   assert.match(card, /const \{\s*diagnosticError,\s*runTestConnection,[\s\S]*?\}\s*=\s*createClientMaintenanceActions\(/)
   assert.match(card, /diagnosticError\(result && result\.error,/)
   assert.match(card, /diagnosticError\(selfUpdateState\.result && selfUpdateState\.result\.error,/)
+})
+
+test('guide menu identifies the accessible Settings label without shortcut or decorative text', () => {
+  const source=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
+  const begin=source.indexOf('    function guideSettingsMenuItem()')
+  const end=source.indexOf('    function guideVisionRouterNav()',begin)
+  assert.ok(begin>=0&&end>begin)
+  const makeRow=(label,shortcut,aria)=>({textContent:label+shortcut,getAttribute:key=>key==='aria-label'?aria:null,cloneNode(){const copy={textContent:label+shortcut,querySelectorAll:()=>[{remove(){copy.textContent=label}}]};return copy}})
+  const unrelated=makeRow('Settings backup','⌘,')
+  const settings=makeRow('Settings','⌘,')
+  const menu={querySelectorAll:()=>[unrelated,settings]}
+  const document={querySelectorAll:()=>[menu]}
+  const find=vm.runInNewContext(source.slice(begin,end)+';guideSettingsMenuItem',{document,guideAccountSettingsLauncher:()=>({getAttribute:()=> 'true'}),guideElementUsable:Boolean})
+  assert.equal(find(),settings)
+  menu.querySelectorAll=()=>[unrelated]
+  assert.equal(find(),undefined)
+  const zh=makeRow('设置','Ctrl+,')
+  menu.querySelectorAll=()=>[zh]
+  assert.equal(find(),zh)
+})
+
+
+test('guide copy reflects the actual action and verified session toggle state',()=>{
+  const source=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
+  const start=source.indexOf('    function guidePromptText('),end=source.indexOf('    function buildGuidePrompt(',start)
+  const copy=vm.runInNewContext(source.slice(start,end)+';guidePromptText',{})
+  const target=(attrs={},disabled=false)=>({disabled,getAttribute:key=>attrs[key]??null})
+  const tr=key=>key
+  assert.equal(copy(tr,'step2','launcher',target({'aria-haspopup':'menu'})).action,'guideOpenMenu')
+  assert.equal(copy(tr,'step2','launcher',target({'aria-haspopup':'dialog'})).action,'guideOpenSettings')
+  assert.equal(copy(tr,'step2','menu').title,'guideSettingsTitle')
+  assert.equal(copy(tr,'step2','nav').action,'guideOpenRouter')
+  for(const [attrs,disabled,want] of [
+    [{'aria-pressed':'true','aria-disabled':'false','aria-busy':'false'},false,'on'],
+    [{'aria-pressed':'false','aria-disabled':'false','aria-busy':'false'},false,'off'],
+    [{'aria-pressed':'true','aria-disabled':'true','aria-busy':'false'},false,'unavailable'],
+    [{'aria-pressed':'true','aria-disabled':'false','aria-busy':'true'},false,'waiting'],
+    [{'aria-pressed':'true','aria-disabled':'false','aria-busy':'false'},true,'unavailable'],
+    [{'aria-pressed':'true'},false,'unavailable']
+  ])assert.equal(copy(tr,'step3','try-image',target(attrs,disabled)).state,want)
+  assert.equal(copy(tr,'step3','try-image').state,'unavailable')
 })
