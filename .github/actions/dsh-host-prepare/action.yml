@@ -22,7 +22,8 @@ runs:
         case "$PREPARE_KIND" in dvr|host) ;; *) exit 1 ;; esac
     - name: Retrieve same-run runtime artifact
       id: runtime-artifact
-      if: inputs.kind == 'dvr' && inputs.reuse-dvr == 'true'
+      if: inputs.kind == 'dvr' && inputs.reuse-dvr == 'true' && runner.os == 'Linux'
+      # Initially reuse only Linux output on Linux; Windows/macOS keep local builds.
       # A failed-jobs-only rerun may not recreate the original producer. In
       # that case build locally; never skip verification or Host tests.
       continue-on-error: true
