@@ -127,7 +127,7 @@ const OCR_TEST_ONLY = new Set(['tests/optional-local-ocr.test.js', 'tests/native
 const PREVIEW_EXEMPT = new Set(['src/lib/native-ocr-download.js', ...OCR_TEST_ONLY])
 const matchesPriorOcr = path => PRIOR_OCR_AUDIT_PATHS.some(pattern => {
   // Existing filters contain only literal characters and single-star globs.
-  const regex = pattern.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\const matches = (path, patterns)')).join('[^/]*')
+  const regex = [...pattern].map(char => char === '*' ? '[^/]*' : /[A-Za-z0-9_/-]/.test(char) ? char : '\\' + char).join('')
   return new RegExp('^' + regex + ' => patterns.some((pattern) => (
   typeof pattern === 'string' ? path === pattern || path.startsWith(`${pattern}/`) : pattern.test(path)
 ))
