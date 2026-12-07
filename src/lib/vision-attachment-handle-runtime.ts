@@ -107,23 +107,29 @@ function sessionMessages(session: SessionLike | undefined): unknown[] {
   }
 }
 
-function collectImageRefsFromBlocks(blocks: unknown, visit: (ref: CompatibleImageAttachmentRef) => void): void {
-  if (!Array.isArray(blocks)) return
+// Returning true stops the depth-first traversal. Only exact-ID recovery can
+// stop after finding its targets; a projected prefix must still establish
+// uniqueness across the entire authorized surface.
+type AttachmentVisitor = (ref: CompatibleImageAttachmentRef) => boolean | void
+
+function collectImageRefsFromBlocks(blocks: unknown, visit: AttachmentVisitor): boolean {
+  if (!Array.isArray(blocks)) return false
   for (const block of blocks) {
     const value = objectRecord(block)
     if (value === undefined) continue
     if (value.type === 'image') {
       const attachment = objectRecord(value.attachment)
-      if (attachment !== undefined) visit(attachment as LegacyImageAttachmentRef)
+      if (attachment !== undefined && visit(attachment as LegacyImageAttachmentRef) === true) return true
     }
-    if (Array.isArray(value.content)) collectImageRefsFromBlocks(value.content, visit)
+    if (Array.isArray(value.content) && collectImageRefsFromBlocks(value.content, visit)) return true
   }
+  return false
 }
 
-function collectImageRefsFromMessages(messages: unknown, visit: (ref: CompatibleImageAttachmentRef) => void): void {
+function collectImageRefsFromMessages(messages: unknown, visit: AttachmentVisitor): void {
   if (!Array.isArray(messages)) return
   for (const message of messages) {
-    collectImageRefsFromBlocks(objectRecord(message)?.content, visit)
+    if (collectImageRefsFromBlocks(objectRecord(message)?.content, visit)) return
   }
 }
 
@@ -132,9 +138,13 @@ function collectImageRefsFromMessages(messages: unknown, visit: (ref: Compatible
  * Session's content. Reuse this same collector for projected short handles
  * and target-only cold attachment recovery; neither may scan other Sessions.
  */
+export function visitSessionImageAttachmentRefs(session: unknown, visit: AttachmentVisitor): void {
+  collectImageRefsFromMessages(sessionMessages(session as SessionLike | undefined), visit)
+}
+
 export function sessionImageAttachmentRefs(session: unknown): CompatibleImageAttachmentRef[] {
   const refs: CompatibleImageAttachmentRef[] = []
-  collectImageRefsFromMessages(sessionMessages(session as SessionLike | undefined), ref => refs.push(ref))
+  visitSessionImageAttachmentRefs(session, ref => { refs.push(ref) })
   return refs
 }
 

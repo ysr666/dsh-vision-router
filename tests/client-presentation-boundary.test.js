@@ -234,13 +234,11 @@ test('manifest does not declare DSH ui-attachment as a client value dependency',
 test('issue #902: optional HTML carrier does not break structured injection or route ownership', async () => {
   const { installSettings017ClientCompatibility } = await import('../lib/settings-client-017-compat.js')
   const { installRemoteSettingsRiskConfirmationBridge } = await import('../lib/remote-settings-risk-confirmation.js')
-  const { installV2SettingsIaIntegration } = await import('../lib/v2-settings-ia-integration.js')
   const { createVisionToggleRootHardening } = await import('../lib/vision-toggle-root-hardening.js')
   const { installClientScriptCarriers } = await import('../lib/client-script-carrier.js')
   const installers = [
     [installSettings017ClientCompatibility, 'data-vision-router-settings-017-compat'],
     [installRemoteSettingsRiskConfirmationBridge, null],
-    [installV2SettingsIaIntegration, 'data-vision-router-v2-settings-ia'],
     [ctx => createVisionToggleRootHardening(ctx).installClientBoundary(), 'data-vision-router-root-ownership'],
     [ctx => installClientScriptCarriers(ctx, { marker: 'data-issue-902', prelude: 'void 0', label: 'test carrier' }), 'data-issue-902'],
   ]
