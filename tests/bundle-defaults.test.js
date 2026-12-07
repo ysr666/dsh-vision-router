@@ -791,3 +791,87 @@ test('issue #865 separates additional native Desktop clicks from frozen legacy t
   assert.match(source, /assert\.deepEqual\(disabled, before,/)
   assert.match(source, /await waitNative\('false'\)/)
 })
+
+
+test('semantic CI shadow plan includes dependency closure and never authorizes unknown skips', async () => {
+  const { CI_CONTRACTS, classifyContractPlan, classifyCiImpactJsonLines } = await import('../scripts/ci-impact-classifier.mjs')
+  const all = Object.keys(CI_CONTRACTS).sort()
+  for (const contract of Object.values(CI_CONTRACTS)) {
+    assert.ok(contract.gates.length)
+    for (const dependency of contract.requires) assert.ok(Object.hasOwn(CI_CONTRACTS, dependency))
+  }
+  const ocr = classifyContractPlan(['src/lib/native-ocr-download.js', 'tests/optional-local-ocr.test.js'])
+  assert.equal(ocr.mode, 'scoped')
+  for (const required of ['core', 'ocrRuntime', 'transport', 'settings', 'host', 'resources']) assert.ok(ocr.contracts.includes(required))
+  assert.ok(!ocr.contracts.includes('ocrProvenance'))
+  const native = classifyContractPlan(['src/lib/native-ocr-canary.js'])
+  assert.ok(native.contracts.includes('ocrRuntime'))
+  assert.ok(native.contracts.includes('ocrProvenance'))
+  assert.ok(native.contracts.includes('package'))
+  assert.deepEqual(classifyContractPlan(['docs/architecture/doctor.md']).contracts, ['core'])
+  for (const paths of [[], ['docs/fixture.js'], ['src/index.js'], ['.github/workflows/ci.yml'], ['package.json'], ['src/lib/native-ocr-download.js', 'new-module.js'], ['../unsafe'], ['docs//fake.md'], [null]]) {
+    const plan = classifyContractPlan(paths)
+    assert.equal(plan.mode, 'full')
+    assert.deepEqual(plan.contracts, all)
+  }
+  assert.deepEqual(classifyCiImpactJsonLines('null\n').contractPlan.contracts, all)
+  const scoped = ['src/lib/native-ocr-download.js', 'src/lib/session-turn-resolver.js', 'src/lib/settings-ia-client-prelude.js']
+  for (const left of scoped) for (const right of scoped) {
+    const one = classifyContractPlan([left])
+    const two = classifyContractPlan([left, right])
+    assert.ok(one.contracts.every(name => two.contracts.includes(name)), 'adding a changed path cannot remove obligations')
+    assert.deepEqual(two.contracts, classifyContractPlan([right, left]).contracts)
+    for (const name of two.contracts) {
+      assert.ok(CI_CONTRACTS[name].requires.every(dep => two.contracts.includes(dep)))
+    }
+  }
+})
+
+test('preview consolidation retains every old exact contract and the three platform workspace obligations', async () => {
+  const directory = new URL('../.github/workflows/', import.meta.url)
+  const combined = await readFile(new URL('dsh-pinned-preview-contracts.yml', directory), 'utf8')
+  for (const file of ['dsh-023-alpha3-provider-authority.yml', 'dsh-023-alpha3-tool-registry.yml', 'dsh-023-alpha3-subagent-vision.yml', 'dsh-023-alpha3-workspace-artifact.yml']) {
+    const old = await readFile(new URL(file, directory), 'utf8')
+    assert.match(old, /workflow_dispatch:/)
+    assert.doesNotMatch(old, /\n  pull_request:/)
+    for (const command of old.matchAll(/^\s+run: (?:pnpm exec tsx|node) (\.\.\/dvr\/scripts\/[^\n]+)$/gm)) {
+      assert.ok(combined.includes(command[1]), file + ': ' + command[1])
+    }
+  }
+  for (const contract of ['alpha3-child-vision-browser.e2e.ts', 'client-package-specifiers.e2e.ts', 'alpha-browser-cold-toggle-smoke.mjs']) {
+    assert.ok(combined.includes(contract))
+  }
+  assert.match(combined, /preview-linux-contracts:[\s\S]*runs-on: ubuntu-latest/)
+  assert.match(combined, /os: \[macos-latest, windows-latest\]/)
+  assert.match(combined, /841f76d3c51966375ebed9b25512ebce4ac02079/)
+  assert.match(combined, /steps\.native-lock\.outcome == 'success'/)
+  assert.doesNotMatch(combined, /continue-on-error: true/)
+})
+
+test('OCR runtime contracts are independently callable and native export authority stays separate', async () => {
+  const runtime = await readFile(new URL('../.github/workflows/native-ocr-runtime-contracts.yml', import.meta.url), 'utf8')
+  const audit = await readFile(new URL('../.github/workflows/native-ocr-clean-audit.yml', import.meta.url), 'utf8')
+  assert.match(runtime, /workflow_call:/)
+  assert.match(runtime, /workflow_dispatch:/)
+  assert.match(runtime, /runs-on: windows-latest/)
+  assert.match(runtime, /tests\/optional-local-ocr\.test\.js/)
+  assert.match(runtime, /quality\/test-native-ocr-desktop-acceptance\.mjs/)
+  assert.doesNotMatch(runtime, /EXPORT BOTH NPM OCR PACKAGES|npm publish|contents: write|id-token: write/)
+  assert.match(audit, /windows-uninstall-probe:[\s\S]*uses: \.\/\.github\/workflows\/native-ocr-runtime-contracts\.yml/)
+  assert.match(audit, /EXPORT BOTH NPM OCR PACKAGES/)
+  assert.match(audit, /conversion:[\s\S]*needs: \[export-authorization, windows-uninstall-probe\]/)
+  assert.match(audit, /crt-reconstruction:[\s\S]*needs: \[export-authorization, windows-uninstall-probe\]/)
+})
+
+test('Host preparation is a shared read-only action with the original build and verification commands', async () => {
+  const action = await readFile(new URL('../.github/actions/dsh-host-prepare/action.yml', import.meta.url), 'utf8')
+  assert.match(action, /pnpm install --frozen-lockfile --ignore-scripts\s+pnpm build\s+pnpm build:check/)
+  assert.match(action, /LEFTHOOK: '0'\s+run: pnpm install --frozen-lockfile/)
+  assert.doesNotMatch(action, /actions\/cache|contents: write|npm publish/)
+  for (const name of ['dsh-021-rc5-validation.yml', 'dsh-022-rc1-host-gate.yml', 'dsh-current-host-gate.yml', 'dsh-alpha-source-contract.yml', 'dsh-pinned-preview-contracts.yml']) {
+    const workflow = await readFile(new URL('../.github/workflows/' + name, import.meta.url), 'utf8')
+    assert.match(workflow, /uses: \.\/dvr\/\.github\/actions\/dsh-host-prepare/)
+    assert.match(workflow, /kind: dvr/)
+    assert.match(workflow, /kind: host/)
+  }
+})
