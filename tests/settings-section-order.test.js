@@ -1,148 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { readFileSync } from 'node:fs'
+import fc from 'fast-check'
 
-import { LIVE_MODEL_CLIENT_PRELUDE } from '../lib/live-model-client-prelude.js'
-
-function runPreludeRegistration(existingEntries = [], registration = {
-  name: 'settings.section',
-  id: 'vision-router',
-  order: 12,
-}) {
-  let loadedSpec
-  let registeredOptions
-  let registeredDictionaries
-
-  // Model the exact rc.8 loader lifecycle that exposed the production bug:
-  // parser boot installs queue-mode load(), our prelude wraps it, then the
-  // shell's create() transition replaces load() with a fresh live sink before
-  // lazy community bundles such as dsh-vision-router are fetched.
-  const pendingQueue = []
-  const loader = {
-    mode: 'queue',
-    pendingQueue,
-    load(spec) {
-      pendingQueue.push(spec)
-    },
-    create() {
-      assert.equal(this.mode, 'queue')
-      const pending = this.pendingQueue.splice(0)
-      this.mode = 'live'
-      this.load = (spec) => {
-        loadedSpec = spec
-      }
-      for (const spec of pending) this.load(spec)
-      return { mode: 'live' }
-    },
-  }
-  const window = { __ModuleLoader__: loader }
-  vm.runInNewContext(LIVE_MODEL_CLIENT_PRELUDE, { window })
-  loader.create()
-
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
-        apply(ctx) {
-          ctx.locale.register('vision-router', {
-            zh: {
-              chainHint: 'old zh chain hint',
-              hintVisionDepthMaxCalls: 'old zh',
-              hintVisionDepth: 'old zh depth',
-              visionDepthStandard: 'old zh standard',
-              visionDepthDeep: 'old zh deep',
-            },
-            en: {
-              chainHint: 'old en chain hint',
-              hintVisionDepthMaxCalls: 'old en',
-              hintVisionDepth: 'old en depth',
-              visionDepthStandard: 'old en standard',
-              visionDepthDeep: 'old en deep',
-            },
-          })
-          return ctx.slots.register(registration, () => {})
-        },
-      }
-    },
-  })
-
-  assert.ok(loadedSpec, 'lazy Vision Router bundle must reach the live registration sink')
-  const exported = loadedSpec.factory(() => undefined)
-  const ctx = {
-    remote: {},
-    locale: {
-      register(_namespace, dictionaries) {
-        registeredDictionaries = dictionaries
-      },
-    },
-    slots: {
-      entries(name) {
-        assert.equal(name, 'settings.section')
-        return existingEntries
-      },
-      register(options) {
-        registeredOptions = options
-        return () => {}
-      },
-    },
-    effect() {},
-    get() { return undefined },
-  }
-  exported.apply(ctx)
-  return { registeredOptions, registeredDictionaries, loader }
+const SETTINGS_CHUNK=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+function nativeSettings(){
+  let captured
+  vm.runInNewContext(SETTINGS_CHUNK,{window:{__ModuleLoader__:{load(spec){captured=spec}}}})
+  return captured.factory()
 }
 
-test('Vision Router settings section survives rc8 loader.create and moves after DSH built-ins', () => {
-  const { registeredOptions, loader } = runPreludeRegistration([
-    { options: { id: 'general', order: 0 } },
-    { options: { id: 'models', order: 10 } },
-    { options: { id: 'plugins', order: 15 } },
-    { options: { id: 'agent-presets', order: 20 } },
-  ])
-
-  assert.equal(loader.mode, 'live')
-  assert.equal(registeredOptions.id, 'vision-router')
-  assert.ok(registeredOptions.order >= 1_000_000)
-  assert.notEqual(registeredOptions.order, 12)
+test('native settings section follows built-ins and skips occupied third-party orders',()=>{
+  const {settingsSectionOrder}=nativeSettings(),id='vision-router'
+  const base=settingsSectionOrder(undefined,id)
+  assert.ok(base>=1_000_000)
+  fc.assert(fc.property(fc.integer({min:0,max:30}),fc.array(fc.integer({min:0,max:100}),{maxLength:15}),(occupied,builtins)=>{
+    const entries=[...builtins.map((order,i)=>({options:{id:'builtin'+i,order}})),
+      ...Array.from({length:occupied},(_,i)=>({options:{id:'other'+i,order:base+i}})),
+      {options:{id,order:base+occupied}}]
+    const before=JSON.stringify(entries)
+    assert.equal(settingsSectionOrder({entries(name){assert.equal(name,'settings.section');return entries}},id),base+occupied)
+    assert.equal(JSON.stringify(entries),before,'ordering must not rewrite other plugins')
+  }),{numRuns:100,seed:9541})
 })
 
-test('Vision Router settings section walks forward when another plugin already owns its preferred order', () => {
-  const first = runPreludeRegistration().registeredOptions.order
-  const second = runPreludeRegistration([
-    { options: { id: 'other-plugin', order: first } },
-  ]).registeredOptions.order
-
-  assert.equal(second, first + 1)
-})
-
-test('settings order wrapper does not rewrite other plugin section registrations', () => {
-  const { registeredOptions } = runPreludeRegistration([], {
-    name: 'settings.section',
-    id: 'another-plugin',
-    order: 12,
-  })
-
-  assert.equal(registeredOptions.order, 12)
-})
-
-test('client copy tells users to configure models in DSH before choosing a vision chain', () => {
-  const { registeredDictionaries } = runPreludeRegistration()
-
-  assert.match(registeredDictionaries.zh.chainHint, /设置 → 模型/)
-  assert.match(registeredDictionaries.zh.chainHint, /先.*配置可用模型/)
-  assert.match(registeredDictionaries.en.chainHint, /Settings → Models/)
-  assert.match(registeredDictionaries.en.chainHint, /Configure the model first/i)
-})
-
-test('live-model prelude leaves depth settings copy to the client bundle', () => {
-  const { registeredDictionaries } = runPreludeRegistration()
-
-  assert.equal(registeredDictionaries.zh.hintVisionDepthMaxCalls, 'old zh')
-  assert.equal(registeredDictionaries.zh.hintVisionDepth, 'old zh depth')
-  assert.equal(registeredDictionaries.zh.visionDepthStandard, 'old zh standard')
-  assert.equal(registeredDictionaries.zh.visionDepthDeep, 'old zh deep')
-  assert.equal(registeredDictionaries.en.hintVisionDepthMaxCalls, 'old en')
-  assert.equal(registeredDictionaries.en.hintVisionDepth, 'old en depth')
-  assert.equal(registeredDictionaries.en.visionDepthStandard, 'old en standard')
-  assert.equal(registeredDictionaries.en.visionDepthDeep, 'old en deep')
+test('native locale separates chat and vision models and preserves unrelated depth copy',()=>{
+  const {patchSettingsCopy}=nativeSettings()
+  const input={zh:{hintVisionDepthMaxCalls:'old zh',hintVisionDepth:'old depth',visionDepthStandard:'standard',visionDepthDeep:'deep'},en:{hintVisionDepthMaxCalls:'old en',hintVisionDepth:'old depth',visionDepthStandard:'standard',visionDepthDeep:'deep'}}
+  const result=patchSettingsCopy('vision-router',input)
+  assert.match(result.zh.quickStartBody,/聊天模型.*聊天页.*读取图片/)
+  assert.match(result.en.quickStartBody,/chat model.*composer.*read images/)
+  for(const locale of ['zh','en'])for(const key of Object.keys(input[locale]))assert.equal(result[locale][key],input[locale][key])
+  assert.equal(patchSettingsCopy('other-plugin',input),input)
 })

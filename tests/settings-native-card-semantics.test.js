@@ -668,3 +668,35 @@ test('issue 307: rejected Host save retains draft and reports actual failure', a
   assert.ok(failure)
   assert.match(failure[1].error, /Host 未接受或未持久化/)
 })
+
+test('property: native manual entry never stages the sentinel or writes Host settings before Save',()=>{
+  fc.assert(fc.property(fc.integer({min:1,max:10000}),fc.boolean(),(number,duplicate)=>{
+    const provider='demo',model='vendor/new-'+number,sentinel='__vision_router_manual_model__'
+    const state=stateValues({cardsOpen:{picker:true}})
+    state[6]={status:'ready',groups:[{id:provider,name:'Demo',models:[{id:sentinel}]}],failures:[]}
+    const value=baseSettings({providers:duplicate?[{provider,model,fallbacks:[]}]:[]})
+    const first=reactStub(state),a=createHarness(first,{value})
+    const tree=a.registeredComponent({scope:a.scope})
+    const pick=findOne(tree,n=>n.props?.['data-vr-picker-model']===sentinel)
+    pick.props.onClick()
+    const draft=first.updates.find(([index])=>index===16)?.[1]
+    assert.equal(draft.provider,provider)
+    assert.equal(draft.model,'')
+    assert.equal(first.updates.some(([index])=>index===2),false)
+    assert.equal(a.commits.length,0)
+    state[16]={provider,model}
+    const second=reactStub(state),b=createHarness(second,{value})
+    const form=findOne(b.registeredComponent({scope:b.scope}),n=>n.props?.['data-vr-manual-model-form']==='1')
+    const confirm=findOne(form,n=>n.type==='button')
+    assert.equal(confirm.props.disabled,duplicate)
+    if(!duplicate){
+      confirm.props.onClick()
+      const staged=second.updates.find(([index,value])=>index===2&&Array.isArray(value))?.[1]
+      assert.ok(staged)
+      assert.equal(staged[0].model,model)
+      assert.equal(staged[0].provider,provider)
+    }
+    assert.equal(b.commits.length,0)
+    assert.equal(state[6].groups[0].models[0].id,sentinel)
+  }),{numRuns:80,seed:9543})
+})

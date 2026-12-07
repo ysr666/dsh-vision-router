@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { injectClientPresentationBoundary } from '../lib/client-presentation-boundary.js'
 import { redactDiagnosticText } from '../lib/diagnostic-redaction.js'
 import { htmlHasScriptMarker } from '../lib/html-script-marker.js'
-import { injectLiveModelClientPrelude } from '../lib/live-model-client-prelude.js'
 import { injectLocalPermissionClientPrelude } from '../lib/local-remote-settings-permission.js'
 import { injectRemoteSettingsRiskConfirmationPrelude } from '../lib/remote-settings-risk-confirmation.js'
 import { injectSettingsClientLoaderLifecyclePrelude } from '../lib/settings-client-loader-lifecycle.js'
@@ -30,7 +29,6 @@ const MANUAL_MEASUREMENT_AUTHORITY = grantManualMeasurementFromUserAction('local
 const SCRIPT_INJECTORS = Object.freeze([
   ['presentation boundary', 'data-vision-router-presentation-boundary', injectClientPresentationBoundary],
   ['remote settings risk', 'data-vision-router-remote-settings-risk-confirmation', injectRemoteSettingsRiskConfirmationPrelude],
-  ['live models', 'data-vision-router-live-models', injectLiveModelClientPrelude],
   ['settings loader lifecycle', 'data-vision-router-settings-rc8-lifecycle', injectSettingsClientLoaderLifecyclePrelude],
   ['local settings permission', 'data-vision-router-local-settings-permission', injectLocalPermissionClientPrelude],
   ['capability benchmark', 'data-vision-router-capability-benchmark', injectCapabilityBenchmarkClient],

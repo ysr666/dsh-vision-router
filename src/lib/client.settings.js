@@ -407,6 +407,12 @@ function createLiveCatalogOwner(ctx) {
     dispose:function(){live.dispose();stops.splice(0).forEach(function(stop){try{if(typeof stop==='function')stop();}catch(_){}});}
   };
 }
+  function installLiveCatalogOwner(ctx) {
+    var owner = createLiveCatalogOwner(ctx);
+    try { ctx.effect(function(){return function(){owner.dispose();};}, 'vision-router: live catalog owner'); }
+    catch(error) { owner.dispose(); throw error; }
+    return owner;
+  }
   function stableIdHash(value) {
     var text = String(value || '');
     var hash = 2166136261;
@@ -2021,6 +2027,6 @@ function onboardingKeyboard(getDialog,getTitle,escape){
       if(!dialog.contains(active)||(event.shiftKey&&(active===first||active===title))||(!event.shiftKey&&active===last)){event.preventDefault();(event.shiftKey?last:first).focus();}
     },restore:function(){if(previous&&previous.isConnected&&typeof previous.focus==='function'){try{previous.focus({preventScroll:true});}catch(_){}}}};
   }
-  return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }
+  return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, installLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }
   },
 })

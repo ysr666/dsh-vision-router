@@ -5,7 +5,6 @@ import vm from 'node:vm'
 
 import { CLIENT_HOST_COMPAT_PRELUDE } from '../lib/client-host-compat-prelude.js'
 import { CLIENT_PRESENTATION_PRELUDE } from '../lib/client-presentation-boundary.js'
-import { LIVE_MODEL_CLIENT_PRELUDE } from '../lib/live-model-client-prelude.js'
 import { SETTINGS_NUMBER_META } from '../lib/settings-number-contract.js'
 import { VISION_MODEL_VISIBILITY_PRELUDE } from '../lib/vision-model-visibility-boundary-main.js'
 import { VISION_TURN_BUDGET_CLIENT_PRELUDE } from '../lib/vision-turn-budget-client-prelude.js'
@@ -155,7 +154,6 @@ function alphaHarness({ legacy = true } = {}) {
   for (const prelude of legacy ? [
     CLIENT_HOST_COMPAT_PRELUDE,
     CLIENT_PRESENTATION_PRELUDE,
-    LIVE_MODEL_CLIENT_PRELUDE,
     VISION_MODEL_VISIBILITY_PRELUDE,
     VISION_TURN_BUDGET_CLIENT_PRELUDE,
   ] : []) {

@@ -4784,8 +4784,7 @@ openLogFolder,
       ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
       ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
       const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
-      const catalogOwner = settingsModule?.createLiveCatalogOwner(ctx)
-      if (catalogOwner) ctx.effect(() => () => catalogOwner.dispose(), 'vision-router: live catalog owner')
+      const catalogOwner = settingsModule?.installLiveCatalogOwner(ctx)
       const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }
       const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
       const VisionRouterSettingsIcon = ({ size }) =>

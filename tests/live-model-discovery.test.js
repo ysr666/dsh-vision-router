@@ -6,7 +6,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import vm from 'node:vm'
 
 import {
   configuredProviderTransports,
@@ -18,10 +17,6 @@ import {
   providerTransportFor,
   routeFingerprint,
 } from '../lib/live-model-discovery.js'
-import {
-  injectLiveModelClientPrelude,
-  LIVE_MODEL_CLIENT_PRELUDE,
-} from '../lib/live-model-client-prelude.js'
 
 async function waitForProvider(manager, provider, timeoutMs = 1500) {
   const deadline = Date.now() + timeoutMs
@@ -455,103 +450,7 @@ test('cache from a different route fingerprint is hidden and never authorizes th
   }
 })
 
-test('client prelude wraps only Vision Router and appends live-only models without inventing image metadata', async () => {
-  let captured
-  const loader = {
-    load(spec) {
-      captured = spec
-    },
-  }
-  const liveSnapshot = {
-    ok: true,
-    version: 1,
-    refreshing: false,
-    providers: [{
-      provider: 'zai',
-      discoveredAt: Date.now(),
-      stale: false,
-      models: [
-        { id: 'glm-base', name: 'duplicate base' },
-        { id: 'glm-4v-flash', name: 'GLM-4V-Flash' },
-      ],
-    }],
-  }
-  const sandbox = {
-    window: {},
-    fetch: async () => new Response(JSON.stringify(liveSnapshot), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    }),
-    Response,
-    AbortController,
-    setTimeout,
-    clearTimeout,
-    console,
-  }
-  vm.runInNewContext(LIVE_MODEL_CLIENT_PRELUDE, sandbox)
-  assert.equal(sandbox.window.__ModuleLoader__, undefined)
-  sandbox.window.__ModuleLoader__ = loader
-  assert.equal(typeof sandbox.window.__ModuleLoader__.load, 'function')
 
-  sandbox.window.__ModuleLoader__.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
-        async apply(ctx) {
-          await new Promise((resolve) => setTimeout(resolve, 0))
-          return ctx.get('connection').api.llm.models({})
-        },
-      }
-    },
-  })
-  const exported = captured.factory(() => {})
-  const baseCatalog = {
-    result: {
-      ok: true,
-      value: {
-        groups: [{
-          id: 'zai',
-          name: 'Z.AI',
-          models: [{ id: 'glm-base', name: 'GLM Base' }],
-        }],
-        failures: [],
-      },
-    },
-  }
-  const ctx = {
-    remote: { $on() { return () => {} } },
-    get(name) {
-      if (name !== 'connection') return undefined
-      return {
-        api: {
-          llm: {
-            async models() { return baseCatalog },
-          },
-        },
-      }
-    },
-    effect(factory) {
-      this.dispose = factory()
-    },
-  }
-  const merged = await exported.apply(ctx)
-  const models = merged.result.value.groups[0].models
-  assert.deepEqual(models.map((model) => model.id), ['glm-base', 'glm-4v-flash'])
-  const liveOnly = models[1]
-  assert.equal(liveOnly.visionRouterLiveDiscovered, true)
-  assert.equal(Object.prototype.hasOwnProperty.call(liveOnly, 'inputModalities'), false)
-  if (typeof ctx.dispose === 'function') ctx.dispose()
-})
-
-test('index prelude injection is idempotent and runs after head boot scripts but before body shell', () => {
-  const html = '<html><head><script src="/shell.js"></script></head><body></body></html>'
-  const once = injectLiveModelClientPrelude(html)
-  const twice = injectLiveModelClientPrelude(once)
-  assert.equal(once, twice)
-  assert.match(once, /data-vision-router-live-models/)
-  assert.ok(once.indexOf('data-vision-router-live-models') > once.indexOf('/shell.js'))
-  assert.ok(once.indexOf('data-vision-router-live-models') < once.indexOf('</head>'))
-})
 
 test('authoritative provider config prunes removed cached providers and rewrites the cache', async () => {
   const cacheFile = '/virtual/live-models.json'
@@ -920,59 +819,7 @@ test('live model discovery tears down admitted resources when webServer injectio
   await cleanup()
 })
 
-test('client live-model context cache does not retain a wrapper rejected by lifecycle ownership', () => {
-  let captured
-  const loader = { load(spec) { captured = spec } }
-  const sandbox = {
-    window: { __ModuleLoader__: loader },
-    fetch: async () => new Response('{}', { status: 500 }),
-    Response,
-    AbortController,
-    setTimeout,
-    clearTimeout,
-    console,
-  }
-  vm.runInNewContext(LIVE_MODEL_CLIENT_PRELUDE, sandbox)
-  sandbox.window.__ModuleLoader__.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return { apply(ctx) { return ctx } }
-    },
-  })
-  const exported = captured.factory(() => {})
-  const ctx = {
-    get() { return undefined },
-    effect() { throw new Error('inactive fiber') },
-  }
-  const first = exported.apply(ctx)
-  ctx.effect = (factory) => { ctx.dispose = factory() }
-  const second = exported.apply(ctx)
 
-  assert.notEqual(second, first, 'the second generation must receive a fresh live-client wrapper')
-  ctx.dispose?.()
-})
-
-test('client live-model cache is one-shot when the Host has no lifecycle surface', () => {
-  let captured
-  const loader = { load(spec) { captured = spec } }
-  const sandbox = {
-    window: { __ModuleLoader__: loader },
-    fetch: async () => new Response('{}', { status: 500 }),
-    Response,
-    AbortController,
-    setTimeout,
-    clearTimeout,
-    console,
-  }
-  vm.runInNewContext(LIVE_MODEL_CLIENT_PRELUDE, sandbox)
-  sandbox.window.__ModuleLoader__.load({
-    id: 'dsh-vision-router',
-    factory() { return { apply(ctx) { return ctx } } },
-  })
-  const exported = captured.factory(() => {})
-  const ctx = { get() { return undefined } }
-  assert.notEqual(exported.apply(ctx), exported.apply(ctx))
-})
 
 // ── Host profile-configuration source (real DSH keeps providers there) ──────
 
@@ -1318,65 +1165,6 @@ test('explicit directory demand arriving during automatic invalidation is not lo
 })
 
 
-test('client full settings demand survives passive in-flight, transient 404, and client generation replacement (#893)', async () => {
-  let captured
-  const requests = []
-  const timers = new Map()
-  let nextTimer = 0
-  let releasePassive
-  const passiveGate = new Promise(resolve => { releasePassive = resolve })
-  let first = true
-  let failFull = true
-  const loader = { load(spec) { captured = spec } }
-  const sandbox = {
-    window: { __ModuleLoader__: loader },
-    fetch: async url => {
-      requests.push(String(url))
-      if (first) {
-        first = false
-        await passiveGate
-        return new Response(JSON.stringify({ ok: true, version: 1, refreshing: false, fullDiscoveryRequested: false, refreshAllowed: true, providers: [] }))
-      }
-      if (failFull) { failFull = false; return new Response('{}', { status: 404 }) }
-      return new Response(JSON.stringify({ ok: true, version: 2, refreshing: false, fullDiscoveryRequested: true, refreshAllowed: true, providers: [] }))
-    },
-    Response, AbortController,
-    setTimeout(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, delay }); return id },
-    clearTimeout(id) { timers.delete(id) },
-    console,
-  }
-  vm.runInNewContext(LIVE_MODEL_CLIENT_PRELUDE, sandbox)
-  loader.load({ id: 'dsh-vision-router', factory() { return { apply(ctx) { return ctx } } } })
-  const exported = captured.factory(() => {})
-  function makeContext() {
-    return {
-      get(name) { return name === 'connection' ? { api: { llm: { async models() { return { groups: [], failures: [] } } } } } : undefined },
-      remote: { $on() { return () => {} } },
-      effect(factory) { this.cleanup = factory() },
-    }
-  }
-  const tick = () => new Promise(resolve => setImmediate(resolve))
-  const firstCtx = makeContext()
-  const wrapped = exported.apply(firstCtx)
-  assert.deepEqual(requests.map(url => url.slice(-1)), ['0'])
-  await wrapped.get('connection').api.llm.models({})
-  releasePassive()
-  await tick()
-  assert.deepEqual(requests.map(url => url.slice(-1)), ['0', '1'], 'passive read cannot consume full demand')
-  const retry = [...timers.entries()].find(([, timer]) => timer.delay === 400)
-  assert.ok(retry, 'transient route failure schedules an owned retry')
-  timers.delete(retry[0])
-  retry[1].fn()
-  await tick()
-  assert.deepEqual(requests.map(url => url.slice(-1)), ['0', '1', '1'])
-  firstCtx.cleanup()
-  const secondCtx = makeContext()
-  exported.apply(secondCtx)
-  await tick()
-  assert.deepEqual(requests.map(url => url.slice(-1)), ['0', '1', '1', '1'], 'same page remembers only the full-catalog intent')
-  secondCtx.cleanup()
-  assert.equal(timers.size, 0, 'generation disposal owns all retries')
-})
 
 function registeredDiscoveryContext(initial, legacy = {}) {
   const state = { profiles: new Map(initial) }
