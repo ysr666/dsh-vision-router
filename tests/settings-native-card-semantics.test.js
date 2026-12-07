@@ -173,11 +173,15 @@ test('hidden invalid Advanced draft does not block a valid General save', () => 
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
   const root = findOne(tree, (node) => node.props?.['data-vr-settings-ia'] === '1')
-  const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const general = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'general')
+  const advanced = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'advanced')
+  const save = findOne(general, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const advancedSave = findOne(advanced, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
 
   assert.equal(root.props['data-vr-dirty'], '1')
   assert.equal(root.props['data-vr-invalid'], '1')
   assert.equal(save.props.disabled, false)
+  assert.equal(advancedSave.props.disabled, true)
 })
 
 test('saving General commits only General-owned fields', () => {
@@ -187,8 +191,12 @@ test('saving General commits only General-owned fields', () => {
   }))
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
-  const save = findOne(tree, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const general = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'general')
+  const advanced = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'advanced')
+  const save = findOne(general, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const advancedSave = findOne(advanced, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
 
+  assert.equal(advancedSave.props.disabled, false)
   save.props.onClick()
   assert.equal(harness.commits.length, 1)
   assert.deepEqual([...harness.commits[0].map((item) => item.key)], ['freeFallback'])
