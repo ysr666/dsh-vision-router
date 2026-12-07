@@ -605,6 +605,48 @@ function statusForError(error) {
   return 500
 }
 
+// Public rows are snapshot-local; keys are strings. Keep their original order,
+// and index synthetic rows as soon as they are appended so duplicate candidates
+// cannot create a second profile row. Never replace an existing diagnostic.
+export function attachPersistedGroundingDiagnostics(publicJobs, publicCandidates) {
+  const byKey = new Map()
+  for (const job of publicJobs) {
+    const same = byKey.get(job.key)
+    if (same) same.push(job)
+    else byKey.set(job.key, [job])
+  }
+  for (const candidate of publicCandidates) {
+    const diagnostic = candidate?.measured?.groundingDiagnostic
+    if (!diagnostic) continue
+    const same = byKey.get(candidate.key) ?? []
+    for (const job of same) {
+      if (job.state !== 'running' && job.state !== 'queued' && !job.groundingDiagnostic) {
+        job.groundingDiagnostic = diagnostic
+      }
+    }
+    if (same.length === 0) {
+      const measuredAt = Number(candidate.measured?.measuredAt) || Date.now()
+      const profile = {
+        id: `profile-${candidate.fingerprint}`,
+        key: candidate.key,
+        mode: 'full',
+        state: 'completed',
+        position: 0,
+        completed: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
+        total: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
+        enqueuedAt: measuredAt,
+        startedAt: measuredAt,
+        finishedAt: measuredAt,
+        elapsedMs: 0,
+        groundingDiagnostic: diagnostic,
+        profileDiagnostic: true,
+      }
+      publicJobs.push(profile)
+      byKey.set(candidate.key, [profile])
+    }
+  }
+}
+
 export function createCapabilityBenchmarkManager(ctx, config, core, options = {}) {
   const logger = options.logger ?? ctx?.logger
   const store = options.store ?? createCapabilityProfileStore({ logger })
@@ -878,34 +920,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         })
         .map((job) => publicJob(job, queuedPositions.get(job.id) ?? 0))
 
-      for (const candidate of publicCandidates) {
-        const diagnostic = candidate?.measured?.groundingDiagnostic
-        if (!diagnostic) continue
-        const same = publicJobs.filter((job) => job.key === candidate.key)
-        for (const job of same) {
-          if (job.state !== 'running' && job.state !== 'queued' && !job.groundingDiagnostic) {
-            job.groundingDiagnostic = diagnostic
-          }
-        }
-        if (same.length === 0) {
-          const measuredAt = Number(candidate.measured?.measuredAt) || Date.now()
-          publicJobs.push({
-            id: `profile-${candidate.fingerprint}`,
-            key: candidate.key,
-            mode: 'full',
-            state: 'completed',
-            position: 0,
-            completed: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
-            total: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
-            enqueuedAt: measuredAt,
-            startedAt: measuredAt,
-            finishedAt: measuredAt,
-            elapsedMs: 0,
-            groundingDiagnostic: diagnostic,
-            profileDiagnostic: true,
-          })
-        }
-      }
+      attachPersistedGroundingDiagnostics(publicJobs, publicCandidates)
 
       return {
         ok: true,
