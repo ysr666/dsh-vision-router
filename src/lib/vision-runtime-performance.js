@@ -3,7 +3,10 @@ import { benchmarkAxisForVisionIntent } from './vision-capability-evidence.js'
 import { inferToolVisionIntent } from './vision-capability-router.js'
 import { capabilityEvidenceFingerprint } from './vision-capability-identity.js'
 import { providerTransportFor } from './live-model-discovery.js'
-import { createVisionRuntimePerformanceSampleStore } from './vision-runtime-performance-store.js'
+import {
+  createVisionRuntimePerformanceSampleStore,
+  normalizeRuntimePerformanceBackendKey,
+} from './vision-runtime-performance-store.js'
 
 export {
   DEFAULT_RUNTIME_PERFORMANCE_MAX_AGE_MS,
@@ -15,7 +18,7 @@ export {
 const runtimeScope = new AsyncLocalStorage()
 
 function backendParts(backendKey) {
-  const key = cleanBackendKey(backendKey)
+  const key = normalizeRuntimePerformanceBackendKey(backendKey)
   if (!key) return undefined
   const slash = key.indexOf('/')
   if (slash <= 0 || slash === key.length - 1) return undefined

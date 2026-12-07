@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import { installVisionRoutingRuntime } from '../lib/vision-routing-runtime.js'
 import {
   contextWithVisionRuntimePerformance as contextWithVisionRuntimePerformanceRaw,
   createVisionRuntimePerformanceStore,
+  runtimePerformanceIdentityFor,
   withVisionRuntimePerformanceScope,
 } from '../lib/vision-runtime-performance.js'
 
@@ -233,4 +235,57 @@ test('runtime observation follows live Auto authority', async () => {
   routingMode = 'ordered'
   assert.equal(await registered.get('vision_ocr').execute({}, { agent: { session: {} } }), 'ok')
   assert.equal(runtimeStore.get('p/m').sampleCountByAxis.ocr, 1)
+})
+
+test('property: default performance identity tracks registered deployment kind without custom resolver', () => {
+  fc.assert(fc.property(fc.array(fc.constantFrom('AdapterA', 'AdapterB', 'AdapterC'), { minLength: 2, maxLength: 30 }), kinds => {
+    let adapterKind
+    const ctx = {
+      get() { return undefined },
+      llm: { registration() { return { adapter: { constructor: { name: adapterKind } } } } },
+    }
+    const store = createVisionRuntimePerformanceStore({ context: ctx, now: () => 1000, minSamples: 1, maxSamples: 8 })
+    const expected = new Map()
+    const identities = new Map()
+    for (let i = 0; i < kinds.length; i++) {
+      adapterKind = kinds[i]
+      const identity = runtimePerformanceIdentityFor(ctx, 'p/m')
+      assert.equal(typeof identity, 'string')
+      if (identities.has(adapterKind)) assert.equal(identity, identities.get(adapterKind))
+      else {
+        assert.ok(![...identities.values()].includes(identity))
+        identities.set(adapterKind, identity)
+      }
+      const prior = expected.get(adapterKind) ?? []
+      const before = store.get('p/m')
+      assert.equal(before?.sampleCountByAxis.ocr ?? 0, prior.length)
+      const next = [...prior, i + 1].slice(-8)
+      assert.equal(store.record('p/m', 'ocr', i + 1), true)
+      expected.set(adapterKind, next)
+      const actual = store.get('p/m')
+      assert.equal(actual.sampleCountByAxis.ocr, next.length)
+      const middle = Math.floor(next.length / 2)
+      const median = next.length % 2 ? next[middle] : (next[middle - 1] + next[middle]) / 2
+      assert.equal(actual.runtimeLatencyMsByAxis.ocr, median)
+    }
+  }), { numRuns: 100, seed: 370 })
+})
+
+test('property: valid long provider/model identities never alias or clear another deployment', () => {
+  fc.assert(fc.property(fc.constantFrom('a', 'x', 'z'), fc.integer({ min: 1, max: 512 }),
+    fc.integer({ min: 1, max: 100000 }), (ch, providerLength, latency) => {
+      const provider = ch.repeat(providerLength)
+      const modelPrefix = ch.repeat(511)
+      const a = provider + '/' + modelPrefix + 'a'
+      const b = provider + '/' + modelPrefix + 'b'
+      const store = createVisionRuntimePerformanceStore({ now: () => 1000, minSamples: 1 })
+      assert.equal(store.record(a, 'ocr', latency), true)
+      assert.equal(store.get(b), undefined)
+      assert.equal(store.record(b, 'ocr', latency + 1), true)
+      assert.equal(store.get(a).runtimeLatencyMsByAxis.ocr, latency)
+      assert.equal(store.get(b).runtimeLatencyMsByAxis.ocr, latency + 1)
+      store.clear(a)
+      assert.equal(store.get(a), undefined)
+      assert.equal(store.get(b).runtimeLatencyMsByAxis.ocr, latency + 1)
+    }), { numRuns: 100, seed: 371 })
 })
