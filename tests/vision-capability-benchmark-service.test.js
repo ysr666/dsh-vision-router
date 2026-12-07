@@ -755,3 +755,74 @@ test('property: persisted grounding rows match a scan oracle and preserve active
     assert.deepEqual(actual,once)
   }),{numRuns:350,seed:9551})
 })
+
+test('property: concurrent queue admission is bounded, unique and lease-balanced', async () => {
+  await fc.assert(fc.asyncProperty(fc.array(fc.integer({min:0,max:39}),{minLength:1,maxLength:70}),async requests=>{
+    const core=fakeCore(),config={providers:[]}
+    const providers=Array.from({length:40},(_,i)=>({...core.local,model:'model-'+i}))
+    core.localProvidersOf=()=>providers
+    let release
+    const gate=new Promise(resolve=>{release=resolve})
+    let starts=0,ends=0
+    const manager=createCapabilityBenchmarkManager(fakeCtx(config),config,core,{
+      store:memoryStore(),renderFixture:async()=>Buffer.from('png'),
+      backgroundProfiler:{manualStart(){starts++},manualEnd(){ends++}},
+      runBenchmark:async({backend})=>{await gate;return successfulResult(backend)}
+    })
+    try{
+      const keys=requests.map(i=>'vision-http/local-ollama/model-'+i)
+      const settled=await Promise.allSettled(keys.map(key=>manager.enqueue(key,'quick')))
+      const snapshot=await manager.snapshot()
+      const active=snapshot.jobs.filter(j=>j.state==='queued'||j.state==='running')
+      assert.equal(active.length,Math.min(new Set(keys).size,snapshot.maxActiveJobs))
+      assert.equal(new Set(active.map(j=>j.key)).size,active.length)
+      assert.equal(active.filter(j=>j.state==='running').length,1)
+      assert.equal(starts,active.length)
+      for(const [i,r] of settled.entries()){
+        if(r.status==='fulfilled')assert.equal(r.value.job.key,keys[i])
+        else assert.equal(r.reason.code,'CAPABILITY_BENCHMARK_QUEUE_FULL')
+      }
+      for(const job of active.filter(j=>j.state==='queued'))await manager.cancel(job.id)
+    }finally{release();await manager.waitForIdle()}
+    assert.equal(starts,ends)
+  }),{numRuns:30,seed:9581})
+})
+
+test('parallel admission never exceeds capacity for a burst of 40 distinct backends',async()=>{
+  const core=fakeCore(),config={providers:[]}
+  core.localProvidersOf=()=>Array.from({length:40},(_,i)=>({...core.local,model:'model-'+i}))
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  const manager=createCapabilityBenchmarkManager(fakeCtx(config),config,core,{
+    store:memoryStore(),renderFixture:async()=>Buffer.from('png'),
+    runBenchmark:async({backend})=>{await gate;return successfulResult(backend)}
+  })
+  try{
+    const results=await Promise.allSettled(Array.from({length:40},(_,i)=>manager.enqueue('vision-http/local-ollama/model-'+i)))
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,32)
+    assert.equal(results.filter(r=>r.status==='rejected'&&r.reason.code==='CAPABILITY_BENCHMARK_QUEUE_FULL').length,8)
+    const snapshot=await manager.snapshot()
+    for(const job of snapshot.jobs.filter(j=>j.state==='queued'))await manager.cancel(job.id)
+  }finally{release();await manager.waitForIdle()}
+})
+
+test('duplicate admission revalidates confirmation and credential identity',async()=>{
+  const core=fakeCore(),config={providers:[]},authority=grantManualMeasurementFromUserAction('local-ui')
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  const manager=createCapabilityBenchmarkManagerRaw(fakeCtx(config),config,core,{
+    store:memoryStore(),renderFixture:async()=>Buffer.from('png'),
+    runBenchmark:async({backend})=>{await gate;return successfulResult(backend)}
+  })
+  const key='vision-http/local-ollama/qwen2.5vl'
+  try{
+    const candidate=(await manager.snapshot()).candidates.find(c=>c.key===key)
+    const confirmation={fingerprint:candidate.fingerprint,cloudCostWarning:candidate.cloudCostWarning}
+    const first=await manager.enqueue(key,'quick',false,authority,confirmation)
+    const same=await manager.enqueue(key,'quick',false,authority,confirmation)
+    assert.equal(same.job.id,first.job.id)
+    await assert.rejects(manager.enqueue(key,'quick',false,authority,{...confirmation,fingerprint:'stale'}),e=>e.code==='CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
+    core.local.apiKeyEnv='CHANGED_CREDENTIAL_REF'
+    await assert.rejects(manager.enqueue(key,'quick',false,authority,confirmation),e=>e.code==='CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
+  }finally{release();await manager.waitForIdle()}
+})

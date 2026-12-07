@@ -827,7 +827,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       const { current, candidate } = await candidateFor(job.key)
       job.provider = candidate.provider
       job.model = candidate.model
-      if (candidate.endpointFingerprint !== job.fingerprint || (job.confirmedCloudCostWarning !== undefined && job.confirmedCloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
+      if (candidate.endpointFingerprint !== job.fingerprint || candidate.endpointCredentialRef !== job.credentialRef || (job.confirmedCloudCostWarning !== undefined && job.confirmedCloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
         const error = new Error('queued backend changed before the benchmark started')
         error.code = 'CAPABILITY_BENCHMARK_BACKEND_STALE'
         throw error
@@ -937,14 +937,6 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       pruneHistory()
       const wanted = typeof key === 'string' ? key.trim() : ''
       const wantedMode = normalizeMode(mode)
-      const duplicate = [...jobs.values()].find((job) =>
-        job.key === wanted && (job.state === 'queued' || job.state === 'running'))
-      if (duplicate) return { ok: true, duplicate: true, job: publicJob(duplicate, queue.indexOf(duplicate) + 1) }
-      if (queue.length + (running ? 1 : 0) >= MAX_ACTIVE_JOBS) {
-        const error = new Error(`capability benchmark queue is full (${MAX_ACTIVE_JOBS} active jobs max)`)
-        error.code = 'CAPABILITY_BENCHMARK_QUEUE_FULL'
-        throw error
-      }
       const { current, candidate } = await candidateFor(wanted)
       // Bind new-client consent to the authoritative candidate; preserve old callers.
       if (confirmation !== undefined && (!confirmation || confirmation.fingerprint !== candidate.endpointFingerprint || confirmation.cloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
@@ -958,10 +950,31 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         error.code = 'CAPABILITY_BENCHMARK_FORCE_REQUIRED'
         throw error
       }
+      // Admission is synchronous after all awaited validation. Concurrent
+      // callers must observe the jobs admitted by earlier continuations.
+      const duplicate = [...jobs.values()].find((job) =>
+        job.key === wanted && (job.state === 'queued' || job.state === 'running'))
+      if (duplicate) {
+        if (duplicate.fingerprint !== candidate.endpointFingerprint
+          || duplicate.credentialRef !== candidate.endpointCredentialRef
+          || (duplicate.confirmedCloudCostWarning !== undefined
+            && duplicate.confirmedCloudCostWarning !== (candidate.local !== true && candidate.cost !== 0))) {
+          throw Object.assign(new Error('another deployment or cost context of this model is still being tested; retry after it settles'), {
+            code: 'CAPABILITY_BENCHMARK_CONFIRMATION_STALE',
+          })
+        }
+        return { ok: true, duplicate: true, job: publicJob(duplicate, queue.indexOf(duplicate) + 1) }
+      }
+      if (queue.length + (running ? 1 : 0) >= MAX_ACTIVE_JOBS) {
+        const error = new Error(`capability benchmark queue is full (${MAX_ACTIVE_JOBS} active jobs max)`)
+        error.code = 'CAPABILITY_BENCHMARK_QUEUE_FULL'
+        throw error
+      }
       const job = {
         id: `bench-${Date.now().toString(36)}-${(++sequence).toString(36)}`,
         key: candidate.key,
         fingerprint: candidate.endpointFingerprint,
+        credentialRef: candidate.endpointCredentialRef,
         ...(confirmation !== undefined ? { confirmedCloudCostWarning: confirmation.cloudCostWarning } : {}),
         mode: wantedMode,
         state: 'queued',
@@ -970,9 +983,9 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         enqueuedAt: Date.now(),
         authority,
       }
-      acquireManualLease(job)
       jobs.set(job.id, job)
       queue.push(job)
+      acquireManualLease(job)
       void pump()
       return { ok: true, queued: true, job: publicJob(job, queue.indexOf(job) + 1) }
     },
