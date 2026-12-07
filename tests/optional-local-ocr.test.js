@@ -376,3 +376,20 @@ test('native OCR download route gives actionable sanitized network errors and re
   await route.handler(request('POST', OPTIONAL_OCR_ROUTE+'?engine=ppocrv6&action=download', 'ocr-token-1'), r)
   assert.equal(r.status, 200)
 })
+
+
+test('stalled native OCR download aborts one source and starts the mirror', async () => {
+  const bytes = Buffer.alloc(256, 7)
+  const { payload, report: { entry } } = createNpmAssetPackage({
+    target: 'darwin-arm64', version: '0.0.0-staging', archive: bytes, projectLicense: 'MIT fixture',
+  })
+  let attempts = 0
+  const fetchImpl = async (_url, { signal }) => {
+    if (++attempts > 1) return new Response(payload)
+    return new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+  }
+  assert.deepEqual(await downloadVerifiedNativeArchive(entry, { fetchImpl, idleTimeoutMs: 20 }), bytes)
+  assert.equal(attempts, 2)
+})
