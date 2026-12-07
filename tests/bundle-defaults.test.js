@@ -462,7 +462,8 @@ test('client prelude changes are classified heavy and trigger required rc5 Host 
   assert.match(ci, /uses: \.\/\.github\/workflows\/dsh-021-rc5-validation\.yml/)
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.match(rc5, /Run cold Vision toggle/)
-  assert.equal(alpha.split("      - 'src/**'").length - 1, 2)
+  assert.match(alpha, /\n  workflow_dispatch:/)
+  assert.doesNotMatch(alpha, /^  (?:pull_request|push):/m)
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client-host-compat-prelude.js'] }).heavy, true)
 })
 
@@ -493,7 +494,7 @@ test('model visibility changes require minimum Host real browser validation', as
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const { classifyHeavyHostImpact } = await import('../scripts/ci-heavy-host-impact.mjs')
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client-host-compat-prelude.js'] }).heavy, true)
-  assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
+  assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification, preview_qualification, ocr_runtime_qualification, ocr_full_qualification\]/)
   assert.match(source, /Run cold Vision toggle/)
   assert.match(source, /name: real Host \+ Chromium/)
 })
@@ -550,9 +551,10 @@ test('branch-protected CI qualifies minimum, recommended, and latest real Host b
   assert.doesNotMatch(rc5, /^  (?:pull_request|push):/m)
   assert.doesNotMatch(rc1, /^  (?:pull_request|push):/m)
   assert.match(rc1, /Node 24 Desktop renderer lifecycle/)
-  assert.match(alpha, /pull_request:/)
-  assert.match(alpha, /push:/)
-  assert.match(alpha, /branches: \[main\]/)
+  assert.match(alpha, /\n  workflow_dispatch:/)
+  assert.doesNotMatch(alpha, /^  (?:pull_request|push):/m)
+  assert.match(rc1, /Run cross-platform DVR release-family compatibility unit contracts/)
+  assert.match(rc5, /Run cross-platform DVR release-family compatibility unit contracts/)
 })
 
 test('rc5 live browser carriers are preserved under protected CI reuse', async () => {
