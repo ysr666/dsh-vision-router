@@ -264,28 +264,50 @@ async function restorePersistentStops(backoff, candidates, backgroundStopStore, 
   }
 }
 
-function candidateBlockedByFailure(backoff, candidate, at) {
-  if (!candidate?.endpointFingerprint) return false
-  const transportScope = backgroundTransportScope(candidate)
-  for (const entry of backoff.values()) {
-    const until = Number(entry?.until)
-    if (Number.isFinite(until) && until <= at) continue
-
-    if (
-      entry?.retryable === false &&
-      entry?.key === candidate.key &&
-      entry?.fingerprint === candidate.endpointFingerprint &&
-      MODEL_WIDE_NON_RETRYABLE_BACKGROUND_FAILURES.has(entry.errorClass)
-    ) return true
-
-    if (
-      transportScope &&
-      entry?.transportScope === transportScope &&
-      TRANSPORT_WIDE_BACKGROUND_FAILURES.has(entry.errorClass) &&
-      (entry.retryable === false || (Number.isFinite(until) && until > at))
-    ) return true
+// Internal Map owner: entries are replaced/deleted, never mutated in place.
+// Index by model identity and transport scope, for one observation time.
+// Mutations (including credentials/manual retests interleaved with awaits)
+// invalidate the index before the next lookup. Axis-level decisions still use
+// the original Map and preserve insertion order for diagnostics.
+export class BackgroundBackoff extends Map {
+  #index
+  set(key, entry) {
+    this.#index = undefined
+    return super.set(key, entry)
   }
-  return false
+  delete(key) {
+    const removed = super.delete(key)
+    if (removed) this.#index = undefined
+    return removed
+  }
+  clear() {
+    this.#index = undefined
+    return super.clear()
+  }
+  blocked(candidate, at) {
+    if (!candidate?.endpointFingerprint) return false
+    let index = this.#index
+    if (!index || index.at !== at) {
+      index = { at, models: new Map(), transports: new Set() }
+      for (const entry of this.values()) {
+        const until = Number(entry?.until)
+        if (Number.isFinite(until) && until <= at) continue
+        if (entry?.retryable === false && MODEL_WIDE_NON_RETRYABLE_BACKGROUND_FAILURES.has(entry.errorClass)) {
+          let fingerprints = index.models.get(entry.key)
+          if (!fingerprints) index.models.set(entry.key, fingerprints = new Set())
+          fingerprints.add(entry.fingerprint)
+        }
+        if (entry?.transportScope && TRANSPORT_WIDE_BACKGROUND_FAILURES.has(entry.errorClass) &&
+            (entry.retryable === false || (Number.isFinite(until) && until > at))) {
+          index.transports.add(entry.transportScope)
+        }
+      }
+      this.#index = index
+    }
+    if (index.models.get(candidate.key)?.has(candidate.endpointFingerprint)) return true
+    const scope = backgroundTransportScope(candidate)
+    return !!scope && index.transports.has(scope)
+  }
 }
 
 async function currentHostImageDelivery(ctx, provider, model) {
@@ -316,7 +338,7 @@ async function chooseNextWork({ ctx, config, core, store, now, backoff, excluded
       excluded.set(candidate.key, { key: candidate.key, reason: 'measured-text-only' })
       continue
     }
-    if (candidateBlockedByFailure(backoff, candidate, now)) continue
+    if (backoff.blocked(candidate, now)) continue
     const eligibility = unattendedEligibility(ctx, candidate, authority.backgroundMeasurement, core)
     if (eligibility.eligible) {
       candidates.push(candidate)
@@ -576,7 +598,7 @@ export function createBackgroundCapabilityProfiler({
   let tickTask
   let topologyDirty = false
   let lastAuthority = resolveVisionRoutingAuthority(activeSettings(ctx, config))
-  const backoff = new Map()
+  const backoff = new BackgroundBackoff()
   const excluded = new Map()
 
   const schedule = (delay = idleMs) => {
