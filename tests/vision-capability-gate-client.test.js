@@ -153,10 +153,10 @@ test('native exact verification is hidden after the observable candidate fingerp
 
 test('property: indexed native benchmark snapshots equal exact deployment scan and never reuse a retired snapshot',()=>{
   let spec
-  const instrumented=SETTINGS_CHUNK.replace('return { createSettingsComponent, patchSettingsCopy, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }','return { findCandidate, latestJob, prepareBenchmarkSnapshot }')
+  const instrumented=SETTINGS_CHUNK.replace('return makeComponent(React, helpers)','return { findCandidate, latestJob, prepareBenchmarkSnapshot }')
   assert.notEqual(instrumented,SETTINGS_CHUNK)
   vm.runInNewContext(instrumented,{window:{__ModuleLoader__:{load(s){spec=s}}},WeakMap,Map,Array,Object,Number,String})
-  const {findCandidate,latestJob,prepareBenchmarkSnapshot}=spec.factory()
+  const {findCandidate,latestJob,prepareBenchmarkSnapshot}=spec.factory().createSettingsComponent({}, {})
   const provider=fc.constantFrom('a','a/b','b'),model=fc.constantFrom('b/c','c','d')
   const key=fc.constantFrom('a/b/c','k1','k2'),fingerprint=fc.constantFrom('old','new','other')
   const candidate=fc.record({provider,model,key,fingerprint})
