@@ -7,6 +7,10 @@ inputs:
   kind:
     description: dvr or host
     required: true
+  reuse-dvr:
+    description: Restore a checked runtime tree from the same protected CI run when available
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -16,8 +20,26 @@ runs:
         PREPARE_KIND: ${{ inputs.kind }}
       run: |
         case "$PREPARE_KIND" in dvr|host) ;; *) exit 1 ;; esac
+    - name: Retrieve same-run runtime artifact
+      id: runtime-artifact
+      if: inputs.kind == 'dvr' && inputs.reuse-dvr == 'true'
+      # A failed-jobs-only rerun may not recreate the original producer. In
+      # that case build locally; never skip verification or Host tests.
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: dvr-host-runtime-${{ github.sha }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/dvr-host-runtime
+    - name: Restore and independently verify checked DVR runtime tree
+      if: inputs.kind == 'dvr' && steps.runtime-artifact.outcome == 'success'
+      shell: bash
+      working-directory: ${{ inputs.root }}
+      run: |
+        pnpm install --frozen-lockfile --ignore-scripts
+        node scripts/ci-dvr-runtime-artifact.mjs restore "$RUNNER_TEMP/dvr-host-runtime"
+        pnpm build:check
     - name: Materialize checked DVR artifacts
-      if: inputs.kind == 'dvr'
+      if: inputs.kind == 'dvr' && steps.runtime-artifact.outcome != 'success'
       shell: bash
       working-directory: ${{ inputs.root }}
       run: |
