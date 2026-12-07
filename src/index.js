@@ -164,6 +164,7 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { authorizedDescribeCacheFor } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
@@ -2981,6 +2982,12 @@ export function apply(ctx, config = {}, runtime = {}) {
           ? await stage('resolve-upload-refs', () =>
             resolveAttachments(attachmentSession, requestedRefs, taskSignal))
           : new Map()
+        // Upload hits must pass fresh Session authorization and canonical
+        // publication. Keep mixed/local path requests on their existing owner.
+        const uploadCache = requestedRefs.length > 0 &&
+          paths.every(value => isAttachmentIdInput(String(value)))
+          ? authorizedDescribeCacheFor(exec, taskSignal) : undefined
+        const uploadDigests = uploadCache ? [] : undefined
 
         for (const [index, item] of sources.entries()) {
           const source = String(item)
@@ -3004,6 +3011,7 @@ export function apply(ctx, config = {}, runtime = {}) {
             }
             bytes = resized
           }
+          if (uploadDigests) uploadDigests.push([mediaType, createHash('sha256').update(bytes).digest('hex')])
           // Always publish canonical bytes, including an uploaded image.
           // Host adapters then read the verified/downsized version, never a
           // stale or mismatched original attachment reference.
@@ -3036,6 +3044,33 @@ export function apply(ctx, config = {}, runtime = {}) {
         // Freeze this task's direct fallback list: settings changes take effect
         // on the next call, never halfway through one fallback walk.
         const httpFallbacks = httpProviders()
+        const key = cacheKeyFor({
+          pairs: usablePairs,
+          httpProviders: httpFallbacks,
+          contentIds,
+          wantJson,
+          question,
+        })
+        // The authorized key binds bytes, ordered canonical IDs, question,
+        // model chain, fallback transport and the runtime's settings revision.
+        // Hashing occurs inside the bounded cache owner; no pixels are retained.
+        const uploadKey = uploadCache && JSON.stringify([
+          uploadDigests, contentIds, usablePairs, httpFallbacks, wantJson, question,
+        ])
+        // Refresh live settings before consulting the revision-fenced cache.
+        const coreCacheEnabled = cacheEnabled()
+        if (uploadKey) {
+          const hit = uploadCache.get(uploadKey)
+          if (hit !== undefined) return hit
+        }
+        if (coreCacheEnabled) {
+          const hit = cache.get(key)
+          if (hit !== undefined) return hit
+        }
+        const rememberAnswer = value => {
+          if (cacheEnabled()) cache.set(key, value)
+          if (uploadKey) uploadCache.set(uploadKey, value)
+        }
         const rejectedPairs = []
         let backendPreflightIndex = 0
         for (const pair of pairs()) {
@@ -3051,17 +3086,6 @@ export function apply(ctx, config = {}, runtime = {}) {
               `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
             )
           }
-        }
-        const key = cacheKeyFor({
-          pairs: usablePairs,
-          httpProviders: httpFallbacks,
-          contentIds,
-          wantJson,
-          question,
-        })
-        if (cacheEnabled()) {
-          const hit = cache.get(key)
-          if (hit !== undefined) return hit
         }
 
         // Turn-level failure memory: once every backend has failed this turn,
@@ -3166,7 +3190,7 @@ ctx.logger?.info(
                 const parsed = extractJson(text)
                 if (parsed !== undefined) {
                   const compact = JSON.stringify(normalizeDescribeResult(parsed) ?? parsed)
-                  if (cacheEnabled()) cache.set(key, compact)
+                  rememberAnswer(compact)
                   return compact
                 }
                 if (attempt === 0) {
@@ -3208,7 +3232,7 @@ ctx.logger?.info(
               throw invalidJson
             }
             if (text !== '') {
-              if (cacheEnabled()) cache.set(key, text)
+              rememberAnswer(text)
               return text
             }
             // A successfully transported but empty answer is not visual evidence.
@@ -3346,7 +3370,7 @@ ctx.logger?.info(
                 const parsed = extractJson(text)
                 if (parsed !== undefined) {
                   const compact = JSON.stringify(normalizeDescribeResult(parsed) ?? parsed)
-                  if (cacheEnabled()) cache.set(key, compact)
+                  rememberAnswer(compact)
                   return compact
                 }
                 if (attempt === 0) {
@@ -3369,7 +3393,7 @@ ctx.logger?.info(
               throw invalidJson
             }
             if (text !== '') {
-              if (cacheEnabled()) cache.set(key, text)
+              rememberAnswer(text)
               return text
             }
             // Mirror the adapter-backed branch: this HTTP response is a

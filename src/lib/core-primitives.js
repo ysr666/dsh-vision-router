@@ -103,11 +103,7 @@ export function basenameOf(path) {
  * them through the session's recorded upload index, so the model does not
  * have to hunt for the content-addressed file on disk.
  */
-export function isAttachmentIdInput(input) {
-  return (
-    typeof input === 'string' && /^[a-z0-9]+:[0-9a-f]{32,}$/i.test(input.trim())
-  )
-}
+export { isAttachmentIdInput } from './string-normalization.js'
 
 /**
  * Build an artifact stem from the input image reference and a short suffix.

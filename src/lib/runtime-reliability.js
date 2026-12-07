@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { stripTrailingSlashes } from './string-normalization.js'
+import { isAttachmentIdInput, stripTrailingSlashes } from './string-normalization.js'
 
 export const DEFAULT_DESCRIBE_CACHE_ENTRIES = 200
 export const DEFAULT_DESCRIBE_CACHE_TTL_MS = 3600 * 1000
@@ -169,7 +169,7 @@ export async function describeCacheKey(ctx, args = {}, exec, revision = 0) {
   // attachment authorization. Until authorization can be proved at this outer
   // boundary, never cache any upload-identity input (including the paths alias).
   // Ordinary paths remain cacheable only after fs.resolve/readBytes succeeds.
-  if (attachments.length > 0 || paths.some((input) => /^sha256:/i.test(String(input).trim()))) {
+  if (attachments.length > 0 || paths.some((input) => /^sha256:/i.test(String(input).trim()) || isAttachmentIdInput(String(input)))) {
     return undefined
   }
   const fs = ctx?.get?.('fs')
@@ -187,12 +187,6 @@ export async function describeCacheKey(ctx, args = {}, exec, revision = 0) {
     hash.update(createHash('sha256').update(bytes).digest())
     hash.update('\u0000')
   }
-  for (const id of attachments) {
-    hash.update('attachment\u0000')
-    hash.update(String(id))
-    hash.update('\u0000')
-  }
-
   const semanticArgs = { ...args }
   delete semanticArgs.paths
   delete semanticArgs.attachmentIds
