@@ -40,9 +40,6 @@ for (const path of DEFAULT_TEST_IMPORTS) {
 // grouped by execution environment/domain instead of becoming a generic
 // quarantine list.
 const DEFAULT_TEST_EXCLUSIONS = Object.freeze([
-  { path: 'tests/alpha1-client-host-compat.test.js', owner: '.github/workflows/dsh-alpha-source-contract.yml', reason: 'exact DSH alpha source compatibility matrix' },
-  { path: 'tests/alpha1-settings-factory-lifecycle.test.js', owner: '.github/workflows/dsh-alpha-source-contract.yml', reason: 'exact DSH alpha source compatibility matrix' },
-  { path: 'tests/alpha1-web-auth-boundary.test.js', owner: '.github/workflows/dsh-alpha-source-contract.yml', reason: 'exact DSH alpha source compatibility matrix' },
   { path: 'tests/browser-p1-acceptance.test.js', owner: '.github/workflows/browser-p1-acceptance.yml', reason: 'real Chromium acceptance requires a browser executable' },
   { path: 'tests/linux-desktop-screenshot-runtime.test.js', owner: '.github/workflows/adversarial-compat-hardening.yml', reason: 'real Linux X11 desktop capture requires Xvfb plus import/scrot' },
 
@@ -282,18 +279,38 @@ test('default test manifest is closed-world: every test is run or explicitly own
   )
 })
 
-test('alpha source contract follows the presentation implementation on PRs and main pushes', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url), 'utf8')
-  const pullStart = workflow.indexOf('  pull_request:')
-  const pushStart = workflow.indexOf('  push:')
-  const dispatchStart = workflow.indexOf('  workflow_dispatch:')
-  assert.ok(pullStart !== -1 && pushStart > pullStart && dispatchStart > pushStart, 'alpha source workflow trigger sections must stay explicit')
-
-  const implementationPath = "- 'lib/client-presentation-boundary-main.js'"
-  const pullTrigger = workflow.slice(pullStart, pushStart)
-  const pushTrigger = workflow.slice(pushStart, dispatchStart)
-  assert.match(pullTrigger, /lib\/client-presentation-boundary-main\.js/, `${implementationPath} must trigger exact-alpha PR contracts`)
-  assert.match(pushTrigger, /lib\/client-presentation-boundary-main\.js/, `${implementationPath} must trigger exact-alpha main-push contracts`)
+test('exact alpha source assertions remain in both protected Host lanes after manual replay retirement', async () => {
+  const workflow = async (name) => readFile(new URL('../.github/workflows/'+name, import.meta.url), 'utf8')
+  const [ci, replay, floor, recommended] = await Promise.all([
+    workflow('ci.yml'), workflow('dsh-alpha-source-contract.yml'),
+    workflow('dsh-021-rc5-validation.yml'), workflow('dsh-022-rc1-host-gate.yml'),
+  ])
+  assert.match(ci, /^  pull_request:/m)
+  assert.match(ci, /^  push:/m)
+  assert.match(replay, /^  workflow_dispatch:/m)
+  assert.doesNotMatch(replay, /^  (?:pull_request|push):/m)
+  for (const [job, file, source] of [
+    ['floor_qualification','dsh-021-rc5-validation.yml',floor],
+    ['recommended_qualification','dsh-022-rc1-host-gate.yml',recommended],
+  ]) {
+    const start = ci.indexOf('  '+job+':\n')
+    assert.notEqual(start,-1)
+    const next = ci.slice(start+1).search(/^  [a-z_]+:\s*$/m)
+    const lane = next<0?ci.slice(start):ci.slice(start,start+1+next)
+    assert.ok(lane.includes("needs.host_impact.outputs.heavy == 'true' && needs.test.result == 'success'"))
+    assert.ok(lane.includes('uses: ./.github/workflows/'+file))
+    assert.match(source,/^  workflow_call:/m)
+    for(const command of [
+      'dsh-alpha-source-contract.mjs','dsh-peer-admission-contract.mjs',
+      'dsh-proxy-egress-contract.mjs','dsh-web-modules-overlay-contract.mjs',
+      'dsh-web-connection-overlay-contract.mjs',
+      'tests/alpha1-client-host-compat.test.js','tests/alpha1-settings-factory-lifecycle.test.js',
+      'tests/alpha1-web-auth-boundary.test.js','tests/client-presentation-boundary.test.js',
+    ]) assert.ok(source.includes(command),file+' must retain '+command)
+  }
+  assert.ok(ci.includes('FLOOR_RESULT:') && ci.includes('RECOMMENDED_RESULT:'))
+  assert.ok(ci.includes('for result in "$FLOOR_RESULT" "$RECOMMENDED_RESULT" "$LATEST_RESULT"'))
+  assert.ok(ci.includes('if [ "$result" != success ]; then'))
 })
 
 test('all GitHub Actions dependencies are pinned to immutable commit SHAs', async () => {
