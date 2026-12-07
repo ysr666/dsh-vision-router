@@ -1180,6 +1180,7 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
             sendJson(res, unsupportedImage ? 422 : clientError ? 400 : 502, {
               ok: false,
               code,
+              errorClass: timedOut ? 'timeout' : failureClass,
               error: bounded(error?.message ?? error),
             })
           } finally {
