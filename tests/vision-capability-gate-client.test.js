@@ -1,16 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CAPABILITY_BENCHMARK_CLIENT } from '../lib/vision-capability-benchmark-client.js'
 import vm from 'node:vm'
 import { readFileSync, existsSync } from 'node:fs'
 import fc from 'fast-check'
 const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
 test('capability UI distinguishes measured text-only from visual proof failure', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /measured-text-only/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /实测仅文本 · 图片请求被模型拒绝 · 后台不再自动测/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /'visual-proof': \['视觉验证未通过'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /vision-router:capability-updated/)
+  assert.match(SETTINGS_CHUNK, /measured-text-only/)
+  assert.match(SETTINGS_CHUNK, /实测仅文本 · 图片请求被模型拒绝 · 后台不再自动测/)
+  assert.match(SETTINGS_CHUNK, /'visual-proof': \['测评凭证未核实'/)
+  assert.match(SETTINGS_CHUNK, /vision-router:capability-updated/)
 })
 
 

@@ -5,7 +5,6 @@ import vm from 'node:vm'
 import { readFileSync, existsSync } from 'node:fs'
 import fc from 'fast-check'
 const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
-import { CAPABILITY_BENCHMARK_CLIENT } from '../lib/vision-capability-benchmark-client.js'
 import { REMOTE_SETTINGS_RISK_CLIENT_PRELUDE } from '../lib/remote-settings-risk-confirmation.js'
 import {
   REMOTE_SETTINGS_AUTHORIZE_ENDPOINT,
@@ -109,16 +108,12 @@ test('retired injected routing/IA convergence owner is absent', () => {
   }
 })
 
-test('Auto introduction, Benchmark modal, and no-automatic-remote-prompt remain product contracts', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /AUTO_INTRO_ATTR/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /showAutoIntroOnce/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /已开启 Auto/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台测评由「后台补充能力数据」单独控制/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /MODAL_ATTR/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
-  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /window\.confirm/)
-  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /authorizeAndRefresh/)
+test('Auto consent, native Benchmark modal, and no-automatic-remote-prompt remain product contracts', () => {
+  assert.match(SETTINGS_CHUNK,/后台测评独立授权，不会因开启 Auto 自动开启/)
+  assert.match(SETTINGS_CHUNK,/data-vr-capability-modal/)
+  assert.match(SETTINGS_CHUNK,/开始能力测评/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE,/window\.confirm/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE,/authorizeAndRefresh/)
 })
 
 test('legacy authorize is read-only and normal remote settings remain editable', async () => {

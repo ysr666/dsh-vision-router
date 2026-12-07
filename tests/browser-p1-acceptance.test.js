@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import puppeteer from 'puppeteer-core'
 
-import { CAPABILITY_BENCHMARK_CLIENT } from '../lib/vision-capability-benchmark-client.js'
+import { prepareNativeBenchmarkBrowser } from './helpers/native-benchmark-browser.js'
 
 const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH || process.env.CHROME_PATH
 
@@ -36,70 +36,31 @@ async function withBrowserPage(run) {
   }
 }
 
-test('real Chromium: benchmark controls survive shell documentElement replacement without manual events', async () => {
-  await withBrowserPage(async (page) => {
-    await page.evaluate(() => {
-      window.fetch = async () => ({
-        ok: true,
-        async json() {
-          return {
-            ok: true,
-            candidates: [{
-              provider: 'demo-provider',
-              model: 'demo-vision',
-              key: 'demo-provider/demo-vision',
-              benchmarkable: true,
-              presentation: { background: { state: 'waiting' } },
-            }],
-            jobs: [],
-          }
-        },
-      })
+test('Chromium native benchmark projection: Host remount retires the old polling owner and restores one row', async () => {
+  const source=await readFile(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  await withBrowserPage(async page=>{
+    await prepareNativeBenchmarkBrowser(page,source)
+    await page.evaluate(()=>{
+      window.testReads=0
+      window.fetch=async()=>{
+        window.testReads++
+        return {ok:true,json:async()=>({ok:true,candidates:[{...{provider:'demo',model:'vision'},key:'demo/vision',fingerprint:'A',benchmarkable:true,presentation:{background:{state:'waiting'}}}],jobs:[]})}
+      }
+      window.fixture=window.mountBenchmarkFixture()
     })
-    await page.addScriptTag({ content: CAPABILITY_BENCHMARK_CLIENT })
-
-    // Replace the complete shell root first, then lazily mount General later.
-    // No change/click/input event is dispatched anywhere in this test.
-    await page.evaluate(() => {
-      const html = document.createElement('html')
-      html.lang = 'zh-CN'
-      html.append(document.createElement('head'), document.createElement('body'))
-      document.replaceChild(html, document.documentElement)
+    await page.waitForFunction(()=>document.querySelector('[data-vr-capability-status]')?.textContent.includes('等待后台测评'))
+    await page.evaluate(()=>{
+      window.fixture.dispose()
+      const html=document.createElement('html');html.lang='zh-CN';html.append(document.createElement('head'),document.createElement('body'))
+      document.replaceChild(html,document.documentElement)
+      window.fixture=window.mountBenchmarkFixture()
     })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-
-    await page.evaluate(() => {
-      const chain = document.createElement('div')
-      chain.id = 'vr-vision-backend-chain'
-      const row = document.createElement('div')
-      row.className = 'vr-chain-row'
-
-      const provider = document.createElement('select')
-      const providerOption = document.createElement('option')
-      providerOption.value = 'demo-provider'
-      providerOption.textContent = 'Demo provider'
-      provider.appendChild(providerOption)
-      provider.value = 'demo-provider'
-
-      const model = document.createElement('select')
-      const modelOption = document.createElement('option')
-      modelOption.value = 'demo-vision'
-      modelOption.textContent = 'Demo vision'
-      model.appendChild(modelOption)
-      model.value = 'demo-vision'
-
-      row.append(provider, model)
-      chain.appendChild(row)
-      document.body.appendChild(chain)
-    })
-
-    await page.waitForSelector('#vr-vision-backend-chain [data-vr-capability-control="1"]', { timeout: 3000 })
-    const state = await page.evaluate(() => ({
-      controls: document.querySelectorAll('#vr-vision-backend-chain [data-vr-capability-control="1"]').length,
-      status: document.querySelector('[data-vr-capability-status]')?.textContent || '',
-    }))
-    assert.equal(state.controls, 1)
-    assert.match(state.status, /等待后台测评|Waiting for background benchmark/)
+    await page.waitForFunction(()=>document.querySelector('[data-vr-capability-status]')?.textContent.includes('等待后台测评'))
+    assert.equal(await page.$$eval('[data-vr-capability-primary]',nodes=>nodes.length),1)
+    await page.evaluate(()=>window.fixture.dispose())
+    const reads=await page.evaluate(()=>window.testReads)
+    await new Promise(resolve=>setTimeout(resolve,3200))
+    assert.equal(await page.evaluate(()=>window.testReads),reads)
   })
 })
 
@@ -312,73 +273,65 @@ for (const firstAction of ['skip','direct','direct-changed']) test('real Chromiu
   })
 })
 
-test('real Chromium: capability confirmation rejects a changed endpoint and does not poll a hidden chain', async () => {
-  await withBrowserPage(async (page) => {
-    await page.evaluate(() => {
-      window.testFingerprint = 'first'
-      window.testPosts = 0
-      window.testReads = 0
-      window.testJob = undefined
-      window.fetch = async (_url, init = {}) => {
-        if (init.method === 'POST') window.testPosts++
-        else window.testReads++
-        return { ok: true, async json() {
-          return {
-            ok: true, candidates: [{ provider: 'demo', model: 'vision', key: 'demo/vision',
-              fingerprint: window.testFingerprint, benchmarkable: true, cloudCostWarning: true,
-              presentation: { background: { state: 'policy-excluded' } } }],
-            jobs: window.testJob ? [window.testJob] : [],
-          }
-        } }
+test('Chromium native benchmark projection: revalidates confirmation, displays progress and retires hidden owner',async()=>{
+  const source=await readFile(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  await withBrowserPage(async page=>{
+    await prepareNativeBenchmarkBrowser(page,source)
+    await page.evaluate(()=>{
+      window.testFingerprint='first';window.testPosts=0;window.testReads=0;window.testJob=undefined
+      window.fetch=async(_url,init={})=>{
+        if(init.method==='POST'){
+          window.testPosts++
+          window.testJob={id:'fixture',key:'demo/vision',fingerprint:window.testFingerprint,mode:'full',state:'running',completed:2,total:6}
+          return {ok:true,json:async()=>({ok:true,job:window.testJob})}
+        }
+        window.testReads++
+        return {ok:true,json:async()=>({ok:true,candidates:[{provider:'demo',model:'vision',key:'demo/vision',fingerprint:window.testFingerprint,benchmarkable:true,cloudCostWarning:true,presentation:{background:{state:'policy-excluded'}}}],jobs:window.testJob?[window.testJob]:[]})}
       }
-      document.body.innerHTML = '<div id="vr-vision-backend-chain"><div class="vr-chain-row"><select><option value="demo">Demo</option></select><select><option value="vision">Vision</option></select></div></div>'
+      window.fixture=window.mountBenchmarkFixture()
     })
-    await page.addScriptTag({ content: CAPABILITY_BENCHMARK_CLIENT })
-    await page.waitForFunction(() => document.querySelector('[data-vr-capability-primary]')?.textContent === '测评')
+    await page.waitForFunction(()=>document.querySelector('[data-vr-capability-status]')?.textContent.includes('尚未测评'))
     await page.click('[data-vr-capability-primary]')
-    await page.waitForSelector('[data-modal-action="full"]', { visible: true })
-    await page.evaluate(() => { window.testFingerprint = 'changed' })
+    await page.waitForSelector('[data-modal-action="full"]:not(:disabled)',{visible:true})
+    await page.evaluate(()=>{window.testFingerprint='changed'})
     await page.click('[data-modal-action="full"]')
-    await page.waitForFunction(() => document.querySelector('[data-vr-capability-status]')?.textContent.includes('重新确认'))
-    assert.equal(await page.evaluate(() => window.testPosts), 0)
+    await page.waitForFunction(()=>document.querySelector('[data-vr-exact-check-status]')?.textContent.includes('重新确认'))
+    assert.equal(await page.evaluate(()=>window.testPosts),0)
+    await page.click('.vr-owned-dialog-close')
+    await page.waitForSelector('[data-vr-capability-modal]',{hidden:true})
     await page.click('[data-vr-capability-primary]')
-    await page.waitForSelector('[data-modal-action="full"]', { visible: true })
+    await page.waitForSelector('[data-modal-action="full"]:not(:disabled)',{visible:true})
     await page.click('[data-modal-action="full"]')
-    await page.waitForFunction(() => window.testPosts === 1)
-    await page.evaluate(() => {
-      window.testJob = { id: 'fixture', key: 'demo/vision', mode: 'full', state: 'running', completed: 2, total: 6 }
-      window.dispatchEvent(new Event('vision-router:capability-updated'))
+    await page.waitForFunction(()=>window.testPosts===1)
+    await page.waitForFunction(()=>{
+      const progress=document.querySelector('[data-vr-capability-progress]')
+      return progress&&progress.max===6&&progress.value===2
     })
-    await page.waitForFunction(() => {
-      const progress = document.querySelector('[data-vr-capability-progress]')
-      return progress && !progress.hidden && progress.max === 6 && progress.value === 2
-    })
-    await page.evaluate(() => document.querySelector('#vr-vision-backend-chain').remove())
-    await new Promise(resolve => setTimeout(resolve, 200))
-    const reads = await page.evaluate(() => window.testReads)
-    await new Promise(resolve => setTimeout(resolve, 1250))
-    assert.equal(await page.evaluate(() => window.testReads), reads)
+    await page.evaluate(()=>window.fixture.dispose())
+    const reads=await page.evaluate(()=>window.testReads)
+    await new Promise(resolve=>setTimeout(resolve,1250))
+    assert.equal(await page.evaluate(()=>window.testReads),reads)
   })
 })
 
-
-test('real Chromium: saved home model restores measured profile without starting a test; partial axes are not zero-filled', async () => {
-  await withBrowserPage(async page => {
-    await page.evaluate(() => {
-      window.methods=[];
-      window.fetch=async (_url,init)=>{
-        window.methods.push(init.method);
-        return {ok:true,async json(){return {ok:true,jobs:[],candidates:[{key:'demo/vision',provider:'demo',model:'vision',benchmarkable:true,measured:{scores:{general:0.9,ocr:0.85,grounding:0},measuredAxes:['general','ocr']},presentation:{background:{state:'measured'}}}]}}};
-      };
-      const row=document.createElement('div');row.setAttribute('data-vr-home-benchmark','1');
-      for(const value of ['demo','vision']){const input=document.createElement('input');input.type='hidden';input.setAttribute('data-vr-model-selection','1');input.value=value;row.appendChild(input);}
-      document.body.appendChild(row);
-    });
-    await page.addScriptTag({content:CAPABILITY_BENCHMARK_CLIENT});
-    await page.waitForFunction(()=>document.querySelector('[data-vr-capability-primary]')?.textContent==='查看画像');
-    assert.match(await page.$eval('[data-vr-capability-status]',node=>node.textContent),/擅长/);
-    await page.click('[data-vr-capability-primary]');
-    await page.waitForSelector('[data-vr-capability-radar]');
-    assert.deepEqual(await page.evaluate(()=>({axes:document.querySelectorAll('[data-vr-radar-axis]').length,polygon:!!document.querySelector('[data-vr-radar-polygon]'),methods:[...new Set(window.methods)]})),{axes:2,polygon:false,methods:['GET']});
-  });
-});
+test('Chromium native benchmark projection: saved partial profile does not fabricate zero-valued axes or start a test',async()=>{
+  const source=await readFile(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  await withBrowserPage(async page=>{
+    await prepareNativeBenchmarkBrowser(page,source)
+    await page.evaluate(()=>{
+      window.methods=[]
+      window.fetch=async(_url,init)=>{
+        window.methods.push(init.method)
+        return {ok:true,json:async()=>({ok:true,jobs:[],candidates:[{key:'demo/vision',provider:'demo',model:'vision',fingerprint:'A',benchmarkable:true,measured:{scores:{general:0.9,ocr:0.85,grounding:0},measuredAxes:['general','ocr']},presentation:{background:{state:'measured'}}}]})}
+      }
+      window.fixture=window.mountBenchmarkFixture()
+    })
+    await page.waitForFunction(()=>document.querySelector('[data-vr-capability-primary]')?.textContent==='画像')
+    assert.match(await page.$eval('[data-vr-capability-status]',node=>node.textContent),/擅长/)
+    await page.click('[data-vr-capability-primary]')
+    await page.waitForSelector('[data-vr-capability-radar]')
+    assert.deepEqual(await page.evaluate(()=>({axes:document.querySelectorAll('[data-vr-radar-axis]').length,polygon:!!document.querySelector('[data-vr-radar-polygon]'),methods:[...new Set(window.methods)]})),{axes:2,polygon:false,methods:['GET']})
+    assert.match(await page.$eval('[data-vr-capability-modal]',node=>node.textContent),/未测不等于零分/)
+    await page.evaluate(()=>window.fixture.dispose())
+  })
+})

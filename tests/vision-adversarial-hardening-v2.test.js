@@ -6,7 +6,6 @@ import { htmlHasScriptMarker } from '../lib/html-script-marker.js'
 import { injectLocalPermissionClientPrelude } from '../lib/local-remote-settings-permission.js'
 import { injectRemoteSettingsRiskConfirmationPrelude } from '../lib/remote-settings-risk-confirmation.js'
 import { injectSettingsClientLoaderLifecyclePrelude } from '../lib/settings-client-loader-lifecycle.js'
-import { injectCapabilityBenchmarkClient } from '../lib/vision-capability-benchmark-client.js'
 import {
   hardenCapabilityBenchmarkFixture,
   verifyAndStripBenchmarkVisualProof,
@@ -30,7 +29,6 @@ const SCRIPT_INJECTORS = Object.freeze([
   ['remote settings risk', 'data-vision-router-remote-settings-risk-confirmation', injectRemoteSettingsRiskConfirmationPrelude],
   ['settings loader lifecycle', 'data-vision-router-settings-rc8-lifecycle', injectSettingsClientLoaderLifecyclePrelude],
   ['local settings permission', 'data-vision-router-local-settings-permission', injectLocalPermissionClientPrelude],
-  ['capability benchmark', 'data-vision-router-capability-benchmark', injectCapabilityBenchmarkClient],
 ])
 
 function attachmentCtx(settings) {
