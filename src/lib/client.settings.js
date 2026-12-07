@@ -833,7 +833,7 @@ function createSettingsComponent(React, helpers) {
           var restore=function(){
             try{
               var target=previous&&previous.isConnected&&!previous.disabled&&previous.getClientRects().length>0?previous:addModelRef.current;
-              if(target&&target.isConnected&&typeof target.focus==='function'&&!document.querySelector('[data-vr-capability-modal]:modal'))target.focus({preventScroll:true});
+              if(target&&target.isConnected&&typeof target.focus==='function'&&!modalRef.current?.open)target.focus({preventScroll:true});
             }catch(_){}
           };
           if(typeof requestAnimationFrame==='function')requestAnimationFrame(restore);
@@ -849,7 +849,7 @@ function createSettingsComponent(React, helpers) {
         function escape(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(typeof event.stopImmediatePropagation==='function')event.stopImmediatePropagation();close();}}
         node.addEventListener('keydown',escape);
         try{if(typeof node.showModal==='function'&&!node.open)node.showModal();else if(!node.open)node.setAttribute('open','');}catch(_){node.setAttribute('open','');}
-        return function(){node.removeEventListener('keydown',escape);try{if(node.open&&typeof node.close==='function')node.close();}catch(_){}var target=previous&&previous.isConnected&&previous.getClientRects().length?previous:addModelRef.current;if(target&&target.isConnected&&typeof target.focus==='function'&&!document.querySelector('[data-vr-capability-modal]:modal'))target.focus({preventScroll:true});};
+        return function(){node.removeEventListener('keydown',escape);try{if(node.open&&typeof node.close==='function')node.close();}catch(_){}var target=previous&&previous.isConnected&&previous.getClientRects().length?previous:addModelRef.current;if(target&&target.isConnected&&typeof target.focus==='function'&&!modalRef.current?.open)target.focus({preventScroll:true});};
       },[cardsOpen.localModels]);
       React.useEffect(function(){
         var active=false,eventName='dsh-vision-router:vision-settings-guide';
