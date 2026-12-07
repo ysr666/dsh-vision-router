@@ -606,49 +606,34 @@ function statusForError(error) {
   return 500
 }
 
-// Public rows are snapshot-local; key AND fingerprint identify a deployment. Keep original order,
-// and index synthetic rows as soon as they are appended so duplicate candidates
-// cannot create a second profile row. Never replace an existing diagnostic.
+// Persisted profile diagnostics are a separate observation, not a missing field
+// in an arbitrary historical job. Index the deployment identity, not its name.
 export function attachPersistedGroundingDiagnostics(publicJobs, publicCandidates) {
-  const byKey = new Map()
-  const bucket = (key, fingerprint) => {
-    let deployments = byKey.get(key)
-    if (!deployments) byKey.set(key, deployments = new Map())
-    let rows = deployments.get(fingerprint)
-    if (!rows) deployments.set(fingerprint, rows = [])
-    return rows
-  }
-  for (const job of publicJobs) bucket(job.key, job.fingerprint).push(job)
+  const identity = (row) => JSON.stringify([row.key, row.fingerprint])
+  const represented = new Set(publicJobs.filter(job => job.fingerprint && job.groundingDiagnostic).map(identity))
   for (const candidate of publicCandidates) {
     const diagnostic = candidate?.measured?.groundingDiagnostic
-    if (!diagnostic) continue
-    const same = bucket(candidate.key, candidate.fingerprint)
-    for (const job of same) {
-      if (job.state !== 'running' && job.state !== 'queued' && !job.groundingDiagnostic) {
-        job.groundingDiagnostic = diagnostic
-      }
-    }
-    if (same.length === 0) {
-      const measuredAt = Number(candidate.measured?.measuredAt) || Date.now()
-      const profile = {
-        id: `profile-${candidate.fingerprint}`,
-        key: candidate.key,
-        fingerprint: candidate.fingerprint,
-        mode: 'full',
-        state: 'completed',
-        position: 0,
-        completed: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
-        total: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
-        enqueuedAt: measuredAt,
-        startedAt: measuredAt,
-        finishedAt: measuredAt,
-        elapsedMs: 0,
-        groundingDiagnostic: diagnostic,
-        profileDiagnostic: true,
-      }
-      publicJobs.push(profile)
-      same.push(profile)
-    }
+    if (!diagnostic || !candidate.fingerprint) continue
+    const key = identity(candidate)
+    if (represented.has(key)) continue
+    const measuredAt = Number(candidate.measured?.measuredAt) || Date.now()
+    publicJobs.push({
+      id: `profile-${candidate.fingerprint}`,
+      key: candidate.key,
+      fingerprint: candidate.fingerprint,
+      mode: 'full',
+      state: 'completed',
+      position: 0,
+      completed: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
+      total: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
+      enqueuedAt: measuredAt,
+      startedAt: measuredAt,
+      finishedAt: measuredAt,
+      elapsedMs: 0,
+      groundingDiagnostic: diagnostic,
+      profileDiagnostic: true,
+    })
+    represented.add(key)
   }
 }
 

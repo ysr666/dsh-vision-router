@@ -201,7 +201,7 @@ function createLiveCatalogOwner(ctx) {
     var pendingEmit = false;
 
     function emit() {
-      listeners.forEach(function(listener) { try { listener(); } catch (_) {} });
+      listeners.forEach(function(registration) { try { registration.listener(); } catch (_) {} });
     }
 
     function sameSnapshot(left, right) {
@@ -344,9 +344,11 @@ function createLiveCatalogOwner(ctx) {
       resumeDemand: resumeDemand,
       subscribe: function(listener) {
         if (typeof listener !== 'function') return function(){};
-        listeners.add(listener);
+        // Each subscription owns its own registration, even for a reused callback.
+        var registration={listener:listener};
+        listeners.add(registration);
         return function(){
-          if (!listeners.delete(listener) || listeners.size !== 0) return;
+          if (!listeners.delete(registration) || listeners.size !== 0) return;
           retireDemand();
         };
       },
@@ -497,7 +499,7 @@ function createSettingsComponent(React, helpers) {
   var benchmarkSnapshotIndexes=new WeakMap();
   function jobOrder(a,b){
     var rank=function(j){return j.state==='running'?0:j.state==='queued'?1:2;};
-    return rank(a)-rank(b)||Number(b.enqueuedAt||0)-Number(a.enqueuedAt||0);
+    return rank(a)-rank(b)||Number(a.profileDiagnostic===true)-Number(b.profileDiagnostic===true)||Number(b.enqueuedAt||0)-Number(a.enqueuedAt||0);
   }
   function prepareBenchmarkSnapshot(body){
     var candidates=new Map(),jobs=new Map();
@@ -802,11 +804,13 @@ function createSettingsComponent(React, helpers) {
         var paths={check:'m4 8 3 3 5-6',image:'M3 3h10v10H3z M5 11l2.5-3 2 2 1.5-1.5L13 11 M6 6h.01',chart:'M3 12V8 M8 12V4 M13 12V6',close:'m4 4 8 8m0-8-8 8',dots:'M4 8h.01M8 8h.01M12 8h.01',up:'m4 9 4-4 4 4 M8 5v8',down:'m4 7 4 4 4-4 M8 3v8',replace:'M3 5h10m-3-3 3 3-3 3 M13 11H3m3-3-3 3 3 3',remove:'M4 5h8m-7 0 1 9h4l1-9 M6 5V3h4v2',cloud:'M5 12h7a3 3 0 0 0 0-6 4 4 0 0 0-7-1A3.5 3.5 0 0 0 5 12',device:'M2 3h12v8H2z M6 14h4 M8 11v3',list:'M5 4h8M5 8h8M5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01'};
         return h('svg',{viewBox:'0 0 16 16',width:size||16,height:size||16,fill:'none',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true',className:'vr-ui-glyph'},h('path',{d:paths[kind]||paths.image}));
       }
-      function BenchmarkDialog({store,benchmarkModal,benchmarkOperation,modalRef,onClose,onNext,onAction,onConfirm,persisted}){
+      function BenchmarkDialog({store,benchmarkModal,benchmarkOperation,modalRef,onClose,onNext,onAction,onConfirm,persisted,settingsIdentity}){
         var h=React.createElement,benchmarkData=React.useSyncExternalStore(store.subscribe,store.getSnapshot);
         var selection=benchmarkModal.selection,unsavedLocal=!persisted&&selection.provider==='vision-http'&&/^local-(?:ollama|lmstudio)\//.test(selection.model),current=findCandidate(benchmarkData.body,selection),confirmed=benchmarkModal.confirmed||current,added=benchmarkModal.added===true,remaining=arr(benchmarkModal.remaining),view=benchmarkView(benchmarkData.body,selection),measured=current&&current.measured,background=presentationBackground(current),textOnly=background&&background.state==='measured-text-only';
-        if(benchmarkOperation.verified&&benchmarkOperation.exactFingerprint&&(!current||current.fingerprint!==benchmarkOperation.exactFingerprint))benchmarkOperation={};
-        if(benchmarkOperation.queuedId&&benchmarkOperation.submittedFingerprint&&benchmarkData.body&&(!current||current.fingerprint!==benchmarkOperation.submittedFingerprint))benchmarkOperation={};
+        // Exact results (including rejections) belong to the tested deployment, not its display name.
+        if(benchmarkOperation.identity&&benchmarkOperation.identity!==selection.provider+'/'+selection.model)benchmarkOperation={};
+        if(benchmarkOperation.kind==='exact'&&(benchmarkOperation.settingsIdentity!==settingsIdentity||(!benchmarkOperation.busy&&(benchmarkOperation.exactFingerprint||current&&current.fingerprint)&&(!current||current.fingerprint!==benchmarkOperation.exactFingerprint))))benchmarkOperation={};
+        if(benchmarkOperation.benchmarkFingerprint&&(!current||current.fingerprint!==benchmarkOperation.benchmarkFingerprint))benchmarkOperation={};
         var scoreRows=measured&&SCORE_ORDER.map(function(axis){var covered=coverageOf(measured).includes(axis)&&Number.isFinite(measured.scores&&measured.scores[axis]);return h('tr',{key:axis},h('td',null,axisLabel(axis)),h('td',null,covered?Math.round(measured.scores[axis]*100):tx('未测','Not tested')),h('td',null,covered?seconds(measured.benchmarkMedianLatencyMs&&measured.benchmarkMedianLatencyMs[axis]):'—'),h('td',null,covered?axisStateText(measured,axis):'—'));});
         var diag=measured&&measured.groundingDiagnostic,job=current&&latestJob(benchmarkData.body,current.key,current.fingerprint),proofFailed=job&&job.state==='failed'&&job.errorClass==='visual-proof';
         var submittedJob=benchmarkOperation.queuedId&&arr(benchmarkData.body&&benchmarkData.body.jobs).find(function(entry){return entry&&entry.id===benchmarkOperation.queuedId&&current&&entry.key===current.key&&entry.fingerprint===current.fingerprint;}),waitingForJob=!!benchmarkOperation.queuedId&&!submittedJob&&!benchmarkData.error&&benchmarkOperation.checkingSubmission===true,activeJob=job&&(job.state==='queued'||job.state==='running'),working=!!(activeJob||waitingForJob),finished=!!(benchmarkOperation.verified||(submittedJob||job)&&((submittedJob||job).state==='completed'));
@@ -948,6 +952,15 @@ function createSettingsComponent(React, helpers) {
       var hasBenchmarkModels=splitChain(snapshotValue.providers).users.some(function(row){return row.provider&&row.model;})||snapshotValue.localOllama&&snapshotValue.localOllama.enabled===true||snapshotValue.localLmStudio&&snapshotValue.localLmStudio.enabled===true;
       var benchmarkStore=useBenchmarkStore(React,!!(snapshot&&snapshot.status==='ready'&&(hasBenchmarkModels||cardsOpen.general||benchmarkModal)),benchmarkIdentity,props&&props.subscribeConnectionReset,props&&props.remote,helpers);
       React.useEffect(function(){return function(){cancelBenchmarkOperation();};},[]);
+      React.useEffect(function(){
+        var subscribeReset=props&&props.subscribeConnectionReset;
+        if(typeof subscribeReset!=='function')return;
+        var stop;try{stop=subscribeReset(function(){cancelBenchmarkOperation();setBenchmarkOperation({});});}catch(_){}
+        return function(){if(typeof stop==='function')stop();};
+      },[props&&props.subscribeConnectionReset]);
+      React.useEffect(function(){
+        return function(){var previous=operationRef.current;if(previous&&previous.exactSettingsIdentity===benchmarkIdentity){cancelBenchmarkOperation();setBenchmarkOperation(function(state){return state.kind==='exact'&&state.settingsIdentity===benchmarkIdentity?{}:state;});}};
+      },[benchmarkIdentity]);
       React.useEffect(function(){
         if(!benchmarkModal)return;var node=modalRef.current;if(!node)return;
         var previous=document.activeElement;
@@ -1269,13 +1282,14 @@ function createSettingsComponent(React, helpers) {
       async function benchmarkAction(kind,selection,confirmed,jobId){
         if(!localPage()||operationRef.current)return;
         var controller=new AbortController();operationRef.current=controller;
-        var identity=selection.provider+'/'+selection.model;
-        setBenchmarkOperation({identity:identity,busy:true,message:kind==='exact'?tx('正在测试当前模型…','Testing exact model…'):tx('正在处理…','Working…')});
+        var identity=selection.provider+'/'+selection.model,initialCandidate=kind==='exact'?findCandidate(benchmarkStore.getSnapshot().body,selection):undefined;
+        if(kind==='exact')controller.exactSettingsIdentity=benchmarkIdentity;
+        setBenchmarkOperation({identity:identity,kind:kind,settingsIdentity:benchmarkIdentity,busy:true,message:kind==='exact'?tx('正在测试当前模型…','Testing exact model…'):tx('正在处理…','Working…')});
         try{
           var result;
           if(kind==='exact'){
             result=await capabilityRequest('capability-runtime','POST',selection,controller.signal,50000);
-            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,verified:true,exactFingerprint:result.fingerprint,message:tx('已确认支持识图','Image input verified')+' · '+seconds(result.latencyMs)});
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,kind:kind,settingsIdentity:benchmarkIdentity,verified:true,exactFingerprint:result.fingerprint,message:tx('已确认支持识图','Image input verified')+' · '+seconds(result.latencyMs)});
           }else if(kind==='cancel'){
             await capabilityRequest('capability-benchmark','DELETE',{jobId:jobId},controller.signal);
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:tx('已请求取消','Cancellation requested')});
@@ -1284,14 +1298,14 @@ function createSettingsComponent(React, helpers) {
             if(controller.signal.aborted)return;
             if(!matchesConfirmedCandidate(candidate,confirmed))throw new Error(tx('模型配置已变化，请重新确认测评','Model configuration changed; confirm the test again'));
             result=await capabilityRequest('capability-benchmark','POST',{key:candidate.key,mode:'full',force:candidate.imageCapability==='text-only',confirmation:{fingerprint:confirmed.fingerprint,cloudCostWarning:confirmed.cloudCostWarning}},controller.signal);
-            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,queuedId:result.job&&result.job.id,submittedFingerprint:candidate.fingerprint,checkingSubmission:true,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,benchmarkFingerprint:confirmed.fingerprint,queuedId:result.job&&result.job.id,checkingSubmission:true,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
           }
           if(!controller.signal.aborted){if(kind==='full'){await benchmarkStore.refresh();if(!controller.signal.aborted)setBenchmarkOperation(function(previous){return previous.identity===identity&&previous.queuedId===(result.job&&result.job.id)?Object.assign({},previous,{checkingSubmission:false}):previous;});}else{void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
-        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
+        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,settingsIdentity:benchmarkIdentity,exactFingerprint:kind==='exact'?(error.body&&error.body.fingerprint||(!(error.body&&error.body.code==='VISION_CHECK_UNSUPPORTED_IMAGE')&&initialCandidate&&initialCandidate.fingerprint)||undefined):undefined,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
         finally{if(operationRef.current===controller)operationRef.current=null;}
       }
       function benchmarkCells(row,persisted){return h(BenchmarkCells,{store:benchmarkStore,row:row,persisted:persisted,busy:!!benchmarkOperation.busy,onAction:benchmarkAction,onOpen:openModelOffer});}
-      function benchmarkDialog(){if(!benchmarkModal)return null;var selected=benchmarkModal.selection,persisted=splitChain(saved.providers).users.some(function(row){return row.provider===selected.provider&&row.model===selected.model;})||localModelRows().some(function(row){return row.provider===selected.provider&&row.model===selected.model&&same(saved[row.key],value(row.key,{}));});return h(BenchmarkDialog,{store:benchmarkStore,benchmarkModal:benchmarkModal,benchmarkOperation:benchmarkOperation,modalRef:modalRef,onClose:closeBenchmark,onNext:nextBenchmarkOffer,onAction:benchmarkAction,onConfirm:setBenchmarkModal,persisted:persisted});}
+      function benchmarkDialog(){if(!benchmarkModal)return null;var selected=benchmarkModal.selection,persisted=splitChain(saved.providers).users.some(function(row){return row.provider===selected.provider&&row.model===selected.model;})||localModelRows().some(function(row){return row.provider===selected.provider&&row.model===selected.model&&same(saved[row.key],value(row.key,{}));});return h(BenchmarkDialog,{store:benchmarkStore,benchmarkModal:benchmarkModal,benchmarkOperation:benchmarkOperation,modalRef:modalRef,onClose:closeBenchmark,onNext:nextBenchmarkOffer,onAction:benchmarkAction,onConfirm:setBenchmarkModal,persisted:persisted,settingsIdentity:benchmarkIdentity});}
       function routingExpert(){
         var mode=value('routingMode','auto'),preference=value('routingPreference','balanced'),background=value('backgroundBenchmarking','off'),active=saved.routingMode===undefined||saved.routingMode==='auto';
         function choices(key,label,items,current){return h('div',{className:'vr-owned-routing-group'},h('div',{className:'vr-label'},label),h('div',{className:'vr-routing-segment',role:'group','aria-label':label},items.map(function(item){return h('button',{key:item[0],type:'button',className:'vr-routing-choice','data-value':item[0],'data-active':current===item[0]?'1':'0','aria-pressed':current===item[0],disabled:mode!=='auto'||!writable||saving,onClick:function(){setValue(key,item[0]);}},item[1]);})));}

@@ -15,7 +15,7 @@ test('capability UI distinguishes measured text-only from visual proof failure',
 
 
 function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 'm' }, chunk = SETTINGS_CHUNK } = {}) {
-  const updates = [], requests = [], timers = []
+  const updates = [], requests = [], timers = [], effects = []
   let stateIndex = 0, spec
   const states = [{ general: true }, {}, undefined, undefined, undefined,
     { status: 'idle' }, { status: 'ready', groups: [], failures: [] },
@@ -32,7 +32,7 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
       const index = stateIndex++
       return [index in states ? states[index] : initial, next => updates.push([index, next])]
     },
-    useEffect() {}, useRef(current) { return { current } },
+    useEffect(effect,deps) { effects.push({effect,deps}) }, useRef(current) { return { current } },
   }
   vm.runInNewContext(chunk, {
     window: { __ModuleLoader__: { load(s) { spec = s } }, location: { hostname: host } },
@@ -66,7 +66,7 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
   const rendered = dialog.type(dialog.props)
   const button = find(rendered, n => n.props?.['data-vr-exact-check-button'] === '1')
   assert.ok(button)
-  return { updates, requests, timers, dialog: dialog.props, button, find,
+  return { updates, requests, timers, effects, dialog: dialog.props, button, find,
     render(overrides) { return dialog.type({ ...dialog.props, ...overrides }) },
     latest() { return updates.filter(([i]) => i === 19).at(-1)?.[1] } }
 }
@@ -151,6 +151,85 @@ test('native exact verification is hidden after the observable candidate fingerp
   assert.equal(h.find(render('deployment-b'), status), undefined)
 })
 
+
+test('exact rejection is scoped to its observed deployment, not the model name', async () => {
+  const h = exactHarness()
+  const pending = h.dialog.onAction('exact', { provider: 'p', model: 'm' })
+  h.requests[0].finish({ ok: false, code: 'VISION_CHECK_UNSUPPORTED_IMAGE', error: 'old endpoint rejected image', fingerprint: 'deployment-a' }, 422)
+  await pending
+  assert.equal(h.latest().exactFingerprint, 'deployment-a')
+  const render = (fingerprint, settingsIdentity = h.dialog.settingsIdentity) => h.render({
+    benchmarkOperation: h.latest(), settingsIdentity,
+    store: { ...h.dialog.store, getSnapshot: () => ({ body: {
+      candidates: fingerprint ? [{ provider: 'p', model: 'm', key: 'p/m', fingerprint, benchmarkable: true }] : [], jobs: [],
+    } }) },
+  })
+  const status = node => node.props?.['data-vr-exact-check-status'] === '1'
+  assert.ok(h.find(render('deployment-a'), status))
+  assert.equal(h.find(render('deployment-b'), status), undefined)
+  assert.equal(h.find(render(undefined), status), undefined)
+  assert.equal(h.find(render('deployment-a', 'changed-settings'), status), undefined)
+})
+
+test('unfingerprinted exact response is not attributed to a known replacement deployment', async () => {
+  const h = exactHarness()
+  const pending = h.dialog.onAction('exact', { provider: 'p', model: 'm' })
+  h.requests[0].finish({ ok: false, code: 'VISION_CHECK_UNSUPPORTED_IMAGE', error: 'unidentified endpoint' }, 422)
+  await pending
+  const render = h.render({ benchmarkOperation: h.latest(), store: { ...h.dialog.store, getSnapshot: () => ({ body: { candidates: [{ provider: 'p', model: 'm', key: 'p/m', fingerprint: 'replacement', benchmarkable: true }], jobs: [] } }) } })
+  assert.equal(h.find(render, node => node.props?.['data-vr-exact-check-status'] === '1'), undefined)
+})
+
+
+test('an unidentified image rejection does not borrow the preflight catalog fingerprint', async () => {
+  const h = exactHarness()
+  const row = { provider: 'p', model: 'm', key: 'p/m', fingerprint: 'deployment-a', benchmarkable: true }
+  h.dialog.store.publish(() => ({ body: { candidates: [row], jobs: [] } }))
+  const pending = h.dialog.onAction('exact', { provider: 'p', model: 'm' })
+  h.requests[0].finish({ ok: false, code: 'VISION_CHECK_UNSUPPORTED_IMAGE', error: 'unidentified endpoint' }, 422)
+  await pending
+  assert.equal(h.latest().exactFingerprint, undefined)
+  const rendered = h.render({ benchmarkOperation: h.latest() })
+  assert.equal(h.find(rendered, node => node.props?.['data-vr-exact-check-status'] === '1'), undefined)
+})
+
+
+test('native benchmark history never attributes an old deployment failure to the replacement', () => {
+  const h=exactHarness()
+  const render=(fingerprint)=>h.render({
+    store:{...h.dialog.store,getSnapshot:()=>({body:{
+      candidates:[{provider:'p',model:'m',key:'p/m',fingerprint,benchmarkable:true}],
+      jobs:[{id:'old',key:'p/m',fingerprint:'A',state:'failed',errorClass:'visual-proof',error:'old deployment failure'}],
+    }})},
+  })
+  const oldFailure=node=>node.type==='p'&&node.children?.includes('old deployment failure')
+  assert.ok(h.find(render('A'),oldFailure))
+  assert.equal(h.find(render('B'),oldFailure),undefined)
+})
+
+
+test('retiring exact work on saved-settings change clears busy state, without clearing replacement work',async()=>{
+  const h=exactHarness()
+  const settingsEffect=h.effects.find(e=>e.deps?.length===1&&e.deps[0]===h.dialog.settingsIdentity)
+  assert.ok(settingsEffect)
+  const cleanup=settingsEffect.effect()
+  const pending=h.dialog.onAction('exact',{provider:'p',model:'m'})
+  const busy=h.latest()
+  assert.equal(busy.busy,true)
+  cleanup()
+  assert.equal(h.requests[0].options.signal.aborted,true)
+  const clear=h.latest()
+  assert.equal(typeof clear,'function')
+  assert.deepEqual(JSON.parse(JSON.stringify(clear(busy))),{})
+  const replacement={kind:'exact',settingsIdentity:'replacement',busy:true}
+  assert.equal(clear(replacement),replacement)
+  const full={kind:'full',busy:true}
+  assert.equal(clear(full),full)
+  h.requests[0].finish({ok:true,latencyMs:20,fingerprint:'old'})
+  await pending
+  assert.equal(h.latest(),clear,'late completion must not publish or restore busy state')
+})
+
 test('property: indexed native benchmark snapshots equal exact deployment scan and never reuse a retired snapshot',()=>{
   let spec
   const instrumented=SETTINGS_CHUNK.replace('return makeComponent(React, helpers)','return { findCandidate, latestJob, prepareBenchmarkSnapshot }')
@@ -160,7 +239,7 @@ test('property: indexed native benchmark snapshots equal exact deployment scan a
   const provider=fc.constantFrom('a','a/b','b'),model=fc.constantFrom('b/c','c','d')
   const key=fc.constantFrom('a/b/c','k1','k2'),fingerprint=fc.constantFrom('old','new','other')
   const candidate=fc.record({provider,model,key,fingerprint})
-  const job=fc.record({key,fingerprint,state:fc.constantFrom('running','queued','failed','completed','cancelled'),enqueuedAt:fc.integer({min:0,max:10})})
+  const job=fc.record({key,fingerprint,state:fc.constantFrom('running','queued','failed','completed','cancelled'),enqueuedAt:fc.integer({min:0,max:10}),profileDiagnostic:fc.boolean()})
   const rank=j=>j.state==='running'?0:j.state==='queued'?1:2
   fc.assert(fc.property(fc.array(candidate,{maxLength:80}),fc.array(job,{maxLength:100}),fc.array(candidate,{maxLength:20}),(candidates,jobs,replacement)=>{
     const body={candidates,jobs},next={candidates:replacement,jobs:[]}
@@ -169,7 +248,7 @@ test('property: indexed native benchmark snapshots equal exact deployment scan a
     prepareBenchmarkSnapshot(next)
     for(const c of [...candidates,...replacement]){
       assert.equal(findCandidate(body,c),candidates.find(x=>x.provider===c.provider&&x.model===c.model))
-      assert.equal(latestJob(body,c.key,c.fingerprint),jobs.filter(j=>j.key===c.key&&j.fingerprint===c.fingerprint).sort((a,b)=>rank(a)-rank(b)||b.enqueuedAt-a.enqueuedAt)[0])
+      assert.equal(latestJob(body,c.key,c.fingerprint),jobs.filter(j=>j.key===c.key&&j.fingerprint===c.fingerprint).sort((a,b)=>rank(a)-rank(b)||Number(a.profileDiagnostic)-Number(b.profileDiagnostic)||b.enqueuedAt-a.enqueuedAt)[0])
       assert.equal(findCandidate(next,c),replacement.find(x=>x.provider===c.provider&&x.model===c.model))
       assert.equal(latestJob(next,c.key,c.fingerprint),undefined)
     }
@@ -183,7 +262,7 @@ test('native model modal cannot treat a previous deployment job as current progr
   const h=exactHarness()
   const candidate={key:'p/m',provider:'p',model:'m',fingerprint:'B',benchmarkable:true,imageCapability:'native-image',cloudCostWarning:false,presentation:{background:{state:'waiting'}}}
   const job={id:'old-job',key:'p/m',fingerprint:'A',state:'running',completed:2,total:6}
-  const tree=h.render({benchmarkOperation:{identity:'p/m',queuedId:job.id,submittedFingerprint:'A',checkingSubmission:true},store:{...h.dialog.store,getSnapshot:()=>({body:{candidates:[candidate],jobs:[job]}})}})
+  const tree=h.render({benchmarkOperation:{identity:'p/m',queuedId:job.id,benchmarkFingerprint:'A',checkingSubmission:true},store:{...h.dialog.store,getSnapshot:()=>({body:{candidates:[candidate],jobs:[job]}})}})
   const full=h.find(tree,n=>n.props?.['data-modal-action']==='full')
   assert.ok(full)
   assert.equal(full.props.disabled,false)

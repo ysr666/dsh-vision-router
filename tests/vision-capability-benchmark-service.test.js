@@ -716,45 +716,45 @@ test('manual full benchmark does not publish a stale deployment result or reject
   }
 })
 
-test('property: persisted grounding rows match a scan oracle and preserve active jobs and existing diagnostics', () => {
+test('property: persisted grounding profiles retain their own deployment identity and never rewrite jobs', () => {
   const key = fc.constantFrom('p/a', 'p/b', 'p/c', 'q/a', 'q/b')
-  const fingerprint=fc.constantFrom('deployment-a','deployment-b','deployment-c')
+  const fingerprint = fc.constantFrom('deployment-a','deployment-b','deployment-c')
   const diagnostic = fc.record({score:fc.integer({min:0,max:100}),iou:fc.integer({min:0,max:100})})
   const job = fc.record({key,fingerprint,state:fc.constantFrom('running','queued','completed','failed','cancelled'),groundingDiagnostic:fc.option(diagnostic,{nil:undefined})})
   const candidate = fc.record({key,fingerprint,measured:fc.option(fc.record({groundingDiagnostic:fc.option(diagnostic,{nil:undefined}),measuredAt:fc.integer({min:1,max:100000}),fixtureCount:fc.integer({min:1,max:6})}),{nil:undefined})})
   fc.assert(fc.property(fc.array(job,{maxLength:30}),fc.array(candidate,{maxLength:40}),(jobs,generatedCandidates)=>{
-    // Model the JSON snapshot boundary, not fast-check's generated prototypes.
     const candidates=structuredClone(generatedCandidates)
-    const original = structuredClone(jobs.map((j,i)=>({...j,id:'job'+i})))
+    const original=structuredClone(jobs.map((j,i)=>({...j,id:'job'+i})))
     const expected=structuredClone(original)
-    // Independent oracle: original list order and first eligible diagnostic win.
     for(const c of candidates){
       const d=c.measured?.groundingDiagnostic
-      if(!d)continue
-      const matches=expected.filter(j=>j.key===c.key&&j.fingerprint===c.fingerprint)
-      if(matches.length){
-        for(const j of matches)if(j.state!=='running'&&j.state!=='queued'&&!j.groundingDiagnostic)j.groundingDiagnostic=d
-      }else{
-        const n=c.measured.fixtureCount,at=c.measured.measuredAt
-        expected.push({id:'profile-'+c.fingerprint,key:c.key,fingerprint:c.fingerprint,mode:'full',state:'completed',position:0,completed:n,total:n,enqueuedAt:at,startedAt:at,finishedAt:at,elapsedMs:0,groundingDiagnostic:d,profileDiagnostic:true})
-      }
+      if(!d||expected.some(j=>j.key===c.key&&j.fingerprint===c.fingerprint&&j.groundingDiagnostic))continue
+      const n=c.measured.fixtureCount,at=c.measured.measuredAt
+      expected.push({id:'profile-'+c.fingerprint,key:c.key,fingerprint:c.fingerprint,mode:'full',state:'completed',position:0,completed:n,total:n,enqueuedAt:at,startedAt:at,finishedAt:at,elapsedMs:0,groundingDiagnostic:d,profileDiagnostic:true})
     }
-    const actual=structuredClone(original)
-    const before=structuredClone(candidates)
+    const actual=structuredClone(original),before=structuredClone(candidates)
     attachPersistedGroundingDiagnostics(actual,candidates)
     assert.deepEqual(actual,expected)
     assert.deepEqual(candidates,before)
-    for(let i=0;i<original.length;i++){
-      assert.equal(actual[i].id,original[i].id)
-      if(original[i].state==='running'||original[i].state==='queued'||original[i].groundingDiagnostic)assert.deepEqual(actual[i],original[i])
-    }
+    assert.deepEqual(actual.slice(0,original.length),original)
     const added=actual.slice(original.length)
     assert.equal(new Set(added.map(j=>JSON.stringify([j.key,j.fingerprint]))).size,added.length)
-    // Repeating decoration must be idempotent.
     const once=structuredClone(actual)
     attachPersistedGroundingDiagnostics(actual,candidates)
     assert.deepEqual(actual,once)
   }),{numRuns:350,seed:9551})
+})
+
+test('a replacement deployment profile cannot rewrite an old failed or cancelled job', () => {
+  const jobs=[{id:'old',key:'p/m',fingerprint:'A',state:'failed',error:'old deployment'},
+    {id:'same-deployment-failure',key:'p/m',fingerprint:'B',state:'cancelled'}]
+  const original=structuredClone(jobs)
+  attachPersistedGroundingDiagnostics(jobs,[{key:'p/m',fingerprint:'B',measured:{groundingDiagnostic:{score:0.9},fixtureCount:6,measuredAt:100}}])
+  assert.deepEqual(jobs.slice(0,2),original)
+  assert.equal(jobs.length,3)
+  assert.equal(jobs[2].fingerprint,'B')
+  assert.equal(jobs[2].profileDiagnostic,true)
+  assert.equal(jobs[2].groundingDiagnostic.score,0.9)
 })
 
 test('property: concurrent queue admission is bounded, unique and lease-balanced', async () => {
