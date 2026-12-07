@@ -174,12 +174,12 @@ function isCanonicalSha256Id(value: string): boolean {
  */
 export function resolveProjectedAttachmentHandle(
   handle: unknown,
-  { sessionVisionIndex, agent }: ProjectedAttachmentContext = {},
+  context: ProjectedAttachmentContext = {},
 ): ProjectedAttachmentResolution {
+  const { agent } = context
   const token = typeof handle === 'string' ? handle.trim() : ''
   if (!isProjectedAttachmentHandle(token)) return { kind: 'not-projected', value: handle }
 
-  const context = { sessionVisionIndex, agent }
   return resolveAuthorizedCandidate(token, context, indexProjectedMatches(agent, new Set([token.toLowerCase()])).get(token.toLowerCase()))
 }
 
