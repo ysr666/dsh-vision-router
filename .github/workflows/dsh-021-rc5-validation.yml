@@ -140,6 +140,19 @@ jobs:
           DSH_CONNECTION_ORDERING_EXPECTED: minimal-connection-ordering
         run: pnpm exec tsx ../dvr/scripts/dsh-web-connection-overlay-contract.mjs
 
+      - name: Run cross-platform DVR release-family compatibility unit contracts
+        working-directory: dvr
+        run: >-
+          node --test
+          tests/adapter-prepare-call-compat.test.js
+          tests/alpha1-client-host-compat.test.js
+          tests/alpha1-settings-factory-lifecycle.test.js
+          tests/alpha1-browser-lifecycle-integration.test.js
+          tests/alpha1-web-auth-boundary.test.js
+          tests/attachment-admission-policy.test.js
+          tests/clipboard-image-paste-compat.test.js
+          tests/client-presentation-boundary.test.js
+
       - name: Build exact macOS Desktop runtime
         if: matrix.os == 'macos-latest'
         working-directory: dsh-021-rc5
