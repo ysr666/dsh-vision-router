@@ -185,10 +185,6 @@ openLogFolder,
       onboardingVisual2: '按需 · 提问 → 按需调用|深度 · 整体观察 → 深入查证',
       onboardingVisual3: '使用现有配置|添加 DSH 模型|配置本地模型',
       onboardingVisual4: '上传图片，提出你的问题…|＋|权限|识图|当前模型|♩|↑',
-      onboardingSetupTitle: '先配置视觉模型',
-      onboardingSetupDshBody: '下一步选择 DSH 中已配置的模型，保存后可选择测评。完成配置再回到聊天。',
-      onboardingSetupLocalBody: '下一步连接正在运行的 Ollama 或 LM Studio 服务，保存后可选择测评。',
-      onboardingSetupSteps: '选择或配置模型|保存设置|可选测评',
       onboardingStep4Title: "开始第一次识图",
       onboardingStep4Body: "开启识图，上传非敏感图片并提问。",
       onboardingLater: '暂不需要',
@@ -487,10 +483,6 @@ openLogFolder,
       onboardingVisual2: 'On demand · Ask → Inspect as needed|Deep · Overview → Investigate',
       onboardingVisual3: 'Use current setup|Add a DSH model|Set up a local model',
       onboardingVisual4: 'Attach an image and ask…|＋|Access ⌄|Vision|Current model ⌄|♩|↑',
-      onboardingSetupTitle: 'Set up a vision model first',
-      onboardingSetupDshBody: 'Next, select a configured DSH model. Save it and optionally test vision before returning to chat.',
-      onboardingSetupLocalBody: 'Next, connect a running Ollama or LM Studio service. Save it and optionally test vision.',
-      onboardingSetupSteps: 'Choose or configure a model|Save settings|Optional test',
       onboardingStep4Title: "Try your first image",
       onboardingStep4Body: "Enable Vision, attach a non-sensitive image and ask.",
       onboardingLater: 'Skip for now',
@@ -2468,11 +2460,9 @@ openLogFolder,
       let mode = initialMode === true, modeTouched = false
       const pendingMode = () => modeTouched && mode !== initialMode ? mode : undefined
       const updateBody = () => {
-        body.textContent = page===4 && service!==0
-            ? t(service===1?'onboardingSetupDshBody':'onboardingSetupLocalBody')
-            : page===2 && pendingMode()!==undefined
-              ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
-              : t('onboardingStep'+page+'Body')
+        body.textContent = page===2 && pendingMode()!==undefined
+          ? t('onboardingStep2Body')+' '+t('onboardingModeDraft')
+          : t('onboardingStep'+page+'Body')
       }
 
       const steps = document.createElement('div')
@@ -2508,14 +2498,14 @@ openLogFolder,
         if (desired !== undefined) {
           savingMode = true
           saveError.hidden = true
-          for (const button of [close,secondary,primary,back,next]) button.disabled = true
+          for (const button of [close,secondary,primary,back,next,...steps.querySelectorAll('button')]) button.disabled = true
           const previous = primary.textContent
           primary.textContent = t('onboardingSaving')
           let confirmed = false
           try { confirmed = persistence === settingsPersistence && await persistence?.commitOnboardingMode(initialMode,desired) === true && persistence === settingsPersistence }
           catch {}
           savingMode = false
-          for (const button of [close,secondary,primary,back,next]) button.disabled = false
+          for (const button of [close,secondary,primary,back,next,...steps.querySelectorAll('button')]) button.disabled = false
           primary.textContent = previous
           if (!confirmed) { saveError.textContent = t('onboardingSaveFailed'); saveError.hidden = false; return }
         }
@@ -2535,31 +2525,35 @@ openLogFolder,
       next.textContent = t('guideStepNext')
       function renderPage(focus) {
         dialog.setAttribute('data-vr-onboarding-page', String(page))
-        const configuring = page===4 && service!==0
-        dialog.setAttribute('data-vr-onboarding-setup', configuring?'1':'0')
-        title.textContent = t(configuring?'onboardingSetupTitle':'onboardingStep' + page + 'Title')
+        title.textContent = t('onboardingStep' + page + 'Title')
         updateBody()
-        steps.replaceChildren(...t(configuring?'onboardingSetupSteps':'onboardingVisual' + page).split('|').map((label,i) => {
+        steps.replaceChildren(...t('onboardingVisual' + page).split('|').map((label,i) => {
           const tile = document.createElement('div')
           if (page===1 || page===4) { tile.textContent=label; return tile }
           const b=document.createElement('button')
           const selected=page===2?mode===(i===1):service===i
           b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',String(selected))
           b.addEventListener('click',()=>{
+            if(savingMode)return
             if(page===2){mode=i===1;modeTouched=true}
             else if(page===3)service=i
             for(const el of steps.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b))
-            updateBody()
+            updateBody(); updateActions()
           })
           tile.append(b); return tile
         }))
-        primary.textContent=t(service?(pendingMode()!==undefined?'onboardingSaveSetup':'onboardingSetup'):(pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide'))
-        progress.textContent = page + ' / 4'
-        actions.replaceChildren(secondary, ...(page > 1 ? [back] : []), ...(page < 4 ? [next] : [primary]))
+        updateActions()
         if (focus) title.focus()
       }
+      function updateActions(){
+        const last=service?3:4
+        dialog.setAttribute('data-vr-onboarding-final',page===last?'1':'0')
+        primary.textContent=t(service?(pendingMode()!==undefined?'onboardingSaveSetup':'onboardingSetup'):(pendingMode()!==undefined?'onboardingConfirmSettings':'onboardingGuide'))
+        progress.textContent=page+' / '+last
+        actions.replaceChildren(secondary,...(page>1?[back]:[]),page<last?next:primary)
+      }
       back.addEventListener('click', () => { if (page > 1) { page--; renderPage(true) } })
-      next.addEventListener('click', () => { if (page < 4) { page++; renderPage(true) } })
+      next.addEventListener('click', () => { if (!savingMode&&page < (service?3:4)) { page++; renderPage(true) } })
       renderPage(false)
 
       dialog.append(progress, title, steps, body, saveError, close, actions)
