@@ -156,7 +156,7 @@ openLogFolder,
 }
     // </generated:client-maintenance-actions>
 
-    // ── locale dictionaries (follow the app's language setting) ─────────────
+    // ── locale dictionaries (follow the app's language setting)
     const NS = 'vision-router'
     const zh = {
       visionCapsFiltered: '能力声明不限制后端选择；Host标为仅文本可能导致图片无法送达。',
@@ -884,7 +884,7 @@ openLogFolder,
       return capability.image === true ? undefined : 'visionCapabilityUndeclaredWarning'
     }
 
-    // ── field specs ──────────────────────────────────────────────────────────
+    // ── field specs
     const TOGGLE_KEYS = ['autoWrapProviders', 'tool', 'structuredVisionBootstrap', 'routing']
     const PERFORMANCE_TOGGLE_KEYS = ['downscale', 'cache']
     const COMPATIBILITY_TOGGLE_KEYS = ['reverseRouting', 'rewriteImages', 'freeFallback']
@@ -1454,7 +1454,7 @@ openLogFolder,
         : undefined
     }
 
-    // ── styles: mirrors the built-in plugin cards (same design tokens) ──────
+    // ── styles: mirrors the built-in plugin cards (same design tokens)
     const CSS =
       '.vr-card{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-3);border-radius:12px;list-style:none;transition:border-color .16s,background .16s}' +
       '.vr-card:hover{border-color:var(--dsw-alias-label-dimmed)}' +
