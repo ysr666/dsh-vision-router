@@ -84,6 +84,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const expanded=await header.evaluate(el=>getComputedStyle(el).backgroundColor);
       assert.match(expanded,/^rgba\(0, 0, 0, 0\)$|^transparent$/,'expanded disclosure must not look selected');
       await snap(palette+'-ocr-expanded');
+      if(chineseOnly)assert.match(await panel.innerText(),/本地文字识别/,'OCR panel must follow the Chinese Host locale');
+      await snap(palette+'-ocr-detail',panel);
       await writeFile(prefix+'-'+palette+'-ocr-approved-layout.json',JSON.stringify({hover,expanded,...geometry},null,2));
     }
     await header.click();
@@ -147,6 +149,40 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       assert.ok((await benchmark.innerText()).includes(model))
       await page.waitForFunction(()=>!document.querySelector('[data-vr-capability-modal] .vr-owned-benchmark-state')?.textContent.includes('正在读取测评状态'),null,{timeout:15000})
       await snap(palette+'-benchmark-after-add',benchmark)
+      // Use deterministic injected HTTP failures, not a paid provider request.
+      // The UI is the real Host/plugin; the responses are explicit fixtures.
+      if(/^https?:/.test(page.url())){
+        const routePattern='**/_dsh/vision-router/capability-runtime';
+        let scenario={status:401,body:{ok:false,errorClass:'auth',error:'Synthetic credential refusal'}},calls=0;
+        const mock=async route=>{
+          if(route.request().method()!=='POST')return route.continue();
+          calls++;
+          await route.fulfill({status:scenario.status,contentType:'application/json',body:JSON.stringify(scenario.body)});
+        };
+        await page.route(routePattern,mock);
+        try{
+          const exact=benchmark.locator('[data-vr-exact-check-button]');
+          const state=benchmark.locator('.vr-owned-benchmark-state');
+          const result=benchmark.locator('[data-vr-exact-check-status]');
+          await exact.click();
+          await result.filter({hasText:'鉴权失败'}).waitFor({state:'visible'});
+          assert.equal(await state.getAttribute('data-state'),'error');
+          assert.match(await exact.innerText(),/重新验证/);
+          await snap(palette+'-fixture-auth-failure',benchmark);
+          scenario={status:422,body:{ok:false,code:'CAPABILITY_BENCHMARK_VISUAL_PROOF_FAILED',error:'Synthetic visual proof mismatch'}};
+          await exact.click();
+          await result.filter({hasText:'不代表模型不支持识图'}).waitFor({state:'visible'});
+          assert.equal(await state.getAttribute('data-state'),'error');
+          await snap(palette+'-fixture-proof-inconclusive',benchmark);
+          scenario={status:200,body:{ok:true,latencyMs:250}};
+          await exact.click();
+          await state.filter({hasText:'已确认支持识图'}).waitFor({state:'visible'});
+          assert.equal(await state.getAttribute('data-state'),'verified');
+          assert.equal(await result.count(),0,'successful status must not be duplicated');
+          await snap(palette+'-fixture-verification-success',benchmark);
+          assert.equal(calls,3,'all three synthetic exact requests must be intercepted');
+        }finally{await page.unroute(routePattern,mock)}
+      }
       await benchmark.locator('[data-vr-benchmark-later]').click()
       await benchmark.waitFor({state:'hidden'})
       let saved
@@ -157,6 +193,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       assert.ok(saved,'localized picker must save the selected model')
       await saved.locator('.vr-ia-model-menu summary').click()
       await snap(palette+'-model-management',saved.locator('.vr-ia-model-menu-actions'))
+      const contrast=await saved.locator('[data-vr-model-action="remove"]').evaluate(el=>{const rgb=s=>s.match(/[\d.]+/g)?.slice(0,3).map(Number);const lum=c=>c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);const fg=lum(rgb(getComputedStyle(el).color)),bg=lum(rgb(getComputedStyle(el.parentElement).backgroundColor));return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)});
+      assert.ok(contrast>=4.5,'destructive menu text must remain readable: '+contrast)
       await saved.locator('[data-vr-model-action="remove"]').click()
       await general.locator('.vr-ia-save').click()
       await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
