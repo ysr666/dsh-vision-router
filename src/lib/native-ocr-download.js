@@ -33,37 +33,42 @@ export function nativeOcrNpmAssetIdentity(value) {
 export async function downloadVerifiedNativeArchive(entry, {
   fetchImpl = moduleFetch,
   signal = AbortSignal.timeout(DOWNLOAD_TOTAL_MS),
+  idleTimeoutMs = DOWNLOAD_IDLE_MS,
 } = {}) {
   if (!entry || !Number.isSafeInteger(entry.bytes) || entry.bytes < 128 ||
       entry.bytes > MAX_BYTES || !/^[a-f0-9]{64}$/.test(entry.sha256 ?? '') ||
       !Number.isSafeInteger(entry.npmBytes) || entry.npmBytes < 128 ||
       entry.npmBytes > MAX_BYTES || !/^[a-f0-9]{64}$/.test(entry.npmSha256 ?? ''))
     throw Error('native OCR download unavailable: no reviewed archive identity')
+  if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 1 || idleTimeoutMs > DOWNLOAD_TOTAL_MS)
+    throw Error('invalid native OCR download idle timeout')
   const identity = nativeOcrNpmAssetIdentity(entry.url)
   // Only the canonical registry identity can select a mirror. No user URLs,
   // mutable tags, credentials or cross-origin redirects are accepted.
   const mirror = new URL(`https://cdn.npmmirror.com/packages/${identity.name}/${identity.version}/${identity.name}-${identity.version}.tgz`)
   try {
-    return await downloadFromSource(entry, identity, identity.url, fetchImpl, signal)
+    return await downloadFromSource(entry, identity, identity.url, fetchImpl, signal, idleTimeoutMs)
   } catch (error) {
     signal.throwIfAborted()
     if (error?.code !== DOWNLOAD_NETWORK_CODE) throw error
   }
-  return downloadFromSource(entry, identity, mirror, fetchImpl, signal)
+  return downloadFromSource(entry, identity, mirror, fetchImpl, signal, idleTimeoutMs)
 }
 
-async function downloadFromSource(entry, identity, source, fetchImpl, overallSignal) {
+async function downloadFromSource(entry, identity, source, fetchImpl, overallSignal, idleTimeoutMs) {
   const idle = new AbortController()
   const signal = AbortSignal.any([overallSignal, idle.signal])
   let timer
   const progress = () => {
     clearTimeout(timer)
-    timer = setTimeout(() => idle.abort(networkFailure('native OCR download timed out without progress')), DOWNLOAD_IDLE_MS)
+    timer = setTimeout(() => idle.abort(networkFailure('native OCR download timed out without progress')), idleTimeoutMs)
   }
   const transport = async operation => {
     try {
       signal.throwIfAborted()
-      return await operation()
+      const result = await operation()
+      signal.throwIfAborted()
+      return result
     } catch (error) {
       overallSignal.throwIfAborted()
       if (idle.signal.aborted) throw idle.signal.reason
