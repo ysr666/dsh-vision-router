@@ -875,3 +875,22 @@ test('Host preparation is a shared read-only action with the original build and 
     assert.match(workflow, /kind: host/)
   }
 })
+
+
+test('CI cost report distinguishes measured runner time, skipped and unfinished jobs', async () => {
+  const { summarizeJobs } = await import('../scripts/ci-cost-report.mjs')
+  const report = summarizeJobs([
+    { status: 'completed', conclusion: 'success', started_at: '2026-12-01T00:00:00Z', completed_at: '2026-12-01T00:01:30Z',
+      steps: [{ name: 'Build candidate', conclusion: 'success' }] },
+    { status: 'completed', conclusion: 'skipped' },
+    { status: 'queued' },
+    { status: 'completed', conclusion: 'failure' },
+  ])
+  assert.equal(report.jobs, 4)
+  assert.equal(report.completed, 2)
+  assert.equal(report.runnerSeconds, 90)
+  assert.equal(report.missingTiming, 1)
+  assert.equal(report.skipped, 1)
+  assert.equal(report.unfinished, 1)
+  assert.equal(report.prepareSteps, 1)
+})
