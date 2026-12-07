@@ -75,6 +75,20 @@ export function installOptionalOcrRoutes(ctx, {
           token = tokenFactory()
           return respond(res, 200, result)
         } catch (error) {
+          // Return a fixed diagnostic rather than leaking fetch causes, URLs,
+          // credentials or arbitrary exception text from a network failure.
+          if (action === 'download' && (
+            error?.code === 'NATIVE_OCR_DOWNLOAD_NETWORK' ||
+            error?.name === 'TimeoutError' || error?.name === 'AbortError'
+          )) {
+            const timedOut = error?.name === 'TimeoutError' || /timed out/i.test(String(error?.message ?? ''))
+            return respond(res, 409, {
+              ok: false,
+              code: timedOut ? 'OCR_DOWNLOAD_TIMEOUT' : 'OCR_DOWNLOAD_NETWORK',
+              error: (timedOut ? 'PP-OCRv6 download timed out.' : 'PP-OCRv6 network download failed.') +
+                ' Retry or use the trusted offline archive import.',
+            })
+          }
           const message = String(error?.message ?? '')
           const expected = /(?:missing|not installed|already exists|unavailable|busy|invalid|integrity|unsupported|untrusted|not approved|too large|OCR bundle|unowned|refusing|timed out|failed|mismatch)/i.test(message)
           return respond(res, expected ? 409 : 500, {
