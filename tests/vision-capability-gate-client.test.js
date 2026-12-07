@@ -268,3 +268,26 @@ test('native model modal cannot treat a previous deployment job as current progr
   assert.equal(full.props.disabled,false)
   assert.equal(h.find(tree,n=>n.type==='progress'),undefined)
 })
+
+test('property: bounded picker search preserves first 30 ordered matches and the overflow signal',()=>{
+  let spec
+  const instrumented=SETTINGS_CHUNK.replace('return makeComponent(React, helpers)','return {boundedSearch}')
+  assert.notEqual(instrumented,SETTINGS_CHUNK)
+  vm.runInNewContext(instrumented,{window:{__ModuleLoader__:{load(s){spec=s}}}})
+  const {boundedSearch}=spec.factory().createSettingsComponent({}, {})
+  fc.assert(fc.property(fc.array(fc.constantFrom('a b','b c','a/c','abc','中文 a',''),{maxLength:300}),fc.array(fc.constantFrom('a','b','c','中文','absent'),{maxLength:4}),(rows,tokens)=>{
+    const entries=rows.map((hay,id)=>({hay,id}))
+    const expected=entries.filter(e=>tokens.every(token=>e.hay.includes(token)))
+    const before=JSON.stringify(entries)
+    const actual=boundedSearch(entries,tokens)
+    assert.deepEqual(Array.from(actual,e=>e.id),expected.slice(0,31).map(e=>e.id))
+    assert.equal(actual.length>30,expected.length>30)
+    assert.equal(JSON.stringify(entries),before)
+  }),{numRuns:400,seed:9621})
+  for(const count of [0,1,30,31,32,10000]){
+    let reads=0
+    const rows=Array.from({length:count},(_,id)=>({id,get hay(){reads++;return 'all'}}))
+    assert.equal(boundedSearch(rows,['all']).length,Math.min(count,31))
+    assert.equal(reads,Math.min(count,31),'do not scan after the overflow bit is known')
+  }
+})

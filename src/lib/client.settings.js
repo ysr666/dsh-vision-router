@@ -536,6 +536,19 @@ function createSettingsComponent(React, helpers) {
     if(index)return index.jobs.get(key)?.get(fingerprint)?.[0];
     return body.jobs.filter(function(j){return j&&j.key===key&&j.fingerprint===fingerprint;}).sort(jobOrder)[0];
   }
+  // The picker displays the first 30 results and one overflow bit. Reading
+  // more than 31 matches cannot affect that projection or selection status.
+  function boundedSearch(entries,tokens){
+    var matches=[];
+    for(var i=0;i<entries.length;i++){
+      var entry=entries[i];
+      if(tokens.every(function(token){return entry.hay.indexOf(token)>=0;})){
+        matches.push(entry);
+        if(matches.length===31)break;
+      }
+    }
+    return matches;
+  }
   function presentationBackground(candidate){
     var presentation=candidate&&candidate.presentation;
     var background=presentation&&presentation.background;
@@ -1330,7 +1343,7 @@ function createSettingsComponent(React, helpers) {
         if(!home||!home.pickerOpen)return null;
         var query=String(modelSearch||'').trim().toLowerCase(),tokens=query.split(/\s+/).filter(Boolean),matches=[];
         var target=Number.isInteger(home.pickerIndex)&&rows[home.pickerIndex]?home.pickerIndex:-1;
-        matches=searchIndex.filter(function(entry){return tokens.every(function(token){return entry.hay.indexOf(token)>=0;});});
+        matches=boundedSearch(searchIndex,tokens);
         function close(restoreFocus){setModelSearch('');setManualModel(undefined);setPicked(undefined);if(!modelSaveRef.current)setSaveState({status:'idle'});home.closePicker(restoreFocus!==false);}
         function select(entry){
           if(entry.model==='__vision_router_manual_model__'){setPicked(undefined);setManualModel({provider:entry.provider,model:''});return;}
