@@ -930,7 +930,7 @@ function createSettingsComponent(React, helpers) {
         return function(){if(typeof stop==='function')stop();};
       },[props&&props.subscribeConnectionReset]);
       React.useEffect(function(){
-        return function(){var previous=operationRef.current;if(previous&&previous.exactSettingsIdentity!==undefined)cancelBenchmarkOperation();};
+        return function(){var previous=operationRef.current;if(previous&&previous.exactSettingsIdentity===benchmarkIdentity)cancelBenchmarkOperation();};
       },[benchmarkIdentity]);
       React.useEffect(function(){
         if(!benchmarkModal)return;var node=modalRef.current;if(!node)return;
@@ -1272,7 +1272,7 @@ function createSettingsComponent(React, helpers) {
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,queuedId:result.job&&result.job.id,checkingSubmission:true,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
           }
           if(!controller.signal.aborted){if(kind==='full'){await benchmarkStore.refresh();if(!controller.signal.aborted)setBenchmarkOperation(function(previous){return previous.identity===identity&&previous.queuedId===(result.job&&result.job.id)?Object.assign({},previous,{checkingSubmission:false}):previous;});}else{void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
-        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,settingsIdentity:benchmarkIdentity,exactFingerprint:kind==='exact'?(error.body&&error.body.fingerprint||initialCandidate&&initialCandidate.fingerprint):undefined,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
+        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,settingsIdentity:benchmarkIdentity,exactFingerprint:kind==='exact'?(error.body&&error.body.fingerprint||(!(error.body&&error.body.code==='VISION_CHECK_UNSUPPORTED_IMAGE')&&initialCandidate&&initialCandidate.fingerprint)||undefined):undefined,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
         finally{if(operationRef.current===controller)operationRef.current=null;}
       }
       function benchmarkCells(row,persisted){return h(BenchmarkCells,{store:benchmarkStore,row:row,persisted:persisted,busy:!!benchmarkOperation.busy,onAction:benchmarkAction,onOpen:openModelOffer});}
