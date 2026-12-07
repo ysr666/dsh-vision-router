@@ -93,6 +93,7 @@ jobs:
         with:
           root: dvr
           kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Install exact Host workspace dependencies
         uses: ./dvr/.github/actions/dsh-host-prepare
         with:
@@ -202,6 +203,7 @@ jobs:
         with:
           root: dvr
           kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Compute exact DSH web build cache key
         id: dsh-build-key
         working-directory: dsh-021-rc5
@@ -391,6 +393,7 @@ jobs:
         with:
           root: dvr
           kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Compute exact DSH build cache key
         id: dsh-build-key
         working-directory: dsh-021-rc5
