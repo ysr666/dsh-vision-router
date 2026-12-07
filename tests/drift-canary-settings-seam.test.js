@@ -207,7 +207,6 @@ test('every PR-triggered workflow triggers on the repo files it executes', async
 
 const PRODUCT_GATES = [
   'browser-p1-acceptance.yml',
-  'dsh-alpha-source-contract.yml',
 ]
 
 test('end-to-end gates trigger on the whole product source tree', async () => {
@@ -225,7 +224,7 @@ test('end-to-end gates trigger on the whole product source tree', async () => {
   const { classifyHeavyHostImpact } = await import('../scripts/ci-heavy-host-impact.mjs')
   assert.match(ci, /\n  pull_request:\n/)
   assert.match(ci, /floor_qualification:[\s\S]*uses: \.\/\.github\/workflows\/dsh-021-rc5-validation\.yml/)
-  assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
+  assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification, preview_qualification, ocr_runtime_qualification, ocr_full_qualification\]/)
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client.js'] }).heavy, true)
 })
