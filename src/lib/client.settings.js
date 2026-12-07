@@ -901,11 +901,11 @@ function createSettingsComponent(React, helpers) {
       var benchmarkIdentity=JSON.stringify([snapshotValue.providers,snapshotValue.localOllama,snapshotValue.localLmStudio,snapshotValue.routingMode,snapshotValue.backgroundBenchmarking,snapshotValue.localOnlyVision]);
       var hasBenchmarkModels=splitChain(snapshotValue.providers).users.some(function(row){return row.provider&&row.model;})||snapshotValue.localOllama&&snapshotValue.localOllama.enabled===true||snapshotValue.localLmStudio&&snapshotValue.localLmStudio.enabled===true;
       var benchmarkStore=useBenchmarkStore(React,!!(snapshot&&snapshot.status==='ready'&&(hasBenchmarkModels||cardsOpen.general||benchmarkModal)),benchmarkIdentity,props&&props.subscribeConnectionReset,props&&props.remote,helpers);
-      React.useEffect(function(){return function(){if(operationRef.current)operationRef.current.abort();};},[]);
+      React.useEffect(function(){return function(){cancelBenchmarkOperation();};},[]);
       React.useEffect(function(){
         if(!benchmarkModal)return;var node=modalRef.current;if(!node)return;
         var previous=document.activeElement;
-        function escape(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(operationRef.current)operationRef.current.abort();setBenchmarkModal(undefined);setBenchmarkOperation({});}}
+        function escape(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelBenchmarkOperation();setBenchmarkModal(undefined);setBenchmarkOperation({});}}
         node.addEventListener('keydown',escape);
         try{if(typeof node.showModal==='function'&&!node.open)node.showModal();else if(!node.open)node.setAttribute('open','');}catch(_){node.setAttribute('open','');}
         return function(){node.removeEventListener('keydown',escape);if(node.open&&typeof node.close==='function')node.close();if(previous&&previous.isConnected&&typeof previous.focus==='function')previous.focus({preventScroll:true});};
@@ -1202,9 +1202,10 @@ function createSettingsComponent(React, helpers) {
         }
         return false;
       }
-      function openModelOffer(row){if(!row.provider||!row.model)return;var selected={provider:row.provider,model:row.model};setBenchmarkOperation({});setBenchmarkModal({selection:selected,confirmed:findCandidate(benchmarkStore.getSnapshot().body,selected)});void benchmarkStore.refresh();}
-      function closeBenchmark(){if(operationRef.current)operationRef.current.abort();setBenchmarkModal(undefined);setBenchmarkOperation({});}
-      function nextBenchmarkOffer(){var remaining=arr(benchmarkModal&&benchmarkModal.remaining);setBenchmarkOperation({});setBenchmarkModal(remaining.length?{selection:remaining[0],added:true,remaining:remaining.slice(1)}:undefined);}
+      function cancelBenchmarkOperation(){var previous=operationRef.current;operationRef.current=null;if(previous)previous.abort();}
+      function openModelOffer(row){if(!row.provider||!row.model)return;cancelBenchmarkOperation();var selected={provider:row.provider,model:row.model};setBenchmarkOperation({});setBenchmarkModal({selection:selected,confirmed:findCandidate(benchmarkStore.getSnapshot().body,selected)});void benchmarkStore.refresh();}
+      function closeBenchmark(){cancelBenchmarkOperation();setBenchmarkModal(undefined);setBenchmarkOperation({});}
+      function nextBenchmarkOffer(){cancelBenchmarkOperation();var remaining=arr(benchmarkModal&&benchmarkModal.remaining);setBenchmarkOperation({});setBenchmarkModal(remaining.length?{selection:remaining[0],added:true,remaining:remaining.slice(1)}:undefined);}
       async function benchmarkAction(kind,selection,confirmed,jobId){
         if(!localPage()||operationRef.current)return;
         var controller=new AbortController();operationRef.current=controller;
@@ -1220,12 +1221,13 @@ function createSettingsComponent(React, helpers) {
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:tx('已请求取消','Cancellation requested')});
           }else{
             var fresh=await capabilityRequest('capability-benchmark','GET',undefined,controller.signal,5000),candidate=findCandidate(fresh,selection);
+            if(controller.signal.aborted)return;
             if(!matchesConfirmedCandidate(candidate,confirmed)||candidate.imageCapability!==confirmed.imageCapability)throw new Error(tx('模型配置已变化，请重新确认测评','Model configuration changed; confirm the test again'));
             result=await capabilityRequest('capability-benchmark','POST',{key:candidate.key,mode:'full',force:candidate.imageCapability==='text-only',confirmation:{fingerprint:confirmed.fingerprint,cloudCostWarning:confirmed.cloudCostWarning}},controller.signal);
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,queuedId:result.job&&result.job.id,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
           }
           if(!controller.signal.aborted){void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}
-        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,message:kind==='exact'?failureMessage(error.body,error.status):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});if(kind!=='exact')void benchmarkStore.refresh();}}
+        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,message:kind==='exact'?failureMessage(error.body,error.status):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
         finally{if(operationRef.current===controller)operationRef.current=null;}
       }
       function benchmarkCells(row,persisted){return h(BenchmarkCells,{store:benchmarkStore,row:row,persisted:persisted,busy:!!benchmarkOperation.busy,onAction:benchmarkAction,onOpen:openModelOffer});}
