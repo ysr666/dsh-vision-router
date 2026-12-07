@@ -2058,3 +2058,34 @@ test('issue #791 a silent HTTP transport cannot hang vision_ocr after two 5xx', 
     assert.equal(result.ok, false)
   } finally { clearTimeout(timer); rmSync(home, { recursive: true, force: true }) }
 })
+
+test('normal screenshot: two HTTP providers receive identical canonical image bytes with one Host attachment read', async () => {
+  const first=await startFakeOpenAI(async()=>({status:503,body:'temporarily unavailable'}))
+  const second=await startFakeOpenAI(async()=>chatOk('SCREENSHOT_FALLBACK_OK'))
+  const screenshot=readFileSync(new URL('../assets/dsh-conversation-image-qa.png',import.meta.url))
+  const config={freeFallback:false,cache:false,downscale:false,timeoutMs:5000,visionTaskTimeoutMs:10000,
+    httpProviders:[
+      {name:'screenshot-first',baseURL:first.baseURL,model:'vision-first',apiKeyEnv:''},
+      {name:'screenshot-second',baseURL:second.baseURL,model:'vision-second',apiKeyEnv:''}
+    ]}
+  const harness=bootHarness(config)
+  let reads=0
+  harness.ctx.get('attachments').readImage=async()=>{reads++;return {data:screenshot,ref:{mediaType:'image/png'}}}
+  const home=mkdtempSync(path.join(tmpdir(),'vr-screenshot-fallback-'))
+  const file=path.join(home,'screenshot.png')
+  writeFileSync(file,screenshot)
+  try {
+    apply(harness.ctx,runtimeFixtureConfig(config))
+    await harness.toolDefs.get('vision_activate').execute({},{})
+    const started=performance.now()
+    const result=await harness.toolDefs.get('vision_describe').execute({paths:[file],question:'What is visible?'},{agent:{session:{header:{cwd:home}}}})
+    assert.equal(result,'SCREENSHOT_FALLBACK_OK')
+    assert.equal(first.requests.length,1)
+    assert.equal(second.requests.length,1)
+    assert.equal(reads,1)
+    assert.deepEqual(first.requests[0].body.messages,second.requests[0].body.messages)
+    const url=second.requests[0].body.messages[0].content.find(block=>block.type==='image_url').image_url.url
+    assert.equal(url,'data:image/png;base64,'+screenshot.toString('base64'))
+    console.log('DVR_SCREENSHOT_FALLBACK',JSON.stringify({bytes:screenshot.byteLength,providers:2,attachmentReads:reads,elapsedMs:performance.now()-started}))
+  } finally {await first.close();await second.close();rmSync(home,{recursive:true,force:true})}
+})

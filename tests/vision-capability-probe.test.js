@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import {
   CAPABILITY_PROFILE_CACHE_VERSION,
   capabilityProfileCachePath,
@@ -271,4 +272,60 @@ test('capability profile live state is bounded on load and matches persisted sur
     measuredAtByAxis: { general: 1 },
   })), undefined)
   assert.equal((await store.list()).some((item) => item.fingerprint === tooOldFingerprint), false)
+})
+
+test('late first observation fills an unmeasured axis without overwriting newer evidence',async()=>{
+  const mem=memoryFs(),store=createCapabilityProfileStore({cacheFile:'/virtual/axis.json',fsOps:mem.ops})
+  await store.put(recordBase({scores:{ocr:0.8},measuredAt:200,benchmarkMedianLatencyMsByAxis:{ocr:10}}))
+  const result=await store.put(recordBase({scores:{grounding:0.7},measuredAt:100,benchmarkMedianLatencyMsByAxis:{grounding:20},groundingDiagnostic:{score:0.7,iou:0.7}}))
+  assert.deepEqual(result.scores,{ocr:0.8,grounding:0.7})
+  assert.deepEqual(result.measuredAtByAxis,{ocr:200,grounding:100})
+  assert.equal(result.measuredAt,200)
+  assert.equal(result.groundingDiagnostic.score,0.7)
+})
+
+test('property: persisted profile is the union of measured axes with per-axis latest observation',async()=>{
+  const axes=['ocr','general','grounding','structured','document']
+  const sample=fc.record({axis:fc.constantFrom(...axes),at:fc.integer({min:1,max:20}),score:fc.integer({min:0,max:100}),latency:fc.option(fc.integer({min:0,max:1000}),{nil:undefined}),count:fc.integer({min:1,max:3}),diagnostic:fc.boolean()})
+  const op=fc.record({deployment:fc.integer({min:0,max:1}),samples:fc.uniqueArray(sample,{selector:x=>x.axis,minLength:1,maxLength:5})})
+  await fc.assert(fc.asyncProperty(fc.array(op,{minLength:1,maxLength:20}),async(operations)=>{
+    const mem=memoryFs(),cacheFile='/virtual/property-axis.json'
+    const store=createCapabilityProfileStore({cacheFile,fsOps:mem.ops,maxEntries:4})
+    const fingerprints=['ep2_'+ 'a'.repeat(32),'ep2_'+ 'b'.repeat(32)]
+    const oracle=new Map(fingerprints.map(f=>[f,new Map()]))
+    for(const {deployment,samples} of operations){
+      const fingerprint=fingerprints[deployment],expected=oracle.get(fingerprint)
+      const scores={},measuredAtByAxis={},fixtureCountByAxis={},benchmarkMedianLatencyMsByAxis={}
+      let groundingDiagnostic
+      for(const s of samples){
+        const {axis,at,score,latency,count,diagnostic}=s
+        scores[axis]=score/100
+        measuredAtByAxis[axis]=at
+        fixtureCountByAxis[axis]=count
+        if(latency!==undefined)benchmarkMedianLatencyMsByAxis[axis]=latency
+        const diag=axis==='grounding'&&diagnostic?{score:score/100,iou:score/100,rawOutput:'must-not-persist'}:undefined
+        if(axis==='grounding')groundingDiagnostic=diag
+        if(!expected.has(axis)||expected.get(axis).at<=at)expected.set(axis,{...s,diag})
+      }
+      await store.put(recordBase({fingerprint,scores,measuredAtByAxis,fixtureCountByAxis,benchmarkMedianLatencyMsByAxis,groundingDiagnostic,measuredAt:Math.max(...Object.values(measuredAtByAxis))}))
+      for(const [f,e] of oracle){
+        const r=await store.get(f)
+        if(!e.size){assert.equal(r,undefined);continue}
+        assert.equal(Object.keys(r.scores).length,e.size)
+        for(const [axis,s] of e){
+          assert.equal(r.scores[axis],s.score/100)
+          assert.equal(r.measuredAtByAxis[axis],s.at)
+          assert.equal(r.fixtureCountByAxis[axis],s.count)
+          assert.equal(r.benchmarkMedianLatencyMsByAxis[axis],s.latency)
+          if(axis==='grounding')assert.equal(r.groundingDiagnostic?.score,s.diag?.score)
+        }
+        assert.equal(r.measuredAt,Math.max(...Array.from(e.values(),s=>s.at)))
+        assert.equal(r.fixtureCount,Array.from(e.values(),s=>s.count).reduce((a,b)=>a+b,0))
+      }
+    }
+    await store.flush()
+    const reloaded=createCapabilityProfileStore({cacheFile,fsOps:mem.ops,maxEntries:4})
+    for(const f of fingerprints)assert.deepEqual(await reloaded.get(f),await store.get(f))
+    assert.doesNotMatch(mem.files.get(cacheFile),/must-not-persist/)
+  }),{numRuns:150,seed:9571})
 })

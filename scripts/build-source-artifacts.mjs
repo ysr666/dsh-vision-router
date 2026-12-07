@@ -1,9 +1,10 @@
-import { mkdir, readFile, readdir, copyFile, stat, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, readFile, readdir, copyFile, stat, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderedClientActivation } from './sync-client-embedded-modules.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const SOURCE = path.join(ROOT, 'src')
@@ -60,6 +61,10 @@ async function cleanPackageArtifacts(outputRoot) {
 async function buildInto(outputRoot) {
   await cleanPackageArtifacts(outputRoot)
   const sources = await filesUnder(SOURCE)
+  const activation = path.join(outputRoot, 'lib/client.activation.js')
+  if (sources.some(source => artifactPath(source, outputRoot) === activation)) {
+    throw new Error('client activation must have one generated owner, not a tracked source copy')
+  }
 
   for (const source of sources) {
     if (!source.endsWith('.js') && !source.endsWith('.d.ts')) continue
@@ -86,7 +91,10 @@ async function buildInto(outputRoot) {
     await rm(compiledRoot, { recursive: true, force: true })
   }
 
-  return sources.map((source) => artifactPath(source, outputRoot))
+  // The native browser chunk is an artifact, not a second canonical source.
+  await mkdir(path.dirname(activation), { recursive: true })
+  await writeFile(activation, renderedClientActivation())
+  return [...sources.map((source) => artifactPath(source, outputRoot)), activation]
 }
 
 async function sameBytes(left, right) {

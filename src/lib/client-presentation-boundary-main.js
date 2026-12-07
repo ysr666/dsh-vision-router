@@ -72,10 +72,29 @@ function visionModeConfiguredWrapperRoute(config) {
 
 function visionModeWrapperRoute(groups, config, modelId, ownership) {
   if (ownership) {
-    const candidates = Array.isArray(groups) ? groups.filter(group =>
-      group && group.id !== VISION_MODE_WRAPPER_SOURCE &&
-      visionModePairMatches(groups, VISION_MODE_WRAPPER_SOURCE, group.id, modelId, undefined, ownership)) : []
-    return candidates.length === 1 ? candidates[0].id : undefined
+    if (!Array.isArray(groups)) return undefined
+    // One snapshot-local count index; duplicate IDs are ambiguous even when
+    // their rows differ in model membership. Never retain it across calls.
+    const counts = new Map()
+    let source
+    for (const group of groups) {
+      const id = group?.id
+      if (typeof id !== 'string' || id === '') continue
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+      if (id === VISION_MODE_WRAPPER_SOURCE) source = group
+    }
+    if (counts.get(VISION_MODE_WRAPPER_SOURCE) !== 1 || !visionModeHasModel(source, modelId)) return undefined
+    let route
+    let ambiguous = false
+    for (const group of groups) {
+      const id = group?.id
+      if (typeof id !== 'string' || id === '' || id === VISION_MODE_WRAPPER_SOURCE ||
+          counts.get(id) !== 1 || !visionModeHasModel(group, modelId)) continue
+      if (typeof ownership.sourceFor !== 'function' || ownership.sourceFor(id) !== VISION_MODE_WRAPPER_SOURCE) continue
+      if (route !== undefined) ambiguous = true
+      else route = id
+    }
+    return ambiguous ? undefined : route
   }
   const configured = visionModeConfiguredWrapperRoute(config)
   if (visionModeHasOwn(config, 'wrapperRoute')) return configured
@@ -533,6 +552,11 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
       var maxBitmapSourceBytes = 64 * 1024 * 1024;
       var maxBitmapDimension = 10000;
       var maxBitmapPixels = 100000000;
+      // Source bytes are not a safe proxy for browser decode cost. A low-bit-depth
+      // BMP can be only a few MiB on the clipboard and still expand to hundreds
+      // of MiB once createImageBitmap/canvas materializes RGBA pixels.
+      var maxBitmapDecodedBytes = 128 * 1024 * 1024;
+      var maxBitmapBatchDecodedBytes = 256 * 1024 * 1024;
 
       function sniffImageInfo(bytes) {
         if (!bytes || bytes.length < 2) return undefined;
@@ -618,7 +642,9 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         if (!Number.isFinite(file.size) || file.size <= 0 || file.size > maxBitmapSourceBytes) return false;
         if (!Number.isFinite(info.width) || !Number.isFinite(info.height) || info.width <= 0 || info.height <= 0) return false;
         if (info.width > maxBitmapDimension || info.height > maxBitmapDimension) return false;
-        return info.width * info.height <= maxBitmapPixels;
+        var pixels = info.width * info.height;
+        if (!Number.isFinite(pixels) || pixels > maxBitmapPixels) return false;
+        return pixels * 4 <= maxBitmapDecodedBytes;
       }
 
       function bitmapToPng(file) {
@@ -664,13 +690,18 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         });
       }
 
-      function normalizeFile(file) {
+      function normalizeFile(file, decodeBudget) {
         return headType(file).then(function(info) {
           var detected = info && info.type;
           if (detected && supported[detected]) {
             return mediaType(file && file.type) === detected ? file : retypeFile(file, detected);
           }
-          if (detected === 'image/bmp' && bitmapDecodeAllowed(file, info)) return bitmapToPng(file);
+          if (detected === 'image/bmp' && bitmapDecodeAllowed(file, info)) {
+            var decodedBytes = info.width * info.height * 4;
+            if (decodeBudget && decodedBytes > decodeBudget.remaining) return file;
+            if (decodeBudget) decodeBudget.remaining -= decodedBytes;
+            return bitmapToPng(file);
+          }
           return file;
         }, function(){ return file; });
       }
@@ -730,11 +761,25 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
         if (typeof event.preventDefault === 'function') event.preventDefault();
         if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
 
-        Promise.all(files.map(function(file){
-          return needsInspection(file)
-            ? normalizeFile(file).catch(function(){ return file; })
-            : Promise.resolve(file);
-        })).then(function(normalized) {
+        // Decode BMPs serially under one paste-scoped RGBA budget. This keeps peak
+        // browser memory bounded before the Host attachment governor gets a turn.
+        var decodeBudget = { remaining: maxBitmapBatchDecodedBytes };
+        var normalized = [];
+        var normalizeChain = Promise.resolve();
+        files.forEach(function(file){
+          normalizeChain = normalizeChain.then(function(){
+            if (!needsInspection(file)) {
+              normalized.push(file);
+              return undefined;
+            }
+            return normalizeFile(file, decodeBudget).then(function(value){
+              normalized.push(value);
+            }, function(){
+              normalized.push(file);
+            });
+          });
+        });
+        normalizeChain.then(function() {
           return dedupeBatch(normalized).then(function(deduped) {
             dispatchReplay(target, replayEvent(deduped, textEntries), fallback);
           });
@@ -1237,8 +1282,37 @@ export const CLIENT_PRESENTATION_PRELUDE = String.raw`(function(){
             'aria-hidden': 'true',
             className: 'vr-vision-toggle-glyph'
           },
-          React.createElement('span', { className: 'vr-vision-toggle-glyph-part vr-vision-toggle-glyph-eye' }, '👁'),
-          React.createElement('span', { className: 'vr-vision-toggle-glyph-part vr-vision-toggle-glyph-check' }, '✓')),
+          React.createElement('span', { className: 'vr-vision-toggle-glyph-part vr-vision-toggle-glyph-eye' },
+            React.createElement('svg', {
+                width: 14,
+                height: 14,
+                viewBox: '0 0 14 14',
+                fill: 'none',
+                'aria-hidden': 'true',
+                focusable: 'false',
+                style: { display: 'block', flex: '0 0 auto' }
+              }, React.createElement('path', {
+                fillRule: 'evenodd',
+                clipRule: 'evenodd',
+                d: 'M7 2.25c-2.84 0-5.04 1.69-6.25 4.25a1.15 1.15 0 0 0 0 1C1.96 10.06 4.16 11.75 7 11.75s5.04-1.69 6.25-4.25a1.15 1.15 0 0 0 0-1C12.04 3.94 9.84 2.25 7 2.25Zm0 1.25c2.16 0 3.96 1.21 5.05 3.5C10.96 9.29 9.16 10.5 7 10.5S3.04 9.29 1.95 7C3.04 4.71 4.84 3.5 7 3.5Zm0 1.25A2.25 2.25 0 1 0 7 9.25a2.25 2.25 0 0 0 0-4.5Zm0 1.25a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z',
+                fill: 'currentColor'
+              }))),
+          React.createElement('span', { className: 'vr-vision-toggle-glyph-part vr-vision-toggle-glyph-check' },
+            React.createElement('svg', {
+                width: 14,
+                height: 14,
+                viewBox: '0 0 14 14',
+                fill: 'none',
+                'aria-hidden': 'true',
+                focusable: 'false',
+                style: { display: 'block', flex: '0 0 auto' }
+              }, React.createElement('path', {
+                d: 'M2.75 7.15 5.6 10 11.25 4.35',
+                stroke: 'currentColor',
+                strokeWidth: 1.5,
+                strokeLinecap: 'round',
+                strokeLinejoin: 'round'
+              })))),
           React.createElement('span', { className: 'vr-vision-toggle-label' }, t('label'))
         );
 

@@ -1,0 +1,18 @@
+; Native Settings single-owner admission and partial save abstraction.
+(set-logic QF_UF)
+(declare-const admittedHost Bool)
+(declare-const asyncLoader Bool)
+(declare-const disposed Bool)
+(declare-const nativeMounted Bool)
+(assert (=> admittedHost asyncLoader))
+(assert (= nativeMounted (and asyncLoader (not disposed))))
+(push)(assert admittedHost)(assert (not asyncLoader))(check-sat)(pop)
+(push)(assert (not asyncLoader))(assert nativeMounted)(check-sat)(pop)
+(push)(assert disposed)(assert nativeMounted)(check-sat)(pop)
+; An old loader is possible outside supported Host admission.
+(push)(assert (not admittedHost))(assert (not asyncLoader))(check-sat)(pop)
+(declare-const drafted Bool)
+(declare-const landed Bool)
+(define-fun remains () Bool (and drafted (not landed)))
+(push)(assert drafted)(assert (not landed))(assert (not remains))(check-sat)(pop)
+(push)(assert landed)(assert remains)(check-sat)(pop)

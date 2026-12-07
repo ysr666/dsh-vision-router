@@ -11,5 +11,5 @@ export function injectWrapperScopeClientPrelude(html) {
 }
 
 export function installWrapperScopeClientPrelude() {
-  // Intentionally inert: settings-ia-client-prelude.js is the sole UI owner.
+  // Intentionally inert: client.settings.js is the sole UI owner.
 }

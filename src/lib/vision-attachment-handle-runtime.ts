@@ -107,23 +107,29 @@ function sessionMessages(session: SessionLike | undefined): unknown[] {
   }
 }
 
-function collectImageRefsFromBlocks(blocks: unknown, out: CompatibleImageAttachmentRef[]): void {
-  if (!Array.isArray(blocks)) return
+// Returning true stops the depth-first traversal. Only exact-ID recovery can
+// stop after finding its targets; a projected prefix must still establish
+// uniqueness across the entire authorized surface.
+type AttachmentVisitor = (ref: CompatibleImageAttachmentRef) => boolean | void
+
+function collectImageRefsFromBlocks(blocks: unknown, visit: AttachmentVisitor): boolean {
+  if (!Array.isArray(blocks)) return false
   for (const block of blocks) {
     const value = objectRecord(block)
     if (value === undefined) continue
     if (value.type === 'image') {
       const attachment = objectRecord(value.attachment)
-      if (attachment !== undefined) out.push(attachment as LegacyImageAttachmentRef)
+      if (attachment !== undefined && visit(attachment as LegacyImageAttachmentRef) === true) return true
     }
-    if (Array.isArray(value.content)) collectImageRefsFromBlocks(value.content, out)
+    if (Array.isArray(value.content) && collectImageRefsFromBlocks(value.content, visit)) return true
   }
+  return false
 }
 
-function collectImageRefsFromMessages(messages: unknown, out: CompatibleImageAttachmentRef[]): void {
+function collectImageRefsFromMessages(messages: unknown, visit: AttachmentVisitor): void {
   if (!Array.isArray(messages)) return
   for (const message of messages) {
-    collectImageRefsFromBlocks(objectRecord(message)?.content, out)
+    if (collectImageRefsFromBlocks(objectRecord(message)?.content, visit)) return
   }
 }
 
@@ -132,23 +138,26 @@ function collectImageRefsFromMessages(messages: unknown, out: CompatibleImageAtt
  * Session's content. Reuse this same collector for projected short handles
  * and target-only cold attachment recovery; neither may scan other Sessions.
  */
+export function visitSessionImageAttachmentRefs(session: unknown, visit: AttachmentVisitor): void {
+  collectImageRefsFromMessages(sessionMessages(session as SessionLike | undefined), visit)
+}
+
 export function sessionImageAttachmentRefs(session: unknown): CompatibleImageAttachmentRef[] {
   const refs: CompatibleImageAttachmentRef[] = []
-  collectImageRefsFromMessages(sessionMessages(session as SessionLike | undefined), refs)
+  visitSessionImageAttachmentRefs(session, ref => { refs.push(ref) })
   return refs
 }
 
-function authorizedRefs(agent: AgentLike | undefined): CompatibleImageAttachmentRef[] {
-  const refs: CompatibleImageAttachmentRef[] = sessionImageAttachmentRefs(agent?.session)
-  collectImageRefsFromMessages(agent?.inbox?.nextTurn, refs)
-  collectImageRefsFromMessages(agent?.inbox?.nextStep, refs)
-
+function authorizedRefs(agent: AgentLike | undefined): Map<string, CompatibleImageAttachmentRef> {
   const unique = new Map<string, CompatibleImageAttachmentRef>()
-  for (const ref of refs) {
+  const add = (ref: CompatibleImageAttachmentRef) => {
     const id = attachmentIdOf(ref)
     if (id !== undefined && !unique.has(id)) unique.set(id, ref)
   }
-  return [...unique.values()]
+  collectImageRefsFromMessages(sessionMessages(agent?.session), add)
+  collectImageRefsFromMessages(agent?.inbox?.nextTurn, add)
+  collectImageRefsFromMessages(agent?.inbox?.nextStep, add)
+  return unique
 }
 
 export function isProjectedAttachmentHandle(value: unknown): boolean {
@@ -174,23 +183,53 @@ function isCanonicalSha256Id(value: string): boolean {
  */
 export function resolveProjectedAttachmentHandle(
   handle: unknown,
-  { sessionVisionIndex, agent }: ProjectedAttachmentContext = {},
+  context: ProjectedAttachmentContext = {},
 ): ProjectedAttachmentResolution {
+  const { agent } = context
   const token = typeof handle === 'string' ? handle.trim() : ''
   if (!isProjectedAttachmentHandle(token)) return { kind: 'not-projected', value: handle }
 
+  return resolveAuthorizedCandidate(token, context, indexProjectedMatches(agent, new Set([token.toLowerCase()])).get(token.toLowerCase()))
+}
+
+// A null candidate is an ambiguous prefix; an absent key has no authorized
+// match. Group requested prefixes by length, then inspect every unique ref
+// once. Never build a global index or retain it across separate tool calls.
+function indexProjectedMatches(
+  agent: AgentLike | undefined,
+  wanted: ReadonlySet<string>,
+): Map<string, CompatibleImageAttachmentRef | null> {
+  const matches = new Map<string, CompatibleImageAttachmentRef | null>()
+  if (wanted.size === 1) {
+    const token = wanted.values().next().value
+    if (token === undefined) return matches
+    for (const [id, ref] of authorizedRefs(agent)) {
+      if (!id.toLowerCase().startsWith(token)) continue
+      if (matches.has(token)) { matches.set(token, null); break }
+      matches.set(token, ref)
+    }
+    return matches
+  }
+  const lengths = new Set([...wanted].map(token => token.length))
+  for (const [canonicalId, ref] of authorizedRefs(agent)) {
+    const id = canonicalId.toLowerCase()
+    for (const length of lengths) {
+      if (id.length < length) continue
+      const prefix = id.slice(0, length)
+      if (wanted.has(prefix)) matches.set(prefix, matches.has(prefix) ? null : ref)
+    }
+  }
+  return matches
+}
+
+function resolveAuthorizedCandidate(
+  token: string,
+  { sessionVisionIndex, agent }: ProjectedAttachmentContext,
+  candidate: CompatibleImageAttachmentRef | null | undefined,
+): ProjectedAttachmentResolution {
+  if (candidate === null) return { kind: 'ambiguous', handle: token }
+  if (candidate === undefined) return { kind: 'unknown', handle: token }
   const session = agent?.session
-  const refs = authorizedRefs(agent)
-  const wanted = token.toLowerCase()
-  const matches = refs.filter((ref) => {
-    const id = attachmentIdOf(ref)
-    return id !== undefined && id.toLowerCase().startsWith(wanted)
-  })
-
-  if (matches.length === 0) return { kind: 'unknown', handle: token }
-  if (matches.length > 1) return { kind: 'ambiguous', handle: token }
-
-  const candidate = matches[0]
   const canonicalId = attachmentIdOf(candidate)
   if (candidate === undefined || canonicalId === undefined) return { kind: 'unknown', handle: token }
 
@@ -210,7 +249,11 @@ export function resolveProjectedAttachmentHandle(
   return { kind: 'resolved', handle: token, canonicalId, ref }
 }
 
-function canonicalizeValue(value: unknown, context: CanonicalizeContext): unknown {
+function canonicalizeValue(
+  value: unknown,
+  context: CanonicalizeContext,
+  resolve: (token: string) => ProjectedAttachmentResolution,
+): unknown {
   if (!isSha256HandleLike(value)) return value
   if (isCanonicalSha256Id(value)) return value
   if (!isProjectedAttachmentHandle(value)) {
@@ -219,7 +262,7 @@ function canonicalizeValue(value: unknown, context: CanonicalizeContext): unknow
         '(sha256 attachment handles must be a canonical id or a DSH-projected 8+ hex prefix)',
     )
   }
-  const result = resolveProjectedAttachmentHandle(value, context)
+  const result = resolve(value.trim())
   if (result.kind === 'resolved') return result.canonicalId
   if (result.kind === 'ambiguous') {
     throw new Error(
@@ -243,10 +286,31 @@ function canonicalizeArgs(
 ): unknown {
   const record = objectRecord(args)
   if (record === undefined) return args
+  // Capture the authorized surface lazily, only when the first valid short
+  // handle is actually resolved. The whole canonicalization is synchronous;
+  // the Session/inbox is not mutated by the bounded index's record/lookup.
+  // Canonical IDs, ordinary paths and prose need no Session observation.
+  let matches: Map<string, CompatibleImageAttachmentRef | null> | undefined
+  const resolve = (token: string): ProjectedAttachmentResolution => {
+    if (matches === undefined) {
+      const wanted = new Set<string>()
+      const add = (value: unknown) => {
+        if (typeof value === 'string' && isProjectedAttachmentHandle(value)) wanted.add(value.trim().toLowerCase())
+      }
+      for (const field of fields.scalars ?? []) add(record[field])
+      for (const field of fields.arrays ?? []) {
+        const values = record[field]
+        if (Array.isArray(values)) values.forEach(add)
+      }
+      matches = indexProjectedMatches(context.agent, wanted)
+    }
+    return resolveAuthorizedCandidate(token, context, matches.get(token.toLowerCase()))
+  }
+
   let next: Record<string, unknown> | undefined
   for (const field of fields.scalars ?? []) {
     if (!Object.hasOwn(record, field)) continue
-    const value = canonicalizeValue(record[field], context)
+    const value = canonicalizeValue(record[field], context, resolve)
     if (value !== record[field]) {
       next ??= { ...record }
       next[field] = value
@@ -257,7 +321,7 @@ function canonicalizeArgs(
     if (!Array.isArray(values)) continue
     let changed = false
     const mapped = values.map((value) => {
-      const canonical = canonicalizeValue(value, context)
+      const canonical = canonicalizeValue(value, context, resolve)
       if (canonical !== value) changed = true
       return canonical
     })

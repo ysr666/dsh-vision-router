@@ -1,0 +1,1001 @@
+commit	date_utc	triage	issue_or_pr_mentions	commit_subject
+c61802dfc591410ba328b7f4c8f983b0e3d5f447	2026-09-30T11:35:58Z	other-review-required	605	Merge pull request #605 from ysr666/2.3.0
+8af714f63ba24c12bd6e56568ff7dbd3299ec365	2026-09-30T11:32:08Z	review-candidate	603	Merge pull request #603 from ysr666/fix/composer-toggle-flicker
+879d9127e9d5581532ea44f14d952dd1bc4c19bf	2026-09-30T11:10:35Z	other-review-required		test(compat): guard settled vision toggle ordering
+ef09d9bf9b5876fd5d65514dc640676c69eb66a2	2026-09-30T11:10:09Z	other-review-required		test(compat): await settled vision toggle transaction
+ad796d16cf7872727c5ee6fd944946ed0629c9c2	2026-09-30T10:16:29Z	review-candidate		Merge remote-tracking branch 'origin/2.3.0' into pr603-audit-fix
+2a3f6855c4e6c35d8b62468d1b03a8dbedb1f1f2	2026-09-30T10:16:19Z	other-review-required		test(security): mark update token fixture as example
+00f9c6e60695788ea10f6a3a956bc84449612afa	2026-09-30T10:11:57Z	review-candidate		Merge remote-tracking branch 'origin/2.3.0' into pr603-audit-fix
+e71d9cadcd93a433f182ba37c9341b95d54ed474	2026-09-30T10:06:32Z	review-candidate		fix(client): scope vision smoothing to owned toggle
+8805ac2ea494ffe843d13e91683490e19fcfbe4c	2026-09-30T08:24:58Z	other-review-required		test(compat): preserve turn completion assertions
+b8408b9324824142fcaaa99166ca7a37ba19c9d7	2026-09-30T08:17:36Z	other-review-required		test(ci): isolate Windows screenshot job contract
+86ba8ff78537dd7eb0208308d4eb63f505b1644e	2026-09-30T08:14:15Z	other-review-required		test(compat): align restart fixtures with Session v2
+d2aa3621363218d39aaed85c86e8a45b185ae10a	2026-09-30T08:12:30Z	other-review-required		test(compat): follow supported Host lifecycle
+b2f6ed50dec95f9bc6340d2c58beb6c9aee41430	2026-09-30T08:08:47Z	other-review-required		ci(compat): allow branch cold-resume validation
+bc9545a74d70bc31646404c5451ac8e441b6dc36	2026-09-30T08:08:01Z	other-review-required		ci(compat): retire pre-floor Host gates
+32325cc6555dca49ab7a864642c5238fc2e62223	2026-09-30T08:04:13Z	other-review-required		test(platform): verify real Linux desktop capture
+e2935a9094fe0c46e2fedcd2a9a0ad7b37135ab4	2026-09-30T07:36:36Z	other-review-required		docs(release): record 2.3 release-ready handoff
+5af60011819a05f9ad7c068e1d798c435e4125b0	2026-09-30T07:26:22Z	other-review-required		ci(release): fail closed on generated client and Host policy
+75c49736274a24e3f8b12a647d8e0e45274cb17c	2026-09-30T07:14:18Z	other-review-required		test(release): align support-window contract wording
+cea9ca4468f1b014c8e52f27d1b78af9353b3bee	2026-09-30T07:11:52Z	review-candidate		fix(release): align Host support diagnostics with 2.3 policy
+809d42ca6d3ca3ba6bb4a440a8090246a393c641	2026-09-30T05:53:22Z	other-review-required		chore(release): prepare v2.3.0
+d8ad92ae4bdbc53fe09415b5d5cbba7009d07c48	2026-09-30T05:44:21Z	other-review-required		docs(architecture): close R5 final audit
+3bd943915a7fa3ff9bd440b89f9be60318b7614e	2026-09-30T05:32:12Z	other-review-required		ci(architecture): rerun R5 after closure alignment
+fd97e5ef1f8e5405f34b1032ace20d25dfaf11ca	2026-09-30T05:32:03Z	other-review-required		test(architecture): follow diagnostics owner extraction
+887617e75c96a056e18fc5971c553bcd25688439	2026-09-30T05:30:20Z	other-review-required		ci(architecture): complete R5 closure matrix
+079781cf175308d3f46925c413c1891894d3dec0	2026-09-30T05:27:46Z	other-review-required		refactor(core): prune retired import fan-out
+7567b4f76877e0a6c45db104eafba407a833a14d	2026-09-30T05:24:09Z	other-review-required		test(architecture): make ESM cycle audit durable
+a2767db750c52ca1db7d96b2b5089b2cd1f18a07	2026-09-30T05:22:56Z	other-review-required		ci(architecture): run R5 final audit
+a1f324e30a592487775d1b6efe4ed75837440dbe	2026-09-30T05:21:40Z	other-review-required		docs(architecture): close R4 browser source pass
+1debee059fb1212bda88341635590b32cc177016	2026-09-30T05:09:57Z	other-review-required		refactor(settings): name loader lifecycle by capability
+3adc254b4a605f0c87dd7ab23b44f666b6486064	2026-09-30T04:39:33Z	other-review-required		refactor(settings): centralize local permission client boundary
+28cc21f65f105414c3f6f0cfb12962fa4a63c2ee	2026-09-30T04:30:42Z	other-review-required		refactor(settings): centralize remote risk client boundary
+882abf3ad5740614ed8291d9122d2000b0333385	2026-09-30T04:20:53Z	review-candidate		fix(client): honor model selection RemoteResult
+492b7b34f8f284e42c4bc15a7e6eda7083f4a2c1	2026-09-30T03:27:10Z	review-candidate		fix(client): compact generated source transport
+0f642b92687019cf4bc6566051630dd91c0002f6	2026-09-30T03:17:00Z	other-review-required		merge: reconcile latest main before R4
+dfa47892317ab4f77cf90b5308d8ef3d9e03c929	2026-09-30T03:12:08Z	other-review-required		docs(architecture): close R3 extraction pass
+4317d5ffa4a30fa8d4d4a538ba1010ef8a24bb5a	2026-09-30T02:55:03Z	review-candidate		fix(core): preserve partial llm diagnostics semantics
+7015c2ef4a0ecd93526be3c4380e9f2ce30ac7f4	2026-09-30T02:54:32Z	other-review-required		refactor(core): extract vision diagnostics routes
+e78fa90cb0c17c6569f8801ed9ca222f29d6e078	2026-09-30T02:52:20Z	other-review-required		docs(architecture): close R2.3 compatibility retirement
+b7210d0a43b6d2de65a66a994303c19e56dc2a5d	2026-09-30T02:39:52Z	other-review-required		test(architecture): assert admitted rc2 support
+d2a296621ae3dec8d73e122561fbee0ca5db57e6	2026-09-30T02:38:10Z	other-review-required		test(architecture): align rc2 evidence label
+b08a2c6fd9fb8388c8768ce5c6cb7e3cc927451a	2026-09-30T02:24:58Z	other-review-required		docs(compat): clarify continuous 0.1 and 0.2 support
+8fa7d5e152c6df3aeac821d37f8aa078cb48fe7a	2026-09-30T02:24:12Z	other-review-required		docs(compat): align rc2 support semantics
+b605b27338e67d4853ff726f69bd741cc2a4f521	2026-09-30T02:17:39Z	other-review-required		test(compat): align 2.3 Host evidence with support floor
+e946af60287a0ad6da18763d39098e1218a1d459	2026-09-30T02:14:58Z	review-candidate		fix(compat): remove remaining rc7 alias definitions
+441ca43d8f486036128f8098735f004f1386ec0b	2026-09-30T02:05:39Z	other-review-required		refactor(compat): remove rc7 public aliases
+adf841c6acb90f12d450a7d414df19812a771464	2026-09-30T00:21:16Z	other-review-required		refactor(compat): retire legacy DeepSeek provider reconstruction
+a22c177fa8b14248fab2afb0c8bfd3a4f79eed39	2026-09-30T00:08:47Z	other-review-required		refactor(compat): retire pre-floor Android attachment fallback
+b26c9ec736608fdfaab70cba372c29bf2ab3343f	2026-09-29T23:55:56Z	review-candidate		fix(test): match the complete 2.3 support row
+8fb609cb307860e3b8d180c5935cf1be474c80b0	2026-09-29T23:53:41Z	other-review-required		test(architecture): align support baseline with 2.3 floor
+adb3fac8febfecf31a78ee360f518061f6ff818f	2026-09-29T23:52:24Z	review-candidate		fix(test): restore OpenCode correction fixture
+528a612d489950de891110182c9df9ecf6e53cb7	2026-09-29T20:22:17Z	other-review-required		test(client): cover partial directory generations
+cfa94ba3e5daa3cbee3f25036ceb1995ba830e99	2026-09-29T20:22:02Z	review-candidate		fix(client): reject partial directory snapshots while settling
+38af785e2c350d1c56efaa7dac905fd2a52f254a	2026-09-29T16:55:33Z	other-review-required		test(compat): remove pre-floor Core Host fixtures
+12508a36d6e2780c7f4c3c1832f0e5d487e12dcb	2026-09-29T16:54:37Z	review-candidate		fix(compat): make 0.1.5 Host support continuous
+24d2d2a239ffde58735b1a03842d5dc88ce5f45f	2026-09-29T16:49:23Z	other-review-required		test(compat): lock development Host to exact rc2
+cb50194424e1ae6f4c023f52f21ab432ce0505f4	2026-09-29T16:48:45Z	other-review-required		build(deps): pin development Host to rc2
+9cb0f6c7c3c5cc4d3f3b68048076fefcb06d2b9a	2026-09-29T16:48:18Z	review-candidate		fix(ci): verify generated package from workspace
+f9bec12ca1c26e8f264de26e5559ecb39786ef56	2026-09-29T16:47:34Z	other-review-required		ci(compat): generate rc2 development lockfile
+7af55780b6f085ae8509345f4c62705ce44f89c6	2026-09-29T16:46:18Z	review-candidate		fix(compat): use minimum Settings registration contract
+01fe8280274930689f5d153b7dc2feafce857126	2026-09-29T16:44:59Z	review-candidate		fix(compat): make minimum Settings fixture self-contained
+67175b503f12a5453658774d57f4c2bfebfd50a4	2026-09-29T16:41:52Z	other-review-required		test(compat): move settings persistence to minimum Host fixture
+89d2fd25d1d2dca7dfec93dba572f2c98e2ad8b5	2026-09-29T16:40:17Z	other-review-required		test(compat): align contracts with 2.3 Host floor
+c91abe95bbf441d0a130b2cafb6dfafd59534321	2026-09-29T16:37:06Z	other-review-required		ci(compat): validate 0.1.5 Host floor on 2.3 branch
+72ec69a444d617439a3215f17b480fb0dbecd156	2026-09-29T16:35:33Z	other-review-required		refactor(compat): set DVR 2.3 Host floor to 0.1.5 train
+e41b3c6ed0fc00803dd8cfa699c812bda0b99c03	2026-09-29T16:25:06Z	other-review-required		docs(compat): raise 2.3 Host support floor
+9b77076baae8e8b04f5889d7cc804909aa656a18	2026-09-29T16:24:31Z	other-review-required		docs(architecture): set 2.3 Host support boundary
+a9bc3d67bd8756b34ab503bc75fd4f8af2c0068b	2026-09-29T16:10:51Z	review-candidate		Merge branch 'main' into fix/composer-toggle-flicker
+989e5efed391b40a5028d1629ea56f75dcaab809	2026-09-29T14:54:29Z	review-candidate		fix(client): stop the composer vision chip from flashing on toggle
+e0cfec97e5b2d0c553552d8a393cc915e6f5d6a1	2026-09-29T15:42:50Z	review-candidate		fix(ci): isolate rc2 reusable workflow concurrency
+6541515947673c8b1943fee2a5b34f2a206bf6c6	2026-09-29T15:40:04Z	review-candidate	602	fix: follow Desktop settings launcher in onboarding (#602)
+7b7760947604d026ba25aaa6d008740275725f4b	2026-09-29T15:38:01Z	other-review-required		ci(architecture): aggregate rc2 Desktop evidence in 2.3 gate
+8fee12e001b3bcd4318514bba953fbd1039b2211	2026-09-29T15:28:50Z	review-candidate		fix(runtime): settle Core bootstrap after async apply
+48258e7dae4019c953926065521aba8895adc98b	2026-09-29T15:21:53Z	other-review-required		docs(architecture): close R1.1 session overflow finding
+669e44550aed72cd6b968c28b720f4fdfdff91b1	2026-09-29T15:20:13Z	review-candidate		fix(session): recover bounded event-feed overflow
+ca8f08c923b7b7308b2d421d36d75ffa21f706d4	2026-09-29T15:11:12Z	other-review-required		docs(architecture): record 2.3 R0 integration evidence
+a6838af2b695f75f054fc55644ad9cfe7b0a18d8	2026-09-29T15:10:56Z	other-review-required		chore: keep guide bundle within size gate
+e5a39b554bef0913434e5b5bab33b772a10f8a90	2026-09-29T15:09:08Z	other-review-required		test(guide): guard account-menu dismissal race
+1c608d781bbe534a60a359e53c9195e2bded5ebd	2026-09-29T15:08:43Z	review-candidate		fix(guide): preserve account menu through Next action
+afa8ec322e3b4c14ecce32af80d523a2b40ddc32	2026-09-29T15:06:56Z	review-candidate		fix: keep settings menu open for guide next
+279a3b0d308494182a403ef34b2648dcb6f93f2a	2026-09-29T14:57:42Z	other-review-required		ci(host): allow manual rc2 validation on 2.3
+0aaeb558127442c4f014f1d59b6d1096a35d3ddb	2026-09-29T14:56:26Z	review-candidate		fix: follow Desktop settings launcher in guide
+d7b7415d898ff454c2fb187e2d6e7cfed167640e	2026-09-29T14:53:55Z	other-review-required		merge: integrate v2.2.8 mainline into 2.3.0
+b6bf045ab26f84cd8663826573eb6b30d0354a45	2026-09-29T14:41:08Z	other-review-required		docs(architecture): reopen 2.3.0 execution plan
+5ef41f2e8e1f439d0bda1d575d8a628abd8e7284	2026-09-29T14:12:23Z	other-review-required		chore(architecture): record remote settings contract and Desktop lineage
+6844e664e8dd1cdc519879062da14136e12326ec	2026-09-29T14:03:00Z	other-review-required		docs(architecture): close 2.3.0 architecture phase
+0284bdc77fd4ab0af96a9f14300d6caec9059938	2026-09-29T13:54:09Z	other-review-required		refactor(client): extract maintenance action source module
+6ebc30bcf428cee1ebf4af9d19a3d487939c2a42	2026-09-29T12:43:57Z	other-review-required	601	Merge pull request #601 from ysr666/release/v2.2.8
+0109e8ffc4f0f19db90c05be47b74d21d2bad51b	2026-09-29T12:40:57Z	other-review-required		chore(release): prepare v2.2.8
+f92a6e01180a5bd3db1bbc7395abf8f098137676	2026-09-29T12:04:38Z	other-review-required	599	Merge pull request #599 from ysr666/compat/dsh-020-rc2
+a37a5ef0d9954a03478f7a1c6aff3a4ab99b3559	2026-09-29T11:52:42Z	review-candidate		fix(ci): align rc.2 Desktop runtime identity
+494ebca851ed35a518ce43593d954ece2594dbe4	2026-09-29T11:41:10Z	other-review-required		test: align cache contract with rc.2 workflow
+bb0fa1fb41bf324f0dd1753ab8e5e9d2e9a40cc4	2026-09-29T10:25:28Z	other-review-required		test: align architecture evidence with rc.2
+0f1993095f1147da838c7f1794717761d150f5e5	2026-09-29T10:24:06Z	other-review-required		test: advance rc.2 verification assertions
+9efba9b5d445caed622ac7c4c2fcc5ed522099f1	2026-09-29T10:21:59Z	other-review-required		ci: validate DSH 0.2.0-rc.2 exact source
+bd965c3e26ce804339b3ba58470a4046efd0b660	2026-09-29T11:38:14Z	review-candidate	598	Merge pull request #598 from ysr666/fix/596-local-only-result-disclosure
+b4ae1ede46f225d0821e63ea84bce50e61fa4401	2026-09-29T09:14:29Z	review-candidate		fix(settings): clarify local-only vision boundary
+a57896c46d4c0a174668269fe8e3dabac64b5b37	2026-09-29T10:57:42Z	review-candidate	597	Merge pull request #597 from ysr666/fix/desktop-structured-client-carriers
+67f4f52afaf7d825581602ae16bcae740718bded	2026-09-29T10:44:22Z	review-candidate		fix(test): sanitize Desktop diagnostics
+42ca726e76d2cb38e0971b8aa0e4e3cabd76c327	2026-09-29T10:24:47Z	review-candidate		fix(ci): retain complete DSH native build
+81a14555623e0e8219e2560c565b2bf1b7ddfc21	2026-09-29T10:07:31Z	other-review-required		test(desktop): diagnose runtime package resolution
+891335d989dc67e562dce723ea609d283d0c06d6	2026-09-29T09:55:58Z	other-review-required		test(desktop): expose Host core startup failures
+36d07509e0eadbc894cb846a3356c59055987a07	2026-09-29T09:32:02Z	other-review-required		test(desktop): recover fresh workspace through Host API
+899a417946241465384a477e9565459619dbf2b5	2026-09-29T08:57:13Z	other-review-required		test(desktop): retry default workspace startup
+2c4c57d7504ca1aa298ba2f479b54d0b27964ff0	2026-09-29T08:48:33Z	review-candidate		fix(desktop): release stale vision tool masks
+c17d3327614763006eb8092ef761fc1fd312a07d	2026-09-29T05:37:02Z	other-review-required		test(desktop): authenticate offline model fixture
+1f57b0bb37cd4d7f401b553ae7bb39772e661716	2026-09-29T05:29:37Z	other-review-required		test(desktop): exercise fresh workspace submission
+e20565e5ce0d7ecb3f2e1f834cc72cf360626489	2026-09-29T05:18:21Z	other-review-required		test(desktop): harden carrier compatibility coverage
+b1bd5eceb4bace1b3b5cd8bb1eddc3a42617e6d6	2026-09-29T05:01:50Z	review-candidate		fix(desktop): unify client injection carriers
+9879af886eed2cbf5214e9ba3878517caa2f5738	2026-09-29T03:21:57Z	other-review-required		refactor(core): extract desktop screenshot tool implementation
+cec9ed29c6585634f4b04c49e4fdf8e65aedcf14	2026-09-29T03:16:21Z	other-review-required		refactor(core): extract maintenance web routes
+d194b18e33b78ec4f6f22ac95b2fa81c49a1deaf	2026-09-29T03:11:44Z	other-review-required		refactor(config): make public config composition explicit
+5749eeddaa0f14e443fc3af4f74790abec2a9783	2026-09-29T03:09:29Z	other-review-required		refactor(compat): classify retained 2.3 compatibility seams
+d80801421ddcf896a3faf92cb435a052739ddc46	2026-09-29T03:07:11Z	other-review-required		refactor(transport): pass provider transport explicitly
+1bbdad33f38e122e4a7c1dc9927408384eca5451	2026-09-29T02:57:28Z	review-candidate		fix(ci): run current Host contract inside 2.3 gate
+b0f9e688def7d99967208a74fa51f16dbc98aef2	2026-09-29T02:54:45Z	review-candidate		fix(ci): register 2.3 gate contract in default tests
+d173df940254adae8140df0384f1de45f1217632	2026-09-29T02:52:20Z	other-review-required		ci(architecture): add 2.3 critical composition gate
+56e24d886c3d095a441550715b5daa921c407bea	2026-09-29T02:50:34Z	other-review-required		refactor(runtime): group composition into explicit phases
+d08bef4cbeadd30a3259b5a84236480c3e37895e	2026-09-29T02:47:38Z	other-review-required		test(composition): cover complete DVR fetch wrapper matrix
+9167bf1c5a37b7dcf8c66fc5c41a9e3dc199c628	2026-09-29T02:45:23Z	review-candidate		fix(fetch): converge runtime i18n on safe wrapper lifecycle
+e8186ce41182165946ed807b36d66f8a329c0645	2026-09-29T02:42:38Z	other-review-required		docs(architecture): define 2.3.0 execution plan
+74e3f0194f8ba733f2e64f6080f68c5c9dca9167	2026-09-29T01:37:56Z	other-review-required	595	chore(release): prepare v2.2.7 (#595)
+3dd584b0e67c05bb77b38d593146731f8aefb192	2026-09-29T01:29:24Z	review-candidate	594	fix: harden artifact paths and cache writes (#594)
+7c49a0a99a11ed9053e415ea5d4423ce2ad1b231	2026-09-29T01:23:06Z	other-review-required	593	chore(deps): bump undici from 7.29.0 to 7.29.1 (#593)
+0e6f8b660342d96a114b23a210e292d41146aebc	2026-09-29T01:05:10Z	review-candidate	590	fix(ocr): synchronize Electron execFile exports (#590)
+58d2f2129fef4da4dc6146498a9aadbf618a15fa	2026-09-29T00:56:37Z	review-candidate	589	fix(settings): recognize official Desktop origin (#589)
+cfa5bbd689308ae5356bd218ae3aa27dd573dc24	2026-09-29T00:41:51Z	review-candidate	588	fix(compat): advance DSH 0.2 rc evidence and caches (#588)
+e3a63a5294f1d00ebcb757ff0552bce3c39ff18e	2026-09-28T16:04:28Z	other-review-required	584	Merge pull request #584 from ysr666/ci/host-gate-v3
+2fa52a0719b7f4318200eb1c3e7008c9d5d5cd31	2026-09-28T15:52:23Z	other-review-required		test: keep legacy browser cache contract on v1
+f491986e6ba5dafd037ed94dbafe2af043a8617f	2026-09-28T15:50:41Z	other-review-required		ci: bind native Host outputs into build caches
+393689ffe9fda64ce42c84463c134087f357b038	2026-09-28T15:43:31Z	review-candidate		ci: cache fixed Host builds and skip release-only matrices
+48af3aa1db7f3387a640f906a756af9accf04318	2026-09-28T15:25:00Z	other-review-required	583	chore(release): prepare v2.2.6 (#583)
+ae6f11abb9ff466cb749d5d996efa1a6c4ca6d5f	2026-09-28T15:08:10Z	other-review-required	581	feat(compat): validate and admit DSH 0.2.0-rc.1 (#581)
+dcf3719b6276e3f6b632d23537af47327a2e0326	2026-09-28T09:06:41Z	review-candidate	580	fix(doctor): enforce runtime response limits while streaming (#580)
+7b868bea355fa6a72f560eac2c26c12b6b7a639f	2026-09-28T08:38:29Z	review-candidate	579	fix(vision): route LM Studio native format through local backend (#579)
+fcc788d637ee2f2460e2dbfb7ac89e0725eb151f	2026-09-28T08:27:33Z	review-candidate	577	fix(settings): eliminate DSH 0.1.7 startup read amplification (#577)
+56c659cdb977eefa7a511db9e83f58fc6f9f2d0b	2026-09-28T04:56:13Z	other-review-required	578	feat(compat): admit DSH 0.2.x (#578)
+f455f12b07d8eca63327d1a66b35d24bd77564ba	2026-09-28T04:01:07Z	other-review-required	573	docs: announce v2.2.5 (#573)
+ca4803fde94e35921105ca0677ffda82243ed8c6	2026-09-27T16:11:51Z	other-review-required		chore(release): prepare v2.2.5
+daefff536924bb0fc2000adbc2106a0690848424	2026-09-27T15:57:34Z	other-review-required		test: cover rc.2 Desktop authenticated multi-plugin isolation
+6ae7d6330d6760ac6b9de935c95561115d2e69ec	2026-09-27T15:36:32Z	review-candidate	571	fix(web): scope DVR WebServer registrar to its injected context (#571)
+50b871288f356499875905dcca0a98d899bbda05	2026-09-27T15:22:07Z	other-review-required	570	feat(privacy): add local-only vision policy and disclose data flow (#570)
+2d2baebf852f0643fc3dfe0d659a24b8a73895c0	2026-09-26T10:13:18Z	other-review-required	562	chore(release): prepare v2.2.4 (#562)
+db8f15e38e1b2897f0077ae6b95485d6e11c6f37	2026-09-26T09:51:50Z	review-candidate	561	fix(session): retry transient activation backfill reads (#561)
+ff2c65e693fa7fb62af967f7144fcad2c986b379	2026-09-26T09:28:47Z	review-candidate	560	fix(desktop): carry 0.1.7 settings shim through boot injections (#560)
+7327403e64e73c64b0c42bc84c3f6c104711da36	2026-09-26T05:44:04Z	other-review-required	557	chore(security): eliminate HOL scanner false positives (#557)
+62dad9cc69c4e63b368f73c84750b87d8798de75	2026-09-25T16:55:29Z	other-review-required	555	chore(release): prepare v2.2.3 (#555)
+76d38f4e47855ed652bebb928dfaf40b7ed5148a	2026-09-25T16:25:22Z	other-review-required	531	chore(deps): bump github/codeql-action/upload-sarif to 4.38.2 (#531)
+1c9574506467d9bd16da6acb714e64c0f479c2aa	2026-09-25T16:23:00Z	review-candidate	542	fix(release): make npm propagation recovery idempotent (#542)
+781f7df63861c0a908bc6b6ffaec9a5d61908780	2026-09-25T16:13:53Z	other-review-required	553	compat: qualify DSH 0.1.7-rc.2 next-channel support (#553)
+2e1499cdbdba781d490010f92f73ad59643edc85	2026-09-25T16:04:19Z	review-candidate	550	fix(local): make local reasoning and output budgets configurable (#550)
+41500b35e95117cf6f952fbc7e8eeef5eb0ea44e	2026-09-25T15:55:43Z	review-candidate	552	fix(bundle): recover DVR row across Host recomposition (#552)
+d593d2f94e38f70a1763b20c5483b54747306d6d	2026-09-25T14:08:58Z	review-candidate	549	fix: clear chunk text when long-OCR retry is blank (#549)
+88508e994696d6d1d0afae8a1321af3b3f40031e	2026-09-25T11:09:41Z	review-candidate	548	fix(vision): fail over malformed structured answers (#548)
+0a8b9fd098b8aefb588430c10cb85bd19707c6d7	2026-09-25T10:55:23Z	other-review-required	544	feat(ocr): add configurable default engine policy (#544)
+e1b70a9f6b089ff683c26e58fbdbfa3953af403a	2026-09-25T10:45:25Z	review-candidate	543	fix(session): backfill feed activation gaps once (#543)
+45f9a2a274344c8c5b68919858cbd359d1291c4e	2026-09-25T02:33:57Z	other-review-required	540	test(ci): verify DSH 0.1.7-rc.2 against real Host + Chromium (#540)
+7898ef81c24d50a77e842068f1d75a4c29bfa271	2026-09-24T16:03:00Z	review-candidate	541	fix: restore DSH 0.1.7 real Host compatibility (#541)
+8bae70d136b5ded4f0104e9e79672e30515d198e	2026-09-24T07:53:55Z	review-candidate	535	fix(compat): bridge DSH 0.1.7 settings and Session v4 (#535)
+1d4ef6a94fb4df8071676e222ee451084ef4a130	2026-09-24T07:44:34Z	other-review-required	539	chore(release): v2.2.2 DSH 0.1.7 startup hotfix (#539)
+e4e3026a4755a2c6b5281b089ce6a6ba4aa96f45	2026-09-24T07:29:41Z	review-candidate	538	Merge pull request #538 from ysr666/fix/dsh-017-configforms-compat
+2396a63a6365aefba89c3c58dc5e3c2543959584	2026-09-24T07:25:49Z	review-candidate		fix(web): correct configForms prelude script escaping
+b0a018a15d24e36c6d939a51c6b6ecf886f66e50	2026-09-24T07:24:18Z	other-review-required		test(web): cover settingsScope to configForms compatibility
+7821268449b847e69d05f69b7543f4edd3e9b8a8	2026-09-24T07:23:50Z	review-candidate		fix(web): bridge DSH 0.1.7 configForms settings service
+e4101208b8762c1eea0bbd268f94f1c45b5d6efe	2026-09-23T05:05:23Z	other-review-required	534	chore(release): finalize v2.2.1 after event-feed repair (#534)
+4975de23f997d7867d91a8a3820a52068fde2539	2026-09-23T05:03:51Z	other-review-required		chore: remove Copilot review instructions
+185b9459ef7fa17fbdabe213580252d6bc70fa28	2026-09-23T05:03:46Z	other-review-required		docs(release): align v2.2.1 notes with event-feed repair
+f57a2bc745614e3b5e6d78f3dd16f9d4aa9c3582	2026-09-23T02:42:25Z	review-candidate	533	Merge pull request #533 from ysr666/fix/532-session-surface-event-feed
+eb762670e1b102196262cf683ca84948e87faa1a	2026-09-23T02:39:33Z	review-candidate		test(ci): own session event-feed regression
+336f76b01240d2881068b05fcf99ceae6b38aeb2	2026-09-23T02:34:58Z	other-review-required		test(session): cover event-feed surface repair
+14a5e4699e74423a7138c53409f27e9dd7c04aba	2026-09-23T02:34:18Z	review-candidate		fix(session): avoid history clones during surface repair
+feb1741bcac775db7a18b01bd0ff941bea51a511	2026-09-21T11:19:57Z	other-review-required	530	chore(release): prepare v2.2.1 (#530)
+9d039193e76db1498dcb212d828e770812457e13	2026-09-21T11:16:29Z	other-review-required		chore(release): prepare v2.2.1
+0c562fad13bbf8494dc461015f65281188998e03	2026-09-21T10:57:28Z	review-candidate	528	fix(local): preserve Ollama vision answer budget (#528)
+2eefd1f9cce8ba2b9e1c5d1ca7852aed3b4201f3	2026-09-21T10:55:48Z	review-candidate		fix(local): preserve Ollama reasoning on direct OpenAI route
+993b181ec176e0c8ee131270fe935212add1436e	2026-09-21T10:53:17Z	review-candidate		Merge main into fix/local-ollama-reasoning-budget
+70fd56b33a1725742e7c40c37b93ad7ced2f26cd	2026-09-21T10:53:01Z	review-candidate	527	fix(session): avoid quadratic live surface reads (#527)
+ea3f2059f161151d5f204c6c5ea3b22a560218ba	2026-09-21T10:51:19Z	review-candidate		fix(local): disable Ollama reasoning for vision extraction
+696a3ff8398fab34a25be56c6275e3c8c403c90b	2026-09-21T10:49:57Z	review-candidate		fix(session): batch surface repair through one Host observation
+4830795f9c5992a4b82e7df18126e89611d0d67f	2026-09-21T10:44:00Z	review-candidate	524	fix(session): avoid quadratic live surface reads (#524)
+b6c701d0a302aae2bd9327bf863ddbbdec4ebe5f	2026-09-21T08:08:01Z	review-candidate	523	fix(ci): complete the release-channel Session fixture (#523)
+bac35f374f42e03ae318f7c4e204aa00c20ad845	2026-09-21T08:05:12Z	review-candidate	522	fix(fetch): compose scoped compatibility wrappers with accessor pipelines (#522)
+11dcbc756899274af5d349259b2eb9b7d9b2aa59	2026-09-21T06:38:14Z	review-candidate	521	fix(pixel-diff): align worst-region bounds with the uniform counting map (#521)
+73f73a436a36c32a9e583647410bc62e5e9e239b	2026-09-19T23:36:10Z	review-candidate	508	fix(breaker): keep the shadow turn scope on Hosts that only expose snapshotEvents() (#508)
+a6a8535be8a36b0731f96be8ee5a5a835ae78f81	2026-09-18T15:56:24Z	review-candidate	518	fix(release): tolerate npm registry propagation (#518)
+4a1887fdf2bced4730e363859502b10d0c9966b6	2026-09-18T15:45:34Z	other-review-required	517	chore(release): prepare v2.2.0 (#517)
+8dde2b4035811552f2f7a1499df9a436568502e6	2026-09-18T14:10:17Z	other-review-required	507	test(quality): clarify Round2 multi-image ID contract (#507)
+752acd6148e947a4e8d5d2324e9a14f78ecd4fe9	2026-09-18T14:07:58Z	other-review-required	505	test(quality): add isolated Round2 Host API runner (#505)
+1ec967a569e43d740a58584bf3cc895342ee0189	2026-09-18T14:03:59Z	review-candidate	510	fix(vision): stop redundant successful evidence loops (#510)
+4a495634335b34d21e0e4cf157069ccbd57e2830	2026-09-18T13:59:52Z	review-candidate	509	fix(vision): stabilize materialized handoff paths (#509)
+86371f6474e1f9da58346e5a71abac729a95a918	2026-09-18T13:55:52Z	review-candidate	511	fix(ocr): accept single attachmentIds alias (#511)
+026edbe5ac7fbc28cd01dc13eeb9886e32e4f557	2026-09-18T13:53:15Z	review-candidate	501	fix(vision): bound degraded local evidence loops (#501)
+01f4b7d36eeb0b2c40e84c6ec7ceb018311c0742	2026-09-18T13:29:51Z	review-candidate	494	fix(ocr): adapt local tesseract layout evidence (#494)
+ef5e88f8893c5ada99828514d98a1d7fb2605878	2026-09-18T13:06:50Z	review-candidate	486	fix: canonicalize Tesseract temp staging path (#486)
+bf9cb01279aae34992b398a7ebe959535ca114c7	2026-09-18T12:38:47Z	review-candidate	515	fix: close post-merge catalog and tool-authority regressions (#515)
+2f507c22646cef844115da7665069fc77911b9f9	2026-09-18T12:16:51Z	review-candidate	514	fix(tools): restrict only currently registered Vision Router tools (#514)
+674a0ca0d2ed9ed51e27a565b73762f30c2862d2	2026-09-18T12:12:42Z	review-candidate	513	fix(catalog): keep official DeepSeek identity across transient directory failures (#513)
+ac686438e3aaa95af0f38434f8df1303af382c33	2026-09-16T23:22:01Z	review-candidate	503	fix(settings): match Connection RPC trust contract (#503)
+5c7c4c2273bc382fdce84f27c8f2c6af13b89a38	2026-09-16T16:44:02Z	other-review-required	502	test(preview): prove image offload lifecycle (#502)
+095fe21531f80609e8617d5f70cf7bfa204b5dad	2026-09-16T16:27:13Z	other-review-required	500	refactor(deepseek): preserve host provider ownership (#500)
+2019833fed64a5c79391e17617fb827d140aed6d	2026-09-16T16:02:26Z	other-review-required	499	refactor(session): scan mid-turn events asynchronously (#499)
+2bc014c7d534f759ca88ee42f23b0d4e87a183c4	2026-09-16T15:36:01Z	other-review-required	498	refactor(session): recover attachments asynchronously (#498)
+9f167e54ffdebcc1af0e4827dc7ac7b4205048eb	2026-09-16T15:10:32Z	other-review-required	497	refactor(session): use bounded async surface reads (#497)
+e3892bb99d7336d5f78d79d76ac61381b4916a1a	2026-09-16T13:10:33Z	other-review-required		refactor(session): remove eager history indexing
+81b6533d30b1ed48d7c14c819230e867db38ea58	2026-09-16T12:46:08Z	other-review-required		refactor(session): authorize handles from derived history
+fa4c3095c2fd4c447e1df14cbb3d3bebbbea41ea	2026-09-16T08:12:57Z	other-review-required		refactor(session): use Host turn projection
+9f340031a82451bb9f8d3e65029730dec4af56be	2026-09-16T07:48:38Z	review-candidate		fix: honor DSH image offload projections
+032ebf1181b7b72113f9e160710c619cf2359e87	2026-09-15T23:44:11Z	other-review-required	490	docs: refresh exact preview evidence pointer (#490)
+3b58fc8fb851c6580d5d7e636b9935d0b199e384	2026-09-15T23:38:04Z	other-review-required	489	test(web): add real Settings lifecycle gate (#489)
+8c472c03c52905459a44d85ca1528ccec552149c	2026-09-15T16:25:29Z	other-review-required	488	compat: qualify and admit DSH 0.1.6-alpha.1 preview (#488)
+fe4d8c51154f66507ec075d3db7b5159168b9022	2026-09-15T15:51:15Z	review-candidate	487	fix(session): adapt surface replacement contract across Session formats (#487)
+8fa2119404d85cc91dc28aa84a8c54293a337544	2026-09-14T23:45:23Z	other-review-required	484	Merge pull request #484 from ysr666/feat/vision-quality-round2-baseline
+d20ad153e94b678029b545d51a974902dab19998	2026-09-14T23:42:07Z	other-review-required		test(quality): establish Vision Round 2 baseline
+f5a879d557bc590ff71f706d08a09594e7c27215	2026-09-14T06:20:21Z	other-review-required	483	Merge pull request #483 from ysr666/release/v2.1.7
+8246da2b1c9c9cc31e0763a1b37aa512e0a86336	2026-09-14T06:12:10Z	other-review-required		chore(release): prepare v2.1.7
+11f5137fce80ad138892e4f2dea5be1db61d2fbd	2026-09-14T05:18:07Z	other-review-required		chore(release): add v2.1.7 notes
+263a58cdfaca20aaa195555d216ab231bdd0f37d	2026-09-13T16:26:08Z	other-review-required	482	Merge pull request #482 from ysr666/hardening/post-v216-followup
+1ee720aba3cab24f1ff5adf1ead7ecde48c0a47d	2026-09-13T09:24:28Z	other-review-required		test(security): add property-based fuzzing
+0b7b0a4513911ccc4aca1395ebe16a7a5f932a1f	2026-09-13T16:09:25Z	review-candidate	481	Merge pull request #481 from ysr666/fix/issue-478-connection-inject
+39d2b0dd0addb00bf91a8b4835397ea54f877240	2026-09-13T08:57:50Z	review-candidate		fix(compat): retain webServer in connection provider
+be29e46a93744565bc4d7b32f2e528dfe0a97122	2026-09-13T01:33:55Z	review-candidate	480	Merge pull request #480 from ysr666/fix/issue-479-live-deepseek-catalog
+b78431aeea8a6442ee3abb8c43dcdf5a343f7c89	2026-09-13T01:29:24Z	review-candidate		fix(models): converge DeepSeek wrapper catalog authority
+4edde54e1688f44e6b97272698c503f031cea61b	2026-09-12T17:51:00Z	other-review-required	477	Merge pull request #477 from ysr666/hardening/actions-policy
+f83a19068fd2803952c8d06d9db6accc072d83bc	2026-09-12T04:34:48Z	review-candidate		fix(security): enforce Actions source policy
+7f5ddfe30cd477192e4f10dc99cc46b0731570ef	2026-09-12T04:28:17Z	other-review-required	476	Merge pull request #476 from ysr666/hardening/release-provenance
+53ad34487cac37456e80d117a8e0986734500189	2026-09-12T04:26:00Z	review-candidate		fix(release): harden provenance handoff
+82126de8893e84c2daaa28e9597a8dd024887636	2026-09-12T04:21:41Z	review-candidate		fix(security): attest immutable release artifacts
+2a338c7550c8892efd6e5f25df39e5070df20bcd	2026-09-12T04:09:53Z	other-review-required	475	Merge pull request #475 from ysr666/hardening/scorecard-governance-fuzz
+07e3097afc74825de27c2131edc5ac818273bcfb	2026-09-12T04:06:14Z	review-candidate		fix(security): harden fuzz exploration and governance
+3afdae1e9a11947a4279fbcb246bc2c3109bd36d	2026-09-12T02:53:18Z	other-review-required	474	Merge pull request #474 from ysr666/hardening/post-merge-release-blockers
+87184c34a2931f6e985f56a5d78a9b3822ae9e36	2026-09-12T02:49:43Z	review-candidate		fix(models): mirror live DeepSeek catalog in vision wrapper
+46339af913bc26796dd93b1c0151a064295f8474	2026-09-12T01:27:17Z	other-review-required		test(host): gate rc1 vision twin compatibility
+c3dc225001782ba841f6c2fe9cfc90757ed0aae6	2026-09-12T00:20:10Z	review-candidate		fix(client): bound pending presentation image reads
+bf0c318029578ae1214453976c23e6617454531f	2026-09-12T00:15:03Z	review-candidate		fix(security): close remote capability and settings gaps
+1d8c3c0d1b7cc1766a24f510f7d11edd4388b59c	2026-09-11T23:38:19Z	other-review-required	473	Merge pull request #473 from ysr666/hardening/live-model-provider-lifecycle
+ad936b4ada6b65043e628bc9c6017f825c53ba08	2026-09-11T23:35:47Z	review-candidate		fix(cache): gc live model provider lifecycle
+09354c498808c8503c9cdfca26bd73ec24290106	2026-09-11T23:25:35Z	other-review-required	472	Merge pull request #472 from ysr666/hardening/persistent-store-live-bounds
+2aa70ad8fa43a39ff100dc4dc7bdb427b1a3574e	2026-09-11T23:23:05Z	review-candidate		fix(cache): bound persistent live state
+76d224938bd30e42369480c9774aecf6d4ebd2ce	2026-09-11T17:02:17Z	other-review-required	471	Merge pull request #471 from ysr666/hardening/presentation-resource-ownership
+1836b7f540ffa3761304ce032727861aaf10202d	2026-09-11T16:59:26Z	review-candidate		fix(client): enforce hard presentation cache bounds
+9bfdd03a5c6eb539bf2feb0533df35b6a191e9ae	2026-09-11T16:49:37Z	review-candidate		fix(client): bound presented image resource lifetime
+a75c1afda2b187d2b8d4269fe30601f5b854e677	2026-09-11T16:27:19Z	other-review-required	470	Merge pull request #470 from ysr666/hardening/web-capability-remote-admission
+e208e9fe159c49031cec056bc009137c886f5701	2026-09-11T16:24:47Z	review-candidate		test(security): include resource boundary regressions in default CI
+da72d8bd1d93b1078ff267680c2433e45b3a54a5	2026-09-11T16:21:31Z	other-review-required		test(security): cover web and settings resource boundaries
+94967c30c9bec482e9a942f8463965e6c7307b75	2026-09-11T16:20:48Z	review-candidate		fix(security): classify web routes by remote capability
+928262f55ca29b90225d8c138a290665dcd386c5	2026-09-11T16:20:05Z	review-candidate		fix(security): reject oversized remote settings values
+a029fb56f944b071d6ef27590ba873c4c87d17f4	2026-09-11T16:19:36Z	review-candidate		fix(security): bound complex runtime settings
+c01758825663a443be3a1183441eab4a6b3f3b56	2026-09-11T15:14:33Z	other-review-required	468	Merge pull request #468 from ysr666/release/v2.1.6
+4ed918477752e546c9c7a9a2690b694e4c0428bd	2026-09-11T15:11:33Z	other-review-required		chore(release): prepare v2.1.6
+ca167dffa4cfb97a21fd70cd173ddfb0d85b55b0	2026-09-11T14:30:08Z	review-candidate	467	Merge pull request #467 from ysr666/fix/remote-settings-webserver-inject
+c49b4c311d71c7eaa1314340aebc651379560aed	2026-09-11T10:35:27Z	review-candidate		fix(settings): inject webServer for remote RPC
+bfc71385148976279286b0d14fa1779378efa5ff	2026-09-11T10:20:58Z	other-review-required	466	Merge pull request #466 from ysr666/test/real-proxy-protocol-e2e
+6dc01e27d2528e1d1c3c29c90833d30cf5a5a6d9	2026-09-11T10:19:15Z	other-review-required		test: exercise real proxy protocols
+f2931ba914fc7e61838d5ef99fd9e31ccc986b02	2026-09-11T07:20:01Z	other-review-required	464	Merge pull request #464 from ysr666/refactor/remove-dead-proxy-tracker
+0c2724e71c216f7536bdcb1993d0190a2f4400b9	2026-09-11T07:16:16Z	other-review-required		refactor(proxy): remove obsolete dispatcher tracker
+3524d489bed17fad8d754c841f8456b1ba1bd831	2026-09-11T07:06:43Z	review-candidate	463	Merge pull request #463 from ysr666/fix/proxy-redirect-hop-boundary
+207669a9629ccd766c32d32460130f98770d96b5	2026-09-11T07:03:29Z	review-candidate		fix(proxy): enforce redirect host boundaries
+b348f4d0108c24280ea91c5c53b29fc8050fcf37	2026-09-11T01:34:29Z	review-candidate	462	Merge pull request #462 from ysr666/fix/provider-proxy-dispatcher-lifecycle
+e47155a401a14603e59a3dec279161acba87790a	2026-09-11T01:31:39Z	review-candidate		fix(proxy): retire Router-owned dispatchers
+c702f04cdc861d1a60b3c60e87811a85363baad2	2026-09-11T01:13:58Z	other-review-required	461	Merge pull request #461 from ysr666/docs/h3-proxy-product-contract
+70dca27f750cda0726ac7fd1cad62e7739ee3d80	2026-09-11T01:10:04Z	other-review-required		docs(proxy): finalize H3 product contract
+40b43d78b7c105c19188059172c2883eea9e681c	2026-09-11T01:00:34Z	other-review-required	460	Merge pull request #460 from ysr666/refactor/scoped-host-proxy-override
+5fa321d69f1c6e3c28f8c246b7e3914567eb37df	2026-09-11T00:57:15Z	other-review-required		refactor(proxy): scope Host-owned proxy override
+b03e541dce8ec5377a54989803a49ca120c3c26e	2026-09-11T00:03:17Z	other-review-required	459	Merge pull request #459 from ysr666/refactor/host-proxy-egress-contract
+5f0df0828d25166d817d7ce7568090e61c9673de	2026-09-10T22:50:22Z	other-review-required		refactor: lock Host proxy egress contract
+9fb7f1736813f1f5c63c1f0e8214eb12a779f24e	2026-09-10T16:52:07Z	other-review-required	458	Merge pull request #458 from ysr666/refactor/host-first-proxy-convergence
+92fc0e6cd1539d5e0b6c0be81aee45ce8e30925e	2026-09-10T16:48:36Z	other-review-required		refactor: make Host proxy the default authority
+e39eaa72c7c1ee56d3f5d0043781e56f357c68a3	2026-09-10T16:27:23Z	review-candidate	457	Merge pull request #457 from ysr666/fix/proxy-ownership-host-normalization
+42ea0151b7d18db698f7f5d75e8b755c47041732	2026-09-10T16:23:11Z	review-candidate		fix: harden proxy ownership and host matching
+d6c6c6261d2747fea24aee752763cbde66d88326	2026-09-10T15:11:47Z	review-candidate	456	Merge pull request #456 from ysr666/fix/455-socks5h-proxy-compat
+487768f0608164071719f1da41067b4db215cb21	2026-09-10T15:08:15Z	review-candidate		fix: preserve legacy socks5h proxy settings
+b03228695f19d8e929198894014da029bf771d9e	2026-09-10T04:55:21Z	other-review-required	454	Merge pull request #454 from ysr666/compat/dsh-0.1.5-rc.1-release
+276ada65f23efb3022195a8441d5404df7c1e060	2026-09-10T04:40:34Z	other-review-required		compat: advance DSH 0.1.5 release evidence
+298fa915a0ec99184b5d00da14d0328ea19a004f	2026-09-10T00:11:31Z	other-review-required	452	ci: guard Web modules overlay lifecycle (#452)
+51fe78000b7c8e050a9f24fb4fd7dec32283693e	2026-09-09T23:49:29Z	review-candidate	451	fix: reconcile wrapped vision twins with live providers (#451)
+ef6cb2b19f3b5c01ea183629d4d008b040dc86a1	2026-09-09T15:55:36Z	other-review-required	450	refactor: modularize core runtime primitives (#450)
+d8d2a66d837d70f48c83ba6c5b0dd4afddae1a44	2026-09-09T07:22:41Z	other-review-required	445	Merge pull request #445 from ysr666/release/v2.1.5
+c2ec9f42e838eeaec9a9ff17af12588f71865df5	2026-09-09T07:19:03Z	other-review-required		chore: prepare v2.1.5 release
+5572b6e5743b94a27300aa08baa509665786a02d	2026-09-09T06:31:19Z	other-review-required	444	Merge pull request #444 from ysr666/compat/dsh-0.1.5-alpha.1
+7755b90ccccfd703a690e9a90a2871f47c7e86cb	2026-09-09T06:13:01Z	review-candidate		fix: harden DSH 0.1.5 web activation evidence
+f77cbe61d5132da433662dfea0d3fc893bb73832	2026-09-09T05:30:39Z	other-review-required		compat: verify DSH 0.1.5 alpha preview
+5d64c636329fb96241694e6654698890ece534f9	2026-09-09T05:07:23Z	other-review-required	443	Merge pull request #443 from ysr666/ci/complete-browser-boundary-gates
+9402909b867f569d6916ac1c56fbd1c0aa9174ef	2026-09-09T05:04:18Z	other-review-required		ci: complete audited browser boundary gates
+87b741e789260a7c37bd90c5656ce62d36065e9b	2026-09-09T04:55:33Z	other-review-required	442	Merge pull request #442 from ysr666/ci/shadow-browser-vocabulary
+f567a054a1efa7a6a237d16d3cc18b2a041fb3d5	2026-09-09T04:51:24Z	other-review-required		ci: classify client preludes as browser impact
+a351bbcfba30c428f9009e330aa6f10429177239	2026-09-09T04:36:10Z	other-review-required	441	Merge pull request #441 from ysr666/security/scorecard-trusted-shadow
+ad3b72097c8c37a3535c13b6312004e28b7139ab	2026-09-09T04:33:13Z	other-review-required		test: assert private reporting link as exact line
+ba70af34909b37d8d9d37d90bde2106bceb76b16	2026-09-09T04:31:07Z	other-review-required		test: make security policy URL assertion exact
+71ad1c741379d932506d9a57a248341d8f5246d8	2026-09-09T04:28:37Z	other-review-required		security: remove checkout from impact shadow
+66a89afd0f0dd7c4ad435f4ebdaf9c57c92809ae	2026-09-09T04:13:57Z	other-review-required	440	Merge pull request #440 from ysr666/ci/classify-visibility-browser
+be7a700e7a5c6e3f69ddb9a7c9bb19237f25e154	2026-09-09T04:07:50Z	other-review-required		ci: cover model visibility browser boundary
+b011e274f3b7c468f0c28d30b7739e9be8eb5aa3	2026-09-09T04:03:57Z	review-candidate	439	Merge pull request #439 from ysr666/fix/issue-431-preserve-vision-model-switch
+a411ff97e635d674e2518068ef7a0e89a041b56a	2026-09-09T04:00:21Z	review-candidate		fix: preserve Vision when switching wrapped models
+bd5aad51921994fae80291fe874c03c24cdab7f5	2026-09-09T03:53:22Z	other-review-required	438	Merge pull request #438 from ysr666/ci/cache-action-node24
+bfc923593857dfbf8b1015bf26283fd6b70ac582	2026-09-09T03:49:37Z	other-review-required		ci: run DSH build cache actions on Node 24
+1cbee6bc492db2c09e9857d759ccad19835f6cea	2026-09-09T03:09:36Z	other-review-required	437	Merge pull request #437 from ysr666/ci/trusted-dsh-build-cache
+082277e5f81c158fba854b6bcdca10c850656417	2026-09-09T03:03:23Z	other-review-required		ci: cache trusted DSH web builds
+066bfb28c3447ec7b488eeea6b44a692d15e513d	2026-09-09T02:45:21Z	other-review-required	436	Merge pull request #436 from ysr666/ci/copilot-review-best-effort
+b69ce9ea54dff2b5c1d89096d78673ec7f4057be	2026-09-09T02:41:13Z	other-review-required		ci: make Copilot review merge-time only
+8a23e24c5e469c090562149f7ba8d73bb985dce6	2026-09-09T02:39:11Z	other-review-required	435	ci: add trusted-base PR impact shadow classifier (#435)
+f3c3add40eb36205e3ba44124216c59191591dd6	2026-09-09T02:36:47Z	other-review-required	434	ci: make Copilot review best-effort when unavailable (#434)
+960773d0e99d9d7ea41ee2f0ce7faa50e6918f24	2026-09-09T02:34:40Z	review-candidate	433	fix: update sharp past libheif advisory without raising Host floor (#433)
+aef231c99cd85f6d3446b73a67e6c9a122014a06	2026-09-09T02:31:27Z	other-review-required	427	chore(deps): bump pnpm/action-setup from 6.0.10 to 6.1.0 (#427)
+e35a2a47465b80a6d1e03b45c2ae323bf1cc1ba7	2026-09-08T23:49:04Z	other-review-required	430	ci: cancel stale PR work and stage trusted impact routing (#430)
+54914ed39db2a0103052bf959c71977225082723	2026-09-08T14:15:58Z	other-review-required	429	ci: require Copilot review before merge (#429)
+376099375d370fc3b6466eb686aab1dd7bd586d7	2026-09-08T13:56:15Z	other-review-required	428	ci: harden release security boundaries (#428)
+13d1843e7a1cc445d2cf4ac76f16d15bac4c9b31	2026-09-08T12:19:06Z	other-review-required	425	ci: bound adversarial fuzz and security updates (#425)
+efa2ff64617920e76c151b215affcf215b83d1f4	2026-09-08T11:54:25Z	other-review-required	424	ci: add adversarial security automation (#424)
+c6b06930c421cc1f5d6d6c538b5233b7fc0a4fe3	2026-09-08T11:24:23Z	other-review-required	423	chore(release): prepare v2.1.4 (#423)
+165c3a823ebf7239d7d334b0960b66c83f8e5c7d	2026-09-08T11:10:22Z	review-candidate	422	fix: quiet failed background transports and authenticated doctor (#422)
+24d7eaeafc40b1e8f117626c206b2037357c5e28	2026-09-08T08:54:06Z	review-candidate	421	fix: close remaining CodeQL security alerts (#421)
+5d07a9cacd6c9fa91e3a88d0291583411a28268a	2026-09-08T08:16:33Z	review-candidate	420	fix: separate DSH support policy from verification evidence (#420)
+8fbcd9b7f01f2579abf608ebfe098b689aad7328	2026-09-08T07:57:52Z	other-review-required	419	ci: validate current stable DSH release (#419)
+364be8f5734a1b7aa4cc381ee762b2fed300b6bc	2026-09-08T07:27:10Z	other-review-required	418	test: lock live vision timeout updates (#418)
+7dae8ed885015203a510a16c0b8057722f13e391	2026-09-08T06:50:13Z	review-candidate	417	fix: bound vision tool lifetime across Host attachment saves (#417)
+826514d2e3fdf9dffb7942936266304756acc86d	2026-09-08T05:05:55Z	other-review-required	416	ci: split stable and preview DSH release canaries (#416)
+556befb536382d0bf74cd5baee242216c7530fa6	2026-09-08T05:00:28Z	other-review-required	415	test: gate DSH 0.1.3 mixed generic-file paste lifecycle (#415)
+6bb2c99d506334382d72b8f22f35fd8546669fa8	2026-09-08T04:36:47Z	review-candidate	414	fix: harden latest DSH preview and bitmap resource boundaries (#414)
+75a0a89e707e45084919eeb57124ecc1231732ef	2026-09-08T03:11:40Z	review-candidate	413	fix(opencode): harden session affinity wire boundary (#413)
+e2fbf355e33450f6235a38a0c39f4f1b57de56e9	2026-09-08T02:34:19Z	review-candidate	412	fix(opencode): propagate session affinity (#412)
+e411182ca650350ed528070c38c86ea8ec63491e	2026-09-08T02:15:51Z	review-candidate	411	fix(windows): own DPI-aware desktop capture (#411)
+c6e05dc30d14a1ab0c5e4172173beb570c5e1273	2026-09-07T05:07:22Z	other-review-required	407	chore(release): remove v2.1.3 dispatcher (#407)
+a6313d6ab3f925ffb22f850666e877b98dc55848	2026-09-07T05:02:25Z	other-review-required	406	chore(release): dispatch v2.1.3 (#406)
+827bd747e181e62eedb7bd8e68dcdff89b19bace	2026-09-07T04:59:31Z	other-review-required	405	chore(release): prepare v2.1.3 (#405)
+e78a993afba03c39449dad5e357a303518ed4e88	2026-09-07T04:42:22Z	review-candidate	404	fix(vision): make scene guidance task-conditioned (#404)
+6da0c2c64fda6e3eeb173346f56be75877903d88	2026-09-07T04:36:42Z	review-candidate	403	fix(vision): simplify model-visible guidance (#403)
+2f789336fdb42061d322ba970eb582eabf9d45ce	2026-09-07T00:12:01Z	review-candidate	402	fix(vision): reject out-of-frame detect boxes (#402)
+b6066461987f0e3b1695b42ac6d92aef1d4da5d2	2026-09-07T00:04:28Z	review-candidate	401	fix(vision): enforce post-bootstrap evidence semantics (#401)
+61c69073726851e96db9eae48976399a1f4b761f	2026-09-06T23:48:21Z	review-candidate	399	fix(vision): restore stable OCR auto contract (#399)
+9842d8dde7acf4371cf2c8a2a849cc25e758083a	2026-09-06T23:48:18Z	review-candidate	400	fix(settings): mark progressive tools as restart-only (#400)
+908e7c0ffe599935ac6d20fd0a748dfd69cdc034	2026-09-06T23:33:49Z	review-candidate	398	fix(settings): align vision task timeout defaults (#398)
+affd94ce5a9fb73012838b522dc21225694aa381	2026-09-06T16:17:02Z	review-candidate	396	fix(web): reconcile clipboard image MIME with magic bytes (#396)
+e37f5bf0286d957641209d6e7827d61717a5f5d2	2026-09-06T15:53:17Z	other-review-required	395	test(ci): cover presentation main in alpha contract (#395)
+9bc93185b91e0ef7ad94ca5a38e01677f4fa31d2	2026-09-06T15:47:29Z	review-candidate	394	fix(web): dedupe duplicate clipboard screenshots (#394)
+221aae0b01f6c03f97d14cb7d17d3f173804e9d3	2026-09-06T15:34:40Z	review-candidate	392	fix(web): normalize Windows clipboard images (#392)
+a964a88077068951750964819e8e21432d15feb6	2026-09-06T14:36:40Z	other-review-required	389	test: add real alpha browser cold-toggle smoke (#389)
+71a761b243a19c7909811b0f4177373fc55752c1	2026-09-06T13:57:06Z	review-candidate	391	fix(vision): align structured OCR engine semantics (#391)
+56567eb8bf20fc80361484bfe9f34813d11cf91b	2026-09-06T13:45:15Z	review-candidate	390	fix(vision): use tool-specific structured evidence semantics (#390)
+9c0ed58367f511eec0f5a9fa04ea3324bf123704	2026-09-06T13:31:53Z	review-candidate	384	fix(vision): make structured follow-up evidence authority singular (#384)
+db9258cddb4d31c10f1146a1714b5e54579e453d	2026-09-06T05:07:47Z	review-candidate	388	fix: 为识图开关冷会话模型目录补齐兼容性注入 (#388)
+c7c92d25f7c5ced65871db4cb40b00b5d5493ce9	2026-09-04T23:34:33Z	other-review-required	386	chore(release): remove v2.1.2 dispatcher (#386)
+b1211b1e99304f6fd778f36a2b31c5fd2f085520	2026-09-04T23:30:03Z	other-review-required	385	chore(release): publish v2.1.2 (#385)
+6a237ee97f9b37460f4a862c96bc5f862566463e	2026-09-04T23:16:02Z	review-candidate	383	fix(vision): make composer mode the session authority (#383)
+ecc6e56c1441a39895b7a40d4d9774eb284ee34e	2026-09-04T14:22:06Z	review-candidate	382	fix(attachments): resolve DSH text-only image handles (#382)
+55d2d84aee204ac0db566eb793e934de408081f9	2026-09-04T13:34:17Z	review-candidate	381	fix(routing): recover from false multimodal source metadata (#381)
+8de1dde08364a855213a1ceb3c6eb3bc28ac2008	2026-09-03T16:28:16Z	other-review-required	380	chore(release): prepare v2.1.2 (#380)
+769fbd2bda99965563bb1655f8defec693e09426	2026-09-03T16:22:00Z	other-review-required	379	test(ci): close the default test manifest world (#379)
+bb70f677db3192fb7dd47bc9e1da69cbc3808e78	2026-09-03T15:59:03Z	review-candidate	378	fix(cache): keep vision failures out of describe cache (#378)
+b3795ee3e03994d22cd82de2010584ed55d2c4fc	2026-09-03T15:52:18Z	review-candidate	377	fix(routing): make call-config authority explicit at handoff boundaries (#377)
+e479cc70f97b9e9a63b49e9e5847b15e333432ff	2026-09-03T14:45:21Z	review-candidate	376	fix: restore target adapter authority for delegated vision calls (#376)
+51b818412213373ac7a0c136c94bf4674dee6506	2026-09-03T13:54:34Z	review-candidate	375	fix(session): keep user images out of pre-step projection (#375)
+e382a8939b98e3c1a2889014a7cf66f6aefce91f	2026-09-03T11:32:27Z	other-review-required	373	chore(release): remove one-shot v2.1.1 dispatcher (#373)
+be0a73efbe8f1ec9741247394b4c8c6a46eb82ac	2026-09-03T11:28:45Z	other-review-required	372	chore(release): dispatch v2.1.1 (#372)
+f1d204ba1c956834329b64aa0e8781ed3350c3f2	2026-09-03T11:25:11Z	review-candidate	367	fix(client): resolve optional remote.session without inject (#367)
+82f93eeeddabbc94b2a03d955da3fb375148acf4	2026-09-02T15:25:37Z	review-candidate	369	fix(grounding): canonicalize non-square coordinate frames (#369)
+88ac3c218bf03181c649daf89840957924438333	2026-09-02T14:40:52Z	review-candidate	368	fix(doctor): distinguish legal overrides from duplicate mounts (#368)
+65b3f8ff300fdb0e79326ea2c6c54b5be3f48036	2026-09-02T10:54:09Z	other-review-required	362	release: v2.1.0 (#362)
+f81fa6011f9fcbc120caffdc98e7b2f73a6dc6c8	2026-09-02T10:26:30Z	review-candidate	363	fix: support alpha.4 Session snapshotEvents API (#363)
+7bdf6790c9c52a27315bdd1691075316603468fc	2026-09-02T04:33:09Z	review-candidate	359	fix(ui): use fixed SVG icons for the Vision toggle (#359)
+0c8ce04c1c54be6b632e64acfc5d9b700ebc204c	2026-09-02T04:21:33Z	review-candidate	352	fix(settings): adopt native card layout and close browser lifecycle gaps (#352)
+179afb324cbf28d762e3aafbf435ee1cd188fdce	2026-09-02T04:06:20Z	review-candidate	358	fix(settings): make vision depth controls first-class (#358)
+aef5da4e426d2d1910035734274fb8231c1d2b22	2026-09-01T22:55:33Z	review-candidate	355	fix(vision): harden unlimited deep-dive progress safety (#355)
+0448bbe7035b4390988180f7f9f128a2c532641e	2026-09-01T16:25:23Z	review-candidate	354	fix(vision): decouple depth strategy from optional call caps (#354)
+7e148b4717ba4178cc46c0763dd19a18c2ad1a26	2026-09-01T14:02:02Z	review-candidate		fix: harden AbortSignal compatibility for vision runtime
+53630904e1b6964d88d15d368e48945332557230	2026-09-01T11:22:18Z	review-candidate		fix(compat): centralize DSH 0.1.2 adapter defaults
+d679451d935c7a1db4fcbd0f644ea8df3fce25ef	2026-09-01T11:21:44Z	review-candidate	347	fix: support DSH 0.1.2 imageRequestPricing contract (#347)
+162e30b7a52abd1e198e5e6f4ee5d632735bda56	2026-09-01T05:10:07Z	review-candidate	351	fix(i18n): follow DSH host locale across vision runtime (#351)
+04ef8600d6e0a101ec7ca154f053851a82845ccd	2026-09-01T05:00:22Z	review-candidate	350	fix(settings): converge alpha browser lifecycle to one settings entry (#350)
+37e1847d6a26da9fdc9636cd25ca3db676129e2e	2026-08-30T17:15:00Z	review-candidate	349	fix(settings): converge alpha client factory lifecycle (#349)
+a4dbbd1bc04f42d306bb8291b06bdf4a501e6285	2026-08-30T05:03:25Z	other-review-required	346	test: discover GitHub workflows dynamically (#346)
+8e5f7970bb44dda961afff354af103983988add4	2026-08-30T04:52:28Z	other-review-required	345	chore: switch Star History to live embed (#345)
+072d76aa36110f7b6266878ae5147e868dad1707	2026-08-30T04:28:09Z	review-candidate	344	fix(compat): adapt to DSH 0.1.2-alpha.1 public contracts (#344)
+3a26b5b62a21fd3614003bc2e9b6c66d4738572a	2026-08-30T04:19:40Z	other-review-required		test: reject ambiguous alpha policy migration
+643bbcfe62e45d33528e2720ea9beedc7b817217	2026-08-30T04:18:53Z	review-candidate		fix(compat): respect explicit alpha normalization policy
+9f57e216226f427832c8d7f00df9d3f0743bc5d9	2026-08-30T04:18:44Z	other-review-required		chore: stage strict alpha migration fingerprint patch
+8b8830098792b667aa238033f5ed4f2b32a85807	2026-08-30T04:16:09Z	other-review-required		test: lock Host-canonical image wording
+1ace2c79d9f3dd41a4ba858b5a049fd873485a20	2026-08-30T04:15:10Z	other-review-required		docs: clarify Host-canonical image contract
+b9abdc469095fe2b0bdc7d9c74a72350affb2b3b	2026-08-30T04:15:00Z	other-review-required		chore: stage one-shot README contract patch
+26ebf96e048e6c59d75e3aa03bcb9d59f81c5934	2026-08-29T23:52:46Z	other-review-required		ci(compat): keep alpha unit gate dependency-free
+8f2e8d470ca485b84173de833495658d09415e9b	2026-08-29T23:52:18Z	other-review-required		test(client): assert alpha bridge behavior across prelude order
+c47eba309f9902212d7ae2b5fd848007a1bc0c4e	2026-08-29T23:48:17Z	review-candidate		fix(compat): restore full contract module with alpha migration
+dd4e8d338d2d62fd5651b5b9a13bc1bd122a4d2c	2026-08-29T23:46:23Z	other-review-required		test(ci): include alpha source contract in action pinning
+717bc089a470e2532c347f945cbaaa224de4e263	2026-08-29T23:46:06Z	other-review-required		ci(compat): add three-platform DSH alpha source contract
+80584672a5fb1fdb686418eefce9fd294c3d55cd	2026-08-29T23:45:50Z	other-review-required		test(compat): add alpha source contract probe
+ef82b61837c5e3b55e31336f44f067b129cb6657	2026-08-29T23:43:45Z	other-review-required		test(bundle): lock alpha canonical image policy
+60b1dbff73997989f42360c3f9507fc645ec9702	2026-08-29T23:43:10Z	other-review-required		test(compat): cover legacy alpha normalization migration
+fde5f6c94e23351521fd5aa9e964801d7057d285	2026-08-29T23:42:43Z	review-candidate		fix(compat): repair legacy alpha attachment policy
+a88b6ca805b72dcbfb805975588d86b10922cf79	2026-08-29T23:40:21Z	other-review-required		test(client): prove alpha Host compatibility bridge
+0d8c6795dce09bc7bcd2053910a91edebea95660	2026-08-29T23:39:50Z	review-candidate		fix(client): install Host compatibility prelude
+5d5cc63eabe961268f8f41845f4c3817e579d1bf	2026-08-29T23:39:39Z	review-candidate		fix(client): bridge alpha remote model catalog
+cdbbbcd19d764e394e84705e08817e51e7b43ec3	2026-08-29T23:32:09Z	other-review-required		test(web): cover alpha host authentication inheritance
+ebba50da0f6008e9c308b00d5e1c852396b472dc	2026-08-29T23:31:45Z	review-candidate		fix(web): inherit host browser authentication
+85125e7208f5e630fd934fca4e81dd2d219808d7	2026-08-29T23:31:01Z	review-candidate		fix(compat): align alpha attachment normalization policy
+b74c4253f8082c46a1b1a3122c87a1caf8139bcf	2026-08-29T23:29:10Z	review-candidate	342	fix(windows): make vision_screenshot mixed-DPI safe (#342)
+cbfffb1547d274c0198913f42dc0202b69e6a364	2026-08-29T14:58:37Z	other-review-required	341	Merge pull request #341 from ysr666/test/2x-closure-final-gate
+0db44c3999ab5d9361709eeafd779cf099891f21	2026-08-29T14:53:45Z	other-review-required		ci(architecture): gate final closure ownership tabletop
+73f0497a2ac5a8e469d0a4bcc49a5aaf9bf60b5a	2026-08-29T14:53:23Z	other-review-required		docs(architecture): record final 2.x closure audit
+b3457d1f851cb702cdf63e575cec491f076c9f0c	2026-08-29T14:52:40Z	other-review-required		test(architecture): add final closure tabletop gate
+1c11c1c3c7046268ae1c7b8f2287b023aeb1eb26	2026-08-29T14:43:25Z	other-review-required	339	Merge pull request #339 from ysr666/refactor/2x-closure-compat-inventory-cleanup
+eaa0ede9bbdec9160735d197edd5e186cf54f559	2026-08-29T11:27:34Z	other-review-required		ci(architecture): gate compatibility inventory completeness
+d5f00ecced925c1e350346a2932ed61720c86616	2026-08-29T11:27:08Z	other-review-required		test(architecture): freeze compatibility inventory completeness
+3d8a9d1c3988282f28bce4ba0fc1f37d1e4460c0	2026-08-29T11:26:35Z	other-review-required		docs(architecture): remove completed phase labels from composition
+3f5af14a9a7623abd9c6e91fdc27b177e58f5b2c	2026-08-29T11:25:58Z	other-review-required		docs(architecture): stabilize public entry ownership comment
+786e726cf40777ff2b3dd3b227cfd5ef9cd1c1bf	2026-08-29T11:25:46Z	other-review-required		docs(architecture): document provider transport exit condition
+33d043dfe0680fa10632e310c9fadd088a3a995f	2026-08-29T11:25:29Z	other-review-required		docs(architecture): replace stale presentation migration comment
+bd1920e91f66a3b42c7796fa1d886d1cfec8b590	2026-08-29T11:25:03Z	other-review-required		docs(architecture): complete compatibility seam inventory
+f3047a824bc6728fdac0fd05a0c86543314e5819	2026-08-29T11:18:32Z	other-review-required	338	Merge pull request #338 from ysr666/refactor/2x-closure-capability-shadow-retirement
+68e8d83d793bd422bf1cd0cb92b4fad3556ce24a	2026-08-29T11:15:14Z	other-review-required		refactor(background): consume final routing evidence
+7750715704ad99534f2f1d7292ef6fb0ac673070	2026-08-29T11:13:44Z	other-review-required		test(routing): use final runtime health surfaces
+a060097afa1f05ea04afdf3725630aad543bb719	2026-08-29T11:13:27Z	other-review-required		test(benchmark): use final routing evidence
+f6c6cfb676f8265e91a360516f6dc42bfcf0f278	2026-08-29T11:12:59Z	other-review-required		test(routing): use final capability runtime surfaces
+f49e2e994da18cefdb596cbf00ff22dc732ce2d9	2026-08-29T11:09:29Z	other-review-required		test(architecture): report all retired shadow imports
+0cc0aaf6f86bc67fcd72c49d6809a6183bbada69	2026-08-29T11:08:14Z	other-review-required		test(architecture): forbid retired shadow imports repo-wide
+ff49662692a41da2a18fa9b540566f005a5f71f0	2026-08-29T11:07:34Z	other-review-required		refactor(benchmark): consume final routing evidence
+2472c875c7ceed97d3c48275bdadd974940e94e9	2026-08-29T05:05:09Z	other-review-required		test(architecture): forbid shadow imports across routing parity suites
+dc1b86839bb356b16142b3c07296b29c4d781bfc	2026-08-29T05:04:05Z	other-review-required		test(routing): use final routing runtime in performance authority coverage
+0b30e3b698b3741f7c7410f1cc5cf963c0e7bf4d	2026-08-29T05:03:40Z	other-review-required		test(routing): replace shadow aliases with evidence contracts
+76414dba3bb53f57779ecb8a233d9de42fe692cd	2026-08-29T05:03:22Z	other-review-required		test(routing): replace shadow oracle with explicit order contracts
+ca2de5459accb5306783bee40c59bece12e76435	2026-08-29T05:01:16Z	other-review-required		ci(architecture): freeze capability-shadow retirement
+b8d70a9cd9a57bd8982872c070efde88a331bd7a	2026-08-29T05:01:02Z	other-review-required		test(architecture): forbid capability-shadow shim reintroduction
+4a3d50ac61d96e702bff25513913367bb631994f	2026-08-29T05:00:48Z	other-review-required		ci(routing): run parity suite under final runtime name
+0f92acc588fedb5eafcc6f34cbfe872ae413e7f8	2026-08-29T05:00:30Z	other-review-required		refactor(routing): delete capability-shadow shim
+b0e691b9118f98999693caa2abfb3f6ba554b251	2026-08-29T05:00:22Z	other-review-required		test(routing): retire shadow-named parity suite
+aedddb9e07b5c7a38a45e3bde8fb54b80c3c6c2d	2026-08-29T05:00:14Z	other-review-required		test(routing): migrate shadow parity coverage to final runtime names
+a64fd8e7aaaaea3672593fa4a41d3ef86acafde2	2026-08-29T04:56:54Z	other-review-required		refactor(routing): consume routing evidence directly
+88dd24a323cf7f04f8207a3b99989d471c49f516	2026-08-29T04:49:34Z	other-review-required	337	Merge pull request #337 from ysr666/refactor/2x-closure-presentation-delete
+683a8d78eacad283466c27c931374367925f50df	2026-08-29T04:43:49Z	other-review-required		test(web): freeze final Host-owned benchmark presentation path
+bd1822e378d7d73e5070a0e543125e8b884325c2	2026-08-29T04:43:19Z	other-review-required		test(web): align benchmark product gates with Host presentation DTO
+c2e9efe3c8e9426965a13da8e49b68fcd81bf0fb	2026-08-28T15:32:05Z	other-review-required		refactor(web): make Host candidate DTO the sole background input
+ae36831281f5c3bfa152661dcf5befd61d59ee0d	2026-08-28T15:29:39Z	other-review-required		test(contract): require final Host presentation client
+bd8f9b1216288de1556567c13ed864bf61d4c80c	2026-08-28T15:28:52Z	other-review-required		test(web): close legacy presentation ownership
+1a30ca16f1bfc06518345befc7931215c09345fa	2026-08-28T15:28:19Z	other-review-required		refactor(web): remove presentation switch shim
+69df2f9358539cfd87b6284a1156e3a8e64e38e0	2026-08-28T15:28:09Z	other-review-required		refactor(web): install final Host presentation client directly
+f4af4e851ab07064604c3b5ed511096e7f47e4d8	2026-08-28T15:27:43Z	other-review-required		refactor(web): delete legacy browser presentation owner
+35e120d2c6b1af38b69f74ba6e8590a6cd8257c8	2026-08-28T15:20:14Z	other-review-required	335	Merge pull request #335 from ysr666/refactor/2x-closure-presentation-switch
+a979d6309a3776600c5bdc046543da5151b746c9	2026-08-28T15:17:16Z	other-review-required		test(contract): require switched benchmark presentation client
+473b6ff0394b3a4d54a3f8fd6269aacb52a04609	2026-08-28T15:15:07Z	other-review-required		ci(architecture): gate presentation switch
+03ee64c3cbe5f43cbcfaedac0bdd62b8fa8bd4ec	2026-08-28T15:14:48Z	other-review-required		test(web): gate Host presentation browser switch
+7f661af0cbf6fb56b362c41e31fddcd97c5eda98	2026-08-28T15:14:15Z	other-review-required		refactor(web): consume Host presentation benchmark client
+49182f0d300f2fe52bc65d52700af07c9d7f2f49	2026-08-28T15:14:07Z	other-review-required		refactor(web): switch benchmark client to Host presentation DTO
+bd46b800f8cbfca8fe00a8285010f44a06271857	2026-08-28T15:06:07Z	other-review-required	334	Merge pull request #334 from ysr666/refactor/2x-closure-presentation-runtime-parity
+30ea2ae0604f88931ff685b222544e821642c87d	2026-08-28T15:00:44Z	other-review-required		test(web): characterize runtime presentation parity
+6540d8b4fb0f5671804709ed5e90df1a515b69bf	2026-08-28T14:58:11Z	other-review-required		refactor(web): attach runtime background presentation state
+95fe444b2b01bf85c8b19e331bf10b6d41949f3d	2026-08-28T14:57:44Z	other-review-required		refactor(web): project Host runtime presentation state
+4618eb4c81295549df1d26c730183610a425f990	2026-08-28T14:51:08Z	other-review-required	333	Merge pull request #333 from ysr666/refactor/2x-closure-presentation-convergence
+94ab931d0512579749634b67d21bdfd423c277ac	2026-08-28T14:47:47Z	other-review-required		test(web): gate presentation convergence on Node 22 and 24
+d5c1d539c9c276835e8565dbae3b2c6798701a75	2026-08-28T14:47:11Z	other-review-required		test(web): characterize Host presentation parity
+152edd2357266a88be1bb94808e6adcbe08d9c05	2026-08-28T14:46:31Z	other-review-required		refactor(web): attach Host presentation DTO to benchmark snapshot
+6e5a9aaa904a2d4f99f95cafb4cfc448bac2e32c	2026-08-28T14:45:42Z	other-review-required		refactor(web): decorate benchmark snapshot with Host DTO
+bde57a5ce94b83926b7c7b5503263fdc64e59da7	2026-08-28T14:42:44Z	other-review-required		refactor(web): share Host presentation projector
+478c1aa5b2f3e8e9b2a14b28dd919f943f52b24d	2026-08-28T14:42:33Z	other-review-required		test(web): preserve exact authority projection semantics
+5b572cb68fc9fc58b612ce094048c27dd71fd2b1	2026-08-28T14:42:04Z	other-review-required		refactor(web): add Host-owned presentation projector
+dbc809a1d2af735106aefd99099a65153f552a1e	2026-08-28T14:32:28Z	other-review-required	332	Merge pull request #332 from ysr666/refactor/2x-closure-settings-impersonation
+4ce24cde8559a6a18f4ee8011d9266795e87d089	2026-08-28T14:29:58Z	other-review-required		test(qa): make CoreVisionSurface sole bootstrap owner
+37dbefa365700d12fb1b86b8e07b2cc7a612dcba	2026-08-28T14:29:11Z	other-review-required		ci(architecture): gate Settings impersonation removal
+0761e737b9a5e563a17ecb6827e82b8785b62e0e	2026-08-28T14:28:53Z	review-candidate		test(architecture): forbid Settings impersonation regression
+31ba06175b131ffa867e0c4679732ec14ec0813a	2026-08-28T14:28:34Z	other-review-required		test(native): assert explicit surface without config impersonation
+a9c7dd0bf79e96634c5db488183a07373137e7dd	2026-08-28T14:28:08Z	other-review-required		test(session): characterize bridge without Settings projection
+4032546ccfe8f8d3a3619595ef972899c3ee2d7f	2026-08-28T14:27:27Z	other-review-required		test(session): forbid legacy config projection
+41da22eadaa03a31e3e9b4430a4b4c7859199c06	2026-08-28T14:26:50Z	other-review-required		refactor(core): retire legacy projection lifecycle
+c9e4deab910c63daad35434ab74a159909c0ef82	2026-08-28T14:26:04Z	other-review-required		refactor(session): remove legacy Settings impersonation
+aba430ea2fbcc6e983185bbacb06f5d1815ae7e5	2026-08-28T14:19:00Z	other-review-required	331	Merge pull request #331 from ysr666/refactor/2x-closure-core-vision-surface
+25b5695ffa70429a918ca529b69d55d9e2723d99	2026-08-28T14:14:51Z	other-review-required		test(qa): track explicit CoreVisionSurface owner
+7f951fd7465d3e792b7be78ac0fafc485d5a24dc	2026-08-28T14:12:40Z	other-review-required		test(p3): accept explicit CoreVisionSurface runtime
+41315c7471c59513520cd160d1dff8748a8ce9b1	2026-08-28T14:09:52Z	other-review-required		refactor(core): consume explicit CoreVisionSurface
+37f2b830cd39c046846d4935c02828677915b632	2026-08-28T14:08:19Z	other-review-required		test(session): allow composed runtime fields
+77b2c98dd6319690402e2f110df80b4aab21ccf4	2026-08-28T14:08:00Z	other-review-required		test(core): make surface wiring gate formatting-agnostic
+4937521ee348e91fdb050e8dfe1b25bded7491ac	2026-08-28T14:05:07Z	other-review-required		refactor(core): wire CoreVisionSurface runtime
+b83c32bb703e40487120091bbfd79d64689f0a8f	2026-08-28T13:53:58Z	other-review-required		test(core): require explicit CoreVisionSurface production wiring
+cb9b6825e0b91492d757f799ee99da6d09bf6c23	2026-08-28T13:53:20Z	other-review-required		refactor(core): add explicit CoreVisionSurface runtime
+4f57abcffd0ca6234f7cc20eb0addd9ce08a4e21	2026-08-28T13:45:05Z	other-review-required	330	Merge pull request #330 from ysr666/refactor/2x-closure-session-owner
+67c7ec6cea8d09c8a825072814015ad0e2d2b46b	2026-08-28T13:42:27Z	other-review-required		refactor(session): make SessionVisionIndex sole core owner
+39cfad457bfd0382a51848cb9c698b0844960283	2026-08-28T13:29:01Z	other-review-required		test(session): assert recovery on SessionVisionIndex owner
+500d5f4e11c141c9d46d37af8e28e164213e230e	2026-08-28T09:36:57Z	other-review-required		test(architecture): distinguish lookup comparison from mutation
+db26a1a90890526e6a34573087fc86768589edfb	2026-08-28T09:32:54Z	other-review-required		ci(architecture): enforce session owner wiring gate
+c8e365a3bec38beb2628a5d0a17859c34ffd2b34	2026-08-28T09:30:24Z	other-review-required		test(architecture): require unique SessionVisionIndex core owner
+e3877ee81a9a9e6c337100399a3164c0534438bf	2026-08-28T09:27:14Z	other-review-required		test(architecture): forbid hidden session owner seams
+0e9702173e5065dd1054db352e571fcbef6bc86b	2026-08-28T09:26:55Z	other-review-required		test(session): lock explicit index ownership
+7d400371e32fc9a4260e7996ef9895b55887c14c	2026-08-28T09:26:30Z	other-review-required		test(session): retire current-store parity oracle
+1345dfe9fd6ccbd1a65c522260e00aae02fde47f	2026-08-28T09:26:14Z	other-review-required		refactor(session): make runtime ownership explicit
+d4c8a4dcaca56d1d1831509fa80ba41a77c3e2ee	2026-08-28T09:26:02Z	other-review-required		refactor(session): remove legacy lookup delegation
+ffc45cd3cdf9e38e08d1b2ada7d3b10eee7c3476	2026-08-28T09:25:34Z	other-review-required		refactor(session): remove current state-store bridge
+c27a929e1f03b4c19db410cffd14f734d1d9569a	2026-08-28T08:42:00Z	other-review-required	329	Merge pull request #329 from ysr666/refactor/2x-closure-session-switch
+00d7bbcbf3ec46437e3ad8ecdefcd8e95d55dc9e	2026-08-28T08:39:00Z	other-review-required		test(runtime): assert explicit session owner at core boundary
+e3ba43bc7191f55d1ae5bfecac9d30987b53e6db	2026-08-28T08:38:30Z	other-review-required		test(closure): preserve composition order with explicit session runtime
+1f270e314268a79a80accb21281cceece1f23c24	2026-08-28T08:32:40Z	other-review-required		refactor(session): switch core to explicit session runtime
+4d25e9cf3c82d1a13a25c6a6483e2d50f44b9ffa	2026-08-28T08:28:19Z	other-review-required		test(session): accept explicit runtime ownership switch
+0956befceec22c7d571781a9d7ef457cd6e81d54	2026-08-28T08:16:21Z	other-review-required		test(session): gate explicit runtime production switch
+7020bfce70b07b30b1f1a4444868462c0788663b	2026-08-28T08:16:03Z	other-review-required		refactor(session): compose explicit session runtime
+11ca4d1e4ba9edf333bdaff7cd16ca5f4cb9453f	2026-08-28T08:14:09Z	other-review-required	328	Merge pull request #328 from ysr666/refactor/2x-closure-session-parity
+ce87c859eb083074cb9e9afe8058bf73502d1275	2026-08-28T08:12:42Z	other-review-required		test(session): forbid store monkey patch in explicit runtime
+205294ee3a0f774bd036dc129bb367376770cf61	2026-08-28T08:12:13Z	other-review-required		refactor(session): keep explicit runtime store API untouched
+5bfda2825200645fef503437296c1b98c5249222	2026-08-28T08:11:54Z	other-review-required		refactor(session): separate explicit index from legacy lookup delegation
+a65364d69169185ea81188104147666dd8001248	2026-08-28T08:09:20Z	other-review-required		ci(architecture): gate C1 session parity seams
+6f896de68ac5c04cca2743f95446e679c381c8c3	2026-08-28T08:08:55Z	other-review-required		test(session): prove explicit runtime owner isolation
+50029c1e2d02ccf93b1f77de0fe13ba1583ee2d5	2026-08-28T08:08:37Z	other-review-required		refactor(session): define narrow session runtime owner
+03802900f26909b5f3e9176129702c690856a504	2026-08-28T08:08:17Z	other-review-required		test(session): prove explicit surface parity with legacy projection
+d4b11aeeccc37761dd8577306cfc76244485956b	2026-08-28T08:07:50Z	other-review-required		refactor(session): define explicit core vision surface
+264667a64a0a158a285d883e80faba383b39f6d9	2026-08-28T08:06:30Z	other-review-required	327	Merge pull request #327 from ysr666/refactor/2x-closure-contract-freeze
+b808a3d2ca6839e74d6baf4711bf0280873c4dc8	2026-08-28T08:04:28Z	other-review-required		ci(architecture): gate 2.x closure contracts
+eb1c3d2ae019b6304eab5191422638fa0a881212	2026-08-28T08:04:12Z	other-review-required		test(architecture): freeze 2.x closure external contracts
+f02914783bdf59b0d7b1c92a0d99a8aaec954441	2026-08-28T08:03:38Z	other-review-required		docs(architecture): freeze 2.x closure contracts
+1f78443a75e76a8fbba5d90a305e8c53db93bb7f	2026-08-28T06:47:20Z	other-review-required	326	Merge pull request #326 from ysr666/refactor/2x-p3-entry-composition
+9af8871ffd43f753db0da050a7b8d00a29544caf	2026-08-28T06:43:44Z	other-review-required		test(p3): lock public support-window documentation
+23f674e0b0c36500eafa4b35cc3074d7fc5f99c9	2026-08-28T06:43:04Z	other-review-required		docs: publish DSH support window in Chinese README
+141188d1b7f80608ce533cb3008f88f254c50482	2026-08-28T06:40:28Z	other-review-required		docs: publish DSH support window in README
+3168110060ea9a4853407782c793631061937f48	2026-08-28T06:32:58Z	other-review-required		ci(p3): cover final entry composition
+42a47adf78ede128fc016d095d800b41c7edc25a	2026-08-28T06:32:40Z	other-review-required		test(p3): lock thin entry composition boundary
+466e4d3a79c4bc02654117c690022623b6546a2a	2026-08-28T06:31:06Z	other-review-required		test(entry): validate benchmark surface through P3 composition
+a1d5748c7c3c4b0e7cb6cf1feb8e42f511c2bcab	2026-08-28T06:30:29Z	other-review-required		test(runtime): follow final P3 composition boundary
+4489ba5bead2f89c88f2aa8f37c48f1297277fc2	2026-08-28T06:29:08Z	other-review-required		refactor(entry): delegate P3 runtime composition
+4ea5e5d4284d2e4e6b85b932fa92fd07afc0c14e	2026-08-28T06:28:49Z	other-review-required		refactor(runtime): isolate final P3 entry composition
+40278f53d858df4d0c3228ba0074e31c423e1b6a	2026-08-28T06:26:12Z	other-review-required	325	Merge pull request #325 from ysr666/refactor/2x-p3-web-modules
+57dadb09319fb6a91a8069ff2e173a5cbb306d58	2026-08-28T06:21:35Z	other-review-required		test: follow benchmark UI into P3 web module
+a851b1d6a05fbec06e72bcd8b4787afec659267a	2026-08-28T06:17:50Z	other-review-required		refactor(web): route entry through P3 web boundaries
+da8f504d5915c5d59b7e2d6d3d2b6d10cfcc6f3b	2026-08-28T06:16:52Z	other-review-required		ci: gate P3 web modularization
+81de15fa7e6795380bada927ab62bc42a0d19685	2026-08-28T06:16:29Z	other-review-required		test(web): cover P3 modularization and Host product state
+ed871a533bd830378f2388e5334b25654d994555	2026-08-28T06:15:59Z	other-review-required		test(web): make composition order directly verifiable
+35449d3cdb16077d6e81eda94d56210463a2ba71	2026-08-28T06:15:32Z	other-review-required		refactor(web): compose web responsibilities
+8b91afdb4f5a90e5b210428d0bd3a8d51d3fce6c	2026-08-28T06:15:16Z	other-review-required		refactor(web): preserve model picker installer order
+3b0c24d5bd48d3dc6ecdab62b8f1ddbe11c1b4f8	2026-08-28T06:14:55Z	other-review-required		feat(web): expose structured product state
+c9bc039aba23f2784d971f420029ebb6aea36acf	2026-08-28T06:14:38Z	other-review-required		feat(web): centralize Host product state
+71dab9402f02ce497aa5649c5055e267acd292c3	2026-08-28T06:14:18Z	other-review-required		refactor(web): extract benchmark panel integration
+af8cb33ad5f5a5a2acda16247994e3a77905f309	2026-08-28T06:14:07Z	other-review-required		refactor(web): extract routing settings section
+ada4f1168c2172c1dca44128d43fe70f59f5db2a	2026-08-28T06:13:56Z	other-review-required		refactor(web): extract onboarding integration
+f4789808015125226c32379c14b4e175981f7bd2	2026-08-28T06:13:49Z	other-review-required		refactor(web): extract model picker integration
+e926487d6338294a29659f85bc8d571dc7695a38	2026-08-28T06:13:37Z	other-review-required		refactor(web): extract remote settings client boundary
+4d284315d049b08a62340f857e427357fc9b73d7	2026-08-28T06:13:29Z	other-review-required		refactor(web): extract settings controller boundary
+33cbeb8f7a2bcd311be93b4ab23c5043f8c44d89	2026-08-28T06:09:11Z	other-review-required	324	Merge pull request #324 from ysr666/refactor/2x-p3-compat-governance
+7b1e5ef4400e5088408b386ebd899fd23e425ef4	2026-08-28T06:04:23Z	other-review-required		Merge main into P3 compatibility governance
+111f832c06ba698c7c4ca5201aa3c7d25251f122	2026-08-28T06:04:02Z	other-review-required		chore: sync latest DSH canary from main
+993d0e74a402b006408ef7ba56b59b08ab0a4b1d	2026-08-28T06:02:36Z	other-review-required		docs(release): announce next DSH support floor
+315c5316af3775908aea1c2b259c580af577b02e	2026-08-28T06:02:19Z	other-review-required		ci: add P3 compatibility convergence gate
+80e539db2688d67b458f5fe6253d09f8e440ae25	2026-08-28T06:02:05Z	other-review-required		test(compat): cover DSH support window policy
+47445bbab17762ce10abb8caa4d59a6261e65f62	2026-08-28T06:01:51Z	review-candidate		ci: fix Latest DSH Canary version resolution
+3946bc370ee45ebf77935a3e3a2e7e7c337d0adc	2026-08-28T06:01:46Z	other-review-required		refactor(doctor): share support window formatting
+0ae3bd2e6855b170741c978e3950ec1fa0a4979c	2026-08-28T06:01:22Z	other-review-required		test(compat): expose support window formatter
+0eee5b1e7a2476d568efd776cbd17f5146788dcc	2026-08-28T06:00:59Z	other-review-required		feat(doctor): report Host support window
+641ddd95e3dbfda5d1c467f283bc9f42961f41cd	2026-08-28T06:00:35Z	other-review-required		feat(doctor): expose DSH support window policy
+faf8af533131863c2f07109905cfc4beca98456a	2026-08-28T06:00:21Z	other-review-required		spike(runtime): evaluate native request recovery
+aa43c7371658ea4ce7015e91dc9f0feeb48f593d	2026-08-28T06:00:01Z	other-review-required		docs(compat): evaluate host-native seam migrations
+52b5b70e92a77be29480f4b212d7cde844d9813b	2026-08-28T05:59:40Z	other-review-required		docs(compat): audit expired compatibility seams
+49ff477d87fbb9ef810552de0c06386461548d0a	2026-08-28T05:59:19Z	other-review-required		docs(compat): define DSH support window
+b68b1344085538e115dd79236c2ed317474fdccf	2026-08-28T05:16:00Z	other-review-required	322	Merge pull request #322 from ysr666/refactor/2x-p2-final-boundaries
+f26f29b35572437b4c2749825138468f9a96a38c	2026-08-28T05:13:43Z	other-review-required		ci(p2): run explicit final exit-gate artifact stress
+fb7b88dc30ef75c5653fbcc80fc34ef86ef81b36	2026-08-28T05:13:08Z	other-review-required		test(p2): encode final exit-gate artifact invariants
+d5dbfb81e888cc03251726f6e682cd0d9835753c	2026-08-28T05:11:28Z	other-review-required		ci(p2): gate proxy narrowing and jobs no-go evidence
+966f7e00a232edb7f1f84a30c1a6714b9f7ac565	2026-08-28T05:10:52Z	other-review-required		docs(p2): record legacy global proxy removal condition
+480fc787222818b9a0ef085dd5d9b1014e7072d0	2026-08-28T05:10:15Z	other-review-required		docs(p2): record ctx.jobs feasibility no-go
+8e664916a6ceef504ee13429edf9bf4bd84ea272	2026-08-28T05:08:56Z	other-review-required		test(p2): prove legacy global proxy narrowing
+c6dbb38050e9dc8a8e4310c4cdc77ade3d6734bb	2026-08-28T05:06:36Z	review-candidate		fix(proxy): make compatibility gate disposal chain-safe
+6d2462edf72bee5f622bac1076ec27a2692b4a34	2026-08-28T05:06:03Z	other-review-required		refactor(proxy): bypass global seam for router-owned chains
+60ab90dfd01f652630b403b109da0c1cdf27af29	2026-08-28T05:05:51Z	other-review-required		refactor(proxy): gate legacy global fetch compatibility
+40973f9841e43428d9afd96f8b16b0835caf36c7	2026-08-28T05:03:38Z	other-review-required	321	Merge pull request #321 from ysr666/refactor/2x-p2-session-vision-index
+aee5314ee91db553d847e7398fe021a2d107f2e9	2026-08-28T05:01:16Z	other-review-required		merge: sync P2 provider transport into session index branch
+5eb0fb784d45ad1ade5eb7c9be2112f38dfc1c3f	2026-08-28T04:58:14Z	other-review-required	320	Merge pull request #320 from ysr666/refactor/2x-p2-provider-transport
+d8357162b4a038827ba99fcef416aba4757d591e	2026-08-27T18:11:52Z	other-review-required		ci(p2): gate centralized session vision index
+ac052fb79b170ccd0066a70c4ca30c4474b40d24	2026-08-27T18:11:17Z	other-review-required		test(p2): lock session index and surface repair semantics
+127b4cfc57454e7d4933073456d30bf97fc49e44	2026-08-27T18:10:29Z	other-review-required		refactor(session): install centralized vision index boundary
+0c0ce4052146fbe1cb959820f20072ec5472f712	2026-08-27T18:09:21Z	other-review-required		refactor(session): centralize session vision index and surface repair
+31f3fbaf3fdc2b12e3a8aea9ec99084979edf137	2026-08-27T18:08:01Z	other-review-required		refactor(session): expose active state store to index boundary
+51674f923dd77931d9218b701b20abde9e435f69	2026-08-27T18:04:46Z	other-review-required		ci(p2): gate provider transport independence
+fb40319382f21e731657a5877abc6b49058e70f3	2026-08-27T18:04:14Z	other-review-required		test(p2): prove provider transport bypasses global fetch patch
+517092403b138d1b9f96165be6c11e690ddb59dd	2026-08-27T18:03:38Z	other-review-required		refactor(transport): install provider facade before core apply
+e1c0c67705dbe001df5a693aa625937ae0d4ac4e	2026-08-27T18:03:12Z	other-review-required		refactor(transport): route Anthropic vision HTTP through facade
+48c7b4bafc16bf6b83e5ac4e1433c2fd02886270	2026-08-27T18:02:18Z	other-review-required		refactor(transport): route owned OpenAI HTTP through facade
+ebe880057f81e0db08c628d0bd0dd57ac97f5a39	2026-08-27T18:01:35Z	other-review-required		refactor(transport): add provider-scoped vision HTTP facade
+f473911c48fee2c75efae6853f7cd4ed5cf08647	2026-08-27T17:49:56Z	other-review-required	319	Merge pull request #319 from ysr666/refactor/2x-p2-session-surface-policy
+8ac7fc6fb17ef6587c991c7cfeb0a612d8af1b7d	2026-08-27T17:43:52Z	other-review-required		ci(p2): gate centralized session surface policy
+e29d4a81511a280e31611e6e96b3f3118c953efe	2026-08-27T17:43:00Z	other-review-required		refactor(session): route legacy bridge through surface policy
+02d77a617c300d9c46616ef8be434075f7fab26c	2026-08-27T17:42:11Z	other-review-required		test(p2): lock session surface policy parity
+a315ed5cdf7923912a1f6ce74c9215123a5bc5c2	2026-08-27T17:41:43Z	other-review-required		refactor(session): centralize vision surface policy
+3ee59f40500e14ef422e309ccbff513617955c98	2026-08-27T17:35:06Z	other-review-required	318	Merge pull request #318 from ysr666/refactor/2x-p2-runs-namespace
+6a02362679de1944ca6b1763903f070656a5360d	2026-08-27T17:32:34Z	other-review-required		test(p2): gate managed runs namespace migration
+fe8f9c8404bb3038a960b26426799c8244d8aa23	2026-08-27T17:31:59Z	other-review-required		docs(artifacts): define managed runs namespace contract
+783cb867c5615f4208e35b5b6e439e049d179b8c	2026-08-27T17:31:32Z	other-review-required		refactor(artifacts): isolate managed runs under runs namespace
+7965b1359243c9fff49868943c3709fa15c401bb	2026-08-27T17:27:25Z	other-review-required	316	Merge pull request #316 from ysr666/refactor/2x-p2-artifact-store
+ccf3c7bd9a5c8424601dda5b88c4c6b84efb8868	2026-08-27T17:25:07Z	other-review-required		docs(p2): clarify artifact store production ownership
+41190566c6902e84b49ed436abf1351416fa83db	2026-08-27T17:23:20Z	other-review-required		test(p2): prove store and compatibility boundary parity
+9cd8ce4fcad1833ab961549aa5da411156b31c77	2026-08-27T17:22:47Z	other-review-required		refactor(artifacts): make legacy boundary a store shim
+7b85f80d6d251c8fce0be406fb2fd508327f1ca0	2026-08-27T17:22:33Z	other-review-required		refactor(artifacts): route store through hardened io primitive
+0e05fe84cc8042ba02d6b330af83d38525da35ce	2026-08-27T17:22:14Z	other-review-required		refactor(artifacts): isolate hardened artifact io primitive
+a0d6f942eb43eefe1579618ccf853d9cbdfc8fee	2026-08-27T17:17:50Z	other-review-required	317	Merge pull request #317 from ysr666/docs/badge-refresh-preview
+c2387d865a50c26a2d35e1ba357b972f66be045b	2026-08-27T17:14:48Z	other-review-required		docs: refresh README badges and ecosystem recognition
+15aa996c6215456607f887f63d56e32638a0e5cd	2026-08-27T17:05:31Z	other-review-required		ci(p2): gate artifact data boundary
+b7ea4a9b3564aa403141f431b3bceed1aad259fe	2026-08-27T17:05:14Z	other-review-required		test(artifacts): tighten facade retention fixture
+32c393ab237907c1c40babeec04c0df2880dcf17	2026-08-27T17:04:38Z	other-review-required		test(artifacts): prove facade behavior parity
+e70cfb9d706fb6a5af36dc6e5266d96818b07b43	2026-08-27T17:04:10Z	other-review-required		refactor(artifacts): introduce managed artifact store
+92cdfd0d0401b530d24d6d9cfd33c1eb970caed2	2026-08-27T16:59:26Z	other-review-required	314	Merge pull request #314 from ysr666/refactor/2x-p1-core-direct-order
+c39e7a8b923c5a2b96f0431270f1fcaf0aee09e8	2026-08-27T16:57:25Z	other-review-required		test(p1): preserve auto execution log contract
+bb687b5c5d51084b12c0de4bd9eed0c55b349625	2026-08-27T16:55:02Z	other-review-required		refactor(runtime): consume scoped execution order directly
+1a3cda4e85579c2445451e1a43f05e718fb17654	2026-08-26T19:47:56Z	other-review-required		ci(routing): gate production core wiring
+d3540b1316f05245b13c89b858a61b42a1065e1f	2026-08-26T19:47:37Z	other-review-required		test(routing): gate production core order consumption
+c381fe0ef670d64f2493e1d163b2c04e5a15cc92	2026-08-26T11:54:05Z	other-review-required		ci: gate full P1 routing parity matrix
+1f36b4945438534d3cf08716d06d9d639d27f09f	2026-08-26T11:53:38Z	other-review-required		test: close P1 execution-order concurrency gaps
+461da90bc11f01687d4e9de24ae655b60b78329a	2026-08-26T11:52:56Z	other-review-required		refactor: install P1 routing runtime from public entry
+b60849da29e598b9b9c3c21dafadfa92e7198f6e	2026-08-26T11:52:02Z	other-review-required		refactor: retire shadow runtime implementation
+507cc6e9ab29def65be302658fb27741f25d5f35	2026-08-26T11:50:58Z	other-review-required		refactor: promote P1 routing runtime boundary
+63b51a22f4e446ef901002c2723d8379981fc95a	2026-08-26T07:34:35Z	other-review-required		test: cover direct execution-order runtime
+24394bdcd843981c375668878261274af89e6f4c	2026-08-26T07:33:40Z	other-review-required		refactor: move auto execution to explicit order scope
+44039c95aea0a4a6b2c9e96b1b9fe360ae9dcc0d	2026-08-26T07:18:14Z	other-review-required	313	Merge pull request #313 from ysr666/refactor/2x-p1-routingpairs-direct-consumption
+de1374b90e43bdeec7a54eefc2355da905412e69	2026-08-26T07:15:46Z	other-review-required		ci: cover reorder-only P1 semantics
+c5312eb55c2b303af9d6b9e0544cbbd21d739b36	2026-08-26T07:15:21Z	other-review-required		test(routing): prove scoped order is reorder-only
+898da98e544ee754ecdcf94f2d5643821b1c3ee9	2026-08-26T07:15:02Z	other-review-required		refactor(routing): define stable scoped-order application
+bc57f40fd459137cff03fb8f86001858cf35515a	2026-08-26T07:09:30Z	other-review-required	312	Merge pull request #312 from ysr666/refactor/2x-p1-direct-execution-order
+c605ecc69e47a88a0ee0e31aafab385d587d25ea	2026-08-26T07:07:33Z	other-review-required		ci: extend P1 parity to explicit order mapping
+2958f222de0c210491320ccc6dcd4a3b5f074ee0	2026-08-26T07:07:17Z	other-review-required		test(routing): prove explicit order mapping parity
+529b5accaa8fbab23c9c18c91922318ee57701c2	2026-08-26T07:06:57Z	other-review-required		refactor(routing): derive explicit visual execution order
+7dad6b92a2146bc5ba04eb7d643a6978d9ea6d36	2026-08-26T07:04:52Z	other-review-required		ci: add P1 routing boundary parity gate
+5345d9e6c8d1ba7e93502bc85ba74c84aa8ad302	2026-08-26T07:04:22Z	other-review-required		test(routing): prove execution order scope isolation
+fb853d52ad48faa23decd7a3c15f0ab7c32f7133	2026-08-26T07:04:05Z	other-review-required		test(routing): prove evidence collector parity
+a8301eb8e2cd783bb052681ded8abcbda2c7e10a	2026-08-26T07:03:34Z	other-review-required		refactor(routing): add scoped visual execution order
+4c25cdfe92a0603c03940ffec6a817fb760f9ac3	2026-08-26T07:03:22Z	other-review-required		refactor(routing): add parity evidence collector
+61699996fd4bf5be67e2aba1737a150df0cb979c	2026-08-26T06:57:55Z	other-review-required	311	Merge pull request #311 from ysr666/refactor/2x-p0-architecture-guardrails
+1717351ad0cdcc62fe456937bacdd556a2c82979	2026-08-26T06:50:56Z	other-review-required		test(contract): gate native image coexistence on current DSH
+77f61e3f2f04828e594651ee11702b4aea291afa	2026-08-26T06:50:09Z	other-review-required		test(contract): validate Doctor probes on current DSH services
+515d4d606860bf009de19752ec9717e6be022856	2026-08-26T06:49:40Z	other-review-required		test(doctor): match live DSH settings capability shape
+97c6c9d3169d095620bb8e8389e6458002746961	2026-08-26T06:49:18Z	review-candidate		fix(doctor): align host probes with live DSH service shapes
+16106c1be86748836b4267c90fd26e184c809967	2026-08-26T06:42:10Z	other-review-required		docs(p0): distinguish compatibility from capability ownership
+f8146373c61296b32311f59becdf93125dab813b	2026-08-26T06:41:43Z	other-review-required		test(p0): keep latest canary aligned with current Host smoke
+f09f23b68cdd84b34dedb3fb3c93a2ea448a3792	2026-08-26T06:41:13Z	other-review-required		test(p0): exercise current DSH tool runtime contract
+5a9d8e5f861bbbb5c6374eaddc3e8bff39240fb9	2026-08-26T06:40:45Z	review-candidate		fix(p0): align Host smoke with real capability contracts
+17bc1560794e648b7b0deff4c1bb40912f3b071a	2026-08-26T06:37:01Z	review-candidate		fix(p0): exercise settings through a real provider subclass
+a1352b6cae7129bf47e47e8549abaae1e8119506	2026-08-26T06:35:31Z	review-candidate		fix(p0): probe attachment dimension with valid Host config
+da18ed03903d288b3f9329b9c7bb8636b50cff6e	2026-08-26T06:33:26Z	review-candidate		fix(p0): inherit latest Host path from GITHUB_ENV
+806a75f71ed9ec875f50cd82a439a521d5de894c	2026-08-26T06:31:10Z	review-candidate		fix(p0): inherit isolated Host path from GITHUB_ENV
+7a79ba6176aa282c59b22c9c09c80b2f4e6522b8	2026-08-26T06:30:48Z	review-candidate		fix(p0): keep invalid runtime diagnostics fail-open
+6fb995bb01a3be967b1d38ad79ff0a3d08fd94de	2026-08-26T06:30:29Z	other-review-required		docs(p0): inventory major compatibility seams and exits
+959d89f61e09fc155f2ffbf869fe428b8c872003	2026-08-26T06:29:42Z	other-review-required		test(p0): gate Host capability diagnostics in full suite
+856ae93abdb299dc6edebde3f64a7ac6265d41bb	2026-08-26T06:29:12Z	other-review-required		test(p0): expect capability-aware Doctor entry
+998c9d4480cb5134ea829ed001b1ff6e31610644	2026-08-26T06:28:31Z	other-review-required		test(p0): cover Doctor Host capability probe
+0d1ea33af3f3b94b2f36dc7b87335b1077833e9b	2026-08-26T06:28:19Z	other-review-required		test(p0): cover read-only Host capability diagnostics
+5c362bab2ddab2ea331534a3a297232cdc8c0021	2026-08-26T06:27:53Z	other-review-required		ci(p0): add non-gating latest DSH canary
+2a1644f46783c62879db161976ee8145ce7da21c	2026-08-26T06:27:33Z	other-review-required		ci(p0): add stable minimum legacy current DSH gates
+81c8a23b4a101477413b14ed6c3be900d2546a8e	2026-08-26T06:27:00Z	other-review-required		test(p0): add reusable DSH Host contract smoke
+f1ce60e2e6b2e0bbe6c49dbec94e2419201a29e0	2026-08-26T06:25:41Z	other-review-required		test(p0): add architecture impact test groups
+2c1f82c10a001aaa0f5d3485a9850a6543717d26	2026-08-26T06:25:06Z	other-review-required		feat(p0): surface DSH Host capabilities in Doctor
+575f43207ab17346d70c8bb4bbf9d6c28c16d8ca	2026-08-26T06:24:32Z	other-review-required		refactor(p0): expose read-only host capability diagnostics
+740fc15d7f1baf6b1a07c0b0d81afc23fa7bf761	2026-08-26T06:23:49Z	other-review-required		docs(p0): define runtime ownership boundaries
+cf438be1515798a72331e6db23df844d73f9f6b9	2026-08-26T06:23:21Z	other-review-required		docs(p0): add DSH capability compatibility matrix
+20d76037722ee75df3611ec3e1a496bd48a5b606	2026-08-26T06:21:53Z	other-review-required		refactor(p0): add read-only host capability snapshot
+ba802797e75eaf28ed2d98d6ffa161612a2cfd90	2026-08-26T03:37:26Z	review-candidate	310	Merge pull request #310 from ysr666/fix/adversarial-root-hardening
+f14f53bf88097fb896436534a30975040ddc0d4e	2026-08-26T03:29:05Z	review-candidate		fix(update): preserve hard timeouts with caller cancellation
+9e5710291a5a3044cdd828d3ea40f2b67fc712cc	2026-08-26T03:28:51Z	review-candidate		fix(resources): bound image queue bypass and artifact scans
+c0e040dba2291aa974e374e8f8d02d8bfbb33d46	2026-08-26T03:13:44Z	review-candidate		fix(benchmark): expire and credential-scope persistent stops
+e0b23d51f27c71619757438650c453c34b023fa3	2026-08-26T03:09:28Z	review-candidate		fix(resilience): model breaker failure lifetimes explicitly
+5a062ff3ab5317a6d504e5b696d1e5c0c10e087d	2026-08-25T17:58:27Z	review-candidate		fix(runtime): make global fetch proxy lifecycle revocable
+39c8f2b2d69aa398418fd6c8ab40b691a92a1a3d	2026-08-25T17:20:21Z	review-candidate	309	Merge pull request #309 from ysr666/fix/release-v2-0-1-version-gate
+cbfd0171d1dae01107e9e9bd9808495977b64ed0	2026-08-25T17:18:25Z	other-review-required		test: make release identity gate patch-version agnostic
+09a50f508f41b70fbb46897bb2662b5eef945a7e	2026-08-25T16:30:07Z	other-review-required		release: v2.0.1
+e5dd3d2311a68d70e602d37bcc0dccf03fd2d089	2026-08-25T16:29:07Z	other-review-required		docs: add v2.0.1 release notes
+e0c5df87e670d709af166407d45122d85e89b2fe	2026-08-25T16:25:28Z	review-candidate	308	fix: harden vision timeout settings and budget diagnostics (#308)
+7ec4c403a1b41236944258bdf2544f27a47baff6	2026-08-25T06:19:29Z	other-review-required	306	ci(release): add safe workflow-dispatch release path (#306)
+2785ba24b7181e370cbf8a4de448f6e6b78fa131	2026-08-25T06:17:29Z	other-review-required		test(release): lock exact-main workflow tag gate
+052e8538f46f515cf0fa968a5360845ba9d99a0f	2026-08-25T06:17:01Z	other-review-required		ci(release): allow exact-main workflow releases
+29314f63925f1819f1cb55b75d2697384cc7ac28	2026-08-25T06:06:01Z	other-review-required	304	release: v2.0.0 (#304)
+babae6613ec171ed4e6361375602991c23b02ed7	2026-08-25T06:01:52Z	other-review-required		docs(release): add v2 design attribution
+f4893029b36efe405474fc1f9b2a2f204ce0628b	2026-08-25T05:57:26Z	other-review-required		docs(release): include session guard-stop recovery in v2.0.0
+539f5ea64c7ea87249ccf1a2ad48101a962870b3	2026-08-25T05:55:45Z	other-review-required	302	merge: sync release v2.0.0 with main after #302
+87c8df506a0721d08ad725b449dd581a87b95152	2026-08-25T05:54:21Z	review-candidate	302	Merge pull request #302 from kiligzzz/fix/strip-persisted-guard-stop-history
+3d1d0ffe0ccb60949556ff6114462543dd0e7aa8	2026-08-25T05:50:20Z	other-review-required		docs(release): expand v2.0.0 release notes
+dba2b5f4ba1c23fdb818a823582bbea667dcaf86	2026-08-25T05:44:10Z	other-review-required		test: lock curated v2 release notes contract
+43aeaaad889ba8d244ddbb1d68bd1b29d899885b	2026-08-25T05:42:34Z	other-review-required		docs: align Chinese README with v2.0.0
+a01ab052ef4bc5a6594973e615969ea2c2f5d3ef	2026-08-25T05:39:53Z	other-review-required		docs: align README with v2.0.0
+84152a8b64dd56cfee9dc92ea386183365da64e4	2026-08-25T05:36:51Z	other-review-required		release: support curated major-version notes
+2b020a3714a874eee6529ae0d732c29dc952540f	2026-08-25T05:36:08Z	other-review-required		test: pin v2.0.0 release identity
+07835444fe23ea1549a4cc2bbb782989c0470507	2026-08-25T05:35:44Z	other-review-required		chore: bump package identity to v2.0.0
+1c26e5cc964cff7bf8e48779738e7101cd6ceca6	2026-08-25T05:35:15Z	other-review-required		docs: write v2.0.0 release notes
+71b951d03c4e6ed01bf20152a3d4ae96bd7a83da	2026-08-25T05:06:21Z	review-candidate	303	fix: harden v2 settings IA transaction UX (#303)
+e2ef719abb5f6d4643b7e03d441e833e2fcf4c29	2026-08-25T05:03:21Z	other-review-required		test: pin v2 settings IA transaction guard
+38cd059f5c05933f5b6a5d0054fa4461e8ac0cd1	2026-08-25T05:02:54Z	review-candidate		fix: harden v2 settings IA transaction UX
+bfe7e00d91ee863e91755dd86ff45137185eb75d	2026-08-25T03:42:47Z	review-candidate		fix: shadow persisted guard-stop leftovers off the model surface
+b04e5c059f408334d26967d70387dcf8fe8aebf2	2026-08-24T19:15:14Z	other-review-required	301	Merge pull request #301 from ysr666/feat/v2-settings-ia
+c6b039f1feb4b6aebb97d394a0cb7480e4111777	2026-08-24T19:10:44Z	review-candidate		fix: make v2 settings IA injection idempotent
+0267b6661a90f9b64dc8029cb77657df743492cf	2026-08-24T19:07:44Z	other-review-required		test: run v2 settings IA integration coverage
+89d47059add6ef47fdb6967afbb49f7400a3de8a	2026-08-24T19:07:15Z	other-review-required		test: pin v2 settings IA and remote confirmation
+325521a22206ad6dcfcb61ff211d5af835e2a0e8	2026-08-24T19:06:41Z	other-review-required		feat: wire v2 controls into settings IA
+da119f24248ae3726911adc60b94cba63a697806	2026-08-24T19:06:05Z	other-review-required		feat: integrate v2 routing controls into settings IA
+5f9b7be4599843a5481e8f5efee5748d02e2ed17	2026-08-24T18:54:25Z	other-review-required	142	feat(v2): capability-aware routing with consented opt-in Auto execution (#142)
+fdb37600ea9874b24f16e30361f7f744f9b48ca1	2026-08-24T18:51:24Z	other-review-required		merge(main): sync Vision toggle root hardening into v2
+7aca8062254f66a81203dd4b645fbb97d933089a	2026-08-24T18:45:15Z	review-candidate		fix(v2): log per-run fixture count in manual benchmark completion
+945bcd41fd21380fcd5f99ae60ec86a35a218604	2026-08-24T18:41:40Z	other-review-required		test(v2): cover Auto intro and benchmark continuity copy
+71acd753180a81ea69a43cc59822eea5af374187	2026-08-24T18:40:43Z	other-review-required		ux(v2): explain Auto and background benchmark continuity
+7d9e234e7e378247824d405bd323976a28ca6e86	2026-08-24T18:31:49Z	other-review-required		ux(v2): show benchmark time estimates
+8611914d568e56ff470f3535723a75f8ab917b53	2026-08-24T18:15:04Z	review-candidate		fix: harden Vision toggle root boundaries
+d94550eff6fba1579628e5a0775df031523bf289	2026-08-24T17:55:21Z	other-review-required		docs(v2): align release acceptance persistence contract
+e98b1a3aee1258db90b2b62eee59108954caf7d9	2026-08-24T17:53:14Z	other-review-required		docs(v2): align release acceptance persistence contract
+542b8d260bf2662694e1e84c054646ea151168c3	2026-08-24T17:50:57Z	other-review-required		docs(v2): align release acceptance persistence contract
+159da4e6fbbc31935ef727a985e1e52fd7e14831	2026-08-24T17:48:41Z	other-review-required		docs(v2): align release acceptance persistence contract
+3281e7462621b1bedbec2a5cc9adf4817a6bdf80	2026-08-24T17:46:24Z	review-candidate		fix(v2): apply release acceptance fixes
+1df69a4c3570c312cc3c00b619a4aa861c5a1c0b	2026-08-24T17:46:02Z	other-review-required		noop2
+83a7085e67dc762a5049b6fdda5c100301564450	2026-08-24T17:45:35Z	other-review-required		noop
+f6f38f646bbe3c4453e4c04c4a92291f6186f1c1	2026-08-24T16:20:42Z	review-candidate		fix(v2): honor non-retryable model stops
+c4270460d4a870d977756cfc2a66a4f2298ad3f2	2026-08-24T16:09:30Z	other-review-required		merge: sync main settings IA into v2 capability router
+453bb0e474b3fdfba4f775ad44737787c6af2a79	2026-08-24T15:52:20Z	review-candidate		fix(v2): make image verification state authoritative
+2a59571588189778e080c074a83bebadf593097d	2026-08-24T15:42:31Z	other-review-required	299	Merge pull request #299 from ysr666/feat/settings-ui-ia
+a52e8a4d71651994aa5ef5c1880dc854be169ff3	2026-08-24T15:39:03Z	other-review-required		test: avoid cross-realm structural assertions
+dc13f3100c687d77872fdb93a78384d63e883a32	2026-08-24T15:37:54Z	other-review-required		test: pin settings IA adversarial boundaries
+ddb67af71cac891b16a45c0e7070e5c5bfbeb084	2026-08-24T15:21:37Z	review-candidate		fix: keep settings IA behavior visible and explicit
+1dc0de3236861ce418d005f88279d24f4cf7e59d	2026-08-24T15:16:12Z	other-review-required		test: cover visible fallback migration and conflict retry
+3e0e40b4f495ec7abc603edd1317ba51fa189f7b	2026-08-24T15:15:42Z	review-candidate		fix: expose migrated fallback chains in settings IA
+d9786b62eefc181d6e9fedd3390d9d7ed9766089	2026-08-24T15:09:20Z	other-review-required		test: mirror real settings IA helper exports
+63148a847c7c15a259e43a872a41da7adef3a415	2026-08-24T15:04:53Z	other-review-required		docs(v2): sync again
+b97e1dee228f6796db1889337661fce47a825ef9	2026-08-24T15:04:19Z	other-review-required		docs(v2): sync
+aab79a1d25f7c1ec5f5a020050aa4e8fe04d781a	2026-08-24T15:03:48Z	other-review-required		docs(v2): no-op contract sync
+f0d650c70f3daeb2cbde07e528a573f55ded1249	2026-08-24T15:03:10Z	other-review-required		docs(v2): keep capability contract current
+c390e398f58dc21a09d71329bd78346cccb596ef	2026-08-24T15:01:17Z	other-review-required		docs(v2): sync exact-check contract
+d4cff185832575379b90ac925a5e846abc9652d4	2026-08-24T15:00:57Z	other-review-required		test: reset settings IA hook cursor between renders
+0f6db8afdf8fea84a30a14f24eb0f110c0321650	2026-08-24T14:59:17Z	other-review-required		docs(v2): clarify exact vision verification
+eebab0536b4dc94d8d9f9636283066f7f200e05e	2026-08-24T14:56:48Z	other-review-required		test(v2): treat host text-only as advisory
+a2b221580c6fb2e70d07e9a0c0808baedb2d5634	2026-08-24T14:54:34Z	review-candidate		fix(v2): verify exact image capability directly
+bb7f59d373da58e438760e6bdb2e6e6bcd84ba91	2026-08-24T14:49:38Z	other-review-required		test: await settings IA click side effects
+5e1e24ae9cede0c3bd6f08f72913656607afbddf	2026-08-24T14:32:21Z	review-candidate		test: run settings IA acceptance regressions
+672b4098715f480abc21d4ce6223ca0f3216d743	2026-08-24T14:31:53Z	review-candidate		test: pin settings IA acceptance regressions
+663e45f4d094e5146c322348fd3cb556d8effb1e	2026-08-24T14:28:40Z	review-candidate		fix: preserve settings persistence and diagnostics
+182b4e9ef527a1f57e80a3977479062e6ba1552c	2026-08-24T14:27:39Z	other-review-required		test(v2): accept runtime background exclusions
+783e848c0690f2260acc282d70300b6710e03d2f	2026-08-24T14:05:34Z	other-review-required		test: pin consolidated settings presentation
+576ce6121b3ad86b4ded14279c28cfd5b4ee22cf	2026-08-24T14:04:41Z	review-candidate		fix: keep migration outside narrow bridge harnesses
+ed4e8f2660a31f7b51242c9b01481073d2a2529c	2026-08-24T14:02:43Z	other-review-required		test: run canonical settings IA coverage
+5cd64ae91faa8acd4415cbdaf8c3533d2dd99983	2026-08-24T14:02:04Z	other-review-required		test: cover settings F-J surfaces
+ab9536a96b9bd3f35f95bf8cb8d0394b1bbe48df	2026-08-24T14:01:25Z	other-review-required		test: cover legacy settings migration
+37ace480db230f819e0205762467d618d69f4eed	2026-08-24T14:00:57Z	other-review-required		refactor: retire legacy vision setting values
+76744d5959f3fedb5345924928d57a0af61e37e3	2026-08-24T14:00:32Z	other-review-required		feat: finish settings diagnostics and onboarding
+693b32ccf94f419e403d59b4cd429f400d23c715	2026-08-24T13:56:16Z	other-review-required		refactor: retire duplicate wrapper scope prelude
+cb9cdd113cc5551804dbfef59d4303f47fe4130e	2026-08-24T13:54:48Z	other-review-required		refactor: consolidate settings presentation
+4632128fa54a3cb70bcef0d31ea9d1306660acd9	2026-08-24T13:54:07Z	other-review-required		feat: migrate legacy vision settings
+95378cd1c7ada04590addb39e744bbd7d832e2e3	2026-08-24T13:35:56Z	review-candidate		fix(v2): surface background eligibility and live progress
+da62fa5da6edbfcda78394f9cc0cae91e437e1ad	2026-08-24T13:33:19Z	other-review-required		test: assert presentation shims by marker
+bae35439e3929b87f4cb477d2a6a969dce376759	2026-08-24T12:41:48Z	other-review-required		chore: remove accidental empty file
+47612229243e9336b33e687fd2ef4260e5a35195	2026-08-24T12:41:18Z	other-review-required		noop
+34f8838a9b570c3a3c579887f522063c75a18ca3	2026-08-24T12:39:52Z	other-review-required		docs(v2): clarify unattended benchmark authority
+76d8b343d67cbb4135e6f5099124b3877174cb35	2026-08-24T12:37:34Z	review-candidate		test(v2): include background productization regressions
+fc6ba3750eeb3639b57f73118d8481838a67f083	2026-08-24T12:33:47Z	review-candidate		fix(v2): harden unattended capability profiling
+0ea63781d6d3c7f53ad73c3c4c8d972231e8ea7b	2026-08-24T12:33:13Z	other-review-required		noop
+ef2a48e8fdb9f059b18313fcdf6233506cd27b28	2026-08-24T12:20:54Z	other-review-required		test: cover settings information architecture
+8c1386c69b58f2cefef3bad68e619db66c0c4e72	2026-08-24T12:20:09Z	other-review-required		feat: mount the reorganized settings surface
+0631cc4a15de85b50ccdc822c1e8776e10d55d0e	2026-08-24T12:19:37Z	other-review-required		feat: add settings information architecture shell
+bf6e004a173befa3d378d7408d0bbfaf2c2b5aff	2026-08-24T11:30:08Z	review-candidate		fix(v2): keep background status visible and recover missed opt-in events
+17147eb7c8d3004ecb77987e2193131ce4e97504	2026-08-24T11:27:16Z	other-review-required		test(v2): cover background row states and low-churn polling
+82ed128a6466a3ec4db7a7ac1f6704afd86a7ecd	2026-08-24T11:26:29Z	other-review-required		test(v2): lock live background policy transitions
+15029ff0e5eadb0b580bac61afdf952addd6f17c	2026-08-24T11:24:24Z	review-candidate		fix(v2): show queued background profiling without UI churn
+5bcb1b5b13483a950dbddd05f87fba92c282dba3	2026-08-24T11:22:06Z	review-candidate		fix(v2): make background profiling responsive to live policy changes
+317edba09bc052e1018a6b69187c2a2cfc8b31d0	2026-08-24T11:21:02Z	review-candidate		fix(v2): stop exact-check observer from repainting settings
+0d655c1fa3a857066da3a214ff2914741ea0c8a6	2026-08-24T11:18:15Z	other-review-required	298	test: pin auto-wrap model removal (#298)
+a21f86f7774181769ec8ec843ecb406e057fed2c	2026-08-24T11:00:25Z	review-candidate		fix(v2): restore live model discovery and surface background progress
+131e7b8ce890458dd1c57e33a4d0b014b6987540	2026-08-24T10:48:36Z	other-review-required		test(v2): lock deterministic background profiling order
+b0e14bcd808e438880950a37ab238ccd81d10ba1	2026-08-24T10:47:55Z	review-candidate		fix(v2): make background profiling deterministic on topology changes
+e2b4b0b0b744cd8ee15061c92599a1ab008c45e8	2026-08-24T10:45:13Z	other-review-required		test(v2): align routing settings assertions with stable renderer
+1060a84c38d3dd41f706b24d41fe75d7ef7af103	2026-08-24T10:41:18Z	review-candidate		test(v2): include local review regression suite
+afeaf4cfb5e52db7e34b095e4caff1625b521340	2026-08-24T10:39:58Z	review-candidate		test(v2): cover local review product fixes
+bc2af9864f30cc954d24b0f731ceed110689a499	2026-08-24T10:39:30Z	review-candidate		fix(v2): stabilize Auto settings controls
+fa4baf91e47cbbfb1cf0cc917c3232936f5a9bbb	2026-08-24T10:35:00Z	review-candidate		fix(v2): make background profiling fair and resumable
+0a240bd5581e1251984a1e2a80a2742be39d0b18	2026-08-24T10:33:52Z	review-candidate		fix(v2): restore exact vision check product control
+d57c9c238d74b0c7225c7127ba996323d4b0d829	2026-08-24T09:02:00Z	other-review-required		Merge origin/main into feat/v2-capability-router
+09f6bd4e1eeb4f73faa9a0cbf2dfcbbf9d3359d5	2026-08-24T09:00:45Z	other-review-required		test(v2): include complete release contract suite
+18d70b9cee876116886fdfb8b6e4f9f0ad6d6ea6	2026-08-24T08:59:04Z	other-review-required		refactor(v2): limit benchmark to product modes
+9330f4f88cbe0a3f84c09a30c29694aade713770	2026-08-24T08:54:55Z	other-review-required		docs(v2): finalize release routing semantics
+cb69952230eaacd7163059f093abd02484382c66	2026-08-24T08:54:49Z	review-candidate		chore(v2): clean stale debug and preview remnants
+0e609c95a12b8637f1c13d11b25a9e1bff28ee6b	2026-08-24T08:51:50Z	review-candidate	296	fix: highlight Vision toggle in onboarding walkthrough (#296)
+ec4b9f9988d6644b2e3d43952d9bc0f036f3a38e	2026-08-24T08:48:40Z	other-review-required		refactor(v2): remove prototype routing controls
+cc50cc4fc977327706a49dd37d8efa485153c5d6	2026-08-24T08:44:30Z	review-candidate		fix: align release tests with removed acceptance surface
+bdc62a2a2bdd7b5dd30cac2b0488989004899bd0	2026-08-24T08:14:37Z	other-review-required		refactor(v2): remove pre-release test surfaces
+af1b370e93b7f996c7441b66771e405aae6445d6	2026-08-24T08:11:41Z	other-review-required		refactor(v2): remove shadow acceptance hooks
+bb30b7aacc6f75b3bd922fd21e4cb6409238b7b8	2026-08-24T08:00:35Z	other-review-required		refactor(v2): unify capability benchmark UX
+bccb782063899712cc63ee084b3f8d9c30cb3f60	2026-08-24T07:58:03Z	other-review-required		refactor(v2): remove release-time acceptance surfaces
+b3349b89e6ba05768d6e7d4bd996ba206ca3ab46	2026-08-24T07:54:26Z	other-review-required		refactor(v2): make Auto profiling explicitly opt-in
+8f56024630788f1a88e1e7d10ac9c23844e9dd3e	2026-08-24T07:32:09Z	review-candidate		fix(v2): reject cross-site acceptance requests
+bad54accd6b92a16c89e641cc7d55b6da07daa0e	2026-08-24T07:16:30Z	other-review-required		Merge remote-tracking branch 'origin/main' into feat/v2-capability-router
+3844ccc5955622e0cb890aafccdccbb04a42eb27	2026-08-24T07:13:50Z	other-review-required		test(v2): prove real auto execution gates
+6f4c434392a3f3d9dda935ec203988f7e177f960	2026-08-24T06:38:06Z	review-candidate	295	fix: make aggregate vision turn budget opt-in (#295)
+8b9cfab2d538975e888bbd8e7a6163394fe096f9	2026-08-24T06:17:35Z	review-candidate	294	fix: raise default vision turn budget to 180s (#294)
+965dfc44409d9facbfcfae588ed93db6bbf86c12	2026-08-24T06:11:32Z	review-candidate	292	fix: keep native multimodal routes non-intervened (#292)
+ed4048bc32c31c9ae38bb3fec0cd9d4d84dcc237	2026-08-24T05:52:18Z	review-candidate	291	fix: respect configured model catalog and surface wrapper scope (#291)
+f4be2ce45ef5282065e1347c164ff68a5608210b	2026-08-24T05:37:20Z	other-review-required		test: assert Vision guide copy from exported prelude
+6082aa3e152ab3cad75aa5c36e8fec2164b6b292	2026-08-24T05:33:55Z	other-review-required		merge main: integrate composer Vision mode with v2 routing
+dbd257ce7d31f252033fa6b8ca02f2a17e79d0e1	2026-08-23T18:59:55Z	other-review-required	286	feat: add composer vision mode toggle (#286)
+42914d91ec191ba38250a830be9fb68475fc5ff6	2026-08-23T18:46:35Z	review-candidate		fix: validate bridge compatibility hostnames
+d7671cc9a55fe0b13f2d95390353082c5b562449	2026-08-23T18:43:52Z	review-candidate		fix(v2): preserve benchmark bridge output budget
+7540778f2d811c3130470bd56437e3e9c1f06015	2026-08-23T18:19:06Z	other-review-required		test(v2): expose safe benchmark proof diagnostics
+e35a2370801569bd7a32700e995faec351dfdc88	2026-08-23T18:17:44Z	other-review-required		noop
+bf2b74754c5da242902705763b7f63ab38df1175	2026-08-23T18:10:16Z	review-candidate		fix(v2): tolerate OCR proof line position
+6868e949dde0c20564f0d05996296087315e7eeb	2026-08-23T18:03:56Z	review-candidate		fix(v2): diagnose real benchmark proof failures
+d4d8aa33674c6293269638e9aaba1a3e9f7efd10	2026-08-23T18:03:33Z	other-review-required		noop4
+a706a01b4d3a1cab1c4592c07e88c226dc4285ee	2026-08-23T18:03:23Z	other-review-required		noop3
+1461b5a2032f067731fcb4fea695ed472b834a9e	2026-08-23T18:02:57Z	other-review-required		noop2
+acdefbe21b60465ab7b8d91028d0430c6fce2082	2026-08-23T18:02:15Z	other-review-required		noop
+a5a0ae23b18521f70a6725c145fe52baccc8f0ee	2026-08-23T17:48:47Z	other-review-required		docs(v2): document benchmark proof suite v5
+e8528961858768c1dfb6d18cc4002b000f0710c6	2026-08-23T17:46:03Z	other-review-required		test(v2): expect benchmark suite v5
+cd69d940b707d49543d93356cf5bae4756c4aeb0	2026-08-23T17:44:45Z	other-review-required		test(v2): lock non-conflicting benchmark proof contract v5
+c139862625dc0b66fe70903770c2fd094b00b9a8	2026-08-23T17:44:03Z	review-candidate		fix(v2): bump benchmark suite for proof contract v5
+aab51150d7eea4b1d98a4f8bc7089c8368bcabef	2026-08-23T17:42:59Z	review-candidate		fix(v2): make benchmark visual proof format non-conflicting
+c309aba0f5d916882db9794d1b503bd17e74973f	2026-08-23T17:13:43Z	other-review-required		test(v2): expect hardened benchmark suite v4
+f3a745c389248e11317b97f66f9214d812d8cf4c	2026-08-23T17:11:36Z	other-review-required		merge: sync main into v2 capability router
+3b87eef0a00fe365f78d2cd48db7263483a18438	2026-08-23T17:07:34Z	other-review-required		test(v2): lock grounding visual-proof contract
+b3fed78c40501508fc9bb12a5af7560dc8efbda9	2026-08-23T17:07:17Z	other-review-required		test(v2): expect benchmark suite v4
+125eb66553883426508fed466c79be11d75b6d45	2026-08-23T17:06:25Z	review-candidate		fix(v2): make grounding proof contract compatible
+ace2c788d338fa33b7f4a497a4da4ff43850a6d3	2026-08-23T16:57:17Z	review-candidate	288	Merge pull request #288 from ysr666/fix/287-vision-present-original-dimensions
+e98d5f92be175b415f3064e8195a2a656f54bf77	2026-08-23T16:55:26Z	other-review-required		test: cover vision_present normalized attachment schema
+d177f63eabde5d6020361ddd6fa1805e4687f301	2026-08-23T16:54:52Z	review-candidate		fix: accept normalized attachment dimensions in vision_present
+76d84a711759c0985e0c7c04773dccd86199d63c	2026-08-23T16:44:58Z	other-review-required		test(v2): update diagnostics for active Auto execution
+39ac14388d95523fc369cf554bc4231a9bd68e94	2026-08-23T16:41:40Z	other-review-required		docs(v2): record real-machine auto execution gate
+3fc4942435f35840a64557862267bab89e02d969	2026-08-23T16:41:01Z	other-review-required		test(v2): include auto execution seam in J0a acceptance
+dd98020b581779599dc19809024971536fe3d683	2026-08-23T16:39:40Z	review-candidate		fix(v2): report live auto execution semantics
+42f888550ebf2f5e874a456a4a8c185a1d0e9679	2026-08-23T16:38:35Z	other-review-required		test(v2): reflect opt-in auto execution diagnostics
+cb0e0f9e8a7aa9c3c0256c93c815ba6c48869aa6	2026-08-23T16:33:06Z	other-review-required		feat(v2): expose zero-request Auto execution seam probe
+b2152ccfc5e92645214a7a47d742e4706a2bfdd0	2026-08-23T16:26:44Z	other-review-required		test(v2): assert structured revocation log args
+5714646f1772a34609fef363bdc300543124fb9c	2026-08-23T16:23:44Z	other-review-required		test(v2): cover live Auto execution authority gate
+a76bac691fb49965ae19989108e1468792be7159	2026-08-23T16:22:38Z	other-review-required		feat(v2): execute Auto plans through a fail-closed live gate
+0bbd90a9989589d2e99a76ce0db11765cffb0c45	2026-08-23T16:04:28Z	other-review-required		feat(v2): add J0b real-provider acceptance evidence
+9e3ee0feeaeba7fe1c46809c44cb396a33e83a5a	2026-08-23T16:02:21Z	other-review-required		tmp2
+068170090f9862b11ab49fb70221cf820df915b0	2026-08-23T16:01:52Z	other-review-required		tmp
+7595e044f2d3d58840bd3ca0c854057afeebbc55	2026-08-23T15:46:53Z	review-candidate		fix(v2): honor real DSH adapter contract in J0a
+e00751638526017eafb995d402390a373b1fcaf0	2026-08-23T15:28:28Z	other-review-required		feat(v2): add J0a self-acceptance harness
+77b3b00fa3460150fd63a07d6abe3915b17842ca	2026-08-23T15:00:35Z	other-review-required		test(v2): make authority grants explicit
+9de572f81c4197e1aef7d2f47023d1707a2a4cb7	2026-08-23T14:54:58Z	review-candidate		fix(v2): enforce Commit I authority boundaries
+9c8fcf9eb8bf28bd8be1ca806780dd01ebb64d14	2026-08-23T14:26:14Z	other-review-required		docs(v2): audit A-H authority boundaries
+ca8df601f9c3cbaa6167a1f892bb1d092a0dd290	2026-08-23T14:22:13Z	other-review-required		docs(v2): define authority and consent contract
+29faf57bfbff4be623fa42d9036fc39de239d573	2026-08-23T14:03:29Z	review-candidate		fix(v2): preserve safe diagnostic URL params
+bdff13166473aa00978cca54642bf0b8c5b1ad62	2026-08-23T13:47:06Z	review-candidate		fix(v2): harden Commit H benchmark gates
+e2b27a318f8f41383ff3fe8e84020d5f55f529ce	2026-08-23T06:37:12Z	other-review-required		test(v2): include Commit H adversarial gates
+8be7653604b0c3b4ebcb487d9c3028565c429ed4	2026-08-23T06:36:37Z	other-review-required		test(v2): add Commit H adversarial gates
+a34f123dadaf80bc7d203e340c9ff9c7d9012134	2026-08-23T06:36:04Z	other-review-required		test(v2): isolate runtime speed by deployment identity
+390a6f469c39ae5ffb3ab381d74cef16f0989944	2026-08-23T06:35:30Z	other-review-required		test(v2): adversarially lock background authorization
+233607e2f9764fd67c36f5aa730d9edd32248f18	2026-08-23T06:34:37Z	other-review-required		test(v2): mark latency fixture as scored
+5dad2f14f475ca65c69b14c72a584fa5e00496f1	2026-08-23T06:34:05Z	other-review-required		test(v2): mark budget fixture as scored
+e686f9bafd3b45bea317233cbd0677e50e2bffb5	2026-08-23T06:33:34Z	review-candidate		fix(v2): scope visual proof to scored fixtures
+64547924e99335f111dd2d89e547663729692095	2026-08-23T06:32:11Z	other-review-required		test(v2): preserve latency contract with visual proof
+f0fa49b0212fac3efeecb99231aa6c45ab9770cf	2026-08-23T06:31:45Z	other-review-required		test(v2): make benchmark budget mocks prove image access
+4027165dc8d427af6690b18614097af9bafdb15c	2026-08-23T06:29:09Z	review-candidate		fix(v2): keep active benchmark watchdog authoritative
+3f4e6ea6a9606c67033f80e55b07d8dbbc8e938b	2026-08-23T06:28:37Z	review-candidate		fix(v2): keep capability endpoint fingerprint contract stable
+f5bd6ae3bc06257c35dd000c6cfe881ef5f11d68	2026-08-23T06:27:06Z	other-review-required		feat(v2): harden exact benchmark execution
+fe3434db7d8be4559acc9842c453770b934dea87	2026-08-23T06:25:46Z	other-review-required		feat(v2): add benchmark visual proof challenge
+af91f4eac56e38119d4603a9646b785058f9bc88	2026-08-23T06:25:31Z	other-review-required		feat(v2): version capability evidence contract
+ed0c220a802ab18fb88afaa1de83e6578c237d73	2026-08-23T06:25:08Z	other-review-required		feat(v2): bind runtime speed to deployment identity
+52476b92a454fbb7d050bea21afdc10b1e086bfd	2026-08-23T06:24:24Z	other-review-required		feat(v2): harden background profiler authorization
+642d96cee23f591f95b038b1b83ea411804659fb	2026-08-23T06:23:41Z	other-review-required		feat(v2): start Commit H adversarial hardening
+65b36dc447b0a251e821b22ee581a810e17d9c0d	2026-08-23T06:05:50Z	review-candidate	285	Merge pull request #285 from ysr666/fix/codeql-security-alerts
+748daa3c3adc43258910a39a30480995b7224654	2026-08-23T05:59:17Z	review-candidate		fix: eliminate CodeQL regex backtracking risks
+78a91cbf37ef1ddabc2c15ef4800e5d734969078	2026-08-23T05:41:33Z	other-review-required		refactor: add deterministic version comparator parser
+a5017c062f919f3fda37395bebedc4066a9faf6f	2026-08-22T17:51:09Z	other-review-required		test: cover linear endpoint normalization
+606fc2209177d158a6fc77843ad8a6686af8c96c	2026-08-22T17:31:03Z	review-candidate		fix: harden Anthropic endpoint normalization
+6ff014202a23cfa745eb398caf74d20326d67914	2026-08-22T17:30:33Z	review-candidate		fix: add linear URL slash normalization
+7d8524bd9308d9fc8cdad24e3592fa9c364e080d	2026-08-22T17:20:42Z	other-review-required		test(v2): match observed core apply boundary
+4387a0dbd4037ed69005f8723f6e63bcc25db418	2026-08-22T17:18:32Z	other-review-required		test(v2): align smoke copy with coexistence contract
+2594edabb6f71c95baec2c91eb2841aaaef9f20c	2026-08-22T17:10:31Z	other-review-required		test(v2): compose runtime observer inside backend policy
+f01b76809c2c3ef416ccfc243560b76d8a5bd26b	2026-08-22T17:09:29Z	review-candidate		fix(v2): preserve v1.7.7 runtime boundary order
+aa79818e131d39996f0fe922d3fa00e636b9b6b3	2026-08-22T17:08:45Z	other-review-required		test(v2): keep exact smoke test visible with benchmark
+4dd23fe73c6634e8a607f92abe1fd2969052c6d7	2026-08-22T17:08:10Z	other-review-required		test(v2): lock smoke and benchmark coexistence
+e069db40a258ac4a3c9c99066f6f4d94df7735eb	2026-08-22T17:07:00Z	review-candidate		fix(v2): keep smoke test beside capability benchmark
+e96c48b2861f176d91e470256a773094058b6e9f	2026-08-22T16:48:45Z	other-review-required		merge: sync main v1.7.7 into v2 draft
+68315b3139b5b4703354e5953444c4aa3c596851	2026-08-22T16:47:54Z	other-review-required		test(v2): align release identity with v1.7.7
+e4f053639b757ee2a55c4c150f657cca7db4258d	2026-08-22T16:47:40Z	other-review-required		merge(v2): align test gate with v1.7.7
+60dbbaca03b690ca948fa9327f83e0b2c783692f	2026-08-22T16:47:15Z	other-review-required		merge(v2): compose v1.7.7 runtime policy with capability shadow
+a72652e998475a9f3f086d074ffd7346f06f9f31	2026-08-22T16:46:24Z	other-review-required		merge(v2): preserve benchmark takeover on v1.7.7 smoke UI
+20dd6c7170e9f55412ca7eccb19afa6ef0964739	2026-08-22T16:36:02Z	other-review-required		test(v2): lock benchmark smoke-control takeover
+f9f89aeb9ddc7c7b8418f3aae34fdf6f948d54ea	2026-08-22T16:35:14Z	review-candidate		fix(v2): preserve exact test client escaping
+5030842a0717806964ad07194ec6492b0258ee75	2026-08-22T16:34:02Z	review-candidate		fix(v2): let benchmark reclaim stale vision-test controls
+bd9801bc25d628ee4921c0adbb82e034ae33a2cb	2026-08-22T15:36:48Z	other-review-required	283	Merge pull request #283 from ysr666/release/v1.7.7
+31043708c0a239a76b212c38fd698022d203c03b	2026-08-22T15:34:45Z	other-review-required		chore: release v1.7.7
+921b25c957e8089592af8f5fd092bc908a3d5f51	2026-08-22T15:26:07Z	review-candidate	282	Merge pull request #282 from ysr666/fix/issue-276-test-gate-path
+ee693bcedb29bac8dbd1383e0f2fcdc833b21e2c	2026-08-22T15:21:58Z	other-review-required		test: restore issue 276 hardening gate
+4b6d698008a431880ef0c47b68546fba85b0cdcb	2026-08-22T15:16:20Z	review-candidate	281	Merge pull request #281 from ysr666/fix/vision-backend-reliability-279-280
+664192e1f59a05e17890db4e733c1e55ec2a414a	2026-08-22T15:11:53Z	other-review-required		test: align runtime identity gate with backend policy
+e285c572fbea0d42ec3c12dfbb95ec1da27979cd	2026-08-22T15:01:00Z	other-review-required		test: isolate visual backend runtime gates
+63751394696d0213c525973ec6a4800915b4b8f4	2026-08-22T10:29:00Z	review-candidate		test: include vision backend reliability regressions
+f29f5fdc63b9fcdc1cda0c3359c1f33d3fe5ff54	2026-08-22T10:28:41Z	other-review-required		test: lock exact vision smoke verifier
+845526d53e498931b3c6b5054cb8b9da0d0d9744	2026-08-22T10:27:58Z	review-candidate		fix: expose exact vision transport diagnostics
+d5166ce1aed35d214375ef5b6c5e39a455b6587a	2026-08-22T10:27:17Z	review-candidate		fix: make exact vision smoke test transport-aware
+8b08f5d8004d0634fe676096e1b124cdcbf9c6e7	2026-08-22T10:26:27Z	other-review-required		test: lock vision preflight delivery policy
+572c464d04705021f9dbadd142cf4595331f1bec	2026-08-22T10:25:59Z	review-candidate		fix: apply vision backend preflight runtime policy
+997bd82c3d754ad9d9984c604a9fdb8f43565ffa	2026-08-22T10:25:17Z	review-candidate		fix: preflight text-projected vision backends
+6d412a2b02b163ff3308852a72871116089b2603	2026-08-22T10:06:07Z	review-candidate	278	fix: harden session vision policy architecture (#278)
+9e9a938e53a70715a23c7b9650b652506e537419	2026-08-22T07:42:15Z	review-candidate	277	fix: make image ownership session-scoped (#277)
+efdf1d6c2eb980d09c4181b148ed572a9a428a7b	2026-08-21T16:56:53Z	other-review-required		test(v2): compose runtime observation with prepareCall compat
+0ebc4c9909ab509dbf63680491591b2d2a36f191	2026-08-21T16:55:25Z	other-review-required		merge main v1.7.6 into v2 draft
+27ab35fc2c2ece7f08a7da97a629a9a4f6ef2389	2026-08-21T16:54:48Z	other-review-required		test(v2): align release identity with v1.7.6
+0a30d72b4e7365225797667702574128f4f94b04	2026-08-21T16:54:30Z	other-review-required		chore(v2): align package with v1.7.6
+e944076d9d06875239365f4c839b7b08069cc0c5	2026-08-21T16:54:02Z	review-candidate		test(v2): sync v1.7.6 prepareCall regressions
+d4ec2932fafe95abbfdff906b701f9a4bb8b557b	2026-08-21T16:53:42Z	other-review-required		chore(v2): sync v1.7.6 prepareCall compatibility
+fc64c525c623206c0bca9d49f18f8acf643ba687	2026-08-21T16:09:00Z	other-review-required	275	release: v1.7.6 (#275)
+dae05e108852228f0842471a9aabe22914326bbc	2026-08-21T16:04:12Z	review-candidate	274	fix: support DSH 0.1.1 prepareCall adapter contract (#274)
+68deb8fbf55454bf03f33cd883575b45b0df1d24	2026-08-21T12:44:59Z	other-review-required		docs(v2): gate runtime performance observations before Auto
+8ac43e1bb917fa9fbb577e2d9e380f9d67c27792	2026-08-21T12:43:36Z	other-review-required		docs(v2): add runtime performance shadow cases
+491078fcf7251c2a337df50a7691fca44a157beb	2026-08-21T12:42:57Z	other-review-required		docs(v2): specify runtime performance observer contract
+7935fbd53c3f177ff23242dfb2233630924201ee	2026-08-21T12:41:21Z	other-review-required		test(v2): runtime observation is independent of shadow logging
+cbe640ea38075d85df9769540bf32b838da8526b	2026-08-21T12:39:36Z	other-review-required		merge main v1.7.5 into v2 draft
+91ce0bea8580796ae3a0f3e774fbe70433e9b13d	2026-08-21T12:39:02Z	review-candidate		chore(v2): sync v1.7.5 release and scroll regression
+670a73dafdead51418b9f349b8fc2a281dd6e20c	2026-08-21T12:38:37Z	other-review-required		chore(v2): align bundle release identity with v1.7.5
+648b7291549ca723169980f58ad877d8763feee3	2026-08-21T12:36:29Z	other-review-required		test(v2): diagnostics distinguish warming and eligible runtime speed
+89d02543d719872a770318756ceb695b501ed911	2026-08-21T12:33:21Z	other-review-required		test(v2): preview uses only warmed runtime performance for Speed and Balanced
+206e452c1ddbe726fe0e2237f62943bc7b43c4e0	2026-08-21T12:32:39Z	other-review-required		feat(v2): expose warmed runtime performance in Auto diagnostics
+190092e58fca25317333164ebd7fa2114b0b41aa	2026-08-21T12:30:57Z	review-candidate		test(v2): include runtime performance regressions
+69c104123f24ddd49b3231802bd7fec19abb5758	2026-08-21T12:30:32Z	other-review-required		test(v2): lock runtime performance observation semantics
+89489364f60503512e7311fb9486f91ae9fc0cca	2026-08-21T12:28:18Z	other-review-required		feat(v2): wire runtime performance observer
+361579b37425e849160884a57cf30c2f4e5c95bb	2026-08-21T12:27:54Z	other-review-required	272	release: v1.7.5 (#272)
+829122fe04e752d660124ff6cdcf709848e4d40f	2026-08-21T12:27:12Z	other-review-required		feat(v2): feed runtime performance into shadow routing
+5e7180bfd6ce5ffde00db0253eed79a69aa281b9	2026-08-21T12:25:33Z	other-review-required		feat(v2): observe runtime vision performance separately
+7384a7d123bb6231d26b46d052d9f82eae355b3f	2026-08-21T12:18:26Z	review-candidate	271	fix: prevent settings scroll jank from guide class churn (#271)
+ab3ee7723c450219b0806455dab869b053bfbd77	2026-08-21T11:07:57Z	review-candidate		fix(v2): keep benchmark observations out of runtime performance
+67c7a8ad7d0ad786dfa7e8659726f6e12877e009	2026-08-21T11:05:37Z	review-candidate		test(v2): fix preflight hardening fixture syntax
+4ab45bcd721d1569b1b43eef5a9ca0b26580b942	2026-08-21T11:03:27Z	other-review-required		merge main doctor and native vision hardening into v2 draft
+c2096c34675192a52fbc08c861705f541b283da8	2026-08-21T11:02:50Z	other-review-required		merge(v2): retain rc1 peer compatibility assertions
+d875c703abd2e38f90c5b873c02fdf6430f00e0a	2026-08-21T11:02:09Z	other-review-required		merge(v2): combine main and capability test gates
+e0280e35c6626c9f27c9a465755bc4c156928e48	2026-08-21T11:01:23Z	other-review-required		merge(v2): preserve latest main vision boundaries
+15f11b7022889f01da052ac207d2b09a602cf375	2026-08-21T10:55:20Z	other-review-required		docs(v2): update shadow testing for runtime-performance boundary
+e45feb570aae4c34e5339007d999b84491086a06	2026-08-21T10:54:54Z	other-review-required		docs(v2): separate capability performance access and policy
+25db0c2d0ea5bc0e1843d61fc895d0ba7e2492d7	2026-08-21T10:54:21Z	other-review-required		docs(v2): align acceptance with measurement semantics v4
+bcf1a56823a833ae111e9c412f09f667d353ae55	2026-08-21T10:48:58Z	other-review-required	270	feat: harden doctor health diagnostics (#270)
+94d7c59b6886cf9988f4843db944e443893f1cad	2026-08-21T09:44:09Z	other-review-required		test(v2): capability fingerprint ignores credential rotation
+a6857499c6626943ce0f330e6aafaa457cb56e9e	2026-08-21T09:43:13Z	other-review-required		test(v2): shadow exposes Benchmark latency only as observation
+0ab8b3ca9366a3f23a4bc254c925169799fb11b8	2026-08-21T09:42:13Z	other-review-required		test(v2): credentials affect access not capability identity
+63fab67d424bcb0e4dc099021f653b62ed917290	2026-08-21T09:41:40Z	other-review-required		test(v2): age-only test uses benchmark observation fields
+d2ce63fdd6b9f4fb614823e568fd7066e7e000a8	2026-08-21T09:41:10Z	other-review-required		test(v2): diagnostics separate capability from performance
+886024131299498a40cc581824ec6e8a1dff08b1	2026-08-21T09:40:26Z	other-review-required		test(v2): preview exposes measurement semantics v3
+033c5f9e87411fd7cc977210efc21fbd7f1fa581	2026-08-21T09:39:54Z	other-review-required		test(v2): Benchmark UI labels latency as observation
+97efb040833f72c3f75e20eca9d162591aef318d	2026-08-21T09:39:23Z	other-review-required		test(v2): benchmark API exposes observations not eligibility
+990aecb1f7055f92110f5c29d832d28b77cc2e15	2026-08-21T09:38:39Z	review-candidate		fix(v2): split capability and performance diagnostics
+58cdd92836d2617ab5e743dc3398bfb20b5a3ea0	2026-08-21T09:37:17Z	review-candidate		fix(v2): label benchmark latency as historical observation
+7755deb88c0215479aa403f72068c21a86109396	2026-08-21T09:36:10Z	review-candidate		fix(v2): read cache v4 benchmark observations
+fbc3d82ec033124397e91341f10e3fa38779171f	2026-08-21T09:34:24Z	review-candidate		fix(v2): log benchmark latency as observation
+3a6c9db7d926630dc934bd3e640c51da34082184	2026-08-21T09:33:53Z	review-candidate		fix(v2): label benchmark latency as observation
+e1a9b698af79ef408c699a7a9bf181b050eba547	2026-08-21T09:32:26Z	other-review-required		test(v2): lock cache v4 observation semantics
+8a803dba045fe991e758995764081647280f8fef	2026-08-21T09:30:06Z	other-review-required		test(v2): separate capability from runtime performance
+38899b10a7f80e9d6d12cb5823c7a3a2a0037329	2026-08-21T09:28:47Z	review-candidate		fix(v2): replace freshness cache with capability observations
+b7961cb7402d7e3d0be0d5ec6ab958a0ea73e7d3	2026-08-21T09:27:37Z	review-candidate		fix(v2): make benchmark API capability-only
+dad85badc819eb0263cc2e6072576d45724145fc	2026-08-21T09:26:12Z	review-candidate		fix(v2): keep credentials out of capability evidence identity
+a71838df59e878affa3db3bc0872ea9623218d0e	2026-08-21T09:25:39Z	review-candidate		fix(v2): separate capability scoring from benchmark latency
+e28aadb2ffd0266d7c82e38fd80912ab11f1e06b	2026-08-21T09:24:52Z	review-candidate		fix(v2): separate capability facts from access and latency
+d997a4be3b5c45a33dc09f9c7d98b57217e65917	2026-08-21T09:23:59Z	review-candidate		fix(v2): separate capability identity from credentials
+914f232e6f269f1cef41ca42d36bd04ec5c76d82	2026-08-21T09:16:20Z	other-review-required		docs(v2): accept age-neutral Benchmark evidence
+49dc286634e3b14dbbc0d7b40503edb81f2ae009	2026-08-21T09:15:34Z	other-review-required		docs(v2): remove freshness TTL from shadow guide
+b1efee6a8ad6784531c6d1901577162c75975548	2026-08-21T09:15:01Z	other-review-required		docs(v2): measurement age is provenance not validity
+eee8c9f73e3f00dac3ea18f41f7a8bdffed06c33	2026-08-21T09:14:22Z	review-candidate		fix(v2): background profile missing axes only
+89279f9affc847dfd67a0287cc33459c9c77219d	2026-08-21T09:13:46Z	review-candidate		fix(v2): remove age gating from shadow evidence
+5a9a0bac80e14d79f12f61415e457c01d093b61b	2026-08-21T09:10:18Z	other-review-required		test(v2): diagnostics no longer judge evidence by age
+ff875c5a132a9cd54cdcc9a8d155699a857908e9	2026-08-21T09:09:33Z	other-review-required		test(v2): preview diagnostics are age-neutral
+fc9ed152243b23892fa8bc5d1093b35e99cc4426	2026-08-21T09:09:00Z	other-review-required		test(v2): settings preview treats age as metadata
+a0953c69c3998f74adcaa09cfca8b20a37310a12	2026-08-21T09:08:34Z	review-candidate		fix(v2): make routing diagnostics age-neutral
+695abf31382ef7b22a1d20e7831df33e16ee1459	2026-08-21T09:07:29Z	review-candidate		fix(v2): remove seven-day wording from Auto settings
+db493d5126f2896baac48cf2b52df3976df7f68a	2026-08-21T09:05:08Z	other-review-required		test(v2): remove stale benchmark product wording
+11d06db74b5277dc45cc91e8e927449c46d1ebc3	2026-08-21T09:04:37Z	review-candidate		fix(v2): show benchmark age without stale labels
+f28670e71ec486344216fbe5e45f9afce77483b9	2026-08-21T09:03:15Z	other-review-required		test(v2): background profiler never refreshes by age alone
+9cab61f635e91b10f4b0077cc2e654feef8efaef	2026-08-21T09:02:47Z	other-review-required		test(v2): benchmark age is provenance not expiry
+a2578b33cb718027d24df3a34ab4224f57a68411	2026-08-21T09:02:22Z	other-review-required		test(v2): make capability age informational by default
+eb3bcd5b6b386b7e4cd424e443741e37b0ecc745	2026-08-21T09:01:32Z	other-review-required		test(v2): keep old benchmark evidence in shadow routing
+f4c5480522428d16f0845ce37fad2903dde4eb3a	2026-08-21T09:00:52Z	other-review-required		test(v2): remove age-based Auto expiry contract
+3e43ada6e885984f3a123235a37ed3c8eae86c34	2026-08-21T08:57:47Z	other-review-required		test(v2): keep older benchmark measurements Auto-eligible
+45eed9984f95eced286cea646ca3372afec2f0f3	2026-08-21T08:57:28Z	other-review-required		test(v2): benchmark age does not invalidate capability
+2e56862223ea13eec06006fbcfe3875f90b93649	2026-08-21T08:57:06Z	review-candidate		fix(v2): treat benchmark age as metadata only
+4f15a48cb5e4555d21e23a48ec60237c5d56a616	2026-08-21T08:56:20Z	review-candidate		fix(v2): stop expiring benchmark evidence by age
+d6e91f555289471eb1f81e450f44b7e40c5efedf	2026-08-21T08:46:26Z	review-candidate	269	fix: coexist with DSH 0.1.1-rc.1 native vision (#269)
+9aebcf1f300be166ca7c140c89ada5d797ea6455	2026-08-21T08:17:46Z	review-candidate	266	fix: add exact no-fallback vision test for custom models (#266)
+c4141c6436739fe4bab292630a7f71ac08efc41f	2026-08-21T08:10:54Z	other-review-required		docs(v2): extend real-machine gate through Commit G
+5182397a8489c10ffb6699df99e5d77b30123bc0	2026-08-21T08:10:04Z	other-review-required		docs(v2): add Commit G background profiling tests
+3fa537e234977231cbe5c9a8c482a06ba731dbea	2026-08-21T08:09:26Z	other-review-required		docs(v2): document progressive per-axis profiling
+64c680b89214cdc8a3af24128ab9801a782e5f7d	2026-08-21T08:06:34Z	other-review-required		test(v2): mirror retained per-axis benchmark contract
+fdafd515386f683711d253baa7c5b1c4a4a29d5f	2026-08-21T08:05:58Z	other-review-required		test(v2): include background profiling in host settings contract
+6ca9371a303ef252467d7e9b1e3c1a4f99e62601	2026-08-21T08:05:15Z	other-review-required		test(v2): advance settings contract for background profiling
+889fc9420b2d73fcdd3b1c2d64aa1ced457cf62a	2026-08-21T08:05:01Z	other-review-required		test(v2): lock per-axis benchmark freshness UI
+1b7e27ccc0bc78e1470df4734bd791db997a91c5	2026-08-21T08:04:36Z	other-review-required		feat(v2): show benchmark freshness per axis
+75cc139139950b1adb75a24c017d39bca84eaaf1	2026-08-21T07:50:12Z	review-candidate		fix(v2): keep background profiler timers process-neutral
+2053cb3389ed654955139aeebc60310644541c84	2026-08-21T07:49:13Z	review-candidate		test(v2): include progressive background benchmark regressions
+dbc13e86747638bb15808da99b470968d0e5416b	2026-08-21T07:48:52Z	other-review-required		test(v2): prevent cross-axis freshness promotion
+075e7a9071a0b82de51a9fe763b8bf67239b20b7	2026-08-21T07:48:36Z	other-review-required		test(v2): cover progressive background benchmark policy
+25b70a54ced3256924f297910c5682e030d4274b	2026-08-21T07:46:33Z	review-candidate		fix(v2): share background profiler with manual benchmark manager
+f6cd502cc051b218d5020b75c9431dc493a1af49	2026-08-21T07:45:49Z	other-review-required		feat(v2): coordinate manual and background benchmarks
+a7516269fae3234a6be9e8321bc8059672f05cac	2026-08-21T07:43:54Z	other-review-required		feat(v2): let manual benchmarks preempt background profiling
+d0d878b2ae743c32cb7c961b855e15e827c9cb0b	2026-08-21T07:42:43Z	other-review-required		test(v2): lock progressive per-axis profile semantics
+f8208f4d81bd85468e4823ad953da80000f408a6	2026-08-21T07:41:09Z	review-candidate		fix(v2): gate auto evidence per benchmark axis
+a10837baf6201ea1f4c1893abcc1da46ab8849b0	2026-08-21T07:36:58Z	other-review-required		feat(v2): expose background profiling policy in routing UI
+c34c46c4160306811be9f21dcbe88f0425837c82	2026-08-21T07:35:29Z	other-review-required		feat(v2): expose background benchmark policy to trusted settings
+523cf27cd5928d0b08d1ca8339e946b88378cba5	2026-08-21T07:34:39Z	review-candidate		fix(v2): preflight background axis fixtures
+eb4163874b3b5f118de716a42c3a30a8698b9a02	2026-08-21T07:33:48Z	other-review-required		feat(v2): wire progressive background benchmarking
+c6eb5566141d0f1ef7a9d85264d022b43f80040a	2026-08-21T07:32:32Z	other-review-required		feat(v2): add progressive background capability profiler
+7a7cdfdb7f4cf94f7d30fed4b727aed6996bc560	2026-08-21T07:30:04Z	other-review-required		refactor(v2): persist capability evidence per axis
+3af8fafa8c8b389f75d7b319158ac595938d1419	2026-08-21T07:11:25Z	other-review-required		test(v2): lock benchmark time and token budgets
+ac6585216c8b0af27da07cdb18231ca179c44b3e	2026-08-21T07:10:56Z	review-candidate		fix(v2): bound benchmark output and full-run deadline
+1ec0602146e5dd49ca20753f50d16d5ab5ecc08b	2026-08-21T06:31:53Z	other-review-required		docs(v2): extend real-machine matrix for benchmark preflight
+45ad095ea2c193e1501f3ecad587b728a76fc447	2026-08-21T06:31:11Z	other-review-required		docs(v2): add benchmark preflight shadow gate
+6a1610b8c652d2a73969be59d34a3b7f8c005257	2026-08-21T06:30:43Z	other-review-required		docs(v2): document benchmark preflight hardening
+f073c03382be41c64c15f84f48b7f9a3134c926e	2026-08-21T06:16:11Z	other-review-required		test(v2): lock unresolved credential identity semantics
+efef6b5c74d9e8df3cf45cbbb80659e3fa8b8120	2026-08-21T06:15:36Z	review-candidate		fix(v2): fail closed on unresolved benchmark credentials
+fbc9d3265d563fc63a402b995d2f5045357e56e3	2026-08-21T06:15:13Z	other-review-required		ci(v2): render benchmark fixtures across host platforms
+c6394472e38a13fd9ca1a97cd7d883bdf3fd4356	2026-08-21T06:14:21Z	other-review-required		test(v2): align diagnostics with credential-aware evidence
+af421bb67cdab455a24e757e350924a308176e2a	2026-08-21T06:13:54Z	review-candidate		fix(v2): reject incomplete benchmark result records
+52a55e1a709e8c979a0871056c6ef45ef8422f1e	2026-08-21T06:07:44Z	review-candidate		fix(v2): harden benchmark preflight and evidence identity
+d46896dd4dffaa16c30469711aa40c26501ce8fa	2026-08-21T06:05:49Z	review-candidate		test(v2): add benchmark preflight hardening regressions
+8022038a730f64f20a87f16d96b41af4c50c80e7	2026-08-21T05:54:21Z	other-review-required		merge main v1.7.4 into v2 draft
+ebf4fc6be80afaa2da2d1c029dd4dc0971e25cfc	2026-08-21T05:48:02Z	review-candidate	265	fix: clarify where vision models are configured (#265)
+e60db803d00d78c79235a2637dd47f11bf94c94f	2026-08-21T05:39:02Z	other-review-required	264	release: v1.7.4 (#264)
+f3a1527ca84d251f02d6f57afba95668e0866585	2026-08-20T18:48:47Z	other-review-required		test(v2): verify HTTP routing diagnostics redact endpoint material
+04ccdd1ca85f27067d79d390b3a194e4a82f6d4b	2026-08-20T18:46:30Z	other-review-required		docs(v2): correct benchmark fingerprint acceptance case
+88f14c8a2406fd0e967932cb19aeb392b8319ce1	2026-08-20T18:45:53Z	other-review-required		test(v2): keep routing diagnostics secret-safe
+51ef730b1913ace8dd239e30f1cd95881ab258fe	2026-08-20T18:43:51Z	other-review-required		docs(v2): add auto preview real-machine acceptance matrix
+3be830328cea1c5040369b438129306fc246f827	2026-08-20T18:42:49Z	other-review-required		test(v2): include routing diagnostics in CI
+51ad0244aca9c435b3b0e30e81af032b1027b287	2026-08-20T18:42:27Z	other-review-required		test(v2): lock auto routing acceptance diagnostics
+bf6ac280dd3ff1a251b6f68e98084936dd7bd803	2026-08-20T18:41:50Z	other-review-required		feat(v2): add auditable auto routing diagnostics
+4565dcaf883243cff2e69a16e4a3f5a8b5715414	2026-08-20T18:16:08Z	other-review-required		test(v2): cover remote routing settings refresh
+9cd80efa796b71241ff67a794be1cc5bb6625aa8	2026-08-20T18:15:47Z	review-candidate		fix(v2): refresh routing settings on remote changes
+2664289622bed38f517119011348c6e1ceda510d	2026-08-20T18:14:52Z	review-candidate		fix(v2): label preview reorder reason precisely
+69e30c85fff8d02b79a4060a4d4cd394f6a52e2d	2026-08-20T18:14:02Z	other-review-required		test(v2): guard routing settings observer loop

@@ -32,11 +32,13 @@ export interface VisionRuntimePerformanceStore {
   readonly maxSamples: number
   readonly minSamples: number
   bindContext(context: unknown): void
+  captureBackendIdentity(backendKey: unknown): string | undefined
   record(
     backendKey: unknown,
     axis: unknown,
     latencyMs: unknown,
     at?: unknown,
+    expectedIdentity?: string,
   ): boolean
   get(backendKey: unknown, at?: unknown): VisionRuntimePerformanceRecord | undefined
   clear(backendKey?: unknown): void
@@ -72,9 +74,12 @@ function median(values: readonly number[]): number | undefined {
   return left === undefined ? right : (left + right) / 2
 }
 
-function cleanBackendKey(value: unknown): string | undefined {
+// A configured provider and model may each contain 512 characters. Never
+// truncate their combined identity: different deployments could then share
+// observations. NUL is reserved for the private identity separator below.
+export function normalizeRuntimePerformanceBackendKey(value: unknown): string | undefined {
   const text = typeof value === 'string' ? value.trim() : ''
-  return text === '' ? undefined : text.slice(0, 512)
+  return text === '' || text.length > 1025 || text.includes('\u0000') ? undefined : text
 }
 
 function isBenchmarkAxis(value: unknown): value is BenchmarkAxis {
@@ -116,7 +121,7 @@ export function createVisionRuntimePerformanceSampleStore(
   const identityResolver = options.identityResolver
 
   const resolvedStorageKey = (backendKey: unknown): string | undefined => {
-    const key = cleanBackendKey(backendKey)
+    const key = normalizeRuntimePerformanceBackendKey(backendKey)
     if (key === undefined) return undefined
     let identity: unknown
     try {
@@ -172,17 +177,21 @@ export function createVisionRuntimePerformanceSampleStore(
       identityContext = context
     },
 
+    captureBackendIdentity: resolvedStorageKey,
+
     record(
       backendKey: unknown,
       axisValue: unknown,
       latencyMsValue: unknown,
       atValue: unknown = now(),
+      expectedIdentity?: string,
     ): boolean {
       const key = resolvedStorageKey(backendKey)
       const latencyMs = finiteLatency(latencyMsValue)
       const at = Number(atValue)
       if (
         key === undefined
+        || (expectedIdentity !== undefined && key !== expectedIdentity)
         || !isBenchmarkAxis(axisValue)
         || latencyMs === undefined
         || !Number.isFinite(at)
@@ -246,7 +255,7 @@ export function createVisionRuntimePerformanceSampleStore(
         records.clear()
         return
       }
-      const base = cleanBackendKey(backendKey)
+      const base = normalizeRuntimePerformanceBackendKey(backendKey)
       if (base === undefined) return
       records.delete(base)
       const prefix = `${base}\u0000`

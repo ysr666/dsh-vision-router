@@ -11,3 +11,9 @@ export function stripTrailingSlashes(value) {
   while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1
   return end === text.length ? text : text.slice(0, end)
 }
+
+export function isAttachmentIdInput(input) {
+  return (
+    typeof input === 'string' && /^[a-z0-9]+:[0-9a-f]{32,}$/i.test(input.trim())
+  )
+}

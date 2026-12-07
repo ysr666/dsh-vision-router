@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import path from 'node:path'
 import sharp from 'sharp'
 import { parseVersionComparator } from '../lib/version-range.js'
@@ -4598,4 +4599,100 @@ test('materialized channel profile never inherits endpoint or credential from a 
   })
   assert.equal(resolveChannelBridgeTransport(old, { ...active, apiKeyEnv: undefined }, 'm').apiKeyEnv, undefined)
   assert.equal(resolveChannelBridgeTransport(old, { provider: 'gateway' }, 'm').baseURL, undefined)
+})
+
+// Frozen pre-optimization reference: four-neighbor border BFS, not span fill.
+function referenceFloodFillBackground(raw, width, height, tolerance = 40) {
+  const total = width * height
+  const out = Buffer.from(raw)
+  const marked = new Uint8Array(total)
+  let r = 0
+  let g = 0
+  let b = 0
+  const corners = [0, width - 1, (height - 1) * width, total - 1]
+  for (const c of corners) {
+    const o = c * 4
+    r += raw[o]
+    g += raw[o + 1]
+    b += raw[o + 2]
+  }
+  r /= 4
+  g /= 4
+  b /= 4
+  const queue = []
+  let head = 0
+  const push = (x, y) => {
+    const i = y * width + x
+    if (marked[i]) return
+    const o = i * 4
+    const d = Math.max(Math.abs(raw[o] - r), Math.abs(raw[o + 1] - g), Math.abs(raw[o + 2] - b))
+    if (d > tolerance) return
+    marked[i] = 1
+    queue.push(i)
+  }
+  for (let x = 0; x < width; x++) {
+    push(x, 0)
+    push(x, height - 1)
+  }
+  for (let y = 0; y < height; y++) {
+    push(0, y)
+    push(width - 1, y)
+  }
+  while (head < queue.length) {
+    const i = queue[head++]
+    const x = i % width
+    const y = (i - x) / width
+    if (x > 0) push(x - 1, y)
+    if (x < width - 1) push(x + 1, y)
+    if (y > 0) push(x, y - 1)
+    if (y < height - 1) push(x, y + 1)
+  }
+  for (let i = 0; i < total; i++) {
+    if (marked[i]) out[i * 4 + 3] = 0
+  }
+  return out
+}
+
+test('property: foreground span fill preserves exact border-connected alpha for varied RGBA rasters',()=>{
+  const shape=fc.record({width:fc.integer({min:1,max:28}),height:fc.integer({min:1,max:28}),tolerance:fc.integer({min:0,max:255}),palette:fc.array(fc.tuple(fc.integer({min:0,max:255}),fc.integer({min:0,max:255}),fc.integer({min:0,max:255}),fc.integer({min:0,max:255})),{minLength:1,maxLength:8})})
+  fc.assert(fc.property(shape,fc.integer({min:0,max:0x7fffffff}),({width,height,tolerance,palette},seed)=>{
+    const raw=Buffer.alloc(width*height*4);let state=seed
+    for(let i=0;i<width*height;i++){state=(Math.imul(state,1664525)+1013904223)>>>0;raw.set(palette[state%palette.length],i*4)}
+    const before=Buffer.from(raw)
+    const expected=referenceFloodFillBackground(raw,width,height,tolerance)
+    const actual=floodFillBackground(raw,width,height,tolerance)
+    assert.deepEqual(actual,expected)
+    assert.deepEqual(raw,before)
+    for(let i=0;i<raw.length;i+=4){assert.deepEqual(actual.subarray(i,i+3),raw.subarray(i,i+3));assert.ok(actual[i+3]===0||actual[i+3]===raw[i+3])}
+  }),{numRuns:500,seed:9741})
+})
+
+test('foreground span fill does not erase enclosed or diagonally connected matching-color islands',()=>{
+  const raw=Buffer.alloc(7*7*4,255)
+  for(let y=1;y<6;y++)for(let x=1;x<6;x++)if(x===1||x===5||y===1||y===5){const i=(y*7+x)*4;raw[i]=raw[i+1]=raw[i+2]=0}
+  const result=floodFillBackground(raw,7,7,0)
+  assert.deepEqual(result,referenceFloodFillBackground(raw,7,7,0))
+  assert.equal(result[(3*7+3)*4+3],255)
+  assert.equal(result[3],0)
+})
+
+test('foreground span fill: actual DVR icon and conversation screenshot match original pixels and report measured times',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const {performance}=await import('node:perf_hooks')
+  for(const [name,make] of [
+    ['dvr-icon-white-1280',async()=>sharp(await readFile(new URL('../assets/icon.svg',import.meta.url))).resize(1280,1280).flatten({background:'#ffffff'}).ensureAlpha().raw().toBuffer({resolveWithObject:true})],
+    ['conversation-screenshot',async()=>sharp(await readFile(new URL('../assets/dsh-conversation-image-qa.png',import.meta.url))).ensureAlpha().raw().toBuffer({resolveWithObject:true})],
+  ]){
+    const {data,info}=await make(),{width,height}=info
+    const expected=referenceFloodFillBackground(data,width,height,40)
+    assert.deepEqual(floodFillBackground(data,width,height,40),expected)
+    const oldTimes=[],newTimes=[]
+    for(let i=0;i<3;i++){
+      let start=performance.now();const old=referenceFloodFillBackground(data,width,height,40);oldTimes.push(performance.now()-start)
+      start=performance.now();const next=floodFillBackground(data,width,height,40);newTimes.push(performance.now()-start)
+      assert.deepEqual(next,old)
+    }
+    const median=a=>a.sort((a,b)=>a-b)[1]
+    console.log('DVR_FOREGROUND_REAL_FIXTURE',JSON.stringify({name,width,height,oldMs:median(oldTimes),newMs:median(newTimes),samePixels:true}))
+  }
 })

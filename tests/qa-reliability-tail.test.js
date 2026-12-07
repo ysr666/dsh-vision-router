@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import {
   access,
   mkdir,
@@ -15,6 +16,7 @@ import path from 'node:path'
 import {
   HttpEndpointRevisionTracker,
   LiveDescribeCache,
+  describeCacheKey,
 } from '../lib/runtime-reliability.js'
 import {
   cleanupArtifactRuns,
@@ -27,7 +29,7 @@ import {
   detectRepetitionLoop,
   sampleForRepetition,
 } from '../lib/repetition-guard.js'
-import { installVisionToolRuntimeBoundary } from '../lib/vision-tool-runtime-boundary.js'
+import { authorizedDescribeCacheFor, getVisionToolRuntimeState, installVisionToolRuntimeBoundary } from '../lib/vision-tool-runtime-boundary.js'
 
 async function exists(target) {
   try { await access(target); return true } catch { return false }
@@ -199,4 +201,95 @@ test('bounded repetition guard still catches real language loops', () => {
   assert.ok(detected)
   assert.equal(detected.looped, true)
   assert.match(detected.mode, /exact-period|consecutive-run|token-density/)
+})
+
+test('property: every attachment namespace is excluded from pre-authorization filesystem caching', async () => {
+  const hex = fc.array(fc.constantFrom(...'0123456789abcdef'), {minLength:32,maxLength:64}).map(x=>x.join(''))
+  const scheme = fc.array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz0123456789'), {minLength:1,maxLength:12}).map(x=>x.join(''))
+  await fc.assert(fc.asyncProperty(scheme,hex,async (prefix,digest)=>{
+    let reads=0
+    const ctx={get(){return {resolve(){reads++;return 'target'},readBytes(){reads++;return Buffer.from('pixels')}}}}
+    assert.equal(await describeCacheKey(ctx,{paths:[prefix+':'+digest],question:'same'},{}),undefined)
+    assert.equal(reads,0)
+  }),{numRuns:300,seed:9681})
+})
+
+test('property: authorized upload answers remain partitioned by Session, Agent, revision and semantic key', async () => {
+  await fc.assert(fc.asyncProperty(fc.array(fc.record({
+    agent:fc.integer({min:0,max:3}),key:fc.integer({min:0,max:3}),
+    authorized:fc.boolean(),change:fc.boolean(),enabled:fc.boolean(),
+  }),{minLength:1,maxLength:35}),async steps=>{
+    let def,calls=0,revision=0
+    const ctx={tools:{register(value){def=value}},get(){return undefined},effect(fn){return fn()}}
+    const wrapped=installVisionToolRuntimeBoundary(ctx,{cache:true})
+    const runtime=getVisionToolRuntimeState(wrapped)
+    const sessions=[{},{}]
+    const agents=[{session:sessions[0]},{session:sessions[0]},{session:sessions[1]},{session:sessions[1]}]
+    let enabled=true
+    const oracle=new Map()
+    wrapped.tools.register({name:'vision_describe',async execute(args,exec){
+      if (!args.authorized) throw Error('foreign attachment')
+      const cache=authorizedDescribeCacheFor(exec,exec.signal)
+      const key=String(args.key)
+      const hit=cache?.get(key)
+      if(hit!==undefined)return hit
+      const value='answer-'+(++calls)
+      cache?.set(key,value)
+      return value
+    }})
+    for(const step of steps){
+      if(step.change||step.enabled!==enabled){
+        revision++
+        enabled=step.enabled
+        runtime.noteConfig({cache:enabled,revision})
+        oracle.clear()
+      }
+      const exec={agent:agents[step.agent],signal:new AbortController().signal}
+      const args={attachmentIds:['sha256:'+('a'.repeat(64))],key:step.key,authorized:step.authorized}
+      const previous=calls
+      if(!step.authorized){
+        await assert.rejects(def.execute(args,exec),/foreign attachment/)
+        assert.equal(calls,previous)
+        continue
+      }
+      const partition=JSON.stringify([step.agent,step.key])
+      const expected=enabled?oracle.get(partition):undefined
+      const result=await def.execute(args,exec)
+      if(expected!==undefined){assert.equal(result,expected);assert.equal(calls,previous)}
+      else {assert.equal(calls,previous+1);if(enabled)oracle.set(partition,result)}
+    }
+  }),{numRuns:100,seed:9682})
+})
+
+test('authorized cache rejects aborted and stale-revision publication', async ()=>{
+  let def,permit
+  const ctx={tools:{register(value){def=value}},get(){return undefined},effect(fn){return fn()}}
+  const wrapped=installVisionToolRuntimeBoundary(ctx,{cache:true})
+  const runtime=getVisionToolRuntimeState(wrapped)
+  const exec={agent:{session:{}},signal:new AbortController().signal}
+  wrapped.tools.register({name:'vision_describe',async execute(args,exec){
+    permit=authorizedDescribeCacheFor(exec,exec.signal)
+    assert.ok(permit)
+    if(args.change){
+      permit.set('same','answer')
+      assert.equal(permit.get('same'),'answer')
+      runtime.noteConfig({cache:true,changed:true})
+      permit.set('same','stale')
+      assert.equal(permit.get('same'),undefined)
+    } else if(args.cancel) {
+      args.cancel()
+      permit.set('same','aborted')
+      assert.equal(permit.get('same'),undefined)
+    }
+    return 'answer'
+  }})
+  await def.execute({attachmentIds:['a'],change:true},exec)
+  assert.equal(runtime.cache.stats().entries,0)
+  const ctrl=new AbortController()
+  await assert.rejects(def.execute({attachmentIds:['a'],cancel:()=>ctrl.abort()},{...exec,signal:ctrl.signal}),/aborted/)
+  assert.equal(runtime.cache.stats().entries,0)
+  await def.execute({attachmentIds:['a']},exec)
+  permit.set('same','late')
+  assert.equal(permit.get('same'),undefined)
+  assert.equal(runtime.cache.stats().entries,0)
 })

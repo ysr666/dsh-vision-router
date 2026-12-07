@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { performance } from 'node:perf_hooks'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -38,10 +39,6 @@ const AgentLoop = (await load('@deepseek-ai/dsh-agent-loop', 'packages/core/agen
 const JsonlPersistence = await load('@deepseek-ai/dsh-session-persistence-jsonl', 'packages/session/session-persistence-jsonl/src/index.ts')
 const plugin = await import(pathToFileURL(path.join(dvrRoot, 'index.js')).href)
 
-const fixturePng = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-)
 const RESULT = 'DSH_RC1_VISION_ATTACHMENT_OK'
 const id = SessionId('dvr-rc1-upload-integration')
 
@@ -91,13 +88,14 @@ async function mount(home) {
     autoWrapProviders: false,
     wrappedProviders: [{ provider: 'rc1-offline-mm', models: ['probe'] }],
     providers: [{ provider: 'rc1-offline-mm', model: 'probe' }],
-    freeFallback: false, downscale: false, cache: false,
+    freeFallback: false, downscale: false, cache: true,
     visionTaskTimeoutMs: 8000, timeoutMs: 5000,
   }))
   return { ctx, adapter }
 }
 
-async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
+let callSequence = 0
+async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true, question = 'identify the uploaded test image') {
   // Exercise the *Host-owned* NativeToolExecutor pipeline, including per-Agent
   // tool admission, argument parsing, cancellation and canonical result
   // publication. Directly invoking a registered definition would miss these
@@ -112,11 +110,11 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
     const batch = await ctx.tools.execute({
       calls: [{
         type: 'tool-call',
-        id: ToolCallId('rc1-upload-image-probe'),
+        id: ToolCallId('rc1-upload-image-probe-' + (++callSequence)),
         name: 'vision_describe',
         arguments: JSON.stringify({
           attachmentIds: [attachmentId],
-          question: 'identify the uploaded test image',
+          question,
         }),
       }],
       agent,
@@ -144,8 +142,9 @@ const home = path.join(root, 'dsh-home')
 const previousHome = process.env.DSH_HOME
 try {
   const first = await mount(home)
+  const screenshot = await readFile(path.join(dvrRoot, 'assets', 'dsh-conversation-image-qa.png'))
   const ref = await first.ctx.attachments.saveImage({
-    data: new Uint8Array(fixturePng), mediaType: 'image/png', name: 'fixture.png',
+    data: new Uint8Array(screenshot), mediaType: 'image/png', name: 'conversation.png',
   })
   const agent = await first.ctx.agents.create({
     sessionId: id, agentOptions: { provider: 'rc1-offline-mm-vision', model: 'probe' },
@@ -154,8 +153,15 @@ try {
     source: { kind: 'user' },
     content: [{ type: 'text', text: 'local image' }, { type: 'image', attachment: ref }],
   }), { surfaceOp: 'append' })
+  const coldAt = performance.now()
   await executeDescribe(first.ctx, agent.agent, ref.attachmentId)
+  const coldMs = performance.now() - coldAt
   assert.equal(first.adapter.calls, 1)
+  const warmAt = performance.now()
+  await executeDescribe(first.ctx, agent.agent, ref.attachmentId)
+  const warmMs = performance.now() - warmAt
+  assert.equal(first.adapter.calls, 1, 'authorized repeated screenshot question must not call the backend again')
+  console.log('DVR_UPLOAD_CACHE_TIMING', JSON.stringify({bytes:screenshot.byteLength,coldMs,warmMs,backendCalls:1,backend:'offline-contract'}))
 
   const foreign = await first.ctx.agents.create({
     sessionId: SessionId('dvr-rc1-foreign-session'),
@@ -164,6 +170,8 @@ try {
   await executeDescribe(first.ctx, foreign.agent, ref.attachmentId, false)
   assert.equal(first.adapter.calls, 1, 'foreign Session must not reach any visual backend')
   await foreign.dispose()
+  await executeDescribe(first.ctx, agent.agent, ref.attachmentId, true, 'a different question')
+  assert.equal(first.adapter.calls, 2, 'distinct questions must not reuse visual evidence')
 
   await first.ctx.sessions.flush(agent.agent.session)
   await agent.dispose()

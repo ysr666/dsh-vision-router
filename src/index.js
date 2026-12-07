@@ -17,19 +17,6 @@
 // advanced vision-only override for `proxyHosts`; Host-owned visual adapters use
 // a scoped compatibility wrapper, never configuration-wide process routing.
 
-// Legacy compatibility shim only. Modern supported Hosts use turnBoundary +
-// SessionQuery for ordinary runtime reads; this path remains for older/partial
-// Hosts that do not expose those capabilities.
-function legacySessionEvents(session) {
-  if (!session) return undefined
-  // alpha.4+ : snapshotEvents() returns a frozen array of the event log
-  if (typeof session.snapshotEvents === 'function') {
-    try { return session.snapshotEvents() } catch { return undefined }
-  }
-  // pre-alpha.4 fallback
-  try { return session.events } catch { return undefined }
-}
-
 function throwIfVisionTaskAborted(signal, error) {
   if (!signal?.aborted) return
   if (signal.reason instanceof Error) throw signal.reason
@@ -164,6 +151,9 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { legacySessionEvents } from './lib/session-event-history-compat.js'
+import { createVisionHttpContentReader } from './lib/core-primitives.js'
+import { authorizedDescribeCacheFor } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
@@ -1966,7 +1956,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
 
-  const collectVisionBackendCapabilities = async () => {
+  const collectVisionBackendCapabilities = async ({ forToolDiscovery = false } = {}) => {
     const capabilities = {}
     if (typeof ctx.llm.listProviders !== 'function') return capabilities
     let providers = []
@@ -1978,6 +1968,12 @@ export function apply(ctx, config = {}, runtime = {}) {
     for (const entry of providers) {
       const provider = entry && typeof entry.id === 'string' ? entry.id : ''
       if (provider === '') continue
+      // These routes cannot become independent tool backends. In particular,
+      // listing the chain itself recursively resolves its configured models.
+      // Diagnostics still get the complete catalog; never skip a foreign
+      // provider based on its name suffix alone.
+      if (forToolDiscovery && (provider === HTTP_ROUTE || provider === 'deepseek-official' ||
+          isGeneratedVisionWrapperRoute(provider))) continue
       let listed = []
       try {
         const registration = ctx.llm.registration(provider)
@@ -2004,7 +2000,7 @@ export function apply(ctx, config = {}, runtime = {}) {
   // models positively identified as visual. Local backends are incremental:
   // they ride the routingPairs() injection below and never suppress the
   // discovery of models main would have found.
-  const resolveToolVisionPairs = async () => {
+  const resolveToolVisionPairs = async (rejectedPairs) => {
     const out = []
     const seen = new Set()
     const add = (provider, model) => {
@@ -2016,9 +2012,15 @@ export function apply(ctx, config = {}, runtime = {}) {
 
     for (const pair of pairs()) {
       if (!pair || pair.provider === HTTP_ROUTE) continue
-      if (!adapterAvailable(ctx.llm, pair.provider)) continue
+      if (!adapterAvailable(ctx.llm, pair.provider)) {
+        rejectedPairs?.push(`${pair.provider}/${pair.model}: provider adapter is not registered`)
+        continue
+      }
       const capability = await resolveVisionBackendCapability(pair.provider, pair.model)
       if (capability.attemptable !== false) add(pair.provider, pair.model)
+      else rejectedPairs?.push(
+        `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
+      )
     }
 
     // Local backends join the tool-side chain as vision-http pairs (the same
@@ -2035,7 +2037,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       return applyVisionExecutionOrder(out, currentVisionExecutionOrder())
     }
 
-    const capabilities = await collectVisionBackendCapabilities()
+    const capabilities = await collectVisionBackendCapabilities({ forToolDiscovery: true })
     for (const [provider, models] of Object.entries(capabilities)) {
       if (provider === HTTP_ROUTE || ownRoutes().has(provider)) continue
       for (const [model, capability] of Object.entries(models ?? {})) {
@@ -2981,6 +2983,12 @@ export function apply(ctx, config = {}, runtime = {}) {
           ? await stage('resolve-upload-refs', () =>
             resolveAttachments(attachmentSession, requestedRefs, taskSignal))
           : new Map()
+        // Upload hits must pass fresh Session authorization and canonical
+        // publication. Keep mixed/local path requests on their existing owner.
+        const uploadCache = requestedRefs.length > 0 &&
+          paths.every(value => isAttachmentIdInput(String(value)))
+          ? authorizedDescribeCacheFor(exec, taskSignal) : undefined
+        const uploadDigests = uploadCache ? [] : undefined
 
         for (const [index, item] of sources.entries()) {
           const source = String(item)
@@ -3004,6 +3012,7 @@ export function apply(ctx, config = {}, runtime = {}) {
             }
             bytes = resized
           }
+          if (uploadDigests) uploadDigests.push([mediaType, createHash('sha256').update(bytes).digest('hex')])
           // Always publish canonical bytes, including an uploaded image.
           // Host adapters then read the verified/downsized version, never a
           // stale or mismatched original attachment reference.
@@ -3032,26 +3041,11 @@ export function apply(ctx, config = {}, runtime = {}) {
         // Keep the adapter path and direct OpenAI-compatible HTTP path on the
         // exact same prompt, including the structured JSON evidence contract.
         const promptText = visionDescribePrompt(question, wantJson)
-        const usablePairs = await stage('resolve-vision-backends', () => resolveToolVisionPairs())
+        const rejectedPairs = []
+        const usablePairs = await stage('resolve-vision-backends', () => resolveToolVisionPairs(rejectedPairs))
         // Freeze this task's direct fallback list: settings changes take effect
         // on the next call, never halfway through one fallback walk.
         const httpFallbacks = httpProviders()
-        const rejectedPairs = []
-        let backendPreflightIndex = 0
-        for (const pair of pairs()) {
-          if (!pair || pair.provider === HTTP_ROUTE) continue
-          if (!adapterAvailable(ctx.llm, pair.provider)) {
-            rejectedPairs.push(`${pair.provider}/${pair.model}: provider adapter is not registered`)
-            continue
-          }
-          const capability = await stage('backend-preflight-' + backendPreflightIndex++, () =>
-            resolveVisionBackendCapability(pair.provider, pair.model))
-          if (capability.attemptable === false) {
-            rejectedPairs.push(
-              `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
-            )
-          }
-        }
         const key = cacheKeyFor({
           pairs: usablePairs,
           httpProviders: httpFallbacks,
@@ -3059,9 +3053,25 @@ export function apply(ctx, config = {}, runtime = {}) {
           wantJson,
           question,
         })
-        if (cacheEnabled()) {
+        // The authorized key binds bytes, ordered canonical IDs, question,
+        // model chain, fallback transport and the runtime's settings revision.
+        // Hashing occurs inside the bounded cache owner; no pixels are retained.
+        const uploadKey = uploadCache && createHash('sha256').update(JSON.stringify([
+          uploadDigests, contentIds, usablePairs, httpFallbacks, wantJson, question,
+        ])).digest('hex')
+        // Refresh live settings before consulting the revision-fenced cache.
+        const coreCacheEnabled = cacheEnabled()
+        if (uploadKey) {
+          const hit = uploadCache.get(uploadKey)
+          if (hit !== undefined) return hit
+        }
+        if (coreCacheEnabled) {
           const hit = cache.get(key)
           if (hit !== undefined) return hit
+        }
+        const rememberAnswer = value => {
+          if (cacheEnabled()) cache.set(key, value)
+          if (uploadKey) uploadCache.set(uploadKey, value)
         }
 
         // Turn-level failure memory: once every backend has failed this turn,
@@ -3166,7 +3176,7 @@ ctx.logger?.info(
                 const parsed = extractJson(text)
                 if (parsed !== undefined) {
                   const compact = JSON.stringify(normalizeDescribeResult(parsed) ?? parsed)
-                  if (cacheEnabled()) cache.set(key, compact)
+                  rememberAnswer(compact)
                   return compact
                 }
                 if (attempt === 0) {
@@ -3208,7 +3218,7 @@ ctx.logger?.info(
               throw invalidJson
             }
             if (text !== '') {
-              if (cacheEnabled()) cache.set(key, text)
+              rememberAnswer(text)
               return text
             }
             // A successfully transported but empty answer is not visual evidence.
@@ -3251,6 +3261,7 @@ ctx.logger?.info(
         // Direct HTTP providers (built-in keyless OVHcloud by default) are the
         // final fallbacks: they bypass the harness llm service entirely, so the
         // anonymous free endpoint works without any credential.
+        const readHttpContent = createVisionHttpContentReader(blocks, attachments, taskSignal, throwIfVisionTaskAborted)
         for (const [httpIndex, provider] of httpFallbacks.entries()) {
           if (localOnlyVisionEnabled(current()) && !isLoopbackVisionBaseURL(provider?.baseURL)) {
             errors.push(`http:${provider?.name}/${provider?.model}: skipped (local-only vision policy)`)
@@ -3276,20 +3287,7 @@ ctx.logger?.info(
           // even when the failure happens before the first network call.
           let attemptStarted = Date.now()
           try {
-            // Precompute bytes once per block (attachments.readImage is async).
-            const openAIBlocks = await stage('http-image-delivery-' + httpIndex, async () => {
-              const converted = []
-              for (const block of blocks) {
-                if (block.type === 'image' && block.attachment) {
-                  const stored = await attachments.readImage(block.attachment, taskSignal)
-                  throwIfVisionTaskAborted(taskSignal)
-                  converted.push(toOpenAIContent([block], () => stored.data)[0])
-                } else {
-                  converted.push({ type: 'text', text: block.text })
-                }
-              }
-              return converted
-            })
+            const openAIBlocks = await stage('http-image-delivery-' + httpIndex, readHttpContent)
             // Direct HTTP providers must receive the same image + question as
             // adapter-backed providers. Some endpoints (e.g. Zhipu GLM) reject
             // a pure-image user message even when permissive endpoints accept it.
@@ -3346,7 +3344,7 @@ ctx.logger?.info(
                 const parsed = extractJson(text)
                 if (parsed !== undefined) {
                   const compact = JSON.stringify(normalizeDescribeResult(parsed) ?? parsed)
-                  if (cacheEnabled()) cache.set(key, compact)
+                  rememberAnswer(compact)
                   return compact
                 }
                 if (attempt === 0) {
@@ -3369,7 +3367,7 @@ ctx.logger?.info(
               throw invalidJson
             }
             if (text !== '') {
-              if (cacheEnabled()) cache.set(key, text)
+              rememberAnswer(text)
               return text
             }
             // Mirror the adapter-backed branch: this HTTP response is a
@@ -3730,7 +3728,7 @@ ctx.logger?.info(
       const attempted = []
       const block = await visionBlocksFromBytes(imageBytes, mediaType)
       throwIfVisionTaskAborted(taskSignal)
-      const usablePairs = await resolveToolVisionPairs()
+      const usablePairs = await resolveToolVisionPairs(errors)
       throwIfVisionTaskAborted(taskSignal)
       // Freeze one fallback walk. Settings changes are observed by the next
       // task, never between two attempts in the current task.
@@ -3743,21 +3741,6 @@ ctx.logger?.info(
           0,
         )
       let consecutiveServerFailures = 0
-      const pairCapabilities = new Map()
-      for (const pair of pairs()) {
-        if (!pair || pair.provider === HTTP_ROUTE) continue
-        if (!adapterAvailable(ctx.llm, pair.provider)) {
-          errors.push(`${pair.provider}/${pair.model}: provider adapter is not registered`)
-          continue
-        }
-        const capability = await resolveVisionBackendCapability(pair.provider, pair.model)
-        pairCapabilities.set(`${pair.provider}/${pair.model}`, capability)
-        if (capability.attemptable === false) {
-          errors.push(
-            `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
-          )
-        }
-      }
       const recordFailure = (backendKey, classification, message) => {
         visionTurnMemory.record(scope, backendKey, classification.kind)
         attempted.push({ backend: backendKey, kind: classification.kind, error: message })
@@ -3776,10 +3759,8 @@ ctx.logger?.info(
           errors.push('deadline: the vision task budget was exhausted before this backend ran')
           break
         }
-        // usablePairs also contains auto-discovered models. Before this fix the
-        // map was populated only from explicit config rows, so inferred
-        // SiliconFlow models failed pi-ai image admission and never reached
-        // the direct channel bridge that was meant to rescue them.
+        // Both configured and auto-discovered models need fresh capability
+        // metadata at dispatch, including the direct channel bridge decision.
         const pairKey = `${pair.provider}/${pair.model}`
         const fingerprint = await credentialFingerprintFor({ provider: pair.provider })
         throwIfVisionTaskAborted(taskSignal)
@@ -3788,12 +3769,8 @@ ctx.logger?.info(
           errors.push(`${pairKey}: skipped (circuit open: ${gate.reason})`)
           continue
         }
-        let pairCapability = pairCapabilities.get(pairKey)
-        if (pairCapability === undefined) {
-          pairCapability = await resolveVisionBackendCapability(pair.provider, pair.model)
-          throwIfVisionTaskAborted(taskSignal)
-          pairCapabilities.set(pairKey, pairCapability)
-        }
+        const pairCapability = await resolveVisionBackendCapability(pair.provider, pair.model)
+        throwIfVisionTaskAborted(taskSignal)
         // Local backends get an independent anti-hang budget (fair share of
         // the remaining deadline); regular providers keep main's per-call
         // timeout, bounded by the shared deadline.
