@@ -14,11 +14,11 @@ window.__ModuleLoader__.load({
       onboardingStep1Title:'让你的 AI 更好地看图',
       onboardingStep1Body:'无需更换正在使用的聊天模型。纯文本模型可以借助 Vision Router 理解图片；原本能看图的模型也能获得 OCR、定位、裁剪等额外视觉工具。',
       onboardingStep2Title:'选择适合你的识图方式',
-      onboardingStep2Body:'按需识图：需要时才调用视觉工具，减少额外请求。深度识图（1+x）：先整体观察，再围绕问题深入查证，可能增加耗时和用量。可随时在设置首页切换。',
+      onboardingStep2Body:'按需识图更省请求；深度识图先看整体，再查细节，可能增加耗时和用量。之后可随时切换。',
       onboardingStep3Title:'选择开始方式',
-      onboardingStep3Body:'可直接使用内置免费云端服务，也可添加 DSH 中的模型或连接 Ollama / LM Studio，三者可以共存。云端服务会将图片、裁剪内容和提示词发送到互联网；敏感材料请先确认仅本地视觉已生效；识图结果文字仍可能发送给云端聊天模型。',
+      onboardingStep3Body:'这里只选择下一步，不会启用服务。云端会上传图片、裁剪和提示词。敏感材料请先确认仅本地视觉生效；结果文字仍可能出网。',
       onboardingStep4Title:'开始第一次识图',
-      onboardingStep4Body:'点击聊天输入框旁的「👁 识图」，上传一张非敏感图片并提问。添加自己的模型后可选做综合能力测评；智能选择默认开启，可随时关闭。不测评也能直接使用。',
+      onboardingStep4Body:'点击输入框旁的「👁 识图」，上传非敏感图片并提问。不需要先做能力测评。',
       guideStep1Title:'第 1 步 · 选择聊天模型并认识识图',
       guideStep1Body:'聊天页输入框旁的模型选择器和「👁 识图」已经高亮。选择你平时使用的聊天模型；需要看图时点击「👁 识图」。选好后点击「下一步」。',
       guidePromptNavBody:'点击被高亮的「Vision Router」设置入口（或点「下一步」）。首页可以直接添加自己的模型、连接本地模型或保留免费服务。',
@@ -32,11 +32,11 @@ window.__ModuleLoader__.load({
       onboardingStep1Title:'Help your AI see better',
       onboardingStep1Body:'Keep your current chat model. Vision Router helps text-only models understand images and gives native image-capable models extra tools such as OCR, locating and cropping.',
       onboardingStep2Title:'Choose how to inspect images',
-      onboardingStep2Body:'On-demand vision calls tools only when needed. Deep vision (1+x) builds an overall view before investigating your question, which may add time and usage. Switch any time on the Settings home page.',
+      onboardingStep2Body:'On-demand vision uses fewer requests. Deep vision scans first, then investigates details, which may add time and usage. Switch anytime in Settings.',
       onboardingStep3Title:'Choose how to get started',
-      onboardingStep3Body:'Use the built-in free cloud service, models configured in DSH, or Ollama / LM Studio connections; they can coexist. Cloud vision sends images, crops and prompts over the internet. For sensitive material, first verify Local-only vision is active; result text may still reach a cloud chat model.',
+      onboardingStep3Body:'Choose your next step without enabling a service. Cloud vision uploads images, crops and prompts. For sensitive material, verify Local-only vision is active; result text may still leave the device.',
       onboardingStep4Title:'Try your first image',
-      onboardingStep4Body:'Enable “👁 Vision” beside the composer, attach a non-sensitive image and ask a question. After adding your own models, capability testing is optional and smart selection is on by default and can be disabled at any time. You can use vision without testing.',
+      onboardingStep4Body:'Enable Vision beside the composer, attach a non-sensitive image and ask. Capability testing is not required.',
       guideStep1Title:'Step 1 · Choose your chat model and find Vision',
       guideStep1Body:'The chat-model selector and “👁 Vision” control beside the input are highlighted. Choose your normal chat model and use “👁 Vision” when an image needs inspection. Click Next when ready.',
       guidePromptNavBody:'Click the highlighted Vision Router settings entry (or press Next). Add your own models, connect a local model, or keep the free service on the home page.',
@@ -1933,6 +1933,10 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root [data-vr-strategy-expert]>summary::before,.vr-settings-ia-root .vr-ia-flow-details>summary::before{content:"";box-sizing:border-box;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none}
 .vr-settings-ia-root [data-vr-strategy-expert][open]>summary::before,.vr-settings-ia-root .vr-ia-flow-details[open]>summary::before{transform:rotate(45deg)}
 .vr-onboarding-dialog .vr-onboarding-actions button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.vr-onboarding-dialog[data-vr-onboarding-setup="1"] .vr-onboarding-steps{display:grid;grid-template-columns:1fr;gap:8px;border:0;border-radius:0;background:transparent;padding:0;counter-reset:setup-step}
+.vr-onboarding-dialog[data-vr-onboarding-setup="1"] .vr-onboarding-steps>div:nth-child(n){display:flex;grid-column:auto;justify-content:flex-start;align-items:center;gap:8px;min-height:32px;width:auto;height:auto;padding:0;color:var(--vr-solid-text);font-size:14px;line-height:22px;text-align:left;font-weight:400;background:transparent;border:0;border-radius:0;white-space:normal}
+.vr-onboarding-dialog[data-vr-onboarding-setup="1"] .vr-onboarding-steps>div:nth-child(n)::before{counter-increment:setup-step;content:counter(setup-step);mask:none;background:var(--vr-solid-subtle);color:var(--vr-solid-muted);display:grid;place-items:center;border-radius:50%;width:24px;height:24px;font-size:12px}
+.vr-onboarding-dialog[data-vr-onboarding-setup="1"] .vr-onboarding-steps>div:nth-child(n)::after{display:none}
 
 .vr-settings-ia-root .vr-ia-picker-manual-fields{display:grid;gap:8px;margin-top:12px}
 .vr-settings-ia-root .vr-ia-picker-manual-fields label{display:grid;gap:4px;min-width:0}
@@ -1986,6 +1990,18 @@ function installSettingsStyles() {
   document.head.appendChild(style)
   return () => style.remove()
 }
-return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, settingsSectionOrder }
+function onboardingKeyboard(getDialog,getTitle,escape){
+    var previous=document.activeElement;
+    return {handler:function(event){
+      var dialog=getDialog(),title=getTitle();
+      if(!dialog||!dialog.isConnected)return;
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();escape();return;}
+      if(event.key!=='Tab')return;
+      var controls=Array.from(dialog.querySelectorAll('button:not(:disabled)')).filter(function(el){return el.getClientRects().length>0;}),first=controls[0],last=controls[controls.length-1],active=document.activeElement;
+      if(!first){event.preventDefault();title.focus();return;}
+      if(!dialog.contains(active)||(event.shiftKey&&(active===first||active===title))||(!event.shiftKey&&active===last)){event.preventDefault();(event.shiftKey?last:first).focus();}
+    },restore:function(){if(previous&&previous.isConnected&&typeof previous.focus==='function'){try{previous.focus({preventScroll:true});}catch(_){}}}};
+  }
+  return { createSettingsComponent, patchSettingsCopy, installSettingsStyles, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }
   },
 })

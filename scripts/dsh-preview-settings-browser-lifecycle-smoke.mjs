@@ -283,9 +283,7 @@ try {
   // Exercise the actual per-card Save path, not just the Host config schema.
   // A new field must belong to the General card's save allowlist.
   async function defaultVisionControls(root) {
-    const card = root.locator('li.vr-ia-plugin-card').filter({
-      has: page.locator('.vr-ia-plugin-card-name').filter({ hasText: /^General$/ }),
-    })
+    const card = root.locator('[data-vr-settings-card="general"], li.vr-ia-plugin-card:has(.vr-ia-plugin-card-name:text-is("General"))').first()
     const header = card.locator('button.vr-ia-plugin-card-header')
     await header.waitFor({ state: 'visible', timeout: 15_000 })
     if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
