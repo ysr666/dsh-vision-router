@@ -5,6 +5,13 @@ import { readFileSync, existsSync } from 'node:fs'
 import fc from 'fast-check'
 
 const SETTINGS_CHUNK=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+const MAIN_CHUNK=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
+function mainCatalogInstaller(){
+  let captured
+  vm.runInNewContext(MAIN_CHUNK,{window:{__ModuleLoader__:{load(spec){captured=spec}}}})
+  const React={useState:initial=>[initial,()=>{}],useMemo:fn=>fn()}
+  return captured.factory(id=>{if(id==='react')return React;throw Error('unexpected import '+id)}).installLiveCatalogOwner
+}
 const settle=async()=>{for(let i=0;i<16;i++)await Promise.resolve()}
 function harness(){
   let captured,nextTimer=0,notifications=0
@@ -76,15 +83,16 @@ test('native full demand retries a transient 404 and a fresh Host generation wit
 test('native catalog lifecycle registration failure immediately releases all subscriptions',()=>{
   const h=harness()
   h.owner.dispose()
+  const install=mainCatalogInstaller()
   h.ctx.effect=()=>{throw Error('inactive fiber')}
-  assert.throws(()=>h.api.installLiveCatalogOwner(h.ctx),/inactive fiber/)
+  assert.throws(()=>install(h.ctx,h.api),/inactive fiber/)
   assert.equal(h.liveSubscriptions.size,0)
   delete h.ctx.effect
-  assert.throws(()=>h.api.installLiveCatalogOwner(h.ctx),/effect/)
+  assert.throws(()=>install(h.ctx,h.api),/effect/)
   assert.equal(h.liveSubscriptions.size,0)
   let cleanup
   h.ctx.effect=factory=>{cleanup=factory()}
-  const owner=h.api.installLiveCatalogOwner(h.ctx)
+  const owner=install(h.ctx,h.api)
   assert.ok(owner)
   assert.equal(h.liveSubscriptions.size,3)
   cleanup()
@@ -93,4 +101,22 @@ test('native catalog lifecycle registration failure immediately releases all sub
 
 test('retired live-model DOM prelude is absent from source; native Settings owns discovery',()=>{
   assert.equal(existsSync(new URL('../src/lib/live-model-client-prelude.js',import.meta.url)),false)
+})
+
+test('property: last consumer alone retires native discovery demand and late publication',async()=>{
+  await fc.assert(fc.asyncProperty(fc.integer({min:1,max:6}),fc.boolean(),async(count,lateSuccess)=>{
+    const h=harness(),stops=Array.from({length:count},()=>h.subscribe())
+    try{
+      await h.read()
+      assert.equal(h.flights.length,1)
+      for(let i=0;i<count-1;i++){stops[i]();assert.equal(h.flights[0].signal.aborted,false)}
+      stops[count-1]()
+      assert.equal(h.flights[0].signal.aborted,true)
+      await h.finish(lateSuccess?body(1,false):{},lateSuccess?200:404)
+      assert.equal(h.notifications(),0)
+      assert.equal(h.timers.size,0)
+      await h.read()
+      assert.equal(h.flights.length,1,'a detached Settings read cannot trigger provider I/O')
+    }finally{for(const stop of stops)stop();h.owner.dispose()}
+  }),{numRuns:80,seed:9544})
 })

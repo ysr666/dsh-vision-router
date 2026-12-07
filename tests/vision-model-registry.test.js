@@ -385,3 +385,12 @@ test('property: saved models and untrusted endpoint hints do not grant direct ad
     assert.equal(Object.hasOwn(manager,'evidenceSource'),false)
   }),{numRuns:100,seed:9532})
 })
+
+test('property: active provider registry is determined by successful admission, not Host return shape',()=>{
+  fc.assert(fc.property(fc.constantFrom(undefined,null,false,0,'',{},[]),fc.boolean(),fc.boolean(),(value,throws,missing)=>{
+    const provider='p'
+    const ctx={llm:missing?{}:{registration(id){assert.equal(id,provider);if(throws)throw Error('unknown route');return value}}}
+    assert.equal(isProviderActive(ctx,provider),!throws&&!missing)
+    assert.equal(isProviderActive(ctx,''),false)
+  }),{numRuns:100,seed:9546})
+})
