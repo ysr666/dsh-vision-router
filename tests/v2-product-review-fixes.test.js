@@ -6,8 +6,6 @@ import {
 } from '../lib/vision-background-benchmark.js'
 import { readFileSync } from 'node:fs'
 const NATIVE_SETTINGS = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
-import { VISION_ROUTING_SETTINGS_PRELUDE } from '../lib/vision-routing-settings-prelude.js'
-import { CAPABILITY_BENCHMARK_CLIENT } from '../lib/vision-capability-benchmark-client.js'
 
 function backendFixtures() {
   return {
@@ -206,16 +204,8 @@ test('exact image check forwards the Router-owned transport to direct HTTP probe
   assert.equal(seenTransport, providerTransport)
 })
 
-test('ordered mode retains manual benchmark and exact image checks while gating background Auto controls', () => {
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /data-vr-capability-control[^\n]*display\s*:\s*none/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /data-vr-capability-control/)
+// Behavioral routing / manual measurement gating is now exercised against the
+// native Settings component in vision-routing-settings-prelude.test.js.
+test('native exact check retains a bounded timeout message', () => {
   assert.match(NATIVE_SETTINGS, /测试超时，已自动结束/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /disabled=settings\.mode !== 'auto'/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /if\(node\.disabled!==disabled\)node\.disabled=disabled/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /chain\.dataset\.vrRoutingMode = settings\.mode/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /lastReadySettings/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /function buildPanelUi/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /panel\.replaceChildren/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /vr-routing-state-line/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /后台补测中：/)
 })

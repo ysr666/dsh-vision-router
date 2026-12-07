@@ -22,7 +22,6 @@ import {
   capabilityBenchmarkFingerprint,
 } from '../lib/vision-capability-benchmark.js'
 import { grantManualMeasurementFromUserAction } from '../lib/vision-routing-authority.js'
-import { injectVisionRoutingSettingsPrelude } from '../lib/vision-routing-settings-prelude.js'
 
 const MANUAL_MEASUREMENT_AUTHORITY = grantManualMeasurementFromUserAction('local-ui')
 
@@ -32,7 +31,6 @@ const SCRIPT_INJECTORS = Object.freeze([
   ['settings loader lifecycle', 'data-vision-router-settings-rc8-lifecycle', injectSettingsClientLoaderLifecyclePrelude],
   ['local settings permission', 'data-vision-router-local-settings-permission', injectLocalPermissionClientPrelude],
   ['capability benchmark', 'data-vision-router-capability-benchmark', injectCapabilityBenchmarkClient],
-  ['routing settings', 'data-vision-router-routing-settings', injectVisionRoutingSettingsPrelude],
 ])
 
 function attachmentCtx(settings) {
