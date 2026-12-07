@@ -563,7 +563,7 @@ function createSettingsComponent(React, helpers) {
     if(!candidate){
       setProgress(control,0,0);
       setData(control,'candidateKey',undefined);setData(control,'cloudCostWarning',undefined);
-      var outsidePool=text('当前选择尚未进入Auto测评候选池；测试识图仍可直接验证当前模型','This selection is not in the Auto benchmark pool yet; Test vision can still verify the exact model');
+      var outsidePool=text('当前模型暂无综合测评数据，仍可验证识图','This selection is not in the Auto benchmark pool yet; Test vision can still verify the exact model');
       setStatus(control,text('暂无能力数据','No capability data'),outsidePool);
       setPrimary(control,text('测评','Benchmark'),'menu',false);return;
     }
@@ -631,7 +631,7 @@ function createSettingsComponent(React, helpers) {
     }else if(background.state==='awaiting-verification'){
       setStatus(control,text('Host标记仅文本 · 等待实际后台测评验证','Host marks text-only · waiting for real background verification'));
     }else if(background.state==='waiting'){
-      setStatus(control,text('等待后台测评 · Auto暂时保持设置顺序','Waiting for background benchmark · Auto keeps configured order for now'));
+      setStatus(control,text('等待后台测评 · 暂按设置顺序','Waiting for background benchmark · Auto keeps configured order for now'));
     }else if(background.state==='declared-text-only'){
       setStatus(control,text('Host标记仅文本 · 仅作提示；可用测试识图/测评实际验证','Host marks text-only · advisory only; Test vision / Benchmark can verify it'));
     }else if(background.state==='unavailable'){
@@ -639,7 +639,7 @@ function createSettingsComponent(React, helpers) {
     }else if(background.state==='policy-excluded'){
       setStatus(control,text('尚未测评 · 当前后台模式不会自动测此模型','Not benchmarked · current background mode will not test this model'));
     }else{
-      setStatus(control,text('尚未测评 · Auto暂时保持设置顺序','Not benchmarked · Auto keeps configured order for now'));
+      setStatus(control,text('尚未测评 · 暂按设置顺序','Not benchmarked · Auto keeps configured order for now'));
     }
     setPrimary(control,candidate.measured?text('查看画像','View profile'):text('测评','Benchmark'),'menu',candidate.benchmarkable===true||!!candidate.measured);
   }
