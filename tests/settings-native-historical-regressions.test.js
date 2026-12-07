@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fc from 'fast-check'
-import { harness, button, findAll, textOf, settle } from './helpers/native-settings-harness.js'
+import { harness, baseSettings, button, findAll, textOf, settle, saveButton } from './helpers/native-settings-harness.js'
 
 test('property #200: active Settings shows partial failures without dropping successful models',()=>{
   fc.assert(fc.property(fc.array(fc.record({id:fc.string({minLength:1,maxLength:20}),name:fc.string({minLength:1,maxLength:20}),message:fc.string({minLength:1,maxLength:20})}),{minLength:1,maxLength:5}),failures=>{
@@ -26,4 +26,28 @@ test('property: active Settings never treats malformed update-check responses as
     assert.equal(updates[0].next.result.ok,false)
     assert.match(updates[0].next.result.error,/invalid response/)
   }),{numRuns:100,seed:9704})
+})
+
+test('property: native partial-save only removes fields confirmed in Host readback',async()=>{
+  await fc.assert(fc.asyncProperty(fc.boolean(),fc.boolean(),async (landCache,landScale)=>{
+    const drafts={cache:false,downscale:false}
+    const landedFields=[...(landCache?['cache']:[]),...(landScale?['downscale']:[])]
+    const failures=['cache','downscale'].filter(key=>!landedFields.includes(key)).map(field=>({field,operation:'set',reason:'readback-mismatch',detail:'not persisted'}))
+    const ui=harness({page:'advanced',value:baseSettings({cache:true,downscale:true}),drafts,lang:'en-US',helpers:{async commitSettingsPlan(_scope,items){assert.deepEqual(Array.from(items,x=>x.key).sort(),['cache','downscale']);return {landed:!failures.length,failed:!!failures.length,landedFields,failures}}}})
+    saveButton(ui.tree(),'advanced').props.onClick()
+    await settle()
+    const update=ui.stateWrites.find(x=>x.slot===1&&typeof x.next==='function')
+    assert.ok(update)
+    const remaining=update.next(drafts)
+    assert.deepEqual(Object.keys(remaining).sort(),failures.map(x=>x.field).sort())
+  }),{numRuns:100,seed:9711})
+})
+
+test('property: free fallback capacity is based only on the reported catalog and RPM',()=>{
+  fc.assert(fc.property(fc.integer({min:1,max:8}),fc.integer({min:1,max:10}),(count,rpm)=>{
+    const ui=harness({page:'diagnostics',lang:'en-US',caps:{status:'ready',capabilities:{},builtinFallback:Array.from({length:count},(_,i)=>({id:'model-'+i})),anonymousRpmPerModel:rpm}})
+    assert.ok(textOf(ui.tree()).includes(count+' × '+rpm+' = '+(count*rpm)+' RPM'))
+  }),{numRuns:100,seed:9712})
+  const absent=harness({page:'diagnostics',lang:'en-US'}).tree()
+  assert.doesNotMatch(textOf(absent),/Free model nominal rate limit/)
 })
