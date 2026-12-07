@@ -229,7 +229,7 @@ body[data-ds-dark-theme] .vr-settings-ia-root,body[data-ds-dark-theme] .vr-onboa
 .vr-settings-ia-root .vr-ia-model-menu>summary::marker{content:""}
 .vr-settings-ia-root .vr-ia-model-menu-actions{position:absolute;right:0;top:calc(100% + 4px);z-index:15;min-width:168px;display:grid;gap:2px;padding:6px;background:var(--vr-solid-panel);border:1px solid var(--vr-solid-line);border-radius:8px;box-shadow:0 4px 14px #0003}
 .vr-settings-ia-root .vr-ia-model-menu-actions>.vr-btn{display:flex;align-items:center;gap:8px;border:0;text-align:left;padding:6px 8px;min-height:32px}
-.vr-settings-ia-root .vr-ia-model-menu-actions>[data-vr-model-action="remove"]{color:var(--dsw-alias-label-error,#c84d4d);border-top:1px solid var(--vr-solid-line);border-radius:0 0 4px 4px;margin-top:2px}
+.vr-settings-ia-root .vr-ia-model-menu-actions>[data-vr-model-action="remove"]{color:var(--vr-status-danger);border-top:1px solid var(--vr-solid-line);border-radius:0 0 4px 4px;margin-top:2px}
 .vr-settings-ia-root .vr-ia-model-menu-actions>.vr-hint{padding:4px 8px;margin:0;white-space:normal}
 .vr-settings-ia-root .vr-ia-free-actions{grid-column:4/6;grid-row:1;display:flex;gap:5px;align-items:center;justify-content:flex-end}
 .vr-settings-ia-root [data-vr-model-table] [data-vr-capability-control]{display:contents!important}
@@ -267,8 +267,8 @@ body[data-ds-dark-theme] .vr-settings-ia-root,body[data-ds-dark-theme] .vr-onboa
 /* Actual macOS review at 8b57d6e: the Host brand token is white in dark mode,
    and verbose capability status inflated a single row. Keep the approved blue
    control accent and compact row while retaining full status in the tooltip. */
-.vr-settings-ia-root{--vr-action-blue:#2d65bf}
-body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
+.vr-settings-ia-root{--vr-action-blue:#2d65bf;--vr-status-danger:#aa2a2a;--vr-status-warning:#79520b;--vr-status-success:#18794e}
+body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-status-danger:#f88b8b;--vr-status-warning:#f3c579;--vr-status-success:#83d7ad}
 .vr-settings-ia-root .vr-ia-section-toolbar>.vr-ia-add-model>summary{background:var(--vr-action-blue);color:#fff}
 .vr-settings-ia-root input[role="switch"]:checked{background:var(--vr-action-blue);border-color:var(--vr-action-blue)}
 .vr-settings-ia-root input[role="switch"]:checked:before{background:#fff}
@@ -386,7 +386,7 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root .vr-owned-benchmark-dialog>section{min-width:0;margin:12px 0}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-hint{margin:4px 0;overflow-wrap:anywhere}
 .vr-settings-ia-root .vr-owned-benchmark-result{margin-top:8px;background:transparent;border:0;padding:0}
-.vr-settings-ia-root .vr-owned-benchmark-result .vr-failed{background:transparent;border:0;padding:0;margin:4px 0;font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.vr-settings-ia-root .vr-owned-benchmark-result .vr-failed{color:var(--vr-status-danger);background:transparent;border:0;padding:0;margin:4px 0;font-size:12px;line-height:18px;overflow-wrap:anywhere}
 .vr-settings-ia-root .vr-owned-dialog-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,var(--vr-ux-accent));outline-offset:2px}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-ia-picker-head{margin-bottom:12px}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-ia-picker-head h3{font-size:18px;line-height:28px;font-weight:500}
@@ -401,7 +401,11 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-owned-benchmark-row .vr-btn{flex:none;white-space:nowrap;min-height:32px}
 .vr-settings-ia-root .vr-ui-glyph{flex:none;vertical-align:middle}
 .vr-owned-benchmark-row>.vr-ui-glyph{color:var(--vr-solid-muted)}
-.vr-owned-benchmark-state[data-state="verified"]{color:var(--dsw-alias-semantic-success,#269b67)}
+.vr-owned-benchmark-state[data-state="verified"]{color:var(--vr-status-success)}
+.vr-owned-benchmark-state[data-state="error"]{color:var(--vr-status-danger);align-items:flex-start}
+.vr-owned-benchmark-state[data-state="error"] .vr-owned-status-dot{background:var(--vr-status-danger);margin-top:6px}
+.vr-settings-ia-root [data-vr-egress-pending]{color:var(--vr-status-warning);font-weight:500}
+.vr-settings-ia-root .vr-free-pending-label{color:var(--vr-status-warning)}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-owned-test-disclosure{padding-top:8px;border-top:1px solid var(--vr-solid-line);margin-top:4px}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-owned-add-footer{padding-top:4px;margin-top:4px}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-owned-add-footer>.vr-btn{min-height:32px}
