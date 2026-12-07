@@ -268,11 +268,15 @@ export function failureAdvice(message) {
  * keep object identity for unchanged messages.
  */
 export function rewriteImagesDeep(content, replace) {
+  return rewriteImageTree(content, replace, true)
+}
+
+function rewriteImageTree(content, replace, insideToolResult) {
   if (!Array.isArray(content)) return { content, changed: false }
   let changed = false
   const next = []
   for (const block of content) {
-    if (block && block.type === 'image') {
+    if (block && block.type === 'image' && insideToolResult) {
       changed = true
       const out = replace(block)
       if (out !== undefined && out !== null) {
@@ -282,7 +286,7 @@ export function rewriteImagesDeep(content, replace) {
       continue
     }
     if (block && Array.isArray(block.content)) {
-      const inner = rewriteImagesDeep(block.content, replace)
+      const inner = rewriteImageTree(block.content, replace, insideToolResult || block.type === 'tool-result')
       if (inner.changed) {
         changed = true
         next.push({ ...block, content: inner.content })
@@ -304,38 +308,7 @@ export function rewriteImagesDeep(content, replace) {
  * to serve the next model request.
  */
 export function rewriteToolResultImages(content, replace) {
-  if (!Array.isArray(content)) return { content, changed: false }
-  let changed = false
-
-  const walk = (blocks, insideToolResult) => {
-    let innerChanged = false
-    const next = []
-    for (const block of blocks) {
-      if (block && block.type === 'image' && insideToolResult) {
-        innerChanged = true
-        const out = replace(block)
-        if (out !== undefined && out !== null) {
-          if (Array.isArray(out)) next.push(...out)
-          else next.push(out)
-        }
-        continue
-      }
-      if (block && Array.isArray(block.content)) {
-        const nested = walk(block.content, insideToolResult || block.type === 'tool-result')
-        if (nested.changed) {
-          innerChanged = true
-          next.push({ ...block, content: nested.content })
-          continue
-        }
-      }
-      next.push(block)
-    }
-    return { content: innerChanged ? next : blocks, changed: innerChanged }
-  }
-
-  const result = walk(content, false)
-  changed = result.changed
-  return { content: changed ? result.content : content, changed }
+  return rewriteImageTree(content, replace, false)
 }
 
 export function renderVisionPresent(value) {
@@ -701,19 +674,25 @@ export function collectImageBlocks(messages) {
  * current request index: history compaction/reordering would change it.
  * This scan follows the same nested image walk as the actual renderer.
  */
+function missingAttachmentIdentity(content) {
+  for (const block of content) {
+    if (!block) continue
+    if (block.type === 'image') {
+      const attachment = block.attachment ?? {}
+      if (!((typeof attachment.attachmentId === 'string' && attachment.attachmentId.trim()) ||
+          (typeof attachment.id === 'string' && attachment.id.trim()))) return true
+    } else if (Array.isArray(block.content) && missingAttachmentIdentity(block.content)) return true
+  }
+  return false
+}
+
 export function hasUnstableStableV2ImageIdentity(messages) {
   for (const message of messages ?? []) {
     if (!message || !Array.isArray(message.content)) continue
-    const messageStable = typeof message.id === 'string' && message.id.length > 0
-    let missing = false
-    rewriteImagesDeep(message.content, block => {
-      const attachment = block.attachment ?? {}
-      const durable = (typeof attachment.attachmentId === 'string' && attachment.attachmentId.trim()) ||
-        (typeof attachment.id === 'string' && attachment.id.trim())
-      if (!durable && !messageStable) missing = true
-      return block
-    })
-    if (missing) return true
+    // Every image in a message with a durable source ID has the renderer's
+    // ordinal fallback. No traversal or rewritten copies are needed.
+    if (typeof message.id === 'string' && message.id.length > 0) continue
+    if (missingAttachmentIdentity(message.content)) return true
   }
   return false
 }
