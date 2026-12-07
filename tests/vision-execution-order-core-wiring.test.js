@@ -24,7 +24,7 @@ test('production core consumers apply scoped execution order only after building
   )
   assert.match(
     source,
-    /const resolveToolVisionPairs = async \(rejectedPairs\) => \{[\s\S]*?const capabilities = await collectVisionBackendCapabilities\(\)[\s\S]*?return applyVisionExecutionOrder\(out, currentVisionExecutionOrder\(\)\)/,
+    /const resolveToolVisionPairs = async \(rejectedPairs\) => \{[\s\S]*?const capabilities = await collectVisionBackendCapabilities\(\{ forToolDiscovery: true \}\)[\s\S]*?return applyVisionExecutionOrder\(out, currentVisionExecutionOrder\(\)\)/,
     'tool routing must finish explicit/local/discovery eligibility before applying scoped order',
   )
 })
@@ -61,4 +61,27 @@ test('property: one configured capability pass preserves routing admission, orde
     assert.equal(checks,rows.filter(r=>r.registered).length)
     assert.equal(discoveries,localOnly?0:1)
   }),{numRuns:200,seed:9683})
+})
+
+test('property: tool discovery never enumerates excluded routes while diagnostics retain them', async () => {
+  const source=await readFile(new URL('../index.js',import.meta.url),'utf8')
+  const start=source.indexOf('  const collectVisionBackendCapabilities = async (')
+  const end=source.indexOf('\n  }',start)
+  assert.ok(start>=0&&end>start)
+  const build=vm.runInNewContext('(function(ctx,HTTP_ROUTE,isGeneratedVisionWrapperRoute,resolveVisionBackendCapability){\n'+source.slice(start,end+4)+'\nreturn collectVisionBackendCapabilities\n})')
+  const route=fc.record({id:fc.constantFrom('vision-http','deepseek-official','owned-chain','owned-twin-vision','foreign-vision','cloud','local'),rows:fc.array(fc.record({id:fc.string({minLength:1,maxLength:12})}),{minLength:1,maxLength:8}),fails:fc.boolean()})
+  await fc.assert(fc.asyncProperty(fc.uniqueArray(route,{selector:r=>r.id,minLength:1,maxLength:7}),async routes=>{
+    const byId=new Map(routes.map(r=>[r.id,r]))
+    const skipped=id=>['vision-http','deepseek-official','owned-chain','owned-twin-vision'].includes(id)
+    const listCalls=[],resolutionCalls=[]
+    const collect=build({llm:{listProviders:()=>routes,registration(id){return {adapter:{async listModels(){listCalls.push(id);const r=byId.get(id);if(r.fails)throw Error('offline');return r.rows}}}}}},'vision-http',id=>id==='owned-chain'||id==='owned-twin-vision',async (id,model)=>{resolutionCalls.push([id,model]);return {image:true,attemptable:true}})
+    const full=await collect()
+    assert.deepEqual(listCalls,routes.map(r=>r.id))
+    listCalls.length=0;resolutionCalls.length=0
+    const tool=await collect({forToolDiscovery:true})
+    const expected=Object.fromEntries(Object.entries(full).filter(([id])=>!skipped(id)))
+    assert.deepEqual(JSON.parse(JSON.stringify(tool)),JSON.parse(JSON.stringify(expected)))
+    assert.deepEqual(listCalls,routes.filter(r=>!skipped(r.id)).map(r=>r.id))
+    assert.deepEqual(resolutionCalls,routes.filter(r=>!skipped(r.id)&&!r.fails).flatMap(r=>r.rows.map(m=>[r.id,m.id])))
+  }),{numRuns:300,seed:9701})
 })

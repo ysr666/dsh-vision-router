@@ -17,19 +17,6 @@
 // advanced vision-only override for `proxyHosts`; Host-owned visual adapters use
 // a scoped compatibility wrapper, never configuration-wide process routing.
 
-// Legacy compatibility shim only. Modern supported Hosts use turnBoundary +
-// SessionQuery for ordinary runtime reads; this path remains for older/partial
-// Hosts that do not expose those capabilities.
-function legacySessionEvents(session) {
-  if (!session) return undefined
-  // alpha.4+ : snapshotEvents() returns a frozen array of the event log
-  if (typeof session.snapshotEvents === 'function') {
-    try { return session.snapshotEvents() } catch { return undefined }
-  }
-  // pre-alpha.4 fallback
-  try { return session.events } catch { return undefined }
-}
-
 function throwIfVisionTaskAborted(signal, error) {
   if (!signal?.aborted) return
   if (signal.reason instanceof Error) throw signal.reason
@@ -164,6 +151,7 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { legacySessionEvents } from './lib/session-event-history-compat.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
 import { authorizedDescribeCacheFor } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
@@ -1968,7 +1956,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
 
-  const collectVisionBackendCapabilities = async () => {
+  const collectVisionBackendCapabilities = async ({ forToolDiscovery = false } = {}) => {
     const capabilities = {}
     if (typeof ctx.llm.listProviders !== 'function') return capabilities
     let providers = []
@@ -1980,6 +1968,12 @@ export function apply(ctx, config = {}, runtime = {}) {
     for (const entry of providers) {
       const provider = entry && typeof entry.id === 'string' ? entry.id : ''
       if (provider === '') continue
+      // These routes cannot become independent tool backends. In particular,
+      // listing the chain itself recursively resolves its configured models.
+      // Diagnostics still get the complete catalog; never skip a foreign
+      // provider based on its name suffix alone.
+      if (forToolDiscovery && (provider === HTTP_ROUTE || provider === 'deepseek-official' ||
+          isGeneratedVisionWrapperRoute(provider))) continue
       let listed = []
       try {
         const registration = ctx.llm.registration(provider)
@@ -2043,7 +2037,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       return applyVisionExecutionOrder(out, currentVisionExecutionOrder())
     }
 
-    const capabilities = await collectVisionBackendCapabilities()
+    const capabilities = await collectVisionBackendCapabilities({ forToolDiscovery: true })
     for (const [provider, models] of Object.entries(capabilities)) {
       if (provider === HTTP_ROUTE || ownRoutes().has(provider)) continue
       for (const [model, capability] of Object.entries(models ?? {})) {
