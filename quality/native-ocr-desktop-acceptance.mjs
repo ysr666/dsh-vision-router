@@ -149,7 +149,7 @@ export async function exerciseExactDesktopOcr(page, context) {
   const download = panel.getByRole('button', { name: /下载并安装 PP-OCRv6|Download and install PP-OCRv6/ })
   const refresh = panel.getByRole('button', { name: /刷新安装状态|Refresh installation status/ })
   const remove = panel.getByRole('button', { name: /卸载 PP-OCRv6|Remove PP-OCRv6/ })
-  const busy = panel.getByRole('status').filter({ hasText: /安装或卸载正在进行|Installation or removal in progress/ })
+  const busy = panel.getByRole('status').filter({ hasText: /安装或卸载正在进行|installation or removal (?:is )?in progress/i })
   const errorAlert = panel.getByRole('alert')
   const ready = panel.getByText(/已经安装且完整性校验通过|Installed and integrity-verified|已安装 · 完整性已校验|Installed · Integrity verified/)
   await waitEnabled(download)
