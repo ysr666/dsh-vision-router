@@ -53,17 +53,15 @@ jobs:
         with:
           node-version: 24.9.0
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
       - name: Install exact rc1 Host workspace dependencies
-        working-directory: dsh-rc1
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-rc1
+          kind: host
       - name: Run exact source and Host-owned Sharp contract
         working-directory: dsh-rc1
         env:
@@ -178,17 +176,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
       - name: Install rc1 Host workspace dependencies
-        working-directory: dsh-rc1
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-rc1
+          kind: host
       - name: Build the rc1 Host runtime
         working-directory: dsh-rc1
         run: pnpm run build
@@ -292,17 +288,15 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
       - name: Install exact rc1 Host workspace dependencies
-        working-directory: dsh-rc1
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-rc1
+          kind: host
       - name: Build exact Desktop runtime
         working-directory: dsh-rc1
         run: pnpm run build
