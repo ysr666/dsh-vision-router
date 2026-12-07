@@ -134,7 +134,39 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const picker=root.locator('[data-vr-model-picker]')
       await picker.waitFor({state:'visible'})
       await snap(palette+'-dsh-picker',picker)
-      await picker.getByRole('button',{name:'关闭',exact:true}).click()
+      const candidate=picker.locator('[data-vr-model-search-result]:enabled').first()
+      await candidate.waitFor({state:'visible',timeout:20000})
+      const model=await candidate.getAttribute('data-vr-picker-model'),provider=await candidate.getAttribute('data-vr-picker-provider')
+      await candidate.click()
+      await snap(palette+'-dsh-picker-confirm',picker)
+      await picker.locator('[data-vr-picker-save]').click()
+      await picker.waitFor({state:'hidden'})
+      const benchmark=root.locator('[data-vr-capability-modal]')
+      await benchmark.waitFor({state:'visible'})
+      assert.match(await benchmark.innerText(),/模型已添加/)
+      assert.ok((await benchmark.innerText()).includes(model))
+      await page.waitForFunction(()=>!document.querySelector('[data-vr-capability-modal] .vr-owned-benchmark-state')?.textContent.includes('正在读取测评状态'),null,{timeout:15000})
+      await snap(palette+'-benchmark-after-add',benchmark)
+      await benchmark.locator('[data-vr-benchmark-later]').click()
+      await benchmark.waitFor({state:'hidden'})
+      let saved
+      for(const row of await general.locator('[data-vr-home-benchmark]').all()){
+        const identity=await row.evaluate(el=>[el.querySelector('[data-vr-model-selection="provider"]')?.value,el.querySelector('[data-vr-model-selection="model"]')?.value])
+        if(identity[0]===provider&&identity[1]===model){saved=row;break}
+      }
+      assert.ok(saved,'localized picker must save the selected model')
+      await saved.locator('.vr-ia-model-menu summary').click()
+      await snap(palette+'-model-management',saved.locator('.vr-ia-model-menu-actions'))
+      await saved.locator('[data-vr-model-action="remove"]').click()
+      await general.locator('.vr-ia-save').click()
+      await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+      await root.locator('[data-vr-home-add-model]').click()
+      await general.locator('[data-vr-home-local-model]').click()
+      const local=root.locator('[data-vr-local-model-editor]')
+      await local.waitFor({state:'visible'})
+      assert.match(await local.innerText(),/添加 Ollama/)
+      await snap(palette+'-local-editor',local)
+      await local.locator('[data-vr-local-editor-cancel]').click()
       await cleanHome()
       await root.locator('.vr-ia-guide-button').click()
       const guide=page.locator('.vr-onboarding-dialog')
@@ -225,7 +257,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const footer=[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].map(n=>measure(n));
       const fit={remainingPx:density.visibleBottom-density.diagnosticsBottom,modelCount:columnOffsets.length,horizontalOverflow:Math.max(0,el.scrollWidth-el.clientWidth),tableOverflow:Math.max(0,table.scrollWidth-table.clientWidth),footer};
       const actions=[...table.querySelectorAll('.vr-ia-model-summary')].map(row=>{const primary=row.querySelector('[data-vr-capability-primary]:not([hidden]), .vr-ia-model-test, .vr-ia-free-actions');const edit=row.querySelector('.vr-ia-model-edit');return {primary:primary&&getComputedStyle(primary).display!=='none'?measure(primary):null,edit:measure(edit)};});
-      return {density,typography,columnOffsets,fit,actions,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
+      const headerOffsets=header&&getComputedStyle(header).display!=='none'?[...header.children].slice(0,2).map(n=>Math.round(bounds(n).left)):null;
+      const sourceClipping=[...table.querySelectorAll('.vr-ia-model-origin')].map(n=>Math.max(0,n.scrollWidth-n.clientWidth));
+      return {density,typography,columnOffsets,headerOffsets,sourceClipping,fit,actions,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
     });
     layout.controlAlignment=await checkControlAlignment();
     await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
@@ -240,6 +274,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.typography.modelNames.every(s=>s.fontSize===14&&s.lineHeight===22),'model text role must be consistent');
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
     assert.ok(layout.columnOffsets.every(row=>row.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=1)),'model identity and source columns must align');
+    if(layout.headerOffsets&&layout.columnOffsets.length)assert.ok(layout.headerOffsets.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=2),'table headers must align with their content');
+    assert.ok(layout.sourceClipping.every(n=>n<=2),'source names must fit without horizontal clipping');
     assert.ok(layout.fit.horizontalOverflow<=2&&layout.fit.tableOverflow<=2,'settings and model table must not overflow horizontally');
     const actionText=await general.locator('[data-vr-model-table] [data-vr-capability-primary]:visible, [data-vr-model-table] .vr-ia-model-test:visible').evaluateAll(nodes=>nodes.map(n=>{const s=getComputedStyle(n),range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()];const lines=new Set(rects.filter(r=>r.width>0&&r.height>0).map(r=>Math.round(r.top)));return {text:n.textContent.trim(),width:n.clientWidth,scrollWidth:n.scrollWidth,lines:lines.size,whiteSpace:s.whiteSpace}}));
     assert.ok(actionText.every(x=>x.scrollWidth<=x.width+2&&x.lines===1&&x.whiteSpace==='nowrap'),'model action labels must fit on one line: '+JSON.stringify(actionText));
@@ -523,7 +559,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       assert.equal(await root.getAttribute('data-vr-dirty'),'1','model save must not commit unrelated routing changes')
       assert.equal(await benchmark.getAttribute('data-vr-after-add'),'1')
       assert.ok((await benchmark.innerText()).includes(model),'automatic offer must identify the saved model')
+      await page.waitForFunction(()=>!document.querySelector('[data-vr-capability-modal] .vr-owned-benchmark-state')?.textContent.includes('Loading test status'),null,{timeout:15000})
       await snap(palette+'-benchmark-after-add')
+      await snap(palette+'-benchmark-detail',benchmark)
       await benchmark.locator('[data-vr-benchmark-later]').click()
       await benchmark.waitFor({state:'hidden'})
       assert.equal(benchmarkRequests.length,0,'saving and skipping must not send a benchmark request')
