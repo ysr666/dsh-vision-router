@@ -200,11 +200,22 @@ test('cross-repository Host workflows materialize canonical DVR artifacts after 
       checkouts.length,
       `${workflow}: every current DVR checkout job must materialize canonical package artifacts`,
     )
-    assert.match(
-      source,
-      /Materialize Vision Router package artifacts[\s\S]*?working-directory: dvr[\s\S]*?pnpm install --frozen-lockfile --ignore-scripts[\s\S]*?pnpm build[\s\S]*?pnpm build:check/,
-      `${workflow}: materialization must remain explicit and lifecycle-script independent`,
-    )
+    const blocks = [...source.matchAll(/^\s+- name: Materialize Vision Router package artifacts\n([\s\S]*?)(?=\n      - |\n  [a-z][\w-]*:|$)/gm)]
+    assert.equal(blocks.length, checkouts.length, workflow + ': each checkout must have a materialization step')
+    for (const [, block] of blocks) {
+      if (block.includes('uses: ./dvr/.github/actions/dsh-host-prepare')) {
+        assert.match(block, /root: dvr\s+kind: dvr/)
+        const action = await text('.github/actions/dsh-host-prepare/action.yml')
+        assert.match(action, /pnpm install --frozen-lockfile --ignore-scripts\s+pnpm build\s+pnpm build:check/,
+          workflow + ': shared fallback must explicitly materialize and verify')
+        assert.match(action, /pnpm install --frozen-lockfile --ignore-scripts\s+node scripts\/ci-dvr-runtime-artifact\.mjs restore[^\n]+\n\s+pnpm build:check/,
+          workflow + ': shared restored tree must independently verify')
+        assert.match(action, /steps\.runtime-artifact\.outcome != 'success'/)
+      } else {
+        assert.match(block, /working-directory: dvr[\s\S]*?pnpm install --frozen-lockfile --ignore-scripts[\s\S]*?pnpm build[\s\S]*?pnpm build:check/,
+          workflow + ': inline materialization must remain explicit and lifecycle-script independent')
+      }
+    }
   }
 })
 
