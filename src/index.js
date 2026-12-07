@@ -164,6 +164,7 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { createVisionHttpContentReader } from './lib/core-primitives.js'
 import { authorizedDescribeCacheFor } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
@@ -3266,6 +3267,7 @@ ctx.logger?.info(
         // Direct HTTP providers (built-in keyless OVHcloud by default) are the
         // final fallbacks: they bypass the harness llm service entirely, so the
         // anonymous free endpoint works without any credential.
+        const readHttpContent = createVisionHttpContentReader(blocks, attachments, taskSignal, throwIfVisionTaskAborted)
         for (const [httpIndex, provider] of httpFallbacks.entries()) {
           if (localOnlyVisionEnabled(current()) && !isLoopbackVisionBaseURL(provider?.baseURL)) {
             errors.push(`http:${provider?.name}/${provider?.model}: skipped (local-only vision policy)`)
@@ -3291,20 +3293,7 @@ ctx.logger?.info(
           // even when the failure happens before the first network call.
           let attemptStarted = Date.now()
           try {
-            // Precompute bytes once per block (attachments.readImage is async).
-            const openAIBlocks = await stage('http-image-delivery-' + httpIndex, async () => {
-              const converted = []
-              for (const block of blocks) {
-                if (block.type === 'image' && block.attachment) {
-                  const stored = await attachments.readImage(block.attachment, taskSignal)
-                  throwIfVisionTaskAborted(taskSignal)
-                  converted.push(toOpenAIContent([block], () => stored.data)[0])
-                } else {
-                  converted.push({ type: 'text', text: block.text })
-                }
-              }
-              return converted
-            })
+            const openAIBlocks = await stage('http-image-delivery-' + httpIndex, readHttpContent)
             // Direct HTTP providers must receive the same image + question as
             // adapter-backed providers. Some endpoints (e.g. Zhipu GLM) reject
             // a pure-image user message even when permissive endpoints accept it.
@@ -3745,7 +3734,7 @@ ctx.logger?.info(
       const attempted = []
       const block = await visionBlocksFromBytes(imageBytes, mediaType)
       throwIfVisionTaskAborted(taskSignal)
-      const usablePairs = await resolveToolVisionPairs()
+      const usablePairs = await resolveToolVisionPairs(errors)
       throwIfVisionTaskAborted(taskSignal)
       // Freeze one fallback walk. Settings changes are observed by the next
       // task, never between two attempts in the current task.
@@ -3758,21 +3747,6 @@ ctx.logger?.info(
           0,
         )
       let consecutiveServerFailures = 0
-      const pairCapabilities = new Map()
-      for (const pair of pairs()) {
-        if (!pair || pair.provider === HTTP_ROUTE) continue
-        if (!adapterAvailable(ctx.llm, pair.provider)) {
-          errors.push(`${pair.provider}/${pair.model}: provider adapter is not registered`)
-          continue
-        }
-        const capability = await resolveVisionBackendCapability(pair.provider, pair.model)
-        pairCapabilities.set(`${pair.provider}/${pair.model}`, capability)
-        if (capability.attemptable === false) {
-          errors.push(
-            `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
-          )
-        }
-      }
       const recordFailure = (backendKey, classification, message) => {
         visionTurnMemory.record(scope, backendKey, classification.kind)
         attempted.push({ backend: backendKey, kind: classification.kind, error: message })
@@ -3803,12 +3777,8 @@ ctx.logger?.info(
           errors.push(`${pairKey}: skipped (circuit open: ${gate.reason})`)
           continue
         }
-        let pairCapability = pairCapabilities.get(pairKey)
-        if (pairCapability === undefined) {
-          pairCapability = await resolveVisionBackendCapability(pair.provider, pair.model)
-          throwIfVisionTaskAborted(taskSignal)
-          pairCapabilities.set(pairKey, pairCapability)
-        }
+        const pairCapability = await resolveVisionBackendCapability(pair.provider, pair.model)
+        throwIfVisionTaskAborted(taskSignal)
         // Local backends get an independent anti-hang budget (fair share of
         // the remaining deadline); regular providers keep main's per-call
         // timeout, bounded by the shared deadline.
