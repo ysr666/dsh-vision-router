@@ -5,7 +5,7 @@ import { readFile, stat } from 'node:fs/promises'
 const MAX_SOURCE_BYTES = 262_144
 
 test('runtime composition files stay below the Store single-file review bound', async () => {
-  for (const relative of ['../index.js', '../lib/core-primitives.js', '../lib/sharp-runtime.js', '../lib/client.js']) {
+  for (const relative of ['../index.js', '../lib/core-primitives.js', '../lib/sharp-runtime.js', '../lib/client.js', '../lib/client.settings.js', '../lib/client.settings.styles.js']) {
     const info = await stat(new URL(relative, import.meta.url))
     assert.ok(info.size <= MAX_SOURCE_BYTES, relative + ' exceeds ' + MAX_SOURCE_BYTES + ' bytes: ' + info.size)
   }
