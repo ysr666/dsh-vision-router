@@ -128,7 +128,7 @@ body[data-ds-dark-theme] .vr-settings-ia-root,body[data-ds-dark-theme] .vr-onboa
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{--vr-composer-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%2019V5m-6%206%206-6%206%206%22%2F%3E%3C%2Fsvg%3E")}
 .vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3):after,.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(5):after{content:"";display:block;flex:none;width:10px;height:10px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
 .vr-onboarding-actions .vr-onboarding-secondary{border:0;padding:8px 10px;color:var(--vr-solid-muted)}
-.vr-onboarding-actions .vr-onboarding-primary,.vr-onboarding-actions .vr-onboarding-next,.vr-guide-prompt .vr-btn-save,.vr-settings-ia-root .vr-ia-save{background:var(--vr-solid-text);color:var(--vr-solid-panel);border:0}
+.vr-onboarding-actions .vr-onboarding-primary,.vr-onboarding-actions .vr-onboarding-next,.vr-guide-prompt .vr-btn-save,.vr-settings-ia-root .vr-btn-save:not(:disabled){background:var(--vr-action-blue,#356ac3);color:#fff;border-color:transparent}
 .vr-guide-prompt{border-radius:10px;padding:12px;gap:8px;transition:none;box-shadow:0 4px 16px #0002}
 .vr-guide-prompt .vr-btn{min-height:30px;padding:4px 10px;font-size:13px;line-height:20px;font-weight:500}
 .vr-guide-prompt .vr-btn:not(.vr-btn-save){border:0;background:transparent;color:var(--vr-solid-muted)}
@@ -422,6 +422,16 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root .vr-visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .vr-settings-ia-root .vr-ia-model-search-results>.vr-btn .vr-ia-grow{gap:0}
 .vr-settings-ia-root .vr-ia-picker-footer{margin-top:12px;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--vr-solid-line)}
+.vr-settings-ia-root .vr-owned-local-editor{width:min(440px,calc(100vw - 32px))}
+.vr-settings-ia-root .vr-owned-local-editor .vr-ia-subcard{padding:0;margin:12px 0 0;border:0;background:transparent}
+.vr-settings-ia-root .vr-owned-local-editor .vr-ia-subcard .vr-field{padding:0;margin:0 0 12px;border:0}
+.vr-settings-ia-root .vr-owned-local-editor .vr-ia-backend-head{align-items:center;padding:0 0 12px}
+.vr-settings-ia-root .vr-local-advanced{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--vr-solid-muted);font:inherit;font-size:12px;min-height:32px;padding:4px 0;cursor:pointer}
+.vr-settings-ia-root .vr-local-advanced .vr-ia-chevron:not(.vr-ia-chevron-open),.vr-settings-ia-root .vr-model-extra-disclosure .vr-ia-chevron:not(.vr-ia-chevron-open){transform:rotate(-90deg)}
+.vr-settings-ia-root .vr-model-extra-disclosure{justify-content:flex-start;min-height:32px;color:var(--vr-solid-muted);margin-top:4px;padding:4px 0}
+.vr-settings-ia-root .vr-model-extra-disclosure .vr-ia-plugin-card-name{font-size:12px;font-weight:400}
+.vr-settings-ia-root .vr-owned-text-action:disabled{opacity:.45;cursor:default;text-decoration:none}
+.vr-settings-ia-root .vr-owned-benchmark-state[data-state="running"] .vr-owned-status-dot{background:var(--vr-ux-accent)}
 .vr-settings-ia-root .vr-routing-expert{margin:0 0 4px;padding:0;font-size:12px;line-height:18px}.vr-settings-ia-root .vr-routing-expert>summary{cursor:pointer;color:var(--dsw-alias-label-secondary);min-height:28px;align-content:center}.vr-settings-ia-root .vr-routing-expert[open]>.vr-owned-routing-group{margin-top:12px}
 .vr-settings-ia-root .vr-ia-diagnostic-report{margin:12px 0;font-size:12px;line-height:18px}.vr-settings-ia-root .vr-ia-diagnostic-report textarea{display:block;box-sizing:border-box;width:100%;margin-top:8px;resize:vertical;font-family:monospace;font-size:12px;line-height:18px}
 .vr-onboarding-dialog{box-sizing:border-box;gap:12px!important;padding:20px!important}
