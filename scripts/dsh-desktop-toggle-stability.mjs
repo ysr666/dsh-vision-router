@@ -84,6 +84,7 @@ export function installDesktopVisionToggleAudit() {
     return {
       pressed: button?.getAttribute('aria-pressed') ?? null,
       busy: button?.getAttribute('aria-busy') ?? null,
+      ariaDisabled: button?.getAttribute('aria-disabled') ?? null,
       disabled: button?.disabled === true,
     }
   }
@@ -148,7 +149,7 @@ export function installDesktopVisionToggleAudit() {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['aria-pressed', 'aria-busy', 'disabled'],
+    attributeFilter: ['aria-pressed', 'aria-busy', 'aria-disabled', 'disabled'],
   })
 
   window.__dvrDesktopToggleAudit = {
@@ -170,7 +171,8 @@ export function installDesktopVisionToggleAudit() {
         record('replacement')
       }
       const actionable = button?.getAttribute('aria-pressed') === expected
-        && button.getAttribute('aria-busy') !== 'true'
+        && button.getAttribute('aria-busy') === 'false'
+        && button.getAttribute('aria-disabled') === 'false'
         && button.disabled === false
       if (!actionable) {
         continuousSince = null

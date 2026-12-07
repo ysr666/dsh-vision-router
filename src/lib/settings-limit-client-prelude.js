@@ -18,9 +18,12 @@ export const SETTINGS_LIMIT_CLIENT_PRELUDE = String.raw`(function(){
   function zh(){try{return String(document.documentElement.lang||'').toLowerCase().startsWith('zh');}catch(_){return true;}}
   function tx(pair){return zh()?pair[0]:pair[1];}
 
+  // Preserve scope identity across renders until the legacy decorator is retired.
+  var scopeCache=new WeakMap();
   function wrapScope(scope){
     if(!scope||typeof scope!=='object')return scope;
-    return new Proxy(scope,{get:function(target,property){
+    var cached=scopeCache.get(scope);if(cached)return cached;
+    var wrapped=new Proxy(scope,{get:function(target,property){
       if(property==='set'){
         var set=Reflect.get(target,property,target);if(typeof set!=='function')return set;
         return function(key,value){
@@ -34,6 +37,8 @@ export const SETTINGS_LIMIT_CLIENT_PRELUDE = String.raw`(function(){
       }
       var value=Reflect.get(target,property,target);return typeof value==='function'?value.bind(target):value;
     }});
+    scopeCache.set(scope,wrapped);
+    return wrapped;
   }
 
   function textOf(React,node){
