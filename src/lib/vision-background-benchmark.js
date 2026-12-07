@@ -575,7 +575,7 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
     )
   } catch (error) {
     // A rejection from an old endpoint must not mark its replacement text-only.
-    if (classifyCapabilityBenchmarkFailure(error) === 'unsupported-image') {
+    if ((error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)) === 'unsupported-image') {
       await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
     }
     throw error
@@ -584,6 +584,7 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
   return {
     ok: true,
     key: candidate.key,
+    ...(candidate.endpointFingerprint ? { fingerprint: candidate.endpointFingerprint } : {}),
     verified: true,
     ...(typeof result?.transport === 'string' ? { transport: result.transport } : {}),
     ...(Number.isFinite(Number(result?.latencyMs)) ? { latencyMs: Number(result.latencyMs) } : {}),
@@ -1211,18 +1212,24 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
               onCandidate: (candidate) => { observedCandidate = candidate },
             })
             if (observedCandidate?.endpointFingerprint) {
-              await profiler.recordImageSupported(body.provider, body.model, observedCandidate)
+              if (!await profiler.recordImageSupported(body.provider, body.model, observedCandidate)) {
+                throw Object.assign(new Error('Model deployment changed before verification publication; retest the model'), {
+                  code: 'VISION_CHECK_STALE_CONFIG', benchmarkClass: 'host-configuration',
+                })
+              }
             }
             sendJson(res, 200, result)
           } catch (error) {
             const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError' || /timed out|timeout|deadline/i.test(String(error?.message ?? ''))
             const failureClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
-            const unsupportedImage = !timedOut && failureClass === 'unsupported-image'
+            let unsupportedImage = !timedOut && failureClass === 'unsupported-image'
+            let stalePublication = false
             if (unsupportedImage && observedCandidate?.endpointFingerprint
               && await currentHostImageDelivery(ctx, body.provider, body.model) === 'native-image') {
-              await profiler.recordImageUnsupported(body.provider, body.model, observedCandidate)
+              stalePublication = !await profiler.recordImageUnsupported(body.provider, body.model, observedCandidate)
+              if (stalePublication) unsupportedImage = false
             }
-            const code = timedOut
+            const code = stalePublication ? 'VISION_CHECK_STALE_CONFIG' : timedOut
               ? 'VISION_CHECK_TIMEOUT'
               : unsupportedImage
                 ? 'VISION_CHECK_UNSUPPORTED_IMAGE'
@@ -1237,7 +1244,7 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
             sendJson(res, unsupportedImage ? 422 : clientError ? 400 : 502, {
               ok: false,
               code,
-              error: bounded(error?.message ?? error),
+              error: stalePublication ? 'Model deployment changed before verification publication; retest the model' : bounded(error?.message ?? error),
             })
           } finally {
             profiler.manualEnd()

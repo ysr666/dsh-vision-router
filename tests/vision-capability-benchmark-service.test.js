@@ -689,3 +689,27 @@ test('quick image check accepts the exact visible code from one adapter call and
   assert.equal(result.transport, 'adapter')
   assert.equal(result.output, '')
 })
+
+test('manual full benchmark does not publish a stale deployment result or rejection', async () => {
+  for (const rejectImage of [false, true]) {
+    const core = fakeCore()
+    const store = memoryStore()
+    const recorded = []
+    const manager = createCapabilityBenchmarkManager(fakeCtx({ providers: [] }), { providers: [] }, core, {
+      store,
+      backgroundProfiler: {
+        recordImageSupported(...args) { recorded.push(args) },
+        recordImageUnsupported(...args) { recorded.push(args) },
+      },
+      runBenchmark: async ({ backend }) => {
+        core.local.baseURL = 'http://127.0.0.1:22434/v1'
+        if (rejectImage) throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+        return successfulResult(backend)
+      },
+    })
+    await assert.rejects(manager.run('vision-http/local-ollama/qwen2.5vl', ['ocr']),
+      error => error?.code === 'CAPABILITY_BENCHMARK_BACKEND_STALE')
+    assert.equal(store.writes, 0)
+    assert.deepEqual(recorded, [])
+  }
+})

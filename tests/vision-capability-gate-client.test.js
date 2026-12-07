@@ -66,7 +66,8 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
   const rendered = dialog.type(dialog.props)
   const button = find(rendered, n => n.props?.['data-vr-exact-check-button'] === '1')
   assert.ok(button)
-  return { updates, requests, timers, dialog: dialog.props, button,
+  return { updates, requests, timers, dialog: dialog.props, button, find,
+    render(overrides) { return dialog.type({ ...dialog.props, ...overrides }) },
     latest() { return updates.filter(([i]) => i === 18).at(-1)?.[1] } }
 }
 
@@ -130,4 +131,22 @@ test('retired exact-check decorator is absent; native browser owner is tested di
   for (const root of ['../src/lib/', '../lib/']) {
     assert.equal(existsSync(new URL(root + 'vision-exact-check-client.js', import.meta.url)), false)
   }
+})
+
+test('native exact verification is hidden after the observable candidate fingerprint changes', async () => {
+  const h = exactHarness()
+  const pending = h.dialog.onAction('exact', { provider: 'p', model: 'm' })
+  h.requests[0].finish({ ok: true, latencyMs: 20, fingerprint: 'deployment-a' })
+  await pending
+  assert.equal(h.latest().exactFingerprint, 'deployment-a')
+  const render = fingerprint => h.render({
+    benchmarkOperation: h.latest(),
+    store: { ...h.dialog.store, getSnapshot: () => ({ body: {
+      candidates: [{ provider: 'p', model: 'm', key: 'p/m', fingerprint, benchmarkable: true }],
+      jobs: [],
+    } }) },
+  })
+  const status = node => node.props?.['data-vr-exact-check-status'] === '1'
+  assert.ok(h.find(render('deployment-a'), status))
+  assert.equal(h.find(render('deployment-b'), status), undefined)
 })

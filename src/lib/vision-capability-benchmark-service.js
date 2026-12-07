@@ -660,6 +660,17 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       config: candidate.endpointConfig,
     }
     const expectedFingerprint = candidate.endpointFingerprint
+    const assertCurrentDeployment = async () => {
+      signal?.throwIfAborted?.()
+      const { candidate: live } = await candidateFor(candidate.key)
+      signal?.throwIfAborted?.()
+      if (live.endpointFingerprint !== expectedFingerprint
+        || live.endpointCredentialRef !== candidate.endpointCredentialRef) {
+        throw Object.assign(new Error('benchmark backend changed while the run was active'), {
+          code: 'CAPABILITY_BENCHMARK_BACKEND_STALE', benchmarkClass: 'host-configuration',
+        })
+      }
+    }
     const baseInvoke = createExactCapabilityInvoker(ctx, core, candidate, current, options)
     await withHardDeadline(
       baseInvoke.preflight?.(listCapabilityBenchmarkFixtures(intents)),
@@ -675,6 +686,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         intent: payload.fixture?.intent,
       })
       try {
+        await assertCurrentDeployment()
         return await baseInvoke(payload)
       } finally {
         completed += 1
@@ -686,11 +698,21 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         })
       }
     }
-    const result = await withHardDeadline(
-      runBenchmark({ backend, invoke, intents, signal }),
-      runTimeoutMs,
-      'capability benchmark exceeded the run deadline',
-    )
+    await withHardDeadline(assertCurrentDeployment(), runTimeoutMs, 'benchmark backend validation timed out')
+    let result
+    try {
+      result = await withHardDeadline(
+        runBenchmark({ backend, invoke, intents, signal }),
+        runTimeoutMs,
+        'capability benchmark exceeded the run deadline',
+      )
+    } catch (error) {
+      if ((error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)) === 'unsupported-image') {
+        await withHardDeadline(assertCurrentDeployment(), runTimeoutMs, 'benchmark backend validation timed out')
+      }
+      throw error
+    }
+    await withHardDeadline(assertCurrentDeployment(), runTimeoutMs, 'benchmark backend validation timed out')
     if (result?.record?.fingerprint !== expectedFingerprint) {
       const error = new Error('benchmark result fingerprint changed while the run was active')
       error.code = 'CAPABILITY_BENCHMARK_FINGERPRINT_CHANGED'
@@ -708,7 +730,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       throw error
     }
     const record = await store.put(result.record)
-    try { await backgroundProfiler?.recordImageSupported?.(candidate.provider, candidate.model) } catch {}
+    try { await backgroundProfiler?.recordImageSupported?.(candidate.provider, candidate.model, candidate) } catch {}
     logger?.info?.(
       'vision-router: capability benchmark completed backend=%s fixtures=%d failures=%d',
       candidate.key,
@@ -757,6 +779,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
     job.state = 'running'
     job.startedAt = Date.now()
     running = job
+    let observedCandidate
     try {
       assertManualMeasurementAuthority(job.authority)
       const { current, candidate } = await candidateFor(job.key)
@@ -767,6 +790,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         error.code = 'CAPABILITY_BENCHMARK_BACKEND_STALE'
         throw error
       }
+      observedCandidate = candidate
       const signal = mergedSignal(controller.signal, AbortSignal.timeout(runTimeoutMs))
       const execution = await executeCandidate({
         candidate,
@@ -808,8 +832,8 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         job.error = bounded(error?.message ?? error, 360)
         job.failedIntent = job.currentIntent
         job.failedFixture = job.currentFixture
-        if (job.errorClass === 'unsupported-image') {
-          try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model) } catch {}
+        if (job.errorClass === 'unsupported-image' && observedCandidate) {
+          try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model, observedCandidate) } catch {}
         }
       }
     } finally {
@@ -978,7 +1002,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         } catch (error) {
           const errorClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
           if (errorClass === 'unsupported-image') {
-            try { await backgroundProfiler?.recordImageUnsupported?.(candidate.provider, candidate.model) } catch {}
+            try { await backgroundProfiler?.recordImageUnsupported?.(candidate.provider, candidate.model, candidate) } catch {}
           }
           throw error
         }

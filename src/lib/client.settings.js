@@ -769,6 +769,7 @@ function createSettingsComponent(React, helpers) {
       function BenchmarkDialog({store,benchmarkModal,benchmarkOperation,modalRef,onClose,onNext,onAction,onConfirm,persisted}){
         var h=React.createElement,benchmarkData=React.useSyncExternalStore(store.subscribe,store.getSnapshot);
         var selection=benchmarkModal.selection,unsavedLocal=!persisted&&selection.provider==='vision-http'&&/^local-(?:ollama|lmstudio)\//.test(selection.model),current=findCandidate(benchmarkData.body,selection),confirmed=benchmarkModal.confirmed||current,added=benchmarkModal.added===true,remaining=arr(benchmarkModal.remaining),view=benchmarkView(benchmarkData.body,selection),measured=current&&current.measured,background=presentationBackground(current),textOnly=background&&background.state==='measured-text-only';
+        if(benchmarkOperation.verified&&benchmarkOperation.exactFingerprint&&(!current||current.fingerprint!==benchmarkOperation.exactFingerprint))benchmarkOperation={};
         var scoreRows=measured&&SCORE_ORDER.map(function(axis){var covered=coverageOf(measured).includes(axis)&&Number.isFinite(measured.scores&&measured.scores[axis]);return h('tr',{key:axis},h('td',null,axisLabel(axis)),h('td',null,covered?Math.round(measured.scores[axis]*100):tx('未测','Not tested')),h('td',null,covered?seconds(measured.benchmarkMedianLatencyMs&&measured.benchmarkMedianLatencyMs[axis]):'—'),h('td',null,covered?axisStateText(measured,axis):'—'));});
         var diag=measured&&measured.groundingDiagnostic,job=current&&latestJob(benchmarkData.body,current.key),proofFailed=job&&job.state==='failed'&&job.errorClass==='visual-proof';
         var waitingForJob=!!benchmarkOperation.queuedId&&(!job||job.id!==benchmarkOperation.queuedId),activeJob=job&&(job.state==='queued'||job.state==='running'),working=!!(activeJob||waitingForJob),finished=!!(benchmarkOperation.verified||benchmarkOperation.queuedId||job&&job.state==='completed');
@@ -1195,6 +1196,7 @@ function createSettingsComponent(React, helpers) {
         ['localOllama','localLmStudio'].forEach(function(key){if(!set.has(key))return;var item=items.find(function(entry){return entry.key===key;});if(!item||!item.run||item.run.clear)return;var next=obj(item.run.value),old=obj(saved[key]),name=String(next.model||(key==='localOllama'?'qwen2.5vl':''));if(next.enabled!==true||!name||old.enabled===true&&same(old,next))return;added.push({provider:'vision-http',model:(key==='localOllama'?'local-ollama/':'local-lmstudio/')+name});});
         if(offer&&localPage()&&added.length){
           var unique=added.filter(function(row,index){return added.findIndex(function(other){return row.provider===other.provider&&row.model===other.model;})===index;});
+          cancelBenchmarkOperation();
           setBenchmarkOperation({});
           setBenchmarkModal({selection:unique[0],added:true,remaining:unique.slice(1)});
           void benchmarkStore.refresh();
@@ -1215,7 +1217,7 @@ function createSettingsComponent(React, helpers) {
           var result;
           if(kind==='exact'){
             result=await capabilityRequest('capability-runtime','POST',selection,controller.signal,50000);
-            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,verified:true,message:tx('图片识别正常','Image verified')+' · '+seconds(result.latencyMs)});
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,verified:true,exactFingerprint:result.fingerprint,message:tx('图片识别正常','Image verified')+' · '+seconds(result.latencyMs)});
           }else if(kind==='cancel'){
             await capabilityRequest('capability-benchmark','DELETE',{jobId:jobId},controller.signal);
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:tx('已请求取消','Cancellation requested')});
