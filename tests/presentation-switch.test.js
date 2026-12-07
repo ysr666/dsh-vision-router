@@ -85,12 +85,12 @@ test('C2-D injects the final browser client exactly once', () => {
   assert.equal(injectCapabilityBenchmarkClient(injected), injected)
 })
 
-test('C2-D production panel installs the final client and the switch shim is gone', async () => {
-  const panel = await readFile(new URL('../lib/web/benchmark-panel.js', import.meta.url), 'utf8')
-  assert.match(panel, /installCapabilityBenchmarkClient/)
-  assert.doesNotMatch(panel, /installSwitchedCapabilityBenchmarkClient/)
-  await assert.rejects(
-    readFile(new URL('../lib/web/benchmark-client-switch.js', import.meta.url)),
-    (error) => error?.code === 'ENOENT',
-  )
+test('production Settings owns benchmark actions and retired panel/switch shims are gone', async () => {
+  const native = await readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+  assert.match(native, /capabilityRequest\('capability-benchmark','GET'/)
+  assert.match(native, /capabilityRequest\('capability-benchmark','POST'/)
+  assert.match(native, /capabilityRequest\('capability-benchmark','DELETE'/)
+  for (const path of ['benchmark-panel.js', 'benchmark-client-switch.js']) {
+    await assert.rejects(readFile(new URL('../lib/web/' + path, import.meta.url)), error => error?.code === 'ENOENT')
+  }
 })
