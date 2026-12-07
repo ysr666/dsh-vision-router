@@ -429,7 +429,7 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc}
 .vr-settings-ia-root .vr-local-advanced{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--vr-solid-muted);font:inherit;font-size:12px;min-height:32px;padding:4px 0;cursor:pointer}
 .vr-settings-ia-root .vr-local-advanced .vr-ia-chevron:not(.vr-ia-chevron-open),.vr-settings-ia-root .vr-model-extra-disclosure .vr-ia-chevron:not(.vr-ia-chevron-open){transform:rotate(-90deg)}
 .vr-settings-ia-root .vr-model-extra-disclosure{justify-content:flex-start;min-height:32px;color:var(--vr-solid-muted);margin-top:4px;padding:4px 0}
-.vr-settings-ia-root .vr-model-extra-disclosure .vr-ia-plugin-card-name{font-size:12px;font-weight:400}
+.vr-settings-ia-root .vr-model-extra-disclosure .vr-model-extra-label{font-size:12px;line-height:18px;font-weight:400}
 .vr-settings-ia-root .vr-owned-text-action:disabled{opacity:.45;cursor:default;text-decoration:none}
 .vr-settings-ia-root .vr-owned-benchmark-state[data-state="running"] .vr-owned-status-dot{background:var(--vr-ux-accent)}
 .vr-settings-ia-root .vr-routing-expert{margin:0 0 4px;padding:0;font-size:12px;line-height:18px}.vr-settings-ia-root .vr-routing-expert>summary{cursor:pointer;color:var(--dsw-alias-label-secondary);min-height:28px;align-content:center}.vr-settings-ia-root .vr-routing-expert[open]>.vr-owned-routing-group{margin-top:12px}
