@@ -3061,9 +3061,9 @@ export function apply(ctx, config = {}, runtime = {}) {
         // The authorized key binds bytes, ordered canonical IDs, question,
         // model chain, fallback transport and the runtime's settings revision.
         // Hashing occurs inside the bounded cache owner; no pixels are retained.
-        const uploadKey = uploadCache && JSON.stringify([
+        const uploadKey = uploadCache && createHash('sha256').update(JSON.stringify([
           uploadDigests, contentIds, usablePairs, httpFallbacks, wantJson, question,
-        ])
+        ])).digest('hex')
         // Refresh live settings before consulting the revision-fenced cache.
         const coreCacheEnabled = cacheEnabled()
         if (uploadKey) {
