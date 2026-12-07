@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import {
+  BackgroundBackoff,
   classifyBackgroundBenchmarkFailure,
   createBackgroundCapabilityProfiler,
   runExactVisionCheck,
@@ -493,4 +495,144 @@ test('old benchmark suite records are invalidated while current-suite evidence r
     ...base,
     suiteRevision: CAPABILITY_BENCHMARK_SUITE_REVISION,
   }))
+})
+
+function backoffOracle(entries, candidate, at) {
+  if (!candidate.endpointFingerprint) return false
+  const scope = JSON.stringify([candidate.provider, candidate.endpoint, 'openai', candidate.endpointCredentialRef])
+  for (const entry of entries.values()) {
+    if (Number.isFinite(Number(entry.until)) && Number(entry.until) <= at) continue
+    if (!entry.retryable && entry.key === candidate.key && entry.fingerprint === candidate.endpointFingerprint &&
+        ['auth', 'protocol', 'unavailable'].includes(entry.errorClass)) return true
+    if (entry.transportScope === scope && ['auth', 'protocol', 'rate-limit'].includes(entry.errorClass) &&
+        (!entry.retryable || (Number.isFinite(Number(entry.until)) && Number(entry.until) > at))) return true
+  }
+  return false
+}
+
+test('property: indexed background failure decisions refine the live full-scan oracle across mutations', () => {
+  const row = fc.record({
+    op: fc.constantFrom('set', 'delete', 'clear', 'query'),
+    slot: fc.integer({ min: 0, max: 15 }),
+    model: fc.integer({ min: 0, max: 5 }),
+    deployment: fc.integer({ min: 0, max: 2 }),
+    transport: fc.integer({ min: 0, max: 2 }),
+    errorClass: fc.constantFrom('auth', 'protocol', 'unavailable', 'rate-limit', 'provider', 'visual-proof'),
+    retryable: fc.boolean(),
+    until: fc.constantFrom(undefined, 0, 100, 200, 300),
+    at: fc.constantFrom(0, 99, 100, 199, 200, 301),
+  })
+  const candidate = (model, deployment, transport) => ({
+    key: 'm' + model, endpointFingerprint: 'f' + deployment,
+    provider: 'p', endpoint: 'https://e' + transport + '.invalid',
+    endpointConfig: { api: 'openai' }, endpointCredentialRef: 'c',
+  })
+  fc.assert(fc.property(fc.array(row, { minLength: 1, maxLength: 120 }), ops => {
+    const indexed = new BackgroundBackoff(), model = new Map()
+    for (const op of ops) {
+      const selected = candidate(op.model, op.deployment, op.transport)
+      if (op.op === 'set') {
+        const entry = {
+          key: selected.key, fingerprint: selected.endpointFingerprint,
+          transportScope: JSON.stringify(['p', selected.endpoint, 'openai', 'c']),
+          errorClass: op.errorClass, retryable: op.retryable, until: op.until,
+        }
+        indexed.set(op.slot, entry); model.set(op.slot, entry)
+      } else if (op.op === 'delete') {
+        assert.equal(indexed.delete(op.slot), model.delete(op.slot))
+      } else if (op.op === 'clear') {
+        indexed.clear(); model.clear()
+      }
+      // Repeated probes share an observation time; a later mutation at the
+      // same time must nevertheless invalidate the previous index.
+      for (const at of [op.at, op.at, 100]) {
+        for (let j = 0; j < 6; j++) {
+          const probe = candidate(j, op.deployment, op.transport)
+          assert.equal(indexed.blocked(probe, at), backoffOracle(model, probe, at))
+        }
+      }
+      assert.deepEqual([...indexed], [...model])
+    }
+  }), { numRuns: 350, seed: 9511 })
+})
+
+test('live backoff mutations cannot leave stale model or transport blocks', () => {
+  const backoff = new BackgroundBackoff()
+  const candidate = { key: 'm', endpointFingerprint: 'a', provider: 'p', endpoint: 'https://e.invalid', endpointConfig: { api: 'openai' }, endpointCredentialRef: 'c' }
+  const sibling = { ...candidate, key: 'sibling', endpointFingerprint: 'b' }
+  assert.equal(backoff.blocked(candidate, 10), false)
+  backoff.set('entry', { key: 'm', fingerprint: 'a', retryable: false, errorClass: 'auth',
+    transportScope: JSON.stringify(['p', 'https://e.invalid', 'openai', 'c']), until: 20 })
+  assert.equal(backoff.blocked(candidate, 10), true)
+  assert.equal(backoff.blocked(sibling, 10), true)
+  assert.equal(backoff.blocked(candidate, 20), false)
+  assert.equal(backoff.blocked(candidate, 10), true)
+  backoff.delete('entry')
+  assert.equal(backoff.blocked(candidate, 10), false)
+  assert.equal(backoff.blocked(sibling, 10), false)
+})
+
+
+function exactCheckCtx(config, piProviders) {
+  const ctx = fakeCtx(config, { piProviders })
+  const get = ctx.get.bind(ctx)
+  ctx.get = name => name === 'attachments'
+    ? { async saveImage() { return { id: 'exact-check-fixture', mediaType: 'image/png' } } }
+    : get(name)
+  return ctx
+}
+
+test('exact check rejects a same-name deployment switch before or during the one request', async () => {
+  for (const phase of ['preflight', 'request']) for (const rejectImage of [false, true]) {
+    const config = configFor([['relay', 'vision']])
+    const piProviders = { relay: { baseURL: 'https://one.example.invalid/v1', api: 'openai-completions' } }
+    const ctx = exactCheckCtx(config, piProviders)
+    let calls = 0, challenge
+    const change = () => { piProviders.relay.baseURL = 'https://two.example.invalid/v1' }
+    await assert.rejects(runExactVisionCheck({
+      ctx, config, core: fakeCore(), store: memoryStore(), provider: 'relay', model: 'vision',
+      invokerOptions: {
+        renderFixture: async fixture => { challenge = fixture.visualProofChallenge; if (phase === 'preflight') change(); return Buffer.from('png') },
+        streamExact() {
+          calls++
+          change()
+          if (rejectImage) throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+          return (async function* () { yield { type: 'text-delta', text: challenge }; yield { type: 'finish', reason: { kind: 'stop' } } })()
+        },
+      },
+    }), error => error?.code === 'VISION_CHECK_STALE_CONFIG', phase)
+    assert.equal(calls, phase === 'preflight' ? 0 : 1)
+  }
+})
+
+test('property: exact verdict recording never migrates to a replacement deployment', async () => {
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.boolean(), fc.integer({ min: 1, max: 1000 }),
+    async (switchDeployment, supported, id) => {
+      const config = configFor([['relay', 'vision']])
+      const piProviders = { relay: { baseURL: 'https://one.example.invalid/v1', api: 'openai-completions' } }
+      const ctx = exactCheckCtx(config, piProviders)
+      const verdicts = memoryVerdictStore()
+      const store = memoryStore()
+      const profiler = profilerFor(config, ctx, store, async () => {}, { imageVerdictStore: verdicts })
+      let observed
+      try {
+        await assert.rejects(runExactVisionCheck({
+          ctx, config, core: fakeCore(), store, provider: 'relay', model: 'vision',
+          onCandidate: candidate => { observed = candidate },
+          invokerOptions: {
+            renderFixture: async () => Buffer.from('png'),
+            streamExact() { throw new Error('test transport intentionally failed') },
+          },
+        }), /test transport intentionally failed/)
+        assert.ok(observed.endpointFingerprint)
+        if (switchDeployment) piProviders.relay.baseURL = 'https://replacement' + id + '.example.invalid/v1'
+        await profiler.recordImageUnsupported('relay', 'vision')
+        const previous = [...verdicts.records.keys()]
+        const result = supported
+          ? await profiler.recordImageSupported('relay', 'vision', observed)
+          : await profiler.recordImageUnsupported('relay', 'vision', observed)
+        assert.equal(result, !switchDeployment)
+        assert.deepEqual([...verdicts.records.keys()], !switchDeployment && supported ? [] : previous)
+      } finally { await profiler.stop() }
+    }), { numRuns: 60, seed: 9522 })
 })

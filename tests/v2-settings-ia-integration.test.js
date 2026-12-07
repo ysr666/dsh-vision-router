@@ -1,13 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import {
-  V2_SETTINGS_IA_CLIENT,
-  V2_SETTINGS_IA_STYLE,
-  injectV2SettingsIaIntegration,
-} from '../lib/v2-settings-ia-integration.js'
-import { VISION_ROUTING_SETTINGS_PRELUDE } from '../lib/vision-routing-settings-prelude.js'
-import { CAPABILITY_BENCHMARK_CLIENT } from '../lib/vision-capability-benchmark-client.js'
+import vm from 'node:vm'
+import { readFileSync, existsSync } from 'node:fs'
+import fc from 'fast-check'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 import { REMOTE_SETTINGS_RISK_CLIENT_PRELUDE } from '../lib/remote-settings-risk-confirmation.js'
 import {
   REMOTE_SETTINGS_AUTHORIZE_ENDPOINT,
@@ -15,75 +12,108 @@ import {
   createVisionRouterRemoteSettingsHandler,
 } from '../lib/remote-settings-bridge.js'
 
-test('v2 routing controls are visually integrated into General instead of becoming another settings card', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /CHAIN_ROOT = '#vr-vision-backend-chain'/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /chain\.insertBefore\(panel, chain\.firstChild\)/)
-  assert.match(
-    V2_SETTINGS_IA_STYLE,
-    /\.vr-settings-ia-root #vr-vision-backend-chain > \[data-vr-routing-settings-panel\]\.vr-routing-panel/,
-  )
-  assert.match(V2_SETTINGS_IA_STYLE, /border:0/)
-  assert.match(V2_SETTINGS_IA_STYLE, /background:transparent/)
-  assert.doesNotMatch(V2_SETTINGS_IA_STYLE, /display\s*:\s*none[^;]*data-vr-routing-settings-panel/i)
+function renderRouting(saved, drafts, writable = true) {
+  const updates = [], commits = []
+  let i = 0, spec
+  const states = [{ general: true }, drafts, undefined, undefined, undefined,
+    { status: 'idle' }, { status: 'ready', groups: [], failures: [] },
+    { ollama: false, lmstudio: false, developer: false },
+    { status: 'ready', capabilities: {}, builtinFallback: [], anonymousRpmPerModel: 2 }]
+  const React = {
+    Fragment: Symbol('Fragment'),
+    createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
+    useMemo(fn) { return fn() },
+    useSyncExternalStore(_subscribe, read) { return read() },
+    useState(initial) { const index = i++; return [index in states ? states[index] : initial, next => updates.push([index, next])] },
+    useEffect() {}, useRef(current) { return { current } },
+  }
+  vm.runInNewContext(SETTINGS_CHUNK, {
+    window: { __ModuleLoader__: { load(s) { spec = s } }, location: { hostname: '127.0.0.1' } },
+    document: { documentElement: { lang: 'en' } },
+    navigator: {}, Object, Array, Map, Set, WeakMap, Promise, String, Number, Math, JSON,
+    Reflect, Proxy, Symbol, Error, TypeError, console,
+    setTimeout() { return 1 }, clearTimeout() {},
+  })
+  const value = { providers: [{ provider: 'p', model: 'm', fallbacks: [] }], freeFallback: true, ...saved }
+  const scope = { subscribe() { return () => {} }, getSnapshot() { return { status: 'ready', writable, value, user: {} } }, async set() {}, async load() {} }
+  const component = spec.factory().createSettingsComponent(React, {
+    async commitSettingsPlan(_scope, items) {
+      commits.push(items)
+      return { landed: true, failed: false, landedFields: items.map(item => item.key), failures: [] }
+    },
+  })
+  return { tree: component({ scope }), updates, commits }
+}
+function nodes(tree, predicate) {
+  const found = []
+  function walk(node) {
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    if (!node || typeof node !== 'object') return
+    if (predicate(node)) found.push(node)
+    walk(node.children)
+  }
+  walk(tree)
+  return found
+}
+function checkRouting(mode, preference, background, writable) {
+  const drafts = { freeFallback: false }
+  const h = renderRouting({ routingMode: mode, routingPreference: preference, backgroundBenchmarking: background }, drafts, writable)
+  const general = nodes(h.tree, n => n.props?.['data-vr-settings-card'] === 'general')
+  assert.equal(general.length, 1)
+  const panel = nodes(general, n => n.props?.['data-vr-routing-settings-panel'] === '1')
+  assert.equal(panel.length, 1)
+  assert.equal(nodes(h.tree, n => n.props?.['data-vr-routing-settings-panel'] === '1').length, 1)
+  const groups = nodes(panel, n => n.props?.role === 'group')
+  assert.equal(groups.length, 2)
+  for (const [index, expected] of [preference, background].entries()) {
+    const group = groups[index]
+    assert.ok(group.props['aria-label'])
+    const buttons = nodes(group, n => n.props?.className === 'vr-routing-choice')
+    assert.equal(buttons.length, index === 0 ? 4 : 3)
+    assert.equal(buttons.filter(n => n.props['aria-pressed'] === true).length, 1)
+    assert.equal(buttons.find(n => n.props['aria-pressed']).props['data-value'], expected)
+    for (const button of buttons) assert.equal(button.props.disabled, mode !== 'auto' || !writable)
+  }
+  const switchNode = nodes(general, n => n.props?.role === 'switch' && n.props?.['aria-label'] === 'Smart model selection')
+  assert.equal(switchNode.length, 1)
+  assert.equal(switchNode[0].props.checked, mode === 'auto')
+  assert.equal(switchNode[0].props.disabled, !writable)
+  if (writable) {
+    switchNode[0].props.onChange({ target: { checked: mode !== 'auto' } })
+    const update = h.updates.find(([index]) => index === 1)
+    assert.ok(update)
+    const next = update[1](drafts)
+    assert.equal(next.routingMode, mode === 'auto' ? 'ordered' : 'auto')
+    assert.equal(next.freeFallback, false)
+    assert.equal(Object.hasOwn(next, 'backgroundBenchmarking'), false, 'toggling Auto does not authorize profiling')
+    assert.equal(h.commits.length, 0, 'no partial writes before Save')
+    const staged = renderRouting({ routingMode: mode, routingPreference: preference, backgroundBenchmarking: background }, next, true)
+    const save = nodes(staged.tree, n => n.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+    assert.equal(save.length, 1)
+    assert.equal(save[0].props.disabled, false)
+    save[0].props.onClick()
+    assert.equal(staged.commits.length, 1)
+    assert.deepEqual(Array.from(staged.commits[0], item => item.key).sort(), ['freeFallback', 'routingMode'])
+  }
+}
+test('property: native General routing preserves separate consent, accessible selection and transactional writes', () => {
+  fc.assert(fc.property(fc.constantFrom('auto', 'ordered'),
+    fc.constantFrom('balanced', 'quality', 'speed', 'local'),
+    fc.constantFrom('off', 'local-free', 'all'), fc.boolean(), checkRouting),
+  { numRuns: 150, seed: 9501 })
+})
+test('retired injected routing/IA convergence owner is absent', () => {
+  for (const root of ['../src/lib/', '../lib/']) {
+    assert.equal(existsSync(new URL(root + 'v2-settings-ia-integration.js', import.meta.url)), false)
+  }
 })
 
-test('new IA restores a strong disabled affordance for Ordered-only Auto controls', () => {
-  assert.match(
-    V2_SETTINGS_IA_STYLE,
-    /\[data-vr-routing-settings-panel\][^}]*\.vr-routing-choice:disabled\{[^}]*opacity:\.45;[^}]*cursor:not-allowed/s,
-  )
-  assert.match(V2_SETTINGS_IA_STYLE, /data-vr-ia-disabled/)
-})
-
-test('v2 settings IA integration is scoped, script-backed, and idempotent', () => {
-  const html = '<html><head></head><body></body></html>'
-  const once = injectV2SettingsIaIntegration(html)
-  assert.match(once, /data-vision-router-v2-settings-ia/)
-  assert.match(once, /Save or discard the current changes/)
-  assert.equal(injectV2SettingsIaIntegration(once), once)
-  assert.match(V2_SETTINGS_IA_STYLE, /\.vr-settings-ia-root/)
-})
-
-test('mixed save semantics cannot partially apply routing while the React IA has unsaved changes', () => {
-  assert.match(V2_SETTINGS_IA_CLIENT, /root\.querySelector\('\.vr-ia-savebar'\)/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /event\.preventDefault\(\)/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /event\.stopPropagation\(\)/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /event\.stopImmediatePropagation/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /请先保存或放弃当前修改，再调整模型选择方式/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /避免出现部分设置已生效、部分仍未保存/)
-})
-
-test('General copy describes Auto as measured reprioritization of a baseline order', () => {
-  assert.match(V2_SETTINGS_IA_CLIENT, /负责看图的模型，以及多个模型之间如何选择/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /配置基线顺序；Auto会根据已有实测能力临时调整优先级/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /没有可靠测评依据时仍保持此顺序/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /配置顺序：/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /执行顺序：/)
-})
-
-test('background profiling copy matches the separate-authority but Auto-only execution contract', () => {
-  assert.match(V2_SETTINGS_IA_CLIENT, /后台测评是独立授权，不会因开启Auto自动开启/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /后台测评已单独授权，但只在Auto模式下运行/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /当前固定顺序不会产生后台测评请求/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /云端API可能产生费用/)
-})
-
-test('segmented routing controls expose selection state to assistive technology', () => {
-  assert.match(V2_SETTINGS_IA_CLIENT, /setAttribute\('role','group'\)/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /setAttribute\('aria-label'/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /setAttribute\('aria-pressed'/)
-})
-
-test('Auto introduction, Benchmark modal, and no-automatic-remote-prompt remain product contracts', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /AUTO_INTRO_ATTR/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /showAutoIntroOnce/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /已开启 Auto/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台测评由「后台补充能力数据」单独控制/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /MODAL_ATTR/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
-  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /window\.confirm/)
-  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE, /authorizeAndRefresh/)
+test('Auto consent, native Benchmark modal, and no-automatic-remote-prompt remain product contracts', () => {
+  assert.match(SETTINGS_CHUNK,/后台测评独立授权，不会因开启 Auto 自动开启/)
+  assert.match(SETTINGS_CHUNK,/data-vr-capability-modal/)
+  assert.match(SETTINGS_CHUNK,/开始能力测评/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE,/window\.confirm/)
+  assert.doesNotMatch(REMOTE_SETTINGS_RISK_CLIENT_PRELUDE,/authorizeAndRefresh/)
 })
 
 test('legacy authorize is read-only and normal remote settings remain editable', async () => {

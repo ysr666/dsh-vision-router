@@ -1,246 +1,140 @@
-import { test } from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
-import vm from 'node:vm'
-import {
-  CAPABILITY_BENCHMARK_CLIENT,
-  injectCapabilityBenchmarkClient,
-} from '../lib/vision-capability-benchmark-client.js'
+import fc from 'fast-check'
+import {existsSync} from 'node:fs'
+import {nativeBenchmarkProjection,candidate,snapshot,SETTINGS_CHUNK} from './helpers/native-benchmark-projection.js'
+import {harness,one,findAll,textOf} from './helpers/native-settings-harness.js'
 
-test('capability benchmark client injects once into the document head', () => {
-  const html = '<!doctype html><html><head><title>DSH</title></head><body></body></html>'
-  const once = injectCapabilityBenchmarkClient(html)
-  assert.match(once, /data-vision-router-capability-benchmark/)
-  assert.equal(injectCapabilityBenchmarkClient(once), once)
+const ui=nativeBenchmarkProjection()
+const axes=['structured','ocr','document','grounding','general']
+const selection={provider:'p',model:'m'}
+const stateCopy={
+  'running':/Benchmarking/,
+  'measured-text-only':/Measured text-only.*profiling stopped/,
+  'deferred':/Background benchmark deferred.*will retry later/,
+  'stopped':/Background benchmark stopped.*no automatic retry/,
+  'measured-waiting':/waiting for background profiling/,
+  'measured':/Tested/,
+  'paused':/profiling paused/,
+  'awaiting-verification':/waiting for real background verification/,
+  'waiting':/Waiting for background benchmark/,
+  'declared-text-only':/advisory only/,
+  'unavailable':/Benchmark unavailable/,
+  'policy-excluded':/current background mode will not test/,
+}
+
+test('retired decorator is absent from tracked and built source; native chunk owns the benchmark',()=>{
+  for(const root of ['../src/lib/','../lib/'])assert.equal(existsSync(new URL(root+'vision-capability-benchmark-client.js',import.meta.url)),false)
+  assert.match(SETTINGS_CHUNK,/function BenchmarkCells/)
+  assert.match(SETTINGS_CHUNK,/function BenchmarkDialog/)
+  assert.doesNotMatch(SETTINGS_CHUNK,/data-vision-router-capability-benchmark|function legacyRenderControl/)
 })
 
-test('benchmark client exposes one unified capability test and preserves legacy coverage', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /data-vr-capability-primary/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('测评','Benchmark'\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开始能力测评/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /快速测评|完整测评/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /enqueue\(row,control,'full',force,candidate\)/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /定位测评|Grounding benchmark|mode === 'grounding'/)
-  // Test Vision remains a separate exact-check client/control. The benchmark
-  // client may mention that explicit path in copy, but must not own its DOM.
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /data-vision-router-exact-vision-test/)
+test('property: Host presentation alone determines background status, polling and bounded progress',()=>{
+  fc.assert(fc.property(fc.constantFrom(...Object.keys(stateCopy)),fc.boolean(),fc.integer({min:0,max:10}),fc.integer({min:1,max:6}),(state,retryable,completed,total)=>{
+    const c=candidate({state,running:{completed,total,elapsedMs:1500,axis:'ocr'},deferred:{retryable,errorClass:'rate-limit'}})
+    // Contradictory legacy runtime fields must not create a second owner.
+    const body={...snapshot(c),background:{running:{key:'other'},excluded:[c.key]}}
+    const before=JSON.stringify(body)
+    const v=ui.benchmarkView(body,selection)
+    assert.match(v.status,stateCopy[state])
+    const pending=['waiting','paused','awaiting-verification','measured-waiting'].includes(state)||state==='deferred'&&retryable
+    assert.equal(ui.pollDelay(body),state==='running'?1000:pending?3000:0)
+    assert.equal(v.total,state==='running'?total:0)
+    assert.equal(v.completed,state==='running'?Math.min(completed,total):0)
+    assert.equal(JSON.stringify(body),before)
+  }),{numRuns:300,seed:9631})
 })
 
-test('client is scoped to the actual Vision Router model chain and never mutates settings', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /var CHAIN_ROOT = '#vr-vision-backend-chain'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /var ROW_SELECTOR = CHAIN_ROOT \+ ' \.vr-chain-row'/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /settings\.mutate/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /allowRemoteSettings/)
+test('property: only matching deployment jobs can drive active manual controls',()=>{
+  fc.assert(fc.property(fc.constantFrom('running','queued','failed','completed','cancelled'),fc.boolean(),fc.integer({min:0,max:10}),(state,same,completed)=>{
+    const c=candidate({state:'policy-excluded'})
+    const job={id:'job',key:c.key,fingerprint:same?c.fingerprint:'old',state,completed,total:6,position:2,errorClass:'visual-proof'}
+    const v=ui.benchmarkView(snapshot(c,[job]),selection)
+    assert.equal(v.action,same&&['running','queued'].includes(state)?'cancel':'menu')
+    assert.equal(v.total,same&&state==='running'?6:0)
+    if(same&&state==='running')assert.equal(v.completed,Math.min(completed,6))
+    if(!same)assert.match(v.status,/Not benchmarked/)
+  }),{numRuns:160,seed:9632})
 })
 
-test('main settings row stays compact with one benchmark entry point', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /data-vr-capability-primary/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('测评','Benchmark'\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /部分能力/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /完整能力/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /尚未测评 · Auto暂时保持设置顺序/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /data-vr-capability-action/)
+test('property: every confirmation identity, authority and cost field is required',()=>{
+  fc.assert(fc.property(fc.constantFrom('key','provider','model','fingerprint','cloudCostWarning','imageCapability','benchmarkable'),fc.boolean(),(field,changed)=>{
+    const c=candidate({state:'waiting'}),next={...c}
+    if(changed)next[field]=typeof c[field]==='boolean'?!c[field]:c[field]+'-changed'
+    assert.equal(ui.matchesConfirmedCandidate(next,c),!changed)
+  }),{numRuns:100,seed:9633})
 })
 
-test('running and queued manual jobs temporarily replace benchmark button with stop/cancel', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /job&&job\.state==='queued'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /job&&job\.state==='running'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('停止','Stop'\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('取消','Cancel'\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /method:'DELETE'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /job\.completed/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /job\.total/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /job\.currentIntent/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /job\.elapsedMs/)
+test('property: declared measured axes dominate numeric legacy placeholders',()=>{
+  fc.assert(fc.property(fc.subarray(axes),fc.integer({min:1,max:100000}),fc.integer({min:1,max:100000}),(covered,base,override)=>{
+    const measured={measuredAxes:covered,scores:Object.fromEntries(axes.map(axis=>[axis,0])),measuredAt:base,measuredAtByAxis:{ocr:override}}
+    assert.deepEqual(Array.from(ui.coverageOf(measured)),axes.filter(axis=>covered.includes(axis)))
+    const kind=covered.length===5?'Full':covered.includes('ocr')&&covered.includes('general')?'Basic':'Partial'
+    assert.match(ui.coverageKindText(measured),new RegExp('^'+kind))
+    assert.equal(ui.axisMeasuredAt(measured,'ocr'),override)
+    assert.equal(ui.axisMeasuredAt(measured,'general'),base)
+  }),{numRuns:150,seed:9634})
 })
 
-test('background profiler state is rendered from Host candidate presentation on the same model row', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function presentationBackground\(candidate\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /candidate&&candidate\.presentation/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /presentation&&presentation\.background/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /capability-runtime/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /function backgroundRun\(body,key\)/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /function backgroundDeferred\(body,key\)/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /function backgroundEligible\(body,candidate\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /background\.state==='running'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /background\.state==='waiting'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /background\.state==='measured-waiting'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /background\.state==='deferred'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /background\.state==='policy-excluded'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /正在测评/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台自动/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /等待后台测评/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /等待后台补测/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台测评暂缓/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /当前后台模式不会自动测此模型/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /setPrimary\(control,text\('测评中','Benchmarking'\)/)
+test('legacy coverage and score-only profiles remain readable',()=>{
+  assert.deepEqual(Array.from(ui.coverageOf({coverage:['general','ocr'],scores:{document:0}})),['ocr','general'])
+  assert.deepEqual(Array.from(ui.coverageOf({scores:{general:0,ocr:0.9,document:NaN}})),['ocr','general'])
+  assert.match(ui.coverageKindText({measuredAxes:['general','ocr']}),/^Basic/)
 })
 
-test('background polling is fast only while work is running and DOM writes are idempotent', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function pollDelay\(body\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function backgroundRunning\(body\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /if\(manualActive\(body\)\|\|backgroundRunning\(body\)\)return 1000/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /if\(backgroundPending\(body\)\)return 3000/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /if\(n\.textContent!==next\)n\.textContent=next/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /if\(b\.textContent!==nextLabel\)b\.textContent=nextLabel/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function setData\(control,key,value\)/)
-})
-
-test('benchmark product vocabulary is coverage-based and shows static request and time estimates', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function coverageOf/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function coverageKindText/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /约3次请求/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /约6次请求 · 预计3–8分钟 · 图像理解、文字识别、空间定位、结构化提取、文档理解/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /低置信度|中置信度|low confidence|medium confidence/i)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /confidence/i)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /已陈旧|已过期|stale|expired/i)
-})
-
-test('Auto first-enable intro and benchmark modal explain that Settings may be closed', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /AUTO_INTRO_KEY = 'vision-router:auto-intro-v2'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /localStorage\.getItem\(AUTO_INTRO_KEY\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /已开启 Auto/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开启Auto本身不会启动测评，也不会产生额外Benchmark请求/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /后台测评由「后台补充能力数据」单独控制/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /可以直接关闭设置页面，任务会在DSH中继续/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /测评开始后可关闭设置页面，任务会在DSH中继续/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /\.vr-routing-choice\[data-value="auto"\]/)
-})
-
-test('quick coverage is presented as a basic capability profile and full coverage as complete', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /axes\.indexOf\('ocr'\) >= 0 && axes\.indexOf\('general'\) >= 0/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /基本能力/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /完整能力/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /部分能力/)
-})
-
-test('measurement timestamps are provenance and benchmark latency is explicitly historical', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function axisMeasuredAt/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /measured\.measuredAtByAxis/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function ageText/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /测评耗时是当次Benchmark观测/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /不代表当前速度，也不用于Speed\/综合排序/)
-})
-
-test('benchmark modal renders five fixed axes with score benchmark latency and measurement time', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /var SCORE_ORDER = \['structured', 'ocr', 'document', 'grounding', 'general'\]/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /latencies=measured\.benchmarkMedianLatencyMs\|\|\{\}/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('测评耗时','Benchmark latency'\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /SCORE_ORDER\.forEach/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /— 未测/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /seconds\(latency\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /axisStateText\(measured,axis\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /text\('测评时间','Measured'\)/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /text\('新鲜度','Freshness'\)/)
-})
-
-test('cloud cost and advisory text-only verification live inside the benchmark modal', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /云端测评会发送生成的测试图片/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /Host当前将此模型标记为仅文本/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /该标签只作提示/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /本次测评仍会实际发送图片验证/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /force=candidate\.imageCapability==='text-only'/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /force:force===true/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /强制验证图片能力/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /window\.confirm/)
-})
-
-test('grounding diagnostics remain display-only with developer details and no repair action', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function appendDiagnosticDetails/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /定位能力/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /开发者信息/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /parse=/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /candidateSpaces=/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /诊断定位|Diagnose grounding/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /action==='diagnose'/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /window\.alert/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /apiKeyEnv/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /endpointCredentialRef/)
-})
-
-test('incomplete selection removes benchmark controls and observer ignores unrelated row-internal mutations', () => {
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function completeSelection/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /removeControl\(row\)/)
-  assert.match(CAPABILITY_BENCHMARK_CLIENT, /function nodeTouchesChain/)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /node\.closest&&node\.closest\(CHAIN_ROOT\)/)
-})
-
-test('benchmark observer survives DSH documentElement replacement without a permanent DOM sweep', () => {
-  let observedTarget
-  let observedOptions
-  let mutationCallback
-  let timeoutCalls = 0
-  let intervalCalls = 0
-
-  const document = {
-    documentElement: { lang: 'zh-CN' },
-    addEventListener() {},
-    querySelector() { return null },
-    querySelectorAll() { return [] },
+test('native benchmark modal has distinct exact check and one confirmed full test; remote cannot execute either',()=>{
+  for(const local of [true,false]){
+    const view=harness({local,extraStates:{18:{selection}},value:{providers:[{...selection,fallbacks:[]}]},lang:'en'})
+    const tree=view.tree()
+    const modal=one(tree,n=>n.props?.benchmarkModal)
+    const c=candidate({state:'declared-text-only'},{imageCapability:'text-only'})
+    const dialog=modal.type({...modal.props,store:{...modal.props.store,getSnapshot:()=>({body:snapshot(c)})}})
+    const exact=one(dialog,n=>n.props?.['data-vr-exact-check-button']==='1')
+    const full=one(dialog,n=>n.props?.['data-modal-action']==='full')
+    assert.equal(exact.props.disabled,!local)
+    assert.equal(full.props.disabled,!local)
+    assert.match(textOf(dialog),/Generated test images; cloud requests may incur fees/)
+    assert.match(textOf(dialog),/About 6 requests/)
+    assert.match(textOf(dialog),/1 request/)
+    assert.match(textOf(dialog),/advisory only/)
+    assert.equal(view.calls.length,0)
   }
-  const window = {
-    addEventListener() {},
-    localStorage: {
-      getItem() { return null },
-      setItem() {},
-    },
-  }
-  class MutationObserver {
-    constructor(callback) { mutationCallback = callback }
-    observe(target, options) {
-      observedTarget = target
-      observedOptions = options
-    }
-  }
-
-  vm.runInNewContext(CAPABILITY_BENCHMARK_CLIENT, {
-    document,
-    window,
-    MutationObserver,
-    setTimeout() { timeoutCalls += 1; return undefined },
-    clearTimeout() {},
-    setInterval() { intervalCalls += 1; return 1 },
-    clearInterval() {},
-    Object,
-    Array,
-    String,
-    Number,
-    Map,
-    Set,
-    WeakMap,
-    Reflect,
-    JSON,
-    Math,
-    Date,
-    Promise,
-    Error,
-    TypeError,
-  })
-
-  assert.equal(observedTarget, document)
-  assert.equal(observedOptions.childList, true)
-  assert.equal(observedOptions.subtree, true)
-  assert.equal(intervalCalls, 0)
-  assert.doesNotMatch(CAPABILITY_BENCHMARK_CLIENT, /setInterval\(/)
-
-  const afterInstall = timeoutCalls
-  document.documentElement = { lang: 'zh-CN' }
-  mutationCallback([{
-    addedNodes: [{
-      nodeType: 1,
-      matches(selector) { return selector === '#vr-vision-backend-chain' },
-      querySelector() { return null },
-    }],
-  }])
-  assert.equal(timeoutCalls, afterInstall + 1)
 })
 
+test('native profile table uses measured axes only and explains latency provenance',()=>{
+  const view=harness({extraStates:{18:{selection}},value:{providers:[{...selection,fallbacks:[]}]},lang:'en'})
+  const modal=one(view.tree(),n=>n.props?.benchmarkModal)
+  const c=candidate({state:'measured'},{measured:{measuredAxes:['general','ocr'],scores:{general:.9,ocr:.8,grounding:0},groundingDiagnostic:{parse:'ok'}}})
+  const dialog=modal.type({...modal.props,store:{...modal.props.store,getSnapshot:()=>({body:snapshot(c)})}})
+  assert.equal(findAll(dialog,n=>n.type==='tbody').length,1)
+  const body=one(dialog,n=>n.type==='tbody')
+  assert.equal(findAll(body,n=>n.type==='tr').length,5)
+  assert.equal(findAll(body,n=>n.type==='td'&&textOf(n)==='Not tested').length,3)
+  assert.match(textOf(dialog),/historical benchmark latency is not used for speed or balanced routing/)
+  assert.match(textOf(dialog),/Grounding developer details/)
+  assert.doesNotMatch(textOf(dialog),/Diagnose grounding|Repair grounding/)
+  assert.equal(view.calls.length,0)
+})
 
-test('a unified test is bound to the exact model and cost context the user confirmed', () => {
-  const source=CAPABILITY_BENCHMARK_CLIENT;
-  assert.match(source,/function matchesConfirmedCandidate/);
-  assert.match(source,/candidate\.fingerprint===confirmed\.fingerprint/);
-  assert.match(source,/candidate\.cloudCostWarning===confirmed\.cloudCostWarning/);
-  assert.match(source,/!matchesConfirmedCandidate\(candidate,confirmed\)/);
-  assert.match(source,/data-vr-capability-progress/);
-  assert.match(source,/if\(!rows\.length\|\|!Array\.prototype\.some\.call/);
+test('native background running and manual queued/running are distinguishable',()=>{
+  let c=candidate({state:'running',running:{completed:1,total:6,elapsedMs:2000,axis:'ocr'}})
+  let v=ui.benchmarkView(snapshot(c),selection)
+  assert.match(v.status,/1\/6.*background/)
+  assert.equal(v.disabled,true)
+  for(const state of ['queued','running']){
+    const job={id:'job',key:c.key,fingerprint:c.fingerprint,state,position:2,completed:3,total:6,currentIntent:'ocr',elapsedMs:2000}
+    v=ui.benchmarkView(snapshot(c,[job]),selection)
+    assert.equal(v.jobId,'job')
+    assert.equal(v.action,'cancel')
+    assert.match(v.status,state==='queued'?/Queued/:/3\/6/)
+  }
+})
+
+test('outside pool still allows an explicit exact check but does not invent a profile',()=>{
+  const v=ui.benchmarkView({candidates:[],jobs:[]},selection)
+  assert.match(v.status,/No capability data/)
+  assert.match(v.detail,/Test vision can still verify/)
+  assert.equal(v.visible,false)
+  assert.equal(ui.pollDelay({candidates:[],jobs:[]}),0)
 })

@@ -1,167 +1,56 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { readFileSync, existsSync } from 'node:fs'
+import fc from 'fast-check'
 
-import {
-  SETTINGS_FACTORY_LIFECYCLE_PRELUDE,
-  injectSettingsFactoryLifecycle,
-} from '../lib/settings-factory-lifecycle.js'
+const chunk = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
-function lifecycleHarness({ alpha = true } = {}) {
-  let registered
-  const pending = []
-  const loader = {
-    mode: alpha ? 'queue' : 'live',
-    load(spec) {
-      if (this.mode === 'queue') pending.push(spec)
-      else registered = spec
-      return spec
-    },
-  }
-  if (alpha) {
-    loader.create = function create() {
-      this.mode = 'live'
-      this.load = (spec) => {
-        registered = spec
-        return spec
+test('property: native Settings chunk is inert to unrelated registrations and queue/live transitions', () => {
+  // The native chunk registers an ordinary spec. It must never wrap the global
+  // loader, replace another plugin, or decorate an unrelated settings factory.
+  fc.assert(fc.property(fc.array(fc.constantFrom('unrelated', 'settings', 'transition'), { maxLength: 24 }), events => {
+    const pending = [], live = new Map()
+    const originalOther = () => ({ apply() {} })
+    const register = spec => { live.set(spec.chunk ?? spec.id, spec); return spec }
+    const queuedLoad = spec => { pending.push(spec); return spec }
+    const loader = { load: queuedLoad, create() {
+      this.load = register
+      for (const spec of pending.splice(0)) register(spec)
+    } }
+    const create = loader.create
+    const sandbox = vm.createContext({ window: { __ModuleLoader__: loader } })
+    let transitioned = false, seenSettings = false, seenOther = false
+    for (const event of events) {
+      if (event === 'transition' && !transitioned) {
+        loader.create()
+        transitioned = true
+      } else if (event === 'settings') {
+        vm.runInContext(chunk, sandbox)
+        seenSettings = true
+      } else if (event === 'unrelated') {
+        loader.load({ id: 'other-plugin', factory: originalOther })
+        seenOther = true
       }
-      for (const spec of pending.splice(0)) this.load(spec)
-      return this
+      assert.equal(loader.create, create)
+      assert.equal(loader.load, transitioned ? register : queuedLoad)
+    }
+    if (!transitioned) loader.create()
+    assert.equal(live.has('client.settings.js'), seenSettings)
+    assert.equal(live.get('other-plugin')?.factory, seenOther ? originalOther : undefined)
+    if (seenSettings) {
+      const owner = live.get('client.settings.js').factory()
+      assert.equal(typeof owner.createSettingsComponent, 'function')
+      const locale = owner.patchSettingsCopy('vision-router', { zh: { quickStartTitle: 'old' }, en: {} })
+      assert.equal(locale.zh.quickStartTitle, '聊天模型和识图模型分开设置')
+    }
+  }), { numRuns: 250, seed: 9311 })
+})
+
+test('retired settings factory and card decorators are absent from source and built package', () => {
+  for (const root of ['../src/lib/', '../lib/']) {
+    for (const name of ['settings-factory-lifecycle.js', 'settings-native-card-layout.js']) {
+      assert.equal(existsSync(new URL(root + name, import.meta.url)), false)
     }
   }
-
-  const window = {
-    __ModuleLoader__: loader,
-    location: { hostname: 'localhost' },
-  }
-  const document = {
-    documentElement: { lang: 'zh-CN' },
-  }
-  const context = {
-    window,
-    document,
-    navigator: { language: 'zh-CN' },
-    Object,
-    Promise,
-    Array,
-    String,
-    Number,
-    Reflect,
-    Proxy,
-    Symbol,
-    Map,
-    Set,
-    WeakMap,
-    Math,
-    JSON,
-    Error,
-    TypeError,
-    console,
-    setTimeout() { return 1 },
-    clearTimeout() {},
-  }
-  vm.runInNewContext(SETTINGS_FACTORY_LIFECYCLE_PRELUDE, context)
-  if (alpha) loader.create()
-
-  return {
-    loader,
-    register(spec) {
-      loader.load(spec)
-      return registered
-    },
-  }
-}
-
-function exerciseSettingsFactory(harness) {
-  const localeDefinitions = []
-  let registeredSection
-  const legacy = function LegacySettingsSection() {}
-  const spec = {
-    id: 'dsh-vision-router',
-    factory(require) {
-      require('react')
-      return {
-        apply(ctx) {
-          ctx.locale.define('vision-router', {
-            zh: { quickStartTitle: '旧标题' },
-            en: { quickStartTitle: 'Old title' },
-          })
-          ctx.slots.register(
-            { name: 'settings.section', id: 'vision-router' },
-            legacy,
-          )
-        },
-      }
-    },
-  }
-  const registered = harness.register(spec)
-  const plugin = registered.factory((id) => {
-    if (id === 'react') return {}
-    throw new Error(`unexpected value request: ${id}`)
-  })
-  plugin.apply({
-    locale: {
-      define(namespace, dictionaries) {
-        localeDefinitions.push([namespace, dictionaries])
-      },
-    },
-    slots: {
-      register(options, component) {
-        registeredSection = { options, component }
-        return { options, component }
-      },
-    },
-  })
-  return { plugin, localeDefinitions, registeredSection, legacy }
-}
-
-test('alpha.1 queue-to-live switch keeps Settings IA and numeric boundary composed', () => {
-  const result = exerciseSettingsFactory(lifecycleHarness({ alpha: true }))
-
-  assert.equal(result.localeDefinitions.length, 1)
-  assert.equal(result.localeDefinitions[0][0], 'vision-router')
-  assert.equal(
-    result.localeDefinitions[0][1].zh.quickStartTitle,
-    '聊天模型和识图模型分开设置',
-  )
-  assert.equal(result.registeredSection.options.id, 'vision-router')
-  // Limit must remain the outer registration wrapper. If IA installs before
-  // Limit, IA replaces this wrapper and the numeric/diagnostic contract is lost.
-  assert.equal(result.registeredSection.component.name, 'VisionRouterIssue307SettingsBoundary')
-  assert.notEqual(result.registeredSection.component, result.legacy)
-  assert.equal(result.plugin.apply.__visionRouterLimitHardening, true)
-})
-
-test('pre-alpha live loader keeps the same converged Settings behavior', () => {
-  const result = exerciseSettingsFactory(lifecycleHarness({ alpha: false }))
-
-  assert.equal(
-    result.localeDefinitions[0][1].zh.quickStartTitle,
-    '聊天模型和识图模型分开设置',
-  )
-  assert.equal(result.registeredSection.component.name, 'VisionRouterIssue307SettingsBoundary')
-  assert.equal(result.plugin.apply.__visionRouterLimitHardening, true)
-})
-
-test('Settings factory lifecycle ignores unrelated client plugins', () => {
-  const harness = lifecycleHarness({ alpha: true })
-  const apply = () => {}
-  const registered = harness.register({
-    id: 'other-plugin',
-    factory: () => ({ apply }),
-  })
-  const plugin = registered.factory(() => ({}))
-  assert.equal(plugin.apply, apply)
-})
-
-test('HTML convergence emits one lifecycle script, preserves IA style, and is idempotent', () => {
-  const html = '<!doctype html><html><head></head><body></body></html>'
-  const once = injectSettingsFactoryLifecycle(html)
-  const twice = injectSettingsFactoryLifecycle(once)
-
-  assert.equal(twice, once)
-  assert.equal((once.match(/<script data-vision-router-settings-factory-lifecycle>/g) || []).length, 1)
-  assert.equal((once.match(/<style data-vision-router-settings-ia>/g) || []).length, 1)
-  assert.equal((once.match(/<script data-vision-router-settings-ia>/g) || []).length, 0)
-  assert.equal((once.match(/<script data-vision-router-settings-limit-hardening>/g) || []).length, 0)
 })

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import fc from 'fast-check'
+import { legacySessionEvents } from '../lib/session-event-history-compat.js'
 
 async function source(path) {
   return readFile(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -177,4 +179,17 @@ test('projected attachment handles authorize from derived history without deprec
   assert.match(runtime, /session\.deriveMessages\(\)/)
   assert.doesNotMatch(runtime, /snapshotEvents\s*\(/)
   assert.doesNotMatch(runtime, /session\?*\.events|session\.events/)
+})
+
+test('property: legacy Session snapshot is array-only, receiver-bound and never falls through on advertised failure',()=>{
+  fc.assert(fc.property(fc.array(fc.record({type:fc.string()}),{maxLength:20}),fc.constantFrom('legacy','snapshot','throws','malformed','getter-throws'),(events,mode)=>{
+    let fallbackReads=0
+    const session={get events(){fallbackReads++;return events}}
+    if(mode==='snapshot')session.snapshotEvents=function(){assert.equal(this,session);return events}
+    if(mode==='throws')session.snapshotEvents=()=>{throw Error('offline')}
+    if(mode==='malformed')session.snapshotEvents=()=>({length:100})
+    if(mode==='getter-throws')Object.defineProperty(session,'snapshotEvents',{get(){throw Error('unavailable')}})
+    assert.equal(legacySessionEvents(session),mode==='snapshot'||mode==='legacy'?events:undefined)
+    assert.equal(fallbackReads,mode==='legacy'?1:0)
+  }),{numRuns:300,seed:9702})
 })

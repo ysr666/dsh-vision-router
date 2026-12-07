@@ -1,19 +1,12 @@
 import test from 'node:test'
+import fc from 'fast-check'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import {
   CLIENT_PRESENTATION_PRELUDE,
   injectClientPresentationBoundary,
-  transformBitmapDecodeBudget,
 } from '../lib/client-presentation-boundary.js'
-import {
-  CLIENT_PRESENTATION_PRELUDE as BASE_CLIENT_PRESENTATION_PRELUDE,
-} from '../lib/client-presentation-boundary-main.js'
-import {
-  LIVE_MODEL_CLIENT_PRELUDE,
-  injectLiveModelClientPrelude,
-} from '../lib/live-model-client-prelude.js'
 
 const LEGACY_ATTACHMENT_VALUE = '@deepseek-ai/dsh-client-ui-attachment'
 
@@ -101,22 +94,11 @@ test('presentation prelude survives rc8 loader.create without requiring DSH ui-a
   assert.ok(!requested.includes(LEGACY_ATTACHMENT_VALUE))
 })
 
-test('presentation and live-model preludes compose across rc8 loader.create in either order', () => {
-  for (const order of [
-    [CLIENT_PRESENTATION_PRELUDE, LIVE_MODEL_CLIENT_PRELUDE],
-    [LIVE_MODEL_CLIENT_PRELUDE, CLIENT_PRESENTATION_PRELUDE],
-  ]) {
-    const { exports, requested } = materializePresentation(order)
-    assert.equal(typeof exports.ImageGallery, 'function')
-    assert.equal(exports.empty, null)
-    assert.ok(!requested.includes(LEGACY_ATTACHMENT_VALUE))
-  }
-})
 
 test('index transforms run after the DSH queue-loader bootstrap and before shell startup', () => {
   // rc.8 first creates the parser queue facade in <head>; the shell later
   // calls its create(), which replaces load() while retaining the same object.
-  // Both Vision Router preludes must run after the parser bootstrap so they can
+  // The active presentation prelude must run after the parser bootstrap so it can
   // wrap create() as well as the initial queue-mode load().
   const dshBootstrapped = [
     '<!doctype html><html><head>',
@@ -125,7 +107,6 @@ test('index transforms run after the DSH queue-loader bootstrap and before shell
   ].join('')
 
   for (const [inject, marker] of [
-    [injectLiveModelClientPrelude, 'data-vision-router-live-models'],
     [injectClientPresentationBoundary, 'data-vision-router-presentation-boundary'],
   ]) {
     const output = inject(dshBootstrapped)
@@ -162,7 +143,7 @@ test('presentation prelude is idempotent, leaves other plugins alone, and inject
 })
 
 test('clipboard BMP compatibility bounds decoded bytes before createImageBitmap', () => {
-  const transformed = transformBitmapDecodeBudget(BASE_CLIENT_PRESENTATION_PRELUDE)
+  const transformed = CLIENT_PRESENTATION_PRELUDE
 
   assert.match(transformed, /maxBitmapDecodedBytes = 128 \* 1024 \* 1024/)
   assert.match(transformed, /maxBitmapBatchDecodedBytes = 256 \* 1024 \* 1024/)
@@ -181,11 +162,47 @@ test('clipboard BMP normalization is serialized instead of decoding a batch with
   assert.match(CLIENT_PRESENTATION_PRELUDE, /normalizeFile\(file, decodeBudget\)/)
 })
 
-test('bitmap resource transform fails closed when the legacy anchor drifts', () => {
-  assert.throws(
-    () => transformBitmapDecodeBudget('not-the-legacy-prelude'),
-    /bitmap limits transform anchor missing/,
-  )
+function bitmapBudgetHelpers() {
+  const limits = CLIENT_PRESENTATION_PRELUDE.match(/var maxBitmapSourceBytes = [\s\S]*?var maxBitmapBatchDecodedBytes = [^;]+;/)
+  const allowed = CLIENT_PRESENTATION_PRELUDE.match(/function bitmapDecodeAllowed\(file, info\) \{[\s\S]*?\n      \}/)
+  const normalize = CLIENT_PRESENTATION_PRELUDE.match(/function normalizeFile\(file, decodeBudget\) \{[\s\S]*?\n      \}/)
+  assert.ok(limits && allowed && normalize)
+  return vm.runInNewContext(limits[0]+'\n'+allowed[0]+'\n'+normalize[0]+'\n({bitmapDecodeAllowed, normalizeFile})', {
+    supported: {}, headType: file => Promise.resolve(file.info),
+    bitmapToPng: file => Promise.resolve({converted:file}),
+  })
+}
+
+test('property #414: decoded BMP admission depends on RGBA bytes, not merely compressed source bytes', () => {
+  const {bitmapDecodeAllowed} = bitmapBudgetHelpers()
+  const dimension=fc.oneof(fc.integer({min:-1,max:12000}),fc.constantFrom(0,1,4096,5792,5793,10000,10001,NaN,Infinity))
+  const size=fc.oneof(fc.integer({min:-1,max:70000000}),fc.constantFrom(0,1,67108864,67108865,NaN,Infinity))
+  fc.assert(fc.property(dimension,dimension,size,(width,height,bytes)=>{
+    const expected=Number.isFinite(bytes)&&bytes>0&&bytes<=64*1024*1024&&
+      Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0&&width<=10000&&height<=10000&&
+      width*height*4<=128*1024*1024
+    assert.equal(bitmapDecodeAllowed({size:bytes},{width,height}),expected)
+  }),{numRuns:1000,seed:41401})
+  assert.equal(bitmapDecodeAllowed({size:12500000},{width:10000,height:10000}),false)
+})
+
+test('property #414: normalizing an ordered BMP batch never spends the remaining decode budget twice', async () => {
+  const {normalizeFile}=bitmapBudgetHelpers()
+  const dim=fc.constantFrom(1,1024,4096,5792,5793,8192,10000,10001)
+  await fc.assert(fc.asyncProperty(fc.array(fc.tuple(dim,dim),{maxLength:30}),async dimensions=>{
+    const budget={remaining:256*1024*1024}
+    let expected=budget.remaining
+    for(const [width,height] of dimensions){
+      const file={size:1024,info:{type:'image/bmp',width,height}}
+      const cost=width*height*4
+      const accept=width<=10000&&height<=10000&&cost<=128*1024*1024&&cost<=expected
+      const actual=await normalizeFile(file,budget)
+      if(accept){expected-=cost;assert.equal(actual.converted,file)}
+      else assert.equal(actual,file)
+      assert.equal(budget.remaining,expected)
+      assert.ok(budget.remaining>=0)
+    }
+  }),{numRuns:500,seed:41402})
 })
 
 test('the composer vision chip follows the shipped chip chrome and collapses on narrow rows', () => {
@@ -234,15 +251,11 @@ test('manifest does not declare DSH ui-attachment as a client value dependency',
 test('issue #902: optional HTML carrier does not break structured injection or route ownership', async () => {
   const { installSettings017ClientCompatibility } = await import('../lib/settings-client-017-compat.js')
   const { installRemoteSettingsRiskConfirmationBridge } = await import('../lib/remote-settings-risk-confirmation.js')
-  const { installSettingsFactoryLifecycle } = await import('../lib/settings-factory-lifecycle.js')
-  const { installV2SettingsIaIntegration } = await import('../lib/v2-settings-ia-integration.js')
   const { createVisionToggleRootHardening } = await import('../lib/vision-toggle-root-hardening.js')
   const { installClientScriptCarriers } = await import('../lib/client-script-carrier.js')
   const installers = [
     [installSettings017ClientCompatibility, 'data-vision-router-settings-017-compat'],
     [installRemoteSettingsRiskConfirmationBridge, null],
-    [installSettingsFactoryLifecycle, 'data-vision-router-settings-factory-lifecycle'],
-    [installV2SettingsIaIntegration, 'data-vision-router-v2-settings-ia'],
     [ctx => createVisionToggleRootHardening(ctx).installClientBoundary(), 'data-vision-router-root-ownership'],
     [ctx => installClientScriptCarriers(ctx, { marker: 'data-issue-902', prelude: 'void 0', label: 'test carrier' }), 'data-issue-902'],
   ]
@@ -296,7 +309,7 @@ test('presentation compatibility forwards official loader chunk and asset capabi
   let registered
   const loader = { mode: 'live', load(spec) { registered = spec } }
   const sandbox = { window: { __ModuleLoader__: loader }, console }
-  vm.runInNewContext(BASE_CLIENT_PRESENTATION_PRELUDE, sandbox)
+  vm.runInNewContext(CLIENT_PRESENTATION_PRELUDE, sandbox)
   let received
   loader.load({ id: 'dsh-vision-router', factory(require) {
     received = require
@@ -327,7 +340,7 @@ test('legacy boot copy preserves four-page titles; native Settings owns its own 
   const activation=await readFile(new URL('../lib/client.activation.js',import.meta.url),'utf8');
   assert.doesNotMatch(activation,/function contextWithVisionModeCopy\(/);
   assert.match(activation,/const decorated = ctx/);
-  for(const source of [BASE_CLIENT_PRESENTATION_PRELUDE]){
+  for(const source of [CLIENT_PRESENTATION_PRELUDE]){
     const start=source.indexOf('  function patchVisionModeCopy('),end=source.indexOf('  function contextWithVisionModeCopy(',start);
     assert.ok(start>=0&&end>start);
     const patch=vm.runInNewContext(source.slice(start,end)+'\npatchVisionModeCopy');

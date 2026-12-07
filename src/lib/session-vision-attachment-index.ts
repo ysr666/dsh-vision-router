@@ -4,7 +4,7 @@ import type {
   SessionVisionStateStore,
 } from './session-vision-state.js'
 import { legacySessionEvents } from './session-event-history-compat.js'
-import { sessionImageAttachmentRefs } from './vision-attachment-handle-runtime.js'
+import { visitSessionImageAttachmentRefs } from './vision-attachment-handle-runtime.js'
 
 type UnknownRecord = Record<PropertyKey, unknown>
 
@@ -185,16 +185,16 @@ export function createSessionVisionAttachmentIndex({
     // when all requested images are already present in derived messages.
     const wanted = new Set(missing)
     const fromSession: SessionVisionAttachmentRef[] = []
-    for (const value of sessionImageAttachmentRefs(session)) {
+    visitSessionImageAttachmentRefs(session, value => {
       const ref = attachmentRef(value)
-      if (ref === undefined) continue
+      if (ref === undefined) return false
       const id = attachmentIdOf(ref)
-      if (!wanted.has(id)) continue
+      if (!wanted.has(id)) return false
       wanted.delete(id)
       resolved.set(id, ref)
       fromSession.push(ref)
-      if (wanted.size === 0) break
-    }
+      return wanted.size === 0
+    })
     signal?.throwIfAborted()
     if (fromSession.length > 0) stateStore.recordAttachments(session, fromSession)
     if (wanted.size === 0) return resolved
@@ -216,6 +216,12 @@ export function createSessionVisionAttachmentIndex({
 
       const resultRecord = propertyBag(result)
       if (resultRecord?.supported === true) {
+        // An advertised but malformed snapshot is a failure, not an
+        // unsupported capability. Never authorize from a different seam.
+        if (!Array.isArray(resultRecord.events)) {
+          warnAttachmentRecoveryFailure(session, remaining[0], new Error('invalid Session log snapshot'))
+          return resolved
+        }
         const key = weakKey(session)
         if (key !== undefined) attachmentRecoveryWarnings.delete(key)
         events = resultRecord.events

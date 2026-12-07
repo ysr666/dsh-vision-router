@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import fc from 'fast-check'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 
@@ -410,4 +411,62 @@ test('issue #284 settings-unavailable useSyncExternalStore fallback snapshot is 
       return ({ label: '识图', enable: '开启', disable: '关闭', unavailable: '不可用', loading: '加载中', switching: '切换中' })[key] ?? key
     },
   }))
+})
+
+
+test('property: snapshot-local wrapper index preserves unique authoritative matches, including duplicate rows', () => {
+  const source='deepseek-official'
+  const ids=[source,'relay','other','relay-vision','',null,undefined,1]
+  const id=fc.constantFrom(...ids)
+  const model=fc.constantFrom('m','n')
+  const group=fc.oneof(fc.constant(null),fc.record({
+    id,name:fc.constantFrom('DeepSeek + 自动识图','untrusted'),
+    models:fc.oneof(fc.constant(null),fc.array(fc.record({id:model}),{maxLength:4}))
+  }))
+  const helper=name=>{
+    const match=CLIENT_PRESENTATION_PRELUDE.match(new RegExp('function '+name+'\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}'))
+    assert.ok(match,name)
+    return match[0]
+  }
+  const browser=vm.runInNewContext(
+    'const VISION_MODE_WRAPPER_SOURCE="deepseek-official";\n'+helper('visionModeHasModel')+'\n'+helper('visionModeWrapperRoute')+'\nvisionModeWrapperRoute'
+  )
+  fc.assert(fc.property(fc.array(group,{maxLength:50}),fc.boolean(),model,fc.array(fc.boolean(),{minLength:ids.length,maxLength:ids.length}),(rows,addSource,modelId,ownershipBits)=>{
+    const groups=addSource?[{id:source,models:[{id:modelId}]},...rows]:rows
+    const owned=new Set(ids.filter((_,i)=>ownershipBits[i]))
+    const hasModel=g=>Array.isArray(g?.models)&&g.models.some(m=>m?.id===modelId)
+    const byId=id=>groups.filter(g=>g?.id===id)
+    const sourceRows=byId(source)
+    const calls=[]
+    const expected=sourceRows.length===1&&hasModel(sourceRows[0])?groups.filter(g=>{
+      if(typeof g?.id!=='string'||!g.id||g.id===source||byId(g.id).length!==1||!hasModel(g))return false
+      calls.push(g.id)
+      return owned.has(g.id)
+    }):[]
+    const route=expected.length===1?expected[0].id:undefined
+    const trace=[]
+    const authority={sourceFor(id){trace.push(id);return owned.has(id)?source:undefined}}
+    const config={wrapperRoute:'stale-label-route'}
+    assert.equal(browser(groups,config,modelId,authority),route)
+    assert.deepEqual(trace,calls)
+    const current={provider:source,model:modelId,reasoningEffort:'high'}
+    assert.deepEqual(resolveVisionModePair(groups,current,config,authority),route===undefined?{mode:'unavailable'}:{
+      mode:'off',target:{provider:route,model:modelId,reasoningEffort:'high'}
+    })
+  }),{numRuns:1000,seed:9671})
+})
+
+test('owned wrapper authority is re-read after in-place directory and ownership updates',()=>{
+  const groups=deepseekGroups(['relay'])
+  let owner=true
+  const ownership={sourceFor:id=>owner&&id==='relay'?'deepseek-official':undefined}
+  const current={provider:'deepseek-official',model:'deepseek-v4-pro'}
+  assert.equal(resolveVisionModePair(groups,current,{},ownership).mode,'off')
+  owner=false
+  assert.equal(resolveVisionModePair(groups,current,{},ownership).mode,'unavailable')
+  owner=true
+  groups.push({...groups[1]})
+  assert.equal(resolveVisionModePair(groups,current,{},ownership).mode,'unavailable')
+  groups.pop()
+  assert.equal(resolveVisionModePair(groups,current,{},ownership).mode,'off')
 })
