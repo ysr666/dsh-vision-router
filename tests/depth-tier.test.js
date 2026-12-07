@@ -203,7 +203,7 @@ test('integration: explicit call caps and structured x>=1 each have one runtime 
 test('client presentation: depth strategy and optional cap are first-class bilingual controls', () => {
   const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   const prelude = readFileSync(new URL('../lib/vision-turn-budget-client-prelude.js', import.meta.url), 'utf8')
-  const ia = readFileSync(new URL('../lib/settings-ia-client-prelude.js', import.meta.url), 'utf8')
+  const ia = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
   assert.equal(client.includes("const SELECT_KEYS = ['visionDepth']"), true)
   assert.match(client, /快速（优先整体判断）/)
   assert.match(client, /标准（按需查证，默认）/)
