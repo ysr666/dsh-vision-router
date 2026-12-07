@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
+import { wrapVisionAttachmentHandleDefinition } from '../lib/vision-attachment-handle-runtime.js'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -480,4 +482,82 @@ test('attachment handle wrapper preserves malformed Host registrations for Host-
   for (const value of [null, undefined]) {
     assert.equal(mod.wrapVisionAttachmentHandleDefinition(value, { sessionVisionIndex: {} }), value)
   }
+})
+
+function projectedHandleHarness(refs) {
+  let reads = 0, executions = 0, current = refs
+  const cache = new Map()
+  const session = { deriveMessages() {
+    reads++
+    return [{ content: current.map(attachment => ({ type: 'image', attachment })) }]
+  } }
+  const def = wrapVisionAttachmentHandleDefinition({
+    name: 'vision_describe',
+    execute(args) { executions++; return args },
+  }, { sessionVisionIndex: {
+    recordAttachments(owner, values) {
+      assert.equal(owner, session)
+      for (const ref of values) cache.set(ref.attachmentId, ref)
+    },
+    lookupAttachment(owner, id) { assert.equal(owner, session); return cache.get(id) },
+  } })
+  return {
+    run: args => def.execute(args, { agent: { session } }),
+    replace: refs => { current = refs },
+    get reads() { return reads },
+    get executions() { return executions },
+  }
+}
+
+test('property: batched short handles refine the exact unique authorized-prefix relation', () => {
+  const refRow = fc.record({
+    prefix: fc.integer({ min: 0, max: 8 }),
+    tail: fc.integer({ min: 0, max: 3 }),
+    upper: fc.boolean(),
+  })
+  const tokenRow = fc.record({
+    prefix: fc.integer({ min: 0, max: 9 }),
+    tail: fc.integer({ min: 0, max: 3 }),
+    length: fc.constantFrom(8, 9, 16, 63),
+    upper: fc.boolean(),
+  })
+  const hex = (prefix, tail) => prefix.toString(16).padStart(8, '0') + tail.toString(16).repeat(56)
+  fc.assert(fc.property(fc.array(refRow, { maxLength: 40 }), fc.array(tokenRow, { minLength: 1, maxLength: 30 }), (rows, tokens) => {
+    const refs = rows.map(row => ({ attachmentId: 'sha256:' + (row.upper ? hex(row.prefix, row.tail).toUpperCase() : hex(row.prefix, row.tail)), mediaType: 'image/png' }))
+    const handles = tokens.map(row => {
+      const short = 'sha256:' + hex(row.prefix, row.tail).slice(0, row.length)
+      return row.upper ? short.toUpperCase() : short
+    })
+    const unique = [...new Set(refs.map(ref => ref.attachmentId))]
+    const matches = handles.map(handle => unique.filter(id => id.toLowerCase().startsWith(handle.toLowerCase())))
+    const firstFailure = matches.findIndex(values => values.length !== 1)
+    const h = projectedHandleHarness(refs)
+    const args = { attachmentIds: handles, paths: ['/tmp/local.png'], question: handles[0] }
+    if (firstFailure !== -1) {
+      assert.throws(() => h.run(args), matches[firstFailure].length ? /ambiguous attachment handle/ : /unknown attachment handle/)
+      assert.equal(h.executions, 0)
+    } else {
+      const result = h.run(args)
+      assert.deepEqual(result.attachmentIds, matches.map(values => values[0]))
+      assert.deepEqual(result.paths, args.paths)
+      assert.equal(result.question, args.question)
+      assert.equal(h.executions, 1)
+    }
+    assert.equal(h.reads, 1)
+    assert.deepEqual(args.attachmentIds, handles)
+  }), { numRuns: 350, seed: 9411 })
+})
+
+test('128 projected arguments share exactly one Session observation; a later call must reauthorize', () => {
+  const refs = Array.from({ length: 128 }, (_, i) => ({ attachmentId: 'sha256:' + i.toString(16).padStart(8, '0') + 'a'.repeat(56) }))
+  const handles = refs.map(ref => ref.attachmentId.slice(0, 15))
+  const h = projectedHandleHarness(refs)
+  assert.deepEqual(h.run({ attachmentIds: handles }).attachmentIds, refs.map(ref => ref.attachmentId))
+  assert.equal(h.reads, 1, 'the old per-argument implementation derived the Session 128 times')
+  h.replace([])
+  assert.throws(() => h.run({ attachmentIds: [handles[0]] }), /unknown attachment handle/)
+  assert.equal(h.reads, 2, 'a warmed index must never authorize a removed Session reference')
+  assert.equal(h.executions, 1)
+  assert.deepEqual(h.run({ attachmentIds: [refs[0].attachmentId], paths: ['local.png'] }).attachmentIds, [refs[0].attachmentId])
+  assert.equal(h.reads, 2, 'canonical IDs and paths keep the existing downstream authorization contract')
 })
