@@ -100,3 +100,20 @@ test('active maintenance controls preserve local HTTP contracts and successful r
   assert.equal(permissions.length,1)
   assert.equal(permissions[0][1].method,'POST')
 })
+
+test('property #195: native manual update commands never guess an unverified profile or interpolate unsafe version text',()=>{
+  const reasons=['source-cli-needs-loader','unverified-dsh-cli','profile-plugin-mismatch','profile-unresolved','profile-not-owned','profile-ambiguous',undefined]
+  fc.assert(fc.property(fc.constantFrom('web','desktop','lab.1','..','.','x;echo',undefined),fc.constantFrom(...reasons),fc.constantFrom('3.2.0','3.2.0-beta.1','3.2.0;echo','latest',undefined),(profile,reason,version)=>{
+    const result={ok:true,updateAvailable:true,currentVersion:'3.1.4',latestVersion:version,autoUpdate:{supported:false,profile,reason}}
+    const ui=harness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result}}})
+    const tree=card(ui.tree(),'diagnostics')
+    const commands=findAll(tree,node=>node.type==='code'&&node.props.className==='vr-ia-code').map(textOf)
+    const verified=['source-cli-needs-loader','unverified-dsh-cli'].includes(reason)&&['web','desktop','lab.1'].includes(profile)
+    const knownVersion=version==='3.2.0'||version==='3.2.0-beta.1'
+    const expectedProfile=verified?profile:'<profile>',expectedVersion=knownVersion?version:'<version>'
+    assert.deepEqual(commands,['pnpm dsh plugin --profile '+expectedProfile+' add dsh-vision-router@'+expectedVersion,'npx @deepseek-ai/dsh plugin --profile '+expectedProfile+' add dsh-vision-router@'+expectedVersion])
+    if(!verified||!knownVersion)assert.match(textOf(tree),/do not run the commands as written/)
+  }),{numRuns:180,seed:9752})
+  const ui=harness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:{ok:true,updateAvailable:true,latestVersion:'3.2.0'}}}})
+  assert.match(textOf(card(ui.tree(),'diagnostics')),/--profile <profile>/)
+})

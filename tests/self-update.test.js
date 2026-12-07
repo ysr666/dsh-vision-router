@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import fc from 'fast-check'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -375,4 +376,36 @@ test('runDshPluginUpdate surfaces bounded updater output on failure', async () =
       ),
     /package manager failed/,
   )
+})
+
+test('property #195: update plans bind to actual package ownership, not argv mode or dot segments',async()=>{
+  const cli=fixture()
+  try{
+    await fc.assert(fc.asyncProperty(fc.constantFrom('web','desktop','custom-lab','lab.1'),fc.constantFrom('none','match','mismatch','dot','dotdot'),fc.boolean(),async(profile,mode,equalsForm)=>{
+      const active=profileFixture({profile})
+      try{
+        const explicit=mode==='match'?profile:mode==='mismatch'?'other-profile':mode==='dot'?'.':'..'
+        const argv=['node',cli.cliEntry,...(mode==='none'?[]:equalsForm?['--profile='+explicit]:['--profile',explicit]),'web']
+        const plan=detectDshSelfUpdatePlan({argv,execPath:'node',dshHome:active.dshHome,moduleEntry:active.moduleEntry})
+        const allowed=mode==='none'||mode==='match'
+        assert.equal(plan.available,allowed)
+        if(allowed){assert.equal(plan.profile,profile);assert.equal(plan.pluginRoot,realpathSync(active.pluginRoot))}
+        if(mode==='dot'||mode==='dotdot'){assert.equal(profileFromArgv(argv),undefined);assert.equal(plan.reason,'profile-unresolved')}
+        if(!allowed){let invoked=0;await assert.rejects(()=>runDshPluginUpdate(plan,{dshHome:active.dshHome,execFileImpl:async()=>{invoked++}}),/automatic update unavailable/);assert.equal(invoked,0)}
+      }finally{rmSync(active.dshHome,{recursive:true,force:true})}
+    }),{numRuns:80,seed:9751})
+  }finally{rmSync(cli.root,{recursive:true,force:true})}
+})
+
+test('dot-segment profile cannot prove package ownership outside profiles or dispatch a crafted plan',async()=>{
+  const cli=fixture(),active=profileFixture({profile:'desktop'})
+  try{
+    const root=path.join(active.dshHome,'node_modules','dsh-vision-router')
+    mkdirSync(root,{recursive:true})
+    writeFileSync(path.join(root,'package.json'),JSON.stringify({name:'dsh-vision-router',version:'1.4.0'}))
+    assert.equal(profileOwnsPlugin({dshHome:active.dshHome,profile:'..',pluginRoot:root}),false)
+    let invoked=0
+    await assert.rejects(()=>runDshPluginUpdate({...planFor(cli.cliEntry,'..'),pluginRoot:root},{dshHome:active.dshHome,execFileImpl:async()=>{invoked++}}),/profile is not valid/)
+    assert.equal(invoked,0)
+  }finally{rmSync(cli.root,{recursive:true,force:true});rmSync(active.dshHome,{recursive:true,force:true})}
 })

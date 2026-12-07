@@ -461,7 +461,7 @@ test('manual update help uses a dedicated vertical command card and never falls 
   assert.equal(source.includes("updateInvalidResponse: '更新检查接口返回了无效响应'"), true)
   const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
   assert.ok(active.includes("typeof body.ok!=='boolean'"))
-  const ui=nativeHarness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:{ok:true,currentVersion:'3.1.4',latestVersion:'3.2.0',updateAvailable:true,autoUpdate:{supported:false,profile:'web'}}}}})
+  const ui=nativeHarness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:{ok:true,currentVersion:'3.1.4',latestVersion:'3.2.0',updateAvailable:true,autoUpdate:{supported:false,profile:'web',reason:'source-cli-needs-loader'}}}}})
   const tree=ui.tree()
   const commands=nativeFindAll(tree,node=>node.type==='code'&&node.props.className==='vr-ia-code').map(nativeText)
   assert.deepEqual(commands,['pnpm dsh plugin --profile web add dsh-vision-router@3.2.0','npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router@3.2.0'])
