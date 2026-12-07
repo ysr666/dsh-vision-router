@@ -52,6 +52,18 @@ jobs:
       - name: Verify generated browser source
         if: matrix.node == '24.9.0'
         run: pnpm client:check
+      - name: Stage exact-run DVR runtime artifact
+        if: matrix.node == '24.9.0'
+        shell: bash
+        run: node scripts/ci-dvr-runtime-artifact.mjs stage "$RUNNER_TEMP/dvr-host-runtime"
+      - name: Upload checked runtime tree for same-run Host tests
+        if: matrix.node == '24.9.0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dvr-host-runtime-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dvr-host-runtime
+          if-no-files-found: error
+          retention-days: 1
       - run: pnpm test
 
   # PR-head checkout AND Git fetch can trigger medium CodeQL findings.
