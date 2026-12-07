@@ -113,6 +113,7 @@ function createHarness(React, { value = baseSettings(), guideStep, guideService 
     JSON,
     Error,
     TypeError,
+    URL,
     console,
     setTimeout() { return 1 },
     clearTimeout() {},
@@ -488,7 +489,7 @@ test('smart selection is visible and enabled without measurements; explicit orde
 })
 
 
-test('vision mode remains on the home page and smart routing precedes the model list', () => {
+test('vision mode remains on the home page and configured models precede smart routing', () => {
   const React=reactStub(stateValues({cardsOpen:{}}));
   const harness=createHarness(React);
   const tree=harness.registeredComponent({scope:harness.scope});
@@ -499,28 +500,46 @@ test('vision mode remains on the home page and smart routing precedes the model 
     if(node.props?.['data-vr-home-model-list'])order.push('models');
   });
   assert.equal(order[0],'strategy');
-  assert.ok(order.indexOf('routing')<order.indexOf('models'));
+  assert.ok(order.indexOf('models')<order.indexOf('routing'));
   findOne(tree,node=>node.props?.['data-vr-vision-mode-choice']==='structured');
   assert.equal(harness.commits.length,0);
 })
 
 
-test('editing saved DSH model targets its own row, and local edit selects only its backend',()=>{
- const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'a',fallbacks:[]},{provider:'demo',model:'b',fallbacks:[]}],localOllama:{enabled:true,model:'local-a'}})});const tree=harness.registeredComponent({scope:harness.scope});const edits=[];walk(tree,n=>{if(n.props?.className==='vr-btn vr-ia-model-edit')edits.push(n)});assert.equal(edits.length,3);edits[1].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).picker===true&&fn({}).pickerIndex===1));edits[2].props.onClick();assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).localKey==='localOllama'));assert.equal(harness.commits.length,0);
+test('model management targets the correct DSH row; local edit selects its own connection',()=>{
+ const React=reactStub(stateValues({cardsOpen:{}}));
+ const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'a',fallbacks:[]},{provider:'demo',model:'b',fallbacks:[]}],localOllama:{enabled:true,model:'local-a'}})});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ const menus=[];walk(tree,n=>{if(n.props?.className==='vr-ia-model-edit vr-ia-model-menu')menus.push(n)});
+ assert.equal(menus.length,2);
+ findOne(menus[1],n=>n.props?.['data-vr-model-action']==='replace').props.onClick({currentTarget:{closest:()=>null}});
+ assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).picker===true&&fn({}).pickerIndex===1));
+ findOne(tree,n=>n.props?.className==='vr-btn vr-ia-model-edit').props.onClick();
+ assert.ok(React.updates.some(([index,fn])=>index===0&&typeof fn==='function'&&fn({}).localKey==='localOllama'));
+ assert.equal(harness.commits.length,0);
 });
 
-test('catalog search picks an exact Host model into the selected draft row without committing',()=>{
+test('catalog selection is explicit and stages only after confirmation',()=>{
  const state=stateValues({cardsOpen:{general:true,picker:true,pickerIndex:0}});
  state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'qwen-vision'},{id:'other'}]},{id:'second',name:'Second',models:[{id:'qwen-vision'}]}],failures:[]};
  state[15]='demo qwen';
  const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});
  const tree=harness.registeredComponent({scope:harness.scope});
- findOne(tree,n=>n.props?.['data-vr-model-search']==='1');
  const result=findOne(tree,n=>n.props?.['data-vr-model-search-result']==='1');
+ assert.equal(findOne(tree,n=>n.props?.['data-vr-picker-save']==='1').props.disabled,true);
  result.props.onClick();
- const change=React.updates.find(([index,value])=>index===2&&Array.isArray(value));
- assert.equal(change[1][0].provider,'demo');assert.equal(change[1][0].model,'qwen-vision');
+ const pick=React.updates.find(([index,value])=>index===16&&value?.model==='qwen-vision');
+ assert.equal(pick[1].provider,'demo');
+ assert.equal(React.updates.some(([index])=>index===2),false);
  assert.equal(harness.commits.length,0);
+ state[16]=pick[1];
+ const nextReact=reactStub(state), nextHarness=createHarness(nextReact,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});
+ const next=nextHarness.registeredComponent({scope:nextHarness.scope});
+ assert.equal(findOne(next,n=>n.props?.['data-vr-model-search-result']==='1').props['aria-pressed'],true);
+ findOne(next,n=>n.props?.['data-vr-picker-stage']==='1').props.onClick();
+ const change=nextReact.updates.find(([index,value])=>index===2&&Array.isArray(value));
+ assert.equal(change[1][0].provider,'demo');assert.equal(change[1][0].model,'qwen-vision');
+ assert.equal(nextHarness.commits.length,0);
 });
 
 
@@ -528,8 +547,20 @@ test('picker cancellation leaves chain and configuration untouched',()=>{
  const state=stateValues({cardsOpen:{picker:true}});const React=reactStub(state);const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
  const cancel=findOne(tree,n=>n.props?.['data-vr-picker-cancel']==='1');cancel.props.onClick();assert.equal(harness.commits.length,0);assert.equal(React.updates.some(([index])=>index===2),false);assert.ok(React.updates.some(([index,fn])=>index===0&&fn({picker:true}).picker===false));
 });
-test('picker disables duplicates and appends without replacing existing order',()=>{
- const state=stateValues({cardsOpen:{picker:true}});state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'old'},{id:'new'}]}],failures:[]};const React=reactStub(state);const harness=createHarness(React,{value:baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]})});const tree=harness.registeredComponent({scope:harness.scope});const entries=[];walk(tree,n=>{if(n.props?.['data-vr-model-search-result'])entries.push(n)});assert.equal(entries.length,2);assert.equal(entries[0].props.disabled,true);entries[0].props.onClick();assert.equal(React.updates.some(([index])=>index===2),false);entries[1].props.onClick();const update=React.updates.find(([index,value])=>index===2&&Array.isArray(value));assert.deepEqual(Array.from(update[1],r=>r.model),['old','new']);assert.equal(harness.commits.length,0);
+test('picker disables duplicates and appends without replacing existing order after staging',()=>{
+ const state=stateValues({cardsOpen:{picker:true}});
+ state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:'old'},{id:'new'}]}],failures:[]};
+ const value=baseSettings({providers:[{provider:'demo',model:'old',fallbacks:[]}]});
+ const React=reactStub(state);const harness=createHarness(React,{value});
+ const tree=harness.registeredComponent({scope:harness.scope});
+ const entries=[];walk(tree,n=>{if(n.props?.['data-vr-model-search-result'])entries.push(n)});
+ assert.equal(entries.length,2);assert.equal(entries[0].props.disabled,true);
+ entries[0].props.onClick();assert.equal(React.updates.some(([index])=>index===16),false);
+ entries[1].props.onClick();state[16]=React.updates.find(([index,value])=>index===16&&value?.model==='new')[1];
+ const nextReact=reactStub(state),nextHarness=createHarness(nextReact,{value});
+ findOne(nextHarness.registeredComponent({scope:nextHarness.scope}),n=>n.props?.['data-vr-picker-stage']==='1').props.onClick();
+ const update=nextReact.updates.find(([index,value])=>index===2&&Array.isArray(value));
+ assert.deepEqual(Array.from(update[1],r=>r.model),['old','new']);assert.equal(nextHarness.commits.length,0);
 });
 
 test('mounted Settings consumes each guide handoff once and switches service without saving', () => {
