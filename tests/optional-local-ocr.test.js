@@ -316,3 +316,63 @@ test('Non-Windows and nontransient errors are never retried', async ()=>{
     assert.equal(attempts,expected)
   }
 })
+
+
+test('native OCR retries a pinned mirror on network failure, not on bad integrity', async () => {
+  const bytes = Buffer.alloc(256, 7)
+  const { payload, report: { entry } } = createNpmAssetPackage({
+    target: 'win32-x64', version: '0.0.0-staging', archive: bytes, projectLicense: 'MIT fixture',
+  })
+  const seen = []
+  const fetchImpl = async (url, options) => {
+    seen.push(String(url))
+    assert.equal(options.redirect, 'manual')
+    assert.equal(options.credentials, 'omit')
+    if (seen.length === 1) throw new TypeError('fetch failed')
+    return new Response(payload)
+  }
+  assert.deepEqual(await downloadVerifiedNativeArchive(entry, { fetchImpl }), bytes)
+  assert.deepEqual(seen, [entry.url,
+    'https://cdn.npmmirror.com/packages/dsh-vision-router-ocr-win32-x64/0.0.0-staging/dsh-vision-router-ocr-win32-x64-0.0.0-staging.tgz'])
+  let calls = 0
+  const corrupt = Buffer.from(payload)
+  corrupt[0] ^= 1
+  await assert.rejects(downloadVerifiedNativeArchive(entry, {
+    fetchImpl: async () => { calls++; return new Response(corrupt) },
+  }), /integrity mismatch/)
+  assert.equal(calls, 1)
+  calls = 0
+  await assert.rejects(downloadVerifiedNativeArchive(entry, {
+    fetchImpl: async () => ++calls === 1 ? new Response(null, { status: 503 }) :
+      new Response(null, { status: 302, headers: { location: 'https://example.org/fake' } }),
+  }), /untrusted.*redirect/)
+  assert.equal(calls, 2)
+  calls = 0
+  const controller = new AbortController()
+  await assert.rejects(downloadVerifiedNativeArchive(entry, {
+    signal: controller.signal,
+    fetchImpl: async () => { calls++; controller.abort(); throw controller.signal.reason },
+  }), { name: 'AbortError' })
+  assert.equal(calls, 1)
+})
+
+test('native OCR download route gives actionable sanitized network errors and releases its lock', async () => {
+  let calls = 0
+  const route = setupRoute(async () => {
+    calls++
+    if (calls === 1) throw new DOMException('internal secret URL', 'TimeoutError')
+    if (calls === 2) throw Object.assign(Error('private cause'), { code: 'NATIVE_OCR_DOWNLOAD_NETWORK' })
+    return { ok: true }
+  })
+  for (const code of ['OCR_DOWNLOAD_TIMEOUT', 'OCR_DOWNLOAD_NETWORK']) {
+    const r = response()
+    await route.handler(request('POST', OPTIONAL_OCR_ROUTE+'?engine=ppocrv6&action=download', 'ocr-token-1'), r)
+    assert.equal(r.status, 409)
+    assert.equal(r.value.code, code)
+    assert.match(r.value.error, /offline archive import/)
+    assert.doesNotMatch(r.value.error, /secret|private/)
+  }
+  const r = response()
+  await route.handler(request('POST', OPTIONAL_OCR_ROUTE+'?engine=ppocrv6&action=download', 'ocr-token-1'), r)
+  assert.equal(r.status, 200)
+})
