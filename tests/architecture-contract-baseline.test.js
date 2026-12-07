@@ -200,7 +200,7 @@ test('cross-repository Host workflows materialize canonical DVR artifacts after 
       checkouts.length,
       `${workflow}: every current DVR checkout job must materialize canonical package artifacts`,
     )
-    const blocks = [...source.matchAll(/^\s+- name: Materialize Vision Router package artifacts\n([\s\S]*?)(?=\n      - |\n  [a-z][\w-]*:|$)/gm)]
+    const blocks = [...source.matchAll(/^      - name: Materialize Vision Router package artifacts\n([\s\S]*?)(?=\n      - |\n  [a-z][\w-]*:|(?![\s\S]))/gm)]
     assert.equal(blocks.length, checkouts.length, workflow + ': each checkout must have a materialization step')
     for (const [, block] of blocks) {
       if (block.includes('uses: ./dvr/.github/actions/dsh-host-prepare')) {
