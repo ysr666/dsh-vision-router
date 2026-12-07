@@ -689,7 +689,7 @@ export function authorizedDescribeCacheFor(exec, taskSignal) {
   const runtime = state.describeRuntime
   const revision = state.describeRevision
   const valid = () => runtime.config().cache !== false &&
-    runtime.revision() === revision && !state.signal?.aborted && !taskSignal?.aborted
+    runtime.revision() === revision && !state.finished && !state.signal?.aborted && !taskSignal?.aborted
   if (!valid()) return undefined
   const token = runtime.uploadScope(session, agent)
   const keyOf = key => 'authorized-upload:' + createHash('sha256')
@@ -762,6 +762,7 @@ async function executeVisionTool(def, args, exec, execute, wrappedCtx, runtimeSt
       }),
     ))
   } finally {
+    state.finished = true
     releaseArtifactRun()
   }
 }

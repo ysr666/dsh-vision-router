@@ -2005,7 +2005,7 @@ export function apply(ctx, config = {}, runtime = {}) {
   // models positively identified as visual. Local backends are incremental:
   // they ride the routingPairs() injection below and never suppress the
   // discovery of models main would have found.
-  const resolveToolVisionPairs = async () => {
+  const resolveToolVisionPairs = async (rejectedPairs) => {
     const out = []
     const seen = new Set()
     const add = (provider, model) => {
@@ -2017,9 +2017,15 @@ export function apply(ctx, config = {}, runtime = {}) {
 
     for (const pair of pairs()) {
       if (!pair || pair.provider === HTTP_ROUTE) continue
-      if (!adapterAvailable(ctx.llm, pair.provider)) continue
+      if (!adapterAvailable(ctx.llm, pair.provider)) {
+        rejectedPairs?.push(`${pair.provider}/${pair.model}: provider adapter is not registered`)
+        continue
+      }
       const capability = await resolveVisionBackendCapability(pair.provider, pair.model)
       if (capability.attemptable !== false) add(pair.provider, pair.model)
+      else rejectedPairs?.push(
+        `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
+      )
     }
 
     // Local backends join the tool-side chain as vision-http pairs (the same
@@ -3040,7 +3046,8 @@ export function apply(ctx, config = {}, runtime = {}) {
         // Keep the adapter path and direct OpenAI-compatible HTTP path on the
         // exact same prompt, including the structured JSON evidence contract.
         const promptText = visionDescribePrompt(question, wantJson)
-        const usablePairs = await stage('resolve-vision-backends', () => resolveToolVisionPairs())
+        const rejectedPairs = []
+        const usablePairs = await stage('resolve-vision-backends', () => resolveToolVisionPairs(rejectedPairs))
         // Freeze this task's direct fallback list: settings changes take effect
         // on the next call, never halfway through one fallback walk.
         const httpFallbacks = httpProviders()
@@ -3070,22 +3077,6 @@ export function apply(ctx, config = {}, runtime = {}) {
         const rememberAnswer = value => {
           if (cacheEnabled()) cache.set(key, value)
           if (uploadKey) uploadCache.set(uploadKey, value)
-        }
-        const rejectedPairs = []
-        let backendPreflightIndex = 0
-        for (const pair of pairs()) {
-          if (!pair || pair.provider === HTTP_ROUTE) continue
-          if (!adapterAvailable(ctx.llm, pair.provider)) {
-            rejectedPairs.push(`${pair.provider}/${pair.model}: provider adapter is not registered`)
-            continue
-          }
-          const capability = await stage('backend-preflight-' + backendPreflightIndex++, () =>
-            resolveVisionBackendCapability(pair.provider, pair.model))
-          if (capability.attemptable === false) {
-            rejectedPairs.push(
-              `${pair.provider}/${pair.model}: structurally unavailable (${capability.reason ?? 'unknown reason'})`,
-            )
-          }
         }
 
         // Turn-level failure memory: once every backend has failed this turn,
