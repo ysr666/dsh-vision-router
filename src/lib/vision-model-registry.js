@@ -94,7 +94,7 @@ function sourceName(model, source) {
   return `${base} [${source}]`
 }
 
-function normalizedLiveEntry(entry) {
+function normalizedLiveEntry(entry, modelIds) {
   const provider = nonEmpty(entry?.provider)
   if (provider === undefined) return undefined
   const stale = entry?.stale === true
@@ -112,13 +112,15 @@ function normalizedLiveEntry(entry) {
       visionRouterSource: source,
     })
   }
-  return {
+  const normalized = {
     ...entry,
     provider,
     models,
     stale,
     visionRouterSource: source,
   }
+  modelIds.set(normalized, seen)
+  return normalized
 }
 
 function registryFingerprint(baseVersion, configured, activeConfigured, hinted) {
@@ -158,12 +160,12 @@ export function decorateVisionModelSnapshot(snapshot, {
   const ordered = []
   const byProvider = new Map()
   // Model lists belong to this snapshot. The index is local to it and is
-  // populated from the already-normalized IDs, then extended with each append.
+  // reuses normalization's deduplication sets; new entries start empty.
   const modelIds = new Map()
   function admitModel(entry, id) {
     let ids = modelIds.get(entry)
     if (!ids) {
-      ids = new Set(entry.models.map(modelId))
+      ids = new Set()
       modelIds.set(entry, ids)
     }
     if (ids.has(id)) return false
@@ -171,7 +173,7 @@ export function decorateVisionModelSnapshot(snapshot, {
     return true
   }
   for (const raw of Array.isArray(snapshot.providers) ? snapshot.providers : []) {
-    const entry = normalizedLiveEntry(raw)
+    const entry = normalizedLiveEntry(raw, modelIds)
     if (!entry || byProvider.has(entry.provider)) continue
     byProvider.set(entry.provider, entry)
     ordered.push(entry)
