@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { SETTINGS_NATIVE_CARD_IA_PRELUDE } from '../lib/settings-native-card-layout.js'
+import { readFileSync } from 'node:fs'
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 import { SETTINGS_CONFIG_FORMS_CLIENT_PRELUDE } from '../lib/web/remote-settings-client.js'
 
 function loadVisionClientThroughSettingsCompat(factory, options = {}) {
@@ -23,28 +24,28 @@ function loadVisionClientThroughSettingsCompat(factory, options = {}) {
 
 test('native cards cannot bypass staged edits through immediate reset', () => {
   assert.match(
-    SETTINGS_NATIVE_CARD_IA_PRELUDE,
+    SETTINGS_CHUNK,
     /async function resetField\(key\)\{if\(cardDirty\|\|!scope\|\|typeof scope\.unset!==['"]function['"]\|\|!writable\|\|saving\)return/,
   )
   assert.match(
-    SETTINGS_NATIVE_CARD_IA_PRELUDE,
+    SETTINGS_CHUNK,
     /className:['"]vr-reset['"],disabled:cardDirty\|\|!writable\|\|saving/,
   )
 })
 
 test('a settled save only collapses the disclosure that started that save', () => {
-  assert.match(SETTINGS_NATIVE_CARD_IA_PRELUDE, /setCardsOpen\(function\(previous\)/)
-  assert.match(SETTINGS_NATIVE_CARD_IA_PRELUDE, /previous\[id\]!==true/)
-  assert.match(SETTINGS_NATIVE_CARD_IA_PRELUDE, /delete next\[id\]/)
-  assert.doesNotMatch(SETTINGS_NATIVE_CARD_IA_PRELUDE, /setCardsOpen\(\{\}\);\s*setSaveState\(\{status:['"]saved['"]/)
+  assert.match(SETTINGS_CHUNK, /setCardsOpen\(function\(previous\)/)
+  assert.match(SETTINGS_CHUNK, /previous\[id\]!==true/)
+  assert.match(SETTINGS_CHUNK, /delete next\[id\]/)
+  assert.doesNotMatch(SETTINGS_CHUNK, /setCardsOpen\(\{\}\);\s*setSaveState\(\{status:['"]saved['"]/)
 })
 
 test('disclosure toggles are card-local instead of accordion-wide', () => {
   assert.match(
-    SETTINGS_NATIVE_CARD_IA_PRELUDE,
+    SETTINGS_CHUNK,
     /function toggleCard\(id\)\{setCardsOpen\(function\(previous\)\{var next=Object\.assign\(\{\},previous\);if\(next\[id\]===true\)delete next\[id\];else next\[id\]=true;return next;\}\);\}/,
   )
-  assert.doesNotMatch(SETTINGS_NATIVE_CARD_IA_PRELUDE, /setPage\(opened\?['"]['"]:id\)/)
+  assert.doesNotMatch(SETTINGS_CHUNK, /setPage\(opened\?['"]['"]:id\)/)
 })
 
 test('DSH 0.1.7 configForms replaces the retired settingsScope service without parking the client', () => {

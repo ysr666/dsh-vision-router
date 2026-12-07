@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  exactImageCheckFixture,
   hardenCapabilityBenchmarkFixture,
   verifyAndStripBenchmarkVisualProof,
 } from '../lib/vision-capability-benchmark-hardening.js'
@@ -90,7 +91,7 @@ test('visual proof failure diagnostics expose booleans only and never the random
       diagnostic: { responseEmpty: false, prefixSeen: false, expectedCodeSeen: true, proofLikeLineSeen: false },
     },
     {
-      output: 'VR-CODE：A1B2C3D4\nRouter Bench 7Q2',
+      output: 'VR-CODE：WRONG99\nRouter Bench 7Q2\nA1B2C3D4',
       diagnostic: { responseEmpty: false, prefixSeen: true, expectedCodeSeen: true, proofLikeLineSeen: true },
     },
   ]
@@ -106,4 +107,30 @@ test('visual proof failure diagnostics expose booleans only and never the random
       },
     )
   }
+})
+
+test('localized punctuation and whole-line formatting do not invalidate the exact challenge', () => {
+  for (const proof of ['VR-CODE：A1B2C3D4','VR‑CODE: A1B2C3D4','**VR-CODE: A1B2C3D4**','`VR-CODE：A1B2C3D4`']) {
+    assert.equal(verifyAndStripBenchmarkVisualProof('answer\n'+proof,'A1B2C3D4'),'answer')
+  }
+  for (const proof of ['**VR-CODE：WRONG99**','answer VR-CODE：A1B2C3D4','VR-CODE: A1B2C3D5']) {
+    assert.throws(()=>verifyAndStripBenchmarkVisualProof(proof,'A1B2C3D4'))
+  }
+})
+
+
+test('quick image verification is a dedicated, non-scoring random-code fixture', () => {
+  const code = 'A1B2C3D4E5F6'
+  const fixture = hardenCapabilityBenchmarkFixture(exactImageCheckFixture(), code)
+  assert.equal(fixture.visualProofMode, 'code-only')
+  assert.equal(fixture.expected, undefined)
+  assert.ok(fixture.svg.includes(code))
+  assert.ok(!fixture.prompt.includes(code))
+  for (const answer of [code, code.toLowerCase(), '**'+code+'**', '\x60\x60\x60\n'+code+'\n\x60\x60\x60']) {
+    assert.equal(verifyAndStripBenchmarkVisualProof(answer, code, fixture.visualProofMode), '')
+  }
+  for (const answer of ['', 'A1B2C3D4E5F7', 'I guess '+code]) {
+    assert.throws(() => verifyAndStripBenchmarkVisualProof(answer, code, fixture.visualProofMode), error => error.code === 'CAPABILITY_BENCHMARK_VISUAL_PROOF_FAILED')
+  }
+  assert.throws(() => verifyAndStripBenchmarkVisualProof(code, code), error => error.code === 'CAPABILITY_BENCHMARK_VISUAL_PROOF_FAILED')
 })

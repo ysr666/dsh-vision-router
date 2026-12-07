@@ -215,7 +215,12 @@ async function collectStreamText(streamLike) {
       if (chunk && chunk.type !== 'finish' && chunk.type !== 'error' && chunk.type !== 'aborted') {
         observedOutput = true
       }
-      if (chunk && typeof chunk.text === 'string') text += chunk.text
+      // DSH reasoning-delta also has a text field. Only visible answer text
+      // belongs to the visual-proof and scoring contract. Untyped text is
+      // retained for legacy injected stream implementations.
+      if ((chunk?.type === 'text-delta' || chunk?.type === undefined) && typeof chunk?.text === 'string') {
+        text += chunk.text
+      }
       if (chunk?.type === 'finish') {
         const kind = chunk.reason?.kind
         if (kind === 'error' || kind === 'aborted') throw failureError(chunk.reason?.failure, kind)
@@ -291,11 +296,13 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           png,
           prompt: hardenedFixture.prompt,
           challenge: hardenedFixture.visualProofChallenge,
+          proofMode: hardenedFixture.visualProofMode,
         }
       : {
           png,
           prompt: hardenedFixture.prompt,
           challenge: hardenedFixture.visualProofChallenge,
+          proofMode: hardenedFixture.visualProofMode,
           messages: await adapterMessages(ctx, png, hardenedFixture),
         }
     prepared.set(key, value)
@@ -393,7 +400,7 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           transport = 'adapter-bridge'
         }
       }
-      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge)
+      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge, assets.proofMode)
       return { output: verifiedOutput, usedFingerprint: backend.fingerprint, transport, latencyMs }
     } catch (error) {
       throw tagInvocationError(error)
@@ -571,6 +578,8 @@ function publicJob(job, position) {
     errorClass: job.errorClass,
     errorCode: job.errorCode,
     error: job.error,
+    ...(job.failedIntent ? { failedIntent: job.failedIntent } : {}),
+    ...(job.failedFixture ? { failedFixture: job.failedFixture } : {}),
     ...(job.groundingDiagnostic ? { groundingDiagnostic: job.groundingDiagnostic } : {}),
   }
 }
@@ -797,6 +806,8 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         job.errorClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
         job.errorCode = error?.code ?? (job.errorClass === 'timeout' ? 'CAPABILITY_BENCHMARK_TIMEOUT' : 'CAPABILITY_BENCHMARK_FAILED')
         job.error = bounded(error?.message ?? error, 360)
+        job.failedIntent = job.currentIntent
+        job.failedFixture = job.currentFixture
         if (job.errorClass === 'unsupported-image') {
           try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model) } catch {}
         }

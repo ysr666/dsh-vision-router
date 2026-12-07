@@ -323,9 +323,11 @@ test('presentation compatibility forwards official loader chunk and asset capabi
 })
 
 
-test('four-page onboarding copy survives both boot and native presentation boundaries',async()=>{
+test('legacy boot copy preserves four-page titles; native Settings owns its own copy',async()=>{
   const activation=await readFile(new URL('../lib/client.activation.js',import.meta.url),'utf8');
-  for(const source of [BASE_CLIENT_PRESENTATION_PRELUDE,activation]){
+  assert.doesNotMatch(activation,/function contextWithVisionModeCopy\(/);
+  assert.match(activation,/const decorated = ctx/);
+  for(const source of [BASE_CLIENT_PRESENTATION_PRELUDE]){
     const start=source.indexOf('  function patchVisionModeCopy('),end=source.indexOf('  function contextWithVisionModeCopy(',start);
     assert.ok(start>=0&&end>start);
     const patch=vm.runInNewContext(source.slice(start,end)+'\npatchVisionModeCopy');

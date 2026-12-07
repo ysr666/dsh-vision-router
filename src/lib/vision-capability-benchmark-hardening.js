@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto'
 
 const PROOF_PREFIX = 'VR-CODE:'
 const PROOF_JSON_KEY = '_vr_code'
-const PROOF_LINE_RE = /^\s*VR-CODE\s*:\s*([A-Z0-9-]{6,32})\s*$/i
+// A standalone proof may use localized punctuation or Markdown emphasis.
+// The random challenge itself still must match exactly; no fuzzy OCR or guessing.
+const PROOF_LINE_RE = /^\s*VR\s*[-‐‑–—]\s*CODE\s*[:：]\s*([A-Z0-9-]{6,32})\s*$/i
 const PROOF_PREFIX_LOOSE_RE = /\bVR\s*[-‐‑–—]?\s*CODE\b/i
 const PROOF_LIKE_LINE_RE = /^\s*VR\s*[-‐‑–—]?\s*CODE\s*[:：]\s*[A-Z0-9-]{6,32}\s*$/i
 
@@ -64,14 +66,23 @@ export function createBenchmarkVisualChallenge() {
   return randomBytes(6).toString('hex').toUpperCase()
 }
 
+// The quick check proves pixels reached the exact model; it is not an OCR score.
+export function exactImageCheckFixture() {
+  return { id: 'exact-image-check-v1', intent: 'ocr', proofOnly: true }
+}
+
 export function hardenCapabilityBenchmarkFixture(fixture, challenge = createBenchmarkVisualChallenge()) {
   // The exact invoker is also exercised directly by low-level transport tests.
   // Visual proof is an evidence-integrity requirement for scored capability
   // fixtures, not a generic requirement for every exact transport call.
-  if (!scoredFixture(fixture)) return { ...fixture }
+  if (!scoredFixture(fixture) && fixture?.proofOnly !== true) return { ...fixture }
 
   const code = String(challenge || '').trim().toUpperCase()
   if (!/^[A-Z0-9-]{6,32}$/.test(code)) throw new TypeError('invalid benchmark visual challenge')
+  if (fixture?.proofOnly === true) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="384" viewBox="0 0 768 384"><rect width="768" height="384" fill="#fff"/><text x="384" y="192" text-anchor="middle" dominant-baseline="middle" font-family="monospace" font-size="${Math.min(64, Math.floor(1080 / code.length))}" font-weight="700" fill="#111">${code}</text></svg>`
+    return { ...fixture, svg, prompt: 'Read the code shown in the image. Reply with only that code. Do not guess.', visualProofChallenge: code, visualProofMode: 'code-only' }
+  }
   const svg = String(fixture?.svg ?? '')
   const overlay = [
     '<g data-vision-router-proof="1">',
@@ -103,9 +114,19 @@ export function hardenCapabilityBenchmarkFixture(fixture, challenge = createBenc
   }
 }
 
-export function verifyAndStripBenchmarkVisualProof(output, expectedChallenge) {
+export function verifyAndStripBenchmarkVisualProof(output, expectedChallenge, mode) {
   const expected = String(expectedChallenge ?? '').trim().toUpperCase()
   if (expected === '') return String(output ?? '')
+  if (mode === 'code-only') {
+    let answer = String(output ?? '').trim()
+    const fence = answer.match(/^```(?:[a-z]+)?\s*\n([\s\S]*?)\n```$/i)
+    if (fence) answer = fence[1].trim()
+    for (const delimiter of ['**', '__', '`']) {
+      if (answer.startsWith(delimiter) && answer.endsWith(delimiter) && answer.length > delimiter.length * 2) answer = answer.slice(delimiter.length, -delimiter.length).trim()
+    }
+    if (answer.toUpperCase() === expected || answer.match(PROOF_LINE_RE)?.[1]?.toUpperCase() === expected) return ''
+    throw proofError('the exact model did not return the code shown in the generated image', proofFailureDiagnostic(output, expected))
+  }
   const jsonBody = verifyAndStripJsonProof(output, expected)
   if (jsonBody !== undefined) return jsonBody
   const text = String(output ?? '')
@@ -113,7 +134,14 @@ export function verifyAndStripBenchmarkVisualProof(output, expectedChallenge) {
   let verified = false
   const body = []
   for (const line of lines) {
-    const match = line.match(PROOF_LINE_RE)
+    let proofLine = line.trim()
+    // Strip only balanced whole-line formatting, not surrounding prose.
+    for (const delimiter of ['**', '__', '`']) {
+      if (proofLine.startsWith(delimiter) && proofLine.endsWith(delimiter) && proofLine.length > delimiter.length * 2) {
+        proofLine = proofLine.slice(delimiter.length, -delimiter.length).trim()
+      }
+    }
+    const match = proofLine.match(PROOF_LINE_RE)
     if (match && match[1].toUpperCase() === expected) {
       verified = true
       continue

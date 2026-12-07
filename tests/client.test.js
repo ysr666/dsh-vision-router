@@ -562,7 +562,7 @@ test('the settings card skips offscreen paint and reuses bounded model-option ca
   // The card is memoized with a stable props object so app re-renders of the
   // settings panel skip it.
   assert.equal(source.includes('React.memo(VisionRouterCard)'), true)
-  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset }'), true)
+  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }'), true)
   assert.equal(source.includes("const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })"), true)
   assert.equal(source.includes('const legacyEntryInject = Object.freeze({ t })'), false)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
@@ -1018,7 +1018,7 @@ test('Vision Router owns exactly one primary Settings section', () => {
   assert.equal(source.includes("ctx.slots.inject('settings.section'"), true)
   assert.equal(source.includes("name: 'settings.section'"), true)
   assert.equal(source.includes("id: 'vision-router'"), true)
-  assert.equal(source.includes('order: 12'), true)
+  assert.equal(source.includes("order: settingsModule ? settingsModule.settingsSectionOrder(ctx.slots, 'vision-router') : 12"), true)
   assert.equal(source.includes("label: () => t('settingsNav')"), true)
   assert.equal(source.includes("ctx.slots.inject('settings.plugin.item'"), false)
   assert.equal(source.includes('VisionRouterSettingsSection'), true)
@@ -1575,7 +1575,7 @@ test('native activation cancellation prevents a late chunk from mounting an unlo
     if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
     throw new Error('no legacy module: ' + name)
   }
-  require.async = () => new Promise(resolve => { finish = resolve })
+  require.async = (name) => name === './client.settings.js' ? Promise.resolve({}) : new Promise(resolve => { finish = resolve })
   const plugin = spec.factory(require)
   const pending = plugin.apply({ effect(factory) { cleanup = factory() } })
   cleanup()

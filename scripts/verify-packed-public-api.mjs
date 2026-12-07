@@ -94,6 +94,31 @@ try {
       if (error?.code !== 'ENOENT') throw error
     }
   }
+  // Settings has one runtime owner. Historical browser adapters remain only
+  // in the development tree for regression archaeology, never in a release.
+  await access(path.join(packageRoot, 'lib', 'client.settings.js'))
+  for (const retired of [
+      "settings-ia-client-prelude.js",
+      "settings-limit-client-prelude.js",
+      "settings-native-card-layout.js",
+      "settings-factory-lifecycle.js",
+      "v2-settings-ia-integration.js",
+      "vision-routing-settings-prelude.js",
+      "vision-capability-benchmark-client.js",
+      "vision-exact-check-client.js",
+      "live-model-client-prelude.js",
+      "strict-live-model-client-prelude.js",
+      "web/settings-controller.js",
+      "web/benchmark-panel.js",
+      "web/routing-section.js"
+  ]) {
+    try {
+      await access(path.join(packageRoot, 'lib', retired))
+      throw new Error('retired Settings presentation shipped: ' + retired)
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+  }
   const recoveryHome = path.join(temporary, 'recovery-home')
   await mkdir(recoveryHome)
   const cliPath = path.resolve(packageRoot, manifest.bin['dsh-vision-router'])
