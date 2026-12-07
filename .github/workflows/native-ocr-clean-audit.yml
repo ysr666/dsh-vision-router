@@ -1,6 +1,12 @@
 name: Native OCR clean candidate audit
 on:
   workflow_call:
+    inputs:
+      verification_only:
+        description: Run evidence-only verification from protected CI; never export
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       source_sha:
@@ -15,62 +21,10 @@ on:
         description: Type EXPORT BOTH NPM OCR PACKAGES to authorize public-repository artifact handoff
         required: true
         type: string
-  pull_request:
-    paths:
-      - 'quality/native-ocr-clean-conversion.py'
-      - 'quality/native-ocr-release-stage.mjs'
-      - 'quality/native-ocr-npm-package.mjs'
-      - 'quality/native-ocr-npm-handoff.mjs'
-      - 'quality/test-native-ocr-npm-handoff.mjs'
-      - 'src/lib/native-ocr-archive.js'
-      - 'quality/native-ocr-canonical-labels.py'
-      - 'quality/test-native-ocr-canonical-labels.py'
-      - 'quality/native-ocr-staged-acceptance.mjs'
-      - 'src/lib/optional-ocr-engines.js'
-      - 'src/lib/native-ocr-canary.js'
-      - 'src/lib/native-ocr-download.js'
-      - 'tests/native-ocr-provenance.test.js'
-      - 'tests/optional-local-ocr.test.js'
-      - 'quality/native-ocr-desktop-acceptance.mjs'
-      - 'quality/native-ocr-desktop-tool-evidence.mjs'
-      - 'quality/test-native-ocr-desktop-acceptance.mjs'
-      - 'scripts/dsh-desktop-renderer-e2e.mjs'
-      - '.github/actions/native-ocr-desktop-acceptance/action.yml'
-      - 'scripts/dsh-current-host-pin.mjs'
-      - 'config/dsh-current-host-pin.json'
-      - 'quality/native-ocr-delivery-preflight.py'
-      - 'quality/test-native-ocr-delivery-preflight.py'
-      - 'quality/test-native-ocr-staged-acceptance.mjs'
-      - 'quality/test-native-ocr-release-stage.mjs'
-      - 'quality/native-ocr-windows-reproduce-crt.py'
-      - 'quality/native-ocr-final-link-audit.py'
-      - 'quality/test-native-ocr-final-link-audit.py'
-      - 'quality/test-native-ocr-clean-download.py'
-      - 'quality/native-ocr-compiler-header-notices.py'
-      - 'quality/test-native-ocr-compiler-header-notices.py'
-      - 'quality/native-ocr-crt-reconstruct-LAB.py'
-      - 'quality/native-ocr-crt-cross-relink-LAB.py'
-      - 'quality/native-ocr-crt-relink-LAB.py'
-      - 'quality/native-ocr-crt-ci-reconstruction-evidence.json'
-      - 'quality/test-native-ocr-crt-reconstruction.py'
-      - 'quality/native-ocr-mingw-source-evidence.json'
-      - 'quality/native-ocr-candidate-*.py'
-      - 'quality/native-ocr-candidate-models.json'
-      - 'quality/native-ocr-candidate-*.ps1'
-      - 'quality/native-ocr-*-build-LAB.*'
-      - '.github/workflows/native-ocr-clean-audit.yml'
-      - '.github/workflows/native-ocr-runtime-contracts.yml'
-      - 'quality/native-ocr-provenance-LAB.json'
-      - '.gitattributes'
-      - 'scripts/package-native-ocr.mjs'
-      - 'scripts/install-native-ocr.mjs'
-      - 'src/lib/native-ocr-tar-reader.js'
-      - 'tests/native-ocr-tar-reader.test.js'
-      - 'src/lib/native-ocr-bundle-metadata.js'
 permissions:
   contents: read
 concurrency:
-  group: native-ocr-clean-${{ github.event.pull_request.number || github.ref }}-${{ (github.event.action == 'labeled' || github.event_name == 'workflow_dispatch') && 'export' || 'verify' }}
+  group: native-ocr-clean-${{ github.event.pull_request.number || github.ref }}-${{ inputs.verification_only && 'verify' || (github.event.action == 'labeled' || github.event_name == 'workflow_dispatch') && 'export' || 'verify' }}
   cancel-in-progress: true
 jobs:
   export-authorization:
@@ -86,6 +40,7 @@ jobs:
         id: guard
         shell: bash
         env:
+          VERIFY_ONLY: ${{ inputs.verification_only }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           RESOURCE_VERSION: ${{ inputs.resource_version }}
           CONFIRMATION: ${{ inputs.confirmation }}
@@ -99,6 +54,13 @@ jobs:
           SENDER: ${{ github.event.sender.login }}
         run: |
           set -euo pipefail
+          if [[ "$VERIFY_ONLY" == true ]]; then
+            [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ "$PR_ACTION" != labeled && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+            echo 'Protected CI: evidence only, no export authorization'
+            printf 'authorized=no\nresource_version=0.0.1\nsource_sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PR_ACTION" != labeled ]]; then
             echo 'Pull request: evidence only, OFFLINE npm dry-run fixture 0.0.1'
             printf 'authorized=no\nresource_version=0.0.1\nsource_sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
