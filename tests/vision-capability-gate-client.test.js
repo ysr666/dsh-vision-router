@@ -150,3 +150,32 @@ test('native exact verification is hidden after the observable candidate fingerp
   assert.ok(h.find(render('deployment-a'), status))
   assert.equal(h.find(render('deployment-b'), status), undefined)
 })
+
+
+test('exact rejection is scoped to its observed deployment, not the model name', async () => {
+  const h = exactHarness()
+  const pending = h.dialog.onAction('exact', { provider: 'p', model: 'm' })
+  h.requests[0].finish({ ok: false, code: 'VISION_CHECK_UNSUPPORTED_IMAGE', error: 'old endpoint rejected image', fingerprint: 'deployment-a' }, 422)
+  await pending
+  assert.equal(h.latest().exactFingerprint, 'deployment-a')
+  const render = (fingerprint, settingsIdentity = h.dialog.settingsIdentity) => h.render({
+    benchmarkOperation: h.latest(), settingsIdentity,
+    store: { ...h.dialog.store, getSnapshot: () => ({ body: {
+      candidates: fingerprint ? [{ provider: 'p', model: 'm', key: 'p/m', fingerprint, benchmarkable: true }] : [], jobs: [],
+    } }) },
+  })
+  const status = node => node.props?.['data-vr-exact-check-status'] === '1'
+  assert.ok(h.find(render('deployment-a'), status))
+  assert.equal(h.find(render('deployment-b'), status), undefined)
+  assert.equal(h.find(render(undefined), status), undefined)
+  assert.equal(h.find(render('deployment-a', 'changed-settings'), status), undefined)
+})
+
+test('unfingerprinted exact response is not attributed to a known replacement deployment', async () => {
+  const h = exactHarness()
+  const pending = h.dialog.onAction('exact', { provider: 'p', model: 'm' })
+  h.requests[0].finish({ ok: false, code: 'VISION_CHECK_UNSUPPORTED_IMAGE', error: 'unidentified endpoint' }, 422)
+  await pending
+  const render = h.render({ benchmarkOperation: h.latest(), store: { ...h.dialog.store, getSnapshot: () => ({ body: { candidates: [{ provider: 'p', model: 'm', key: 'p/m', fingerprint: 'replacement', benchmarkable: true }], jobs: [] } }) } })
+  assert.equal(h.find(render, node => node.props?.['data-vr-exact-check-status'] === '1'), undefined)
+})

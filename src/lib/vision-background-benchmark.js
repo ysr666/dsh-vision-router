@@ -1245,6 +1245,7 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
               ok: false,
               code,
               errorClass: stalePublication ? 'host-configuration' : timedOut ? 'timeout' : failureClass,
+              ...(observedCandidate?.endpointFingerprint ? { fingerprint: observedCandidate.endpointFingerprint } : {}),
               error: stalePublication ? 'Model deployment changed before verification publication; retest the model' : bounded(error?.message ?? error),
             })
           } finally {

@@ -279,3 +279,24 @@ test('property: pinned Host catalog authority never falls through after withdraw
     }finally{owner.dispose()}
   }),{numRuns:100,seed:9545})
 })
+
+
+test('same callback can resubscribe without stale cleanup retiring its new demand', async () => {
+  const h = noncooperativeCatalog()
+  const listener = () => h.notifications.push('live')
+  const stopOld = h.owner.subscribe(listener)
+  await h.read()
+  stopOld()
+  const stopNew = h.owner.subscribe(listener)
+  try {
+    await h.read()
+    assert.equal(h.flights.length, 2)
+    stopOld()
+    stopOld()
+    assert.equal(h.flights[1].signal.aborted, false)
+    h.flights[0].finish(1)
+    h.flights[1].finish(2)
+    await h.settle()
+    assert.deepEqual(h.notifications, ['live'])
+  } finally { stopNew(); h.owner.dispose() }
+})
