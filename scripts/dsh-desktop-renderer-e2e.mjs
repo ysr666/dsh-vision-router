@@ -533,10 +533,12 @@ async function exerciseVisionOnboardingSettingsPath(page) {
     await page.waitForFunction(expected => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === String(expected), index)
     if(index===1) assert.equal(await onboarding.locator('.vr-onboarding-steps button').count(),0)
     if(index===2) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
-    if(index===3) await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
-    await onboarding.locator('.vr-onboarding-next').click()
+    if(index===3) {
+      await onboarding.locator('.vr-onboarding-steps button').nth(1).click()
+      assert.equal(await onboarding.locator('.vr-onboarding-next').count(),0,'configuration begins directly from service choice')
+    } else await onboarding.locator('.vr-onboarding-next').click()
   }
-  await page.waitForFunction(() => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-page') === '4')
+  await page.waitForFunction(() => document.querySelector('.vr-onboarding-dialog')?.getAttribute('data-vr-onboarding-final') === '1')
   assert.equal(await onboarding.locator('.vr-onboarding-primary').count(),1)
   assert.equal(await onboarding.locator('.vr-onboarding-setup').count(),0)
   await onboarding.locator('.vr-onboarding-primary').click()

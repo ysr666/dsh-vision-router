@@ -84,6 +84,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const expanded=await header.evaluate(el=>getComputedStyle(el).backgroundColor);
       assert.match(expanded,/^rgba\(0, 0, 0, 0\)$|^transparent$/,'expanded disclosure must not look selected');
       await snap(palette+'-ocr-expanded');
+      if(chineseOnly)assert.match(await panel.innerText(),/本地文字识别/,'OCR panel must follow the Chinese Host locale');
+      await snap(palette+'-ocr-detail',panel);
       await writeFile(prefix+'-'+palette+'-ocr-approved-layout.json',JSON.stringify({hover,expanded,...geometry},null,2));
     }
     await header.click();
@@ -134,7 +136,75 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const picker=root.locator('[data-vr-model-picker]')
       await picker.waitFor({state:'visible'})
       await snap(palette+'-dsh-picker',picker)
-      await picker.getByRole('button',{name:'关闭',exact:true}).click()
+      const candidate=picker.locator('[data-vr-model-search-result]:enabled').first()
+      await candidate.waitFor({state:'visible',timeout:20000})
+      const model=await candidate.getAttribute('data-vr-picker-model'),provider=await candidate.getAttribute('data-vr-picker-provider')
+      await candidate.click()
+      await snap(palette+'-dsh-picker-confirm',picker)
+      await picker.locator('[data-vr-picker-save]').click()
+      await picker.waitFor({state:'hidden'})
+      const benchmark=root.locator('[data-vr-capability-modal]')
+      await benchmark.waitFor({state:'visible'})
+      assert.match(await benchmark.innerText(),/模型已添加/)
+      assert.ok((await benchmark.innerText()).includes(model))
+      await page.waitForFunction(()=>!document.querySelector('[data-vr-capability-modal] .vr-owned-benchmark-state')?.textContent.includes('正在读取测评状态'),null,{timeout:15000})
+      await snap(palette+'-benchmark-after-add',benchmark)
+      // Use deterministic injected HTTP failures, not a paid provider request.
+      // The UI is the real Host/plugin; the responses are explicit fixtures.
+      if(/^https?:/.test(page.url())){
+        const routePattern='**/_dsh/vision-router/capability-runtime';
+        let scenario={status:401,body:{ok:false,errorClass:'auth',error:'Synthetic credential refusal'}},calls=0;
+        const mock=async route=>{
+          if(route.request().method()!=='POST')return route.continue();
+          calls++;
+          await route.fulfill({status:scenario.status,contentType:'application/json',body:JSON.stringify(scenario.body)});
+        };
+        await page.route(routePattern,mock);
+        try{
+          const exact=benchmark.locator('[data-vr-exact-check-button]');
+          const state=benchmark.locator('.vr-owned-benchmark-state');
+          const result=benchmark.locator('[data-vr-exact-check-status]');
+          await exact.click();
+          await result.filter({hasText:'鉴权失败'}).waitFor({state:'visible'});
+          assert.equal(await state.getAttribute('data-state'),'error');
+          assert.match(await exact.innerText(),/重新验证/);
+          await snap(palette+'-fixture-auth-failure',benchmark);
+          scenario={status:422,body:{ok:false,code:'CAPABILITY_BENCHMARK_VISUAL_PROOF_FAILED',error:'Synthetic visual proof mismatch'}};
+          await exact.click();
+          await result.filter({hasText:'不代表模型不支持识图'}).waitFor({state:'visible'});
+          assert.equal(await state.getAttribute('data-state'),'error');
+          await snap(palette+'-fixture-proof-inconclusive',benchmark);
+          scenario={status:200,body:{ok:true,latencyMs:250}};
+          await exact.click();
+          await state.filter({hasText:'已确认支持识图'}).waitFor({state:'visible'});
+          assert.equal(await state.getAttribute('data-state'),'verified');
+          assert.equal(await result.count(),0,'successful status must not be duplicated');
+          await snap(palette+'-fixture-verification-success',benchmark);
+          assert.equal(calls,3,'all three synthetic exact requests must be intercepted');
+        }finally{await page.unroute(routePattern,mock)}
+      }
+      await benchmark.locator('[data-vr-benchmark-later]').click()
+      await benchmark.waitFor({state:'hidden'})
+      let saved
+      for(const row of await general.locator('[data-vr-home-benchmark]').all()){
+        const identity=await row.evaluate(el=>[el.querySelector('[data-vr-model-selection="provider"]')?.value,el.querySelector('[data-vr-model-selection="model"]')?.value])
+        if(identity[0]===provider&&identity[1]===model){saved=row;break}
+      }
+      assert.ok(saved,'localized picker must save the selected model')
+      await saved.locator('.vr-ia-model-menu summary').click()
+      await snap(palette+'-model-management',saved.locator('.vr-ia-model-menu-actions'))
+      const contrast=await saved.locator('[data-vr-model-action="remove"]').evaluate(el=>{const rgb=s=>s.match(/[\d.]+/g)?.slice(0,3).map(Number);const lum=c=>c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);const fg=lum(rgb(getComputedStyle(el).color)),bg=lum(rgb(getComputedStyle(el.parentElement).backgroundColor));return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)});
+      assert.ok(contrast>=4.5,'destructive menu text must remain readable: '+contrast)
+      await saved.locator('[data-vr-model-action="remove"]').click()
+      await general.locator('.vr-ia-save').click()
+      await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+      await root.locator('[data-vr-home-add-model]').click()
+      await general.locator('[data-vr-home-local-model]').click()
+      const local=root.locator('[data-vr-local-model-editor]')
+      await local.waitFor({state:'visible'})
+      assert.match(await local.innerText(),/添加 Ollama/)
+      await snap(palette+'-local-editor',local)
+      await local.locator('[data-vr-local-editor-cancel]').click()
       await cleanHome()
       await root.locator('.vr-ia-guide-button').click()
       const guide=page.locator('.vr-onboarding-dialog')
@@ -225,7 +295,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
       const footer=[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].map(n=>measure(n));
       const fit={remainingPx:density.visibleBottom-density.diagnosticsBottom,modelCount:columnOffsets.length,horizontalOverflow:Math.max(0,el.scrollWidth-el.clientWidth),tableOverflow:Math.max(0,table.scrollWidth-table.clientWidth),footer};
       const actions=[...table.querySelectorAll('.vr-ia-model-summary')].map(row=>{const primary=row.querySelector('[data-vr-capability-primary]:not([hidden]), .vr-ia-model-test, .vr-ia-free-actions');const edit=row.querySelector('.vr-ia-model-edit');return {primary:primary&&getComputedStyle(primary).display!=='none'?measure(primary):null,edit:measure(edit)};});
-      return {density,typography,columnOffsets,fit,actions,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
+      const headerOffsets=header&&getComputedStyle(header).display!=='none'?[...header.children].slice(0,2).map(n=>Math.round(bounds(n).left)):null;
+      const sourceClipping=[...table.querySelectorAll('.vr-ia-model-origin')].map(n=>Math.max(0,n.scrollWidth-n.clientWidth));
+      return {density,typography,columnOffsets,headerOffsets,sourceClipping,fit,actions,table:!!table,headerVisible:!!header&&getComputedStyle(header).display!=='none',add:!!add,privacy:!!privacy,modes:modes.length,contentWidth:el.clientWidth,tableWidth:bounds(table)?.width,tableTop:bounds(table)?.top,addTop:bounds(add)?.top,privacyTop:bounds(privacy)?.top,tableBottom:bounds(table)?.bottom,footerIcons:[...el.querySelectorAll('[data-vr-settings-card="local"],[data-vr-settings-card="advanced"],[data-vr-settings-card="diagnostics"]')].filter(n=>n.querySelector('.vr-ia-section-icon')).length};
     });
     layout.controlAlignment=await checkControlAlignment();
     await writeFile(prefix+'-'+palette+'-approved-layout.json',JSON.stringify(layout,null,2));
@@ -240,6 +312,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(layout.typography.modelNames.every(s=>s.fontSize===14&&s.lineHeight===22),'model text role must be consistent');
     assert.ok(layout.typography.captions.every(s=>s.fontSize===12&&s.lineHeight===18),'model metadata role must remain readable');
     assert.ok(layout.columnOffsets.every(row=>row.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=1)),'model identity and source columns must align');
+    if(layout.headerOffsets&&layout.columnOffsets.length)assert.ok(layout.headerOffsets.every((x,i)=>Math.abs(x-layout.columnOffsets[0][i])<=2),'table headers must align with their content');
+    assert.ok(layout.sourceClipping.every(n=>n<=2),'source names must fit without horizontal clipping');
     assert.ok(layout.fit.horizontalOverflow<=2&&layout.fit.tableOverflow<=2,'settings and model table must not overflow horizontally');
     const actionText=await general.locator('[data-vr-model-table] [data-vr-capability-primary]:visible, [data-vr-model-table] .vr-ia-model-test:visible').evaluateAll(nodes=>nodes.map(n=>{const s=getComputedStyle(n),range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()];const lines=new Set(rects.filter(r=>r.width>0&&r.height>0).map(r=>Math.round(r.top)));return {text:n.textContent.trim(),width:n.clientWidth,scrollWidth:n.scrollWidth,lines:lines.size,whiteSpace:s.whiteSpace}}));
     assert.ok(actionText.every(x=>x.scrollWidth<=x.width+2&&x.lines===1&&x.whiteSpace==='nowrap'),'model action labels must fit on one line: '+JSON.stringify(actionText));
@@ -458,7 +532,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     observed.push(await root.evaluate(el=>getComputedStyle(el).color))
     const existing=general.locator('.vr-ia-model-edit').first()
     if(await existing.count()){
-      await existing.click()
+      if(await existing.evaluate(el=>el.tagName==='DETAILS')){await existing.locator('summary').click();await existing.locator('[data-vr-model-action="replace"]').click()}else await existing.click()
       const editor=root.locator('[data-vr-model-picker], [data-vr-local-model-editor]').first()
       await editor.waitFor({state:'visible'})
       await snap(palette+'-saved-model-edit',editor)
@@ -485,6 +559,9 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.equal(await dialog.isVisible(),true,'Escape must close only the nested model picker, not the Host Settings dialog')
     await page.waitForFunction(()=>document.activeElement?.matches('[data-vr-home-add-model]'))
     assert.equal(await root.getAttribute('data-vr-dirty'),'0','cancel picker must not stage settings')
+    const routing=general.locator('[data-vr-home-routing] input')
+    const initialRouting=await routing.isChecked()
+    await routing.click()
     await add.click()
     await general.locator('[data-vr-home-add-dsh]').click()
     await picker.waitFor({state:'visible'})
@@ -501,27 +578,33 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.ok(selected,'exact model must survive filtering')
     await snap(palette+'-dsh-picker-result',picker)
     await selected.click()
-    await picker.waitFor({state:'hidden'})
-    assert.equal(await root.getAttribute('data-vr-dirty'),'1','selecting must stage, not save')
-    assert.equal(await general.locator('[data-vr-pending-model="1"]').count(),1,'new model belongs to the existing table before save')
-    assert.equal(await general.locator('#vr-vision-backend-chain .vr-chain-row').count(),0,'model selection must not reopen the legacy editor')
-    const save=general.locator('.vr-ia-save')
+    assert.equal(await selected.getAttribute('aria-pressed'),'true','selecting marks the exact model in the picker')
+    assert.equal(await selected.locator('.vr-ia-picker-check svg').count(),1,'selection must have a non-text indicator')
+    assert.equal(await root.getAttribute('data-vr-dirty'),'1','the unrelated routing draft must remain')
+    assert.equal(await general.locator('[data-vr-pending-model="1"]').count(),0)
+    const save=picker.locator('[data-vr-picker-save]')
     const benchmark=root.locator('[data-vr-capability-modal]')
-    assert.equal(await benchmark.count(),0,'staging a model must not open the post-save offer')
+    assert.equal(await benchmark.count(),0,'selection must not open the post-save offer')
     assert.equal(await save.isEnabled(),true)
+    await snap(palette+'-dsh-picker-confirm',picker)
     const benchmarkRequests=[]
     const observeBenchmark=request=>{if(request.method()==='POST'&&/\/(capability-runtime|capability-benchmark)(?:\?|$)/.test(request.url()))benchmarkRequests.push(request.url())}
     page.on('request',observeBenchmark)
     try{
       await save.click()
-      await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+      await picker.waitFor({state:'hidden'})
       await benchmark.waitFor({state:'visible'})
+      assert.equal(await root.getAttribute('data-vr-dirty'),'1','model save must not commit unrelated routing changes')
       assert.equal(await benchmark.getAttribute('data-vr-after-add'),'1')
       assert.ok((await benchmark.innerText()).includes(model),'automatic offer must identify the saved model')
+      await page.waitForFunction(()=>!document.querySelector('[data-vr-capability-modal] .vr-owned-benchmark-state')?.textContent.includes('Loading test status'),null,{timeout:15000})
       await snap(palette+'-benchmark-after-add')
+      await snap(palette+'-benchmark-detail',benchmark)
       await benchmark.locator('[data-vr-benchmark-later]').click()
       await benchmark.waitFor({state:'hidden'})
       assert.equal(benchmarkRequests.length,0,'saving and skipping must not send a benchmark request')
+      await general.locator('.vr-ia-discard').click()
+      assert.equal(await routing.isChecked(),initialRouting,'discard after model save must restore the original routing mode')
     }finally{page.off('request',observeBenchmark)}
     await cleanHome()
     // Leave the settings section and mount again so readback cannot rely on the editor draft.
@@ -541,11 +624,17 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await page.keyboard.press('Escape')
     await benchmark.waitFor({state:'hidden'})
     assert.equal(await dialog.isVisible(),true,'closing benchmark must leave Host Settings open')
-    await persisted.locator('.vr-ia-model-edit').click()
+    const manager=persisted.locator('.vr-ia-model-menu')
+    await manager.locator('summary').click()
+    await snap(palette+'-saved-model-management',manager.locator('.vr-ia-model-menu-actions'))
+    await manager.locator('[data-vr-model-action="replace"]').click()
     await picker.waitFor({state:'visible'})
     await snap(palette+'-saved-model-edit',picker)
-    await picker.getByRole('button',{name:/^(Remove model|移除模型)$/}).click()
+    await picker.locator('[data-vr-picker-cancel]').click()
     await picker.waitFor({state:'hidden'})
+    await manager.locator('summary').click()
+    await manager.locator('[data-vr-model-action="remove"]').click()
+    assert.equal(await picker.count(),0,'removal must not open replacement dialog')
     await general.locator('.vr-ia-save').click()
     await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
     await cleanHome()
@@ -572,6 +661,8 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     await snap(palette+'-local-editor',local)
     assert.equal(await root.getAttribute('data-vr-dirty'),'0','opening local editor must not write settings')
     assert.equal(await local.locator('#vr-local-model-localLmStudio').count(),0,'Ollama editor must not expose unrelated LM Studio fields')
+    await local.locator('#vr-local-url-localOllama').fill('not-a-url')
+    assert.equal(await local.locator('[data-vr-local-editor-save]').isEnabled(),false,'malformed URL must not be saved')
     await local.locator('#vr-local-url-localOllama').fill('http://127.0.0.1:12345/v1')
     await page.keyboard.press('Escape')
     await local.waitFor({state:'hidden'})
@@ -588,6 +679,27 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     assert.equal(await general.locator('[data-vr-model-source="local"][data-vr-pending-model="1"]').count(),1)
     assert.equal(await benchmark.count(),0,'uncommitted local connection must not offer testing')
     await general.locator('.vr-ia-discard').click()
+    await cleanHome()
+    await add.click()
+    await general.locator('[data-vr-home-local-lmstudio]').click()
+    await local.waitFor({state:'visible'})
+    await local.locator('#vr-local-model-localLmStudio').fill('dvr-review-local-model')
+    await local.locator('[data-vr-local-editor-save]').click()
+    await local.waitFor({state:'hidden'})
+    await benchmark.waitFor({state:'visible'})
+    assert.equal(await benchmark.getAttribute('data-vr-after-add'),'1')
+    assert.match(await benchmark.innerText(),/dvr-review-local-model/)
+    await benchmark.locator('[data-vr-benchmark-later]').click()
+    await benchmark.waitFor({state:'hidden'})
+    const lmRow=general.locator('[data-vr-model-source="local"]').filter({hasText:'dvr-review-local-model'})
+    assert.equal(await lmRow.getAttribute('data-vr-pending-model'),null,'local model must be persisted before invitation')
+    await lmRow.locator('.vr-ia-model-edit').click()
+    await local.waitFor({state:'visible'})
+    await local.getByRole('switch',{name:'LM Studio',exact:true}).uncheck()
+    await local.locator('[data-vr-local-editor-save]').click()
+    await local.waitFor({state:'hidden'})
+    assert.equal(await benchmark.count(),0,'disabling a connection must not offer a benchmark')
+    assert.equal(await lmRow.count(),0)
     await cleanHome()
     await root.locator('.vr-ia-guide-button').click()
     const guide=page.locator('.vr-onboarding-dialog')
@@ -614,16 +726,14 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
     }
     await guide.locator('.vr-onboarding-back').click()
     await guide.locator('.vr-onboarding-steps button').nth(1).click()
-    await guide.locator('.vr-onboarding-next').click()
-    await guide.waitFor({state:'visible'})
-    assert.equal(await guide.getAttribute('data-vr-onboarding-setup'),'1')
-    assert.match(await guide.innerText(),/先配置视觉模型|Set up a vision model first/)
-    assert.equal(await guide.locator('.vr-onboarding-steps>div').count(),3,'setup should preview configuration, not a chat composer')
+    assert.equal(await guide.getAttribute('data-vr-onboarding-page'),'3')
+    assert.equal(await guide.getAttribute('data-vr-onboarding-final'),'1')
+    assert.equal(await guide.locator('.vr-onboarding-next').count(),0,'configured path must not require a redundant preview')
+    assert.equal(await guide.locator('.vr-onboarding-primary').count(),1)
     await snap(palette+'-guide-setup-dsh',guide)
-    await guide.locator('.vr-onboarding-back').click()
     await guide.locator('.vr-onboarding-steps button').nth(2).click()
-    await guide.locator('.vr-onboarding-next').click()
-    assert.match(await guide.innerText(),/Ollama.*LM Studio/)
+    assert.equal(await guide.getAttribute('data-vr-onboarding-final'),'1')
+    assert.equal(await guide.locator('.vr-onboarding-primary').count(),1)
     await snap(palette+'-guide-setup-local',guide)
     await guide.locator('.vr-onboarding-secondary').first().click()
     await guide.waitFor({state:'hidden'})

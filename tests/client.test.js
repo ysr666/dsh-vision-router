@@ -1575,7 +1575,11 @@ test('native activation cancellation prevents a late chunk from mounting an unlo
     if (name === 'react') return { useState() {}, useMemo() {}, useSyncExternalStore() {} }
     throw new Error('no legacy module: ' + name)
   }
-  require.async = (name) => name === './client.settings.js' ? Promise.resolve({}) : new Promise(resolve => { finish = resolve })
+  require.async = (name) => {
+    if (name === './client.settings.js' || name === './client.settings.styles.js') return Promise.resolve({})
+    assert.equal(name, './client.activation.js')
+    return new Promise(resolve => { finish = resolve })
+  }
   const plugin = spec.factory(require)
   const pending = plugin.apply({ effect(factory) { cleanup = factory() } })
   cleanup()
