@@ -23,7 +23,7 @@ test('G: native onboarding teaches composer and privacy, not wrapper groups',()=
  assert.match(d.zh.onboardingStep3Body,/云端会上传图片、裁剪和提示词/)
  assert.match(d.zh.onboardingStep3Body,/结果文字仍可能出网/)
  assert.match(d.zh.onboardingStep4Body,/👁 识图/);assert.match(d.zh.onboardingStep4Body,/不需要先做能力测评/)
- assert.match(d.en.quickStartBody,/👁 Vision/);assert.match(d.en.onboardingStep4Body,/👁 Vision/)
+ assert.match(d.en.quickStartBody,/👁 Vision/);assert.match(d.en.onboardingStep4Body,/Enable Vision beside the composer/);assert.match(d.en.onboardingStep4Body,/Capability testing is not required/)
 })
 test('J: no sibling-DOM hiding',()=>assert.doesNotMatch(SETTINGS_CHUNK,/previousElementSibling|nextElementSibling/))
 test('J: old wrapper-scope compatibility is inert',()=>{
