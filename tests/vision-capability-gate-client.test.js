@@ -146,7 +146,7 @@ test('native exact verification is hidden after the observable candidate fingerp
       jobs: [],
     } }) },
   })
-  const status = node => node.props?.['data-vr-exact-check-status'] === '1'
+  const status = node => node.props?.className === 'vr-owned-benchmark-state' && node.props?.['data-state'] === 'verified'
   assert.ok(h.find(render('deployment-a'), status))
   assert.equal(h.find(render('deployment-b'), status), undefined)
 })
