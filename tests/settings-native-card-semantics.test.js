@@ -642,3 +642,33 @@ test('privacy flow uses saved policy even when the switch has an opposite unsave
     assert.equal(harness.commits.length,0)
   }
 })
+
+test('free vision retains effective status until Save and identifies the pending change',()=>{
+  for(const [saved,draft,localOnly,expected] of [[true,false,false,'未验证'],[false,true,false,'已关闭'],[true,false,true,'已暂停'],[true,true,false,'未验证']]){
+    const React=reactStub(stateValues({cardsOpen:{},drafts:{freeFallback:draft}}));
+    const harness=createHarness(React,{value:baseSettings({freeFallback:saved,localOnlyVision:localOnly})});
+    const tree=harness.registeredComponent({scope:harness.scope});
+    const free=findOne(tree,n=>n.props?.['data-vr-model-source']==='free');
+    const state=findOne(free,n=>n.props?.className==='vr-ia-free-status');
+    const toggle=findOne(free,n=>n.props?.role==='switch');
+    assert.equal(state.children[0],expected);
+    assert.equal(state.props['data-vr-free-pending'],saved!==draft?'1':undefined);
+    assert.equal(toggle.props.checked,draft);
+    assert.equal(harness.commits.length,0);
+  }
+});
+
+test('supplementary model options precede independent privacy controls',()=>{
+  const React=reactStub(stateValues({cardsOpen:{}}));
+  const harness=createHarness(React);
+  const tree=harness.registeredComponent({scope:harness.scope});
+  const order=[];
+  walk(tree,n=>{
+    if(n.props?.['data-vr-home-model-list'])order.push('models');
+    if(n.props?.['data-vr-routing-settings-panel'])order.push('routing');
+    if(n.props?.className==='vr-ia-plugin-card-header vr-model-extra-disclosure')order.push('options');
+    if(n.props?.['data-vr-home-privacy'])order.push('privacy');
+  });
+  assert.deepEqual(order,['models','routing','options','privacy']);
+  assert.equal(harness.commits.length,0);
+});
