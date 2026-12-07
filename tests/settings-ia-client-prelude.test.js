@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import fc from 'fast-check'
 import { existsSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { SETTINGS_CHUNK,baseSettings,harness,one,findAll,textOf,button,card,settle } from './helpers/native-settings-harness.js'
 
 test('retired Settings IA decorator is absent and native Settings is the sole owner',()=>{
@@ -85,10 +86,12 @@ test('#822: unavailable local and remote scopes expose their own actionable erro
 test('property: OCR mutations retry once only for the exact pre-mutation token rejection',async()=>{
   await fc.assert(fc.asyncProperty(fc.constantFrom(200,403,409,500),fc.constantFrom('invalid OCR operation token','cross-origin OCR operation rejected','native OCR archive integrity mismatch'),fc.boolean(),async(status,error,retrySuccess)=>{
     const posts=[]
-    const value={token:'old-token',ppocrv6:{supported:true,onlineAvailable:true,canDownload:true}}
+    // Mock one-time tokens are generated per case, never committed credentials.
+    const previousToken=randomUUID(),refreshedToken=randomUUID()
+    const value={token:previousToken,ppocrv6:{supported:true,onlineAvailable:true,canDownload:true}}
     const reply=(status,body)=>({ok:status===200,status,json:async()=>body})
     const view=harness({page:'local',extraStates:{13:{status:'ready',value}},fetchImpl:async(url,init)=>{
-      if(init.method!=='POST')return reply(200,{ok:true,token:'fresh-token',ppocrv6:{installed:true}})
+      if(init.method!=='POST')return reply(200,{ok:true,token:refreshedToken,ppocrv6:{installed:true}})
       posts.push([String(url),init.headers['x-dsh-vision-router-ocr-token']])
       if(posts.length===1)return reply(status,status===200?{ok:true}:{ok:false,error})
       return reply(retrySuccess?200:403,retrySuccess?{ok:true}:{ok:false,error:'invalid OCR operation token'})
@@ -99,8 +102,8 @@ test('property: OCR mutations retry once only for the exact pre-mutation token r
     await settle()
     const retry=status===403&&error==='invalid OCR operation token'
     assert.equal(posts.length,retry?2:1)
-    assert.equal(posts[0][1],'old-token')
-    if(retry)assert.equal(posts[1][1],'fresh-token')
+    assert.equal(posts[0][1],previousToken)
+    if(retry)assert.equal(posts[1][1],refreshedToken)
     assert.ok(posts.every(([url])=>url.endsWith('engine=ppocrv6&action=download')))
   }),{numRuns:80,seed:9603})
 })
