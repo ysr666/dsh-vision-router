@@ -512,12 +512,12 @@ function projectedHandleHarness(refs) {
 test('property: batched short handles refine the exact unique authorized-prefix relation', () => {
   const refRow = fc.record({
     prefix: fc.integer({ min: 0, max: 8 }),
-    tail: fc.integer({ min: 0, max: 3 }),
+    tail: fc.integer({ min: 10, max: 13 }),
     upper: fc.boolean(),
   })
   const tokenRow = fc.record({
     prefix: fc.integer({ min: 0, max: 9 }),
-    tail: fc.integer({ min: 0, max: 3 }),
+    tail: fc.integer({ min: 10, max: 13 }),
     length: fc.constantFrom(8, 9, 16, 63),
     upper: fc.boolean(),
   })

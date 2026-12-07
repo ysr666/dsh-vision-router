@@ -107,23 +107,23 @@ function sessionMessages(session: SessionLike | undefined): unknown[] {
   }
 }
 
-function collectImageRefsFromBlocks(blocks: unknown, out: CompatibleImageAttachmentRef[]): void {
+function collectImageRefsFromBlocks(blocks: unknown, visit: (ref: CompatibleImageAttachmentRef) => void): void {
   if (!Array.isArray(blocks)) return
   for (const block of blocks) {
     const value = objectRecord(block)
     if (value === undefined) continue
     if (value.type === 'image') {
       const attachment = objectRecord(value.attachment)
-      if (attachment !== undefined) out.push(attachment as LegacyImageAttachmentRef)
+      if (attachment !== undefined) visit(attachment as LegacyImageAttachmentRef)
     }
-    if (Array.isArray(value.content)) collectImageRefsFromBlocks(value.content, out)
+    if (Array.isArray(value.content)) collectImageRefsFromBlocks(value.content, visit)
   }
 }
 
-function collectImageRefsFromMessages(messages: unknown, out: CompatibleImageAttachmentRef[]): void {
+function collectImageRefsFromMessages(messages: unknown, visit: (ref: CompatibleImageAttachmentRef) => void): void {
   if (!Array.isArray(messages)) return
   for (const message of messages) {
-    collectImageRefsFromBlocks(objectRecord(message)?.content, out)
+    collectImageRefsFromBlocks(objectRecord(message)?.content, visit)
   }
 }
 
@@ -134,21 +134,20 @@ function collectImageRefsFromMessages(messages: unknown, out: CompatibleImageAtt
  */
 export function sessionImageAttachmentRefs(session: unknown): CompatibleImageAttachmentRef[] {
   const refs: CompatibleImageAttachmentRef[] = []
-  collectImageRefsFromMessages(sessionMessages(session as SessionLike | undefined), refs)
+  collectImageRefsFromMessages(sessionMessages(session as SessionLike | undefined), ref => refs.push(ref))
   return refs
 }
 
-function authorizedRefs(agent: AgentLike | undefined): CompatibleImageAttachmentRef[] {
-  const refs: CompatibleImageAttachmentRef[] = sessionImageAttachmentRefs(agent?.session)
-  collectImageRefsFromMessages(agent?.inbox?.nextTurn, refs)
-  collectImageRefsFromMessages(agent?.inbox?.nextStep, refs)
-
+function authorizedRefs(agent: AgentLike | undefined): Map<string, CompatibleImageAttachmentRef> {
   const unique = new Map<string, CompatibleImageAttachmentRef>()
-  for (const ref of refs) {
+  const add = (ref: CompatibleImageAttachmentRef) => {
     const id = attachmentIdOf(ref)
     if (id !== undefined && !unique.has(id)) unique.set(id, ref)
   }
-  return [...unique.values()]
+  collectImageRefsFromMessages(sessionMessages(agent?.session), add)
+  collectImageRefsFromMessages(agent?.inbox?.nextTurn, add)
+  collectImageRefsFromMessages(agent?.inbox?.nextStep, add)
+  return unique
 }
 
 export function isProjectedAttachmentHandle(value: unknown): boolean {
@@ -191,10 +190,19 @@ function indexProjectedMatches(
   wanted: ReadonlySet<string>,
 ): Map<string, CompatibleImageAttachmentRef | null> {
   const matches = new Map<string, CompatibleImageAttachmentRef | null>()
+  if (wanted.size === 1) {
+    const token = wanted.values().next().value
+    if (token === undefined) return matches
+    for (const [id, ref] of authorizedRefs(agent)) {
+      if (!id.toLowerCase().startsWith(token)) continue
+      if (matches.has(token)) { matches.set(token, null); break }
+      matches.set(token, ref)
+    }
+    return matches
+  }
   const lengths = new Set([...wanted].map(token => token.length))
-  for (const ref of authorizedRefs(agent)) {
-    const id = attachmentIdOf(ref)?.toLowerCase()
-    if (id === undefined) continue
+  for (const [canonicalId, ref] of authorizedRefs(agent)) {
+    const id = canonicalId.toLowerCase()
     for (const length of lengths) {
       if (id.length < length) continue
       const prefix = id.slice(0, length)
