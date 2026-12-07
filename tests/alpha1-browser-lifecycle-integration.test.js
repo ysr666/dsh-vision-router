@@ -257,7 +257,7 @@ test('real native DVR chunks reach a live loader and mount exactly one Settings 
   const harness = alphaHarness({ legacy: false })
   harness.context.document = { documentElement: { lang: 'en' }, head: { appendChild() {} }, createElement() { return { dataset: {}, setAttribute() {}, remove() {} } } }
   harness.context.navigator = { language: 'en' }
-  for (const chunk of ['client.activation.js', 'client.settings.js']) {
+  for (const chunk of ['client.activation.js', 'client.settings.js', 'client.settings.styles.js']) {
     vm.runInNewContext(readFileSync(new URL('../lib/' + chunk, import.meta.url), 'utf8'), harness.context)
   }
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')

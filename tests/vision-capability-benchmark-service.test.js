@@ -721,8 +721,10 @@ test('property: persisted grounding rows match a scan oracle and preserve active
   const diagnostic = fc.record({score:fc.integer({min:0,max:100}),iou:fc.integer({min:0,max:100})})
   const job = fc.record({key,state:fc.constantFrom('running','queued','completed','failed','cancelled'),groundingDiagnostic:fc.option(diagnostic,{nil:undefined})})
   const candidate = fc.record({key,fingerprint:fc.string({minLength:1,maxLength:8}),measured:fc.option(fc.record({groundingDiagnostic:fc.option(diagnostic,{nil:undefined}),measuredAt:fc.integer({min:1,max:100000}),fixtureCount:fc.integer({min:1,max:6})}),{nil:undefined})})
-  fc.assert(fc.property(fc.array(job,{maxLength:30}),fc.array(candidate,{maxLength:40}),(jobs,candidates)=>{
-    const original = jobs.map((j,i)=>({...j,id:'job'+i}))
+  fc.assert(fc.property(fc.array(job,{maxLength:30}),fc.array(candidate,{maxLength:40}),(jobs,generatedCandidates)=>{
+    // Model the JSON snapshot boundary, not fast-check's generated prototypes.
+    const candidates=structuredClone(generatedCandidates)
+    const original = structuredClone(jobs.map((j,i)=>({...j,id:'job'+i})))
     const expected=structuredClone(original)
     // Independent oracle: original list order and first eligible diagnostic win.
     for(const c of candidates){

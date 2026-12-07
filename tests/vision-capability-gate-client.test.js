@@ -21,8 +21,8 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
     { status: 'idle' }, { status: 'ready', groups: [], failures: [] },
     { ollama: false, lmstudio: false, developer: false },
     { status: 'ready', capabilities: {}, builtinFallback: [], anonymousRpmPerModel: 2 }]
-  states[17] = { selection }
-  states[18] = {}
+  states[18] = { selection }
+  states[19] = {}
   const React = {
     Fragment: Symbol('Fragment'),
     createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
@@ -68,7 +68,7 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
   assert.ok(button)
   return { updates, requests, timers, dialog: dialog.props, button, find,
     render(overrides) { return dialog.type({ ...dialog.props, ...overrides }) },
-    latest() { return updates.filter(([i]) => i === 18).at(-1)?.[1] } }
+    latest() { return updates.filter(([i]) => i === 19).at(-1)?.[1] } }
 }
 
 test('property: native exact check is local-only, single-request and distinguishes error classes', async () => {

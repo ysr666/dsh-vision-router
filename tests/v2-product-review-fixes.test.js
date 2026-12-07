@@ -151,7 +151,7 @@ test('background profiler can be woken immediately by settings or model topology
 })
 
 test('exact image check remains a one-request product action independent from Auto Benchmark evidence', () => {
-  assert.match(NATIVE_SETTINGS, /1 次请求 · 不走备用 · 不写入 Auto 分数/)
+  assert.match(NATIVE_SETTINGS, /1 次请求 · 不计入能力分数/)
   assert.match(NATIVE_SETTINGS, /capabilityRequest\('capability-runtime','POST',selection,controller.signal,50000\)/)
 })
 
