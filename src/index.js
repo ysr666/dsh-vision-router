@@ -3765,10 +3765,8 @@ ctx.logger?.info(
           errors.push('deadline: the vision task budget was exhausted before this backend ran')
           break
         }
-        // usablePairs also contains auto-discovered models. Before this fix the
-        // map was populated only from explicit config rows, so inferred
-        // SiliconFlow models failed pi-ai image admission and never reached
-        // the direct channel bridge that was meant to rescue them.
+        // Both configured and auto-discovered models need fresh capability
+        // metadata at dispatch, including the direct channel bridge decision.
         const pairKey = `${pair.provider}/${pair.model}`
         const fingerprint = await credentialFingerprintFor({ provider: pair.provider })
         throwIfVisionTaskAborted(taskSignal)

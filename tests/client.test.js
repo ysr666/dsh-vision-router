@@ -798,7 +798,7 @@ test('the vision-backend override editor mirrors the chain rows with two selects
 test('auto-discovered inferred vision models retain bridge capability state', () => {
   const source = [readFileSync(new URL('../index.js', import.meta.url), 'utf8'), readFileSync(new URL('../lib/core-primitives.js', import.meta.url), 'utf8')].join('\n')
   assert.equal(source.includes('const pairKey = `${pair.provider}/${pair.model}`'), true)
-  assert.equal(source.includes('pairCapabilities.set(pairKey, pairCapability)'), true)
+  assert.match(source, /const pairCapability = await resolveVisionBackendCapability\(pair.provider, pair.model\)[\s\S]*?callVisionPairWithOptionalBridge\([\s\S]*?capability: pairCapability/)
   assert.equal(source.includes('resolvedPiAiProfileOf'), true)
   assert.equal(source.includes("transport.api !== 'openai-completions'"), true)
 })
