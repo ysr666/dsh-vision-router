@@ -59,7 +59,11 @@ test('release channel canary installs the native executor by exact published ver
   assert.match(workflow, /node-version: \$\{\{ matrix\.node_version \}\}/)
   assert.match(workflow, /channel: stable\n\s+dist_tag: latest\n\s+settings_mode: auto\n\s+node_version: '24\.21\.0'/)
   assert.match(workflow, /channel: next\n\s+dist_tag: next\n\s+settings_mode: auto\n\s+node_version: '24\.21\.0'/)
-  assert.match(workflow, /channel: preview\n\s+dist_tag: alpha\n\s+settings_mode: auto\n\s+node_version: '24\.21\.0'/)
+  // Preview uses the reviewed alpha runtime; the floating release may raise
+  // its Node requirement independently of the supported DVR floor.
+  assert.match(workflow, /channel: preview\n\s+dist_tag: alpha\n\s+settings_mode: auto\n\s+node_version: '24\.\d+\.\d+'/)
+  assert.match(workflow, /native_registry='@deepseek-ai\/dsh-tool-registry-native'/)
+  assert.match(workflow, /process\.env\.DSH_NATIVE_REGISTRY_PUBLISHED === 'true'/)
 })
 
 test('the alpha canary reports every contract instead of stopping at the first failure', async () => {

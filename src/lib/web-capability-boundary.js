@@ -250,7 +250,7 @@ const MAX_REMOTE_REDACTION_BYTES = 1024 * 1024
  * No handler may transmit its raw token, path or other local fields while the
  * remote body remains unvalidated.
  */
-function runWithRemoteReadRedaction(path, handler, req, res) {
+function runWithRemoteReadRedaction(path, invoke, res) {
   const originalEnd = res?.end
   const originalWrite = res?.write
   const originalWriteHead = res?.writeHead
@@ -372,7 +372,7 @@ function runWithRemoteReadRedaction(path, handler, req, res) {
   res.end = redactedEnd
   res.flushHeaders = redactedFlushHeaders
   try {
-    const result = handler(req, res)
+    const result = invoke()
     if (result && typeof result.then === 'function') {
       return Promise.resolve(result).catch(() => { if (!done) failed() })
     }
@@ -392,7 +392,11 @@ function guardedRoute(route, getConnection) {
   const originalHandler = route.handler
   return {
     ...route,
-    handler(req, res) {
+    handler(req, res, ...hostArgs) {
+      // Preserve the Host's admitted Peer and any later additive handler
+      // arguments. DVR's local capability policy narrows access; it never
+      // manufactures a principal or re-authenticates a modern request.
+      const invoke = () => originalHandler.call(this, req, res, ...hostArgs)
       if (pluginOwned) {
         const rejection = hostRequestRejection(req, getConnection)
         if (rejection !== undefined) {
@@ -403,14 +407,16 @@ function guardedRoute(route, getConnection) {
       const method = String(req?.method ?? '').toUpperCase()
       const localUi = isLocalUiRequest(req)
       const remoteCapability = routeCapabilityPolicy(route.path, method).remote
-      if (remoteCapability === WEB_ROUTE_REMOTE_CAPABILITY.LOCAL_ONLY && !localUi) {
+      const peer = hostArgs[0]
+      if (remoteCapability === WEB_ROUTE_REMOTE_CAPABILITY.LOCAL_ONLY &&
+          (!localUi || (peer !== undefined && peer?.principal?.kind !== 'owner'))) {
         rejectRemoteLocalCapability(res)
         return undefined
       }
       if (remoteCapability === WEB_ROUTE_REMOTE_CAPABILITY.REDACT_REMOTE && !localUi) {
-        return runWithRemoteReadRedaction(route.path, originalHandler, req, res)
+        return runWithRemoteReadRedaction(route.path, invoke, res)
       }
-      return originalHandler(req, res)
+      return invoke()
     },
   }
 }

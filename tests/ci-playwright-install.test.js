@@ -9,7 +9,6 @@ function fixture(t, mode) {
   const dir = mkdtempSync(join(tmpdir(), 'dvr-playwright-ci-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   copyFileSync(new URL('../scripts/ci-install-playwright-chromium.sh', import.meta.url), join(dir, 'install.sh'))
-  writeFileSync(join(dir, 'ci-prefer-ubuntu-archive.sh'), '#!/usr/bin/env bash\nprintf "mirror\\n" >> "$CALL_LOG"\n')
   const mock = [
     '#!/usr/bin/env bash',
     'printf "%s\\n" "$*" >> "$CALL_LOG"',
@@ -44,7 +43,7 @@ for (const mode of ['old', 'missing', 'misleading', 'full-failure']) {
   test('Chromium installer falls back on ' + mode, { skip: process.platform !== 'linux' }, t => {
     const { status, calls } = fixture(t, mode)
     assert.equal(status, mode === 'full-failure' ? 8 : 0)
-    assert.deepEqual(calls, [cli + 'install-deps --dry-run chromium', 'mirror', cli + 'install --with-deps chromium'])
+    assert.deepEqual(calls, [cli + 'install-deps --dry-run chromium', cli + 'install --with-deps chromium'])
   })
 }
 test('exact browser download failure is not reported as success', { skip: process.platform !== 'linux' }, t => {

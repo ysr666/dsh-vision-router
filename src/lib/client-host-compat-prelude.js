@@ -8,7 +8,8 @@ const CLIENT_HOST_COMPAT_MARK = 'data-vision-router-host-compat'
  *
  * DSH 0.1.2 moved model-catalog ownership from the legacy
  * `connection.api.llm.models()` facade to `remote.session.modelCatalog()` and
- * renamed the forwarded credential invalidation event. Keep the old client
+ * renamed the forwarded credential invalidation event. DSH 0.2.3-alpha.3+
+ * moved the catalog to `remote.models.catalog()`. Keep the old client
  * factory unchanged: when (and only when) the new Host capability exists,
  * expose a tiny compatibility view of those two seams to that one factory.
  * Old rc.6/rc.7/rc.8 clients see their original Connection and Remote objects
@@ -20,22 +21,40 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
   var LEGACY_CREDENTIAL_EVENT = 'credentials/updated';
   var HOST_CREDENTIAL_EVENT = 'credentials/reference-updated';
 
-  function optionalHostSession(ctx, remote) {
+  function readCatalogMethod(readService, method) {
     try {
-      if (ctx && typeof ctx.get === 'function') {
-        var session = ctx.get('remote.session');
-        if (session) return session;
-      }
-    } catch (_) {}
-    try {
-      return remote && remote.session;
+      var service = readService();
+      var fn = service && service[method];
+      return typeof fn === 'function' ? fn.bind(service) : undefined;
     } catch (_) {
       return undefined;
     }
   }
 
-  function hasHostCatalog(session) {
-    return !!(session && typeof session.modelCatalog === 'function');
+  function catalogReader(ctx, namespace, method) {
+    // Select the reviewed access path for this activation, not an instance
+    // of the service. Each request must use the current receiver on that
+    // path. A withdrawn service must not trigger an alternate RPC retry.
+    var readers = [
+      function() { return ctx && typeof ctx.get === 'function' ? ctx.get('remote.' + namespace) : undefined; },
+      function() { return ctx.remote && ctx.remote[namespace]; }
+    ];
+    for (var i = 0; i < readers.length; i++) {
+      var read = readers[i];
+      if (readCatalogMethod(read, method)) {
+        return function() {
+          var invoke = readCatalogMethod(read, method);
+          if (!invoke) throw new Error('Host model catalog is no longer available');
+          return invoke();
+        };
+      }
+    }
+    return undefined;
+  }
+
+  function resolveHostCatalog(ctx) {
+    return catalogReader(ctx, 'models', 'catalog')
+      || catalogReader(ctx, 'session', 'modelCatalog');
   }
 
   function wrapCatalogResult(value) {
@@ -48,23 +67,23 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
     return value;
   }
 
-  function catalogModels(session) {
+  function catalogModels(catalog) {
     return function models() {
-      return Promise.resolve(session.modelCatalog()).then(wrapCatalogResult);
+      return Promise.resolve().then(catalog).then(wrapCatalogResult);
     };
   }
 
-  function compatibleApi(originalApi, session) {
+  function compatibleApi(originalApi, catalog) {
     var originalLlm = originalApi && originalApi.llm;
     var llm = originalLlm && (typeof originalLlm === 'object' || typeof originalLlm === 'function')
       ? new Proxy(originalLlm, {
           get: function(target, property) {
-            if (property === 'models') return catalogModels(session);
+            if (property === 'models') return catalogModels(catalog);
             var value = Reflect.get(target, property, target);
             return typeof value === 'function' ? value.bind(target) : value;
           }
         })
-      : { models: catalogModels(session) };
+      : { models: catalogModels(catalog) };
     if (originalApi && (typeof originalApi === 'object' || typeof originalApi === 'function')) {
       return new Proxy(originalApi, {
         get: function(target, property) {
@@ -77,10 +96,10 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
     return { llm: llm };
   }
 
-  function compatibleConnection(connection, session) {
-    if (!hasHostCatalog(session)) return connection;
+  function compatibleConnection(connection, catalog) {
+    if (!catalog) return connection;
     if (!connection || (typeof connection !== 'object' && typeof connection !== 'function')) return connection;
-    var api = compatibleApi(connection.api, session);
+    var api = compatibleApi(connection.api, catalog);
     return new Proxy(connection, {
       get: function(target, property) {
         if (property === 'api') return api;
@@ -90,8 +109,8 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
     });
   }
 
-  function compatibleRemote(remote, session) {
-    if (!hasHostCatalog(session)) return remote;
+  function compatibleRemote(remote, catalog) {
+    if (!catalog) return remote;
     if (!remote || (typeof remote !== 'object' && typeof remote !== 'function')) return remote;
     return new Proxy(remote, {
       get: function(target, property) {
@@ -151,8 +170,8 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
 
   function compatibleContext(ctx) {
     if (!ctx || typeof ctx !== 'object' || typeof Proxy !== 'function') return ctx;
-    var session = optionalHostSession(ctx, ctx.remote);
-    var remote = compatibleRemote(ctx.remote, session);
+    var catalog = resolveHostCatalog(ctx);
+    var remote = compatibleRemote(ctx.remote, catalog);
     var locale = compatibleLocale(ctx.locale);
     return new Proxy(ctx, {
       get: function(target, property) {
@@ -163,7 +182,7 @@ export const CLIENT_HOST_COMPAT_PRELUDE = String.raw`(function(){
           if (typeof get !== 'function') return get;
           return function(name) {
             var value = get.call(target, name);
-            return name === 'connection' ? compatibleConnection(value, session) : value;
+            return name === 'connection' ? compatibleConnection(value, catalog) : value;
           };
         }
         var value = Reflect.get(target, property, target);

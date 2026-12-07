@@ -72,7 +72,14 @@ const { Context } = await import(pathToFileURL(llmRequire.resolve('@deepseek-ai/
 
 const LlmRuntime = llmModule.default
 const { LlmAdapter, createUserMessage } = llmModule
-const SessionStore = sessionModule.default
+const splitSessionStore = typeof sessionModule.default !== 'function'
+  && typeof sessionModule.apply !== 'function'
+const SessionStore = splitSessionStore
+  ? (await importResolved('@deepseek-ai/dsh-session-store')).default
+  : sessionModule.default ?? sessionModule
+const SessionDataProvider = splitSessionStore
+  ? (await importResolved('@deepseek-ai/dsh-session-data-persisted')).default
+  : undefined
 const { SessionId } = sessionModule
 const SessionProjectionRegistry = sessionProjectionModule.default
 const LocalAttachmentStore = attachmentModule.default
@@ -184,7 +191,9 @@ async function mount(label) {
   await ctx.plugin(LocalAttachmentStore, { dshHome })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  if (typeof ToolRuntime.prototype.setExecutor === 'function') {
+  if (typeof ToolRuntime.prototype.setRoot === 'function') {
+    await ctx.plugin(await importResolved('@deepseek-ai/dsh-tool-registry-native'))
+  } else if (typeof ToolRuntime.prototype.setExecutor === 'function') {
     assert.ok(nativeExecutorModule, 'alpha Host requires its official native executor package')
     await ctx.plugin(nativeExecutorModule)
   }
@@ -193,6 +202,7 @@ async function mount(label) {
   // Persistence must outlive AgentLoop teardown so owned write handles can
   // drain before the backend closes.
   await ctx.plugin(JsonlSessionPersistence, { root: sessionsRoot })
+  if (SessionDataProvider) await ctx.plugin(SessionDataProvider)
   await ctx.plugin(AgentLoop, { agents: [] })
 
   const adapter = new NativePreviewAdapter(label)
@@ -212,6 +222,39 @@ async function mount(label) {
   const twin = await ctx.llm.resolveModelInfo('native-mm-vision', 'mm')
   assert.ok(twin.inputModalities?.includes('image'))
   return { ctx, adapter }
+}
+
+// The Host owns environment admission. Local-only DVR tool definitions
+// must never interpret a remote path on the serving process. Use the actual
+// registered DVR entry and Host pipeline, with a synthetic remote target;
+// this is not an SSH daemon integration test.
+async function assertRemoteToolRefusal(ctx, agent, attachmentId) {
+  if (typeof toolsModule.EnvironmentUnsupportedError !== 'function') return
+  const { ToolExecutionPipeline } = await importResolved('@deepseek-ai/dsh-tools/pipeline')
+  const actual = ctx.tools.get('vision_colors', agent)
+  assert.ok(actual, 'Vision-enabled Agent must expose the actual DVR color tool')
+  assert.equal(actual.environment, undefined, 'workspace-capable DVR tool is local-only until remote authority is qualified')
+  let executed = 0
+  const derived = {
+    ...actual,
+    origin: actual,
+    resolveEnvironment: () => ({ id: 'dvr-fixture-remote', cwd: '/srv/dvr-fixture' }),
+    execute(...args) { executed++; return actual.execute(...args) },
+  }
+  const pipeline = new ToolExecutionPipeline(ctx, { get: name => name === derived.name ? derived : undefined })
+  const prepared = await pipeline.prepare({
+    agent,
+    callId: llmModule.ToolCallId('dvr-remote-refusal'),
+    rootCallId: llmModule.ToolCallId('dvr-remote-refusal'),
+    name: derived.name,
+    arguments: { image: attachmentId, top: 1 },
+    signal: new AbortController().signal,
+  })
+  assert.equal(prepared.kind, 'final-result', 'remote local-only tool must be refused before dispatch')
+  assert.equal(prepared.result.isError, true)
+  assert.equal(prepared.result.error?.info?.code, 'ENVIRONMENT_UNSUPPORTED')
+  assert.equal(executed, 0)
+  console.log('DVR_REMOTE_LOCAL_ONLY_REFUSAL_OK')
 }
 
 async function turn(agent, content) {
@@ -240,6 +283,7 @@ if (phase === 'before') {
   assert.equal(adapter.requests.length, 1)
   assert.equal(adapter.requests[0].provider, 'native-mm')
   assert.ok(imageIds(adapter.requests[0].messages).includes(String(ref.attachmentId)))
+  await assertRemoteToolRefusal(ctx, handle.agent, String(ref.attachmentId))
 
   const route = handle.agent.session.requestHeader()?.config
   assert.equal(route?.provider, 'native-mm-vision')
@@ -257,12 +301,24 @@ if (phase === 'before') {
     assert.ok(offloadedImageIds(projected).includes(String(ref.attachmentId)))
     assert.equal(retainedImageIds(projected).includes(String(ref.attachmentId)), false)
 
-    const forked = ctx.sessions.fork(
-      handle.agent.session,
-      undefined,
-      SessionId('dvr-preview-native-lifecycle-fork'),
-    )
-    const forkProjected = forked.deriveMessages()
+    const forkId = SessionId('dvr-preview-native-lifecycle-fork')
+    let forkData
+    let forkProjected
+    try {
+      if (splitSessionStore) {
+        await ctx.sessions.flush(handle.agent.session)
+        forkData = await handle.agent.session.readonlyView().fork(forkId, {
+          at: handle.agent.session.seq - 1,
+        })
+        const forked = ctx.sessions.prepare(forkData, { mode: 'create' })
+        forkProjected = forked.deriveMessages()
+      } else {
+        const forked = ctx.sessions.fork(handle.agent.session, undefined, forkId)
+        forkProjected = forked.deriveMessages()
+      }
+    } finally {
+      if (forkData) await forkData.close()
+    }
     assert.ok(
       offloadedImageIds(forkProjected).includes(String(ref.attachmentId)),
       'fork must inherit the Host-owned image/offload projection',

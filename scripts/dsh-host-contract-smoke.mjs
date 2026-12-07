@@ -128,10 +128,22 @@ if (expectCurrent) {
 
   const sessionEntry = requireFromHost.resolve('@deepseek-ai/dsh-session')
   const sessionApi = await import(pathToFileURL(sessionEntry).href)
-  assert.equal(typeof sessionApi.Session?.create, 'function', 'current DSH Session.create() must be exported')
   assert.equal(typeof plugin.sessionSurfaceReplacementIntent, 'function', 'plugin must expose its Session surface contract adapter')
   assert.equal(typeof llm.createUserMessage, 'function', 'current DSH createUserMessage() must be exported')
-  const surfaceSession = sessionApi.Session.create(sessionApi.SessionId('vision-router-surface-contract'))
+  const surfaceId = sessionApi.SessionId('vision-router-surface-contract')
+  let surfaceSession
+  if (typeof sessionApi.Session?.create === 'function') {
+    surfaceSession = sessionApi.Session.create(surfaceId)
+  } else {
+    // The split Session package is definitions-only. Construct from actual
+    // Host SessionData; do not recreate the old Session constructor in DVR.
+    const storeApi = await import(pathToFileURL(requireFromHost.resolve('@deepseek-ai/dsh-session-store')).href)
+    const dataApi = await import(pathToFileURL(requireFromHost.resolve('@deepseek-ai/dsh-session-data')).href)
+    assert.equal(typeof storeApi.Session?.fromData, 'function')
+    const log = sessionApi.checkSessionLog(surfaceId, sessionApi.buildSessionHeader(surfaceId), undefined, undefined, 'snapshot')
+    const data = new dataApi.ArraySessionData(log)
+    surfaceSession = storeApi.Session.fromData(data, { mode: 'create' })
+  }
   const firstSurface = surfaceSession.append(
     'user/message',
     llm.createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'before' }] }),
@@ -249,7 +261,11 @@ if (expectCurrent) {
   // executor. Mount the official native executor in this isolated Host fixture;
   // DVR must never supply an executor or bypass the Host's dispatch policy.
   const scopedExecutorHost = typeof tools.default.prototype.setExecutor === 'function'
-  if (scopedExecutorHost) {
+  const rootRegistryHost = typeof tools.default.prototype.setRoot === 'function'
+  if (rootRegistryHost) {
+    const nativeRegistryEntry = requireFromHost.resolve('@deepseek-ai/dsh-tool-registry-native')
+    await toolsCtx.plugin(await import(pathToFileURL(nativeRegistryEntry).href))
+  } else if (scopedExecutorHost) {
     const nativeExecutorEntry = requireFromHost.resolve('@deepseek-ai/dsh-tool-executor-native')
     const nativeExecutor = await import(pathToFileURL(nativeExecutorEntry).href)
     await toolsCtx.plugin(nativeExecutor)
@@ -269,8 +285,10 @@ if (expectCurrent) {
   })
   const disposeTool = toolsCtx.tools.register(probeTool)
   assert.equal(typeof disposeTool, 'function', 'tool registration must return a disposer')
-  assert.equal(toolsCtx.tools.schemas().some((item) => item.name === probeTool.name), true)
-  if (scopedExecutorHost) {
+  // Assert actual visibility and execution, not a particular registry API.
+  const visibleTools = () => rootRegistryHost ? toolsCtx.tools.getAll() : toolsCtx.tools.schemas()
+  assert.equal(visibleTools().some((item) => item.name === probeTool.name), true)
+  if (rootRegistryHost || scopedExecutorHost) {
     // alpha.2 delegates complete batches through the Host-owned executor.
     // A one-call batch verifies actual dispatch, not just global registration.
     const batch = await toolsCtx.tools.execute({
@@ -302,8 +320,8 @@ if (expectCurrent) {
       value: 'ok',
     })
   }
-  disposeTool()
-  assert.equal(toolsCtx.tools.schemas().some((item) => item.name === probeTool.name), false, 'tool disposer must clean up registration')
+  await disposeTool()
+  assert.equal(visibleTools().some((item) => item.name === probeTool.name), false, 'tool disposer must clean up registration')
 }
 
 console.log(`DSH Host contract smoke passed: batch=${expectBatch} dimension=${expectDimension} current=${expectCurrent} sessionEventRead=${expectSessionEventRead} sessionLogRead=${expectSessionLogRead}`)
