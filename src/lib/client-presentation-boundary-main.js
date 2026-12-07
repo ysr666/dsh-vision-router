@@ -72,10 +72,29 @@ function visionModeConfiguredWrapperRoute(config) {
 
 function visionModeWrapperRoute(groups, config, modelId, ownership) {
   if (ownership) {
-    const candidates = Array.isArray(groups) ? groups.filter(group =>
-      group && group.id !== VISION_MODE_WRAPPER_SOURCE &&
-      visionModePairMatches(groups, VISION_MODE_WRAPPER_SOURCE, group.id, modelId, undefined, ownership)) : []
-    return candidates.length === 1 ? candidates[0].id : undefined
+    if (!Array.isArray(groups)) return undefined
+    // One snapshot-local count index; duplicate IDs are ambiguous even when
+    // their rows differ in model membership. Never retain it across calls.
+    const counts = new Map()
+    let source
+    for (const group of groups) {
+      const id = group?.id
+      if (typeof id !== 'string' || id === '') continue
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+      if (id === VISION_MODE_WRAPPER_SOURCE) source = group
+    }
+    if (counts.get(VISION_MODE_WRAPPER_SOURCE) !== 1 || !visionModeHasModel(source, modelId)) return undefined
+    let route
+    let ambiguous = false
+    for (const group of groups) {
+      const id = group?.id
+      if (typeof id !== 'string' || id === '' || id === VISION_MODE_WRAPPER_SOURCE ||
+          counts.get(id) !== 1 || !visionModeHasModel(group, modelId)) continue
+      if (typeof ownership.sourceFor !== 'function' || ownership.sourceFor(id) !== VISION_MODE_WRAPPER_SOURCE) continue
+      if (route !== undefined) ambiguous = true
+      else route = id
+    }
+    return ambiguous ? undefined : route
   }
   const configured = visionModeConfiguredWrapperRoute(config)
   if (visionModeHasOwn(config, 'wrapperRoute')) return configured
