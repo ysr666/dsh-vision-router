@@ -150,3 +150,42 @@ test('native exact verification is hidden after the observable candidate fingerp
   assert.ok(h.find(render('deployment-a'), status))
   assert.equal(h.find(render('deployment-b'), status), undefined)
 })
+
+test('property: indexed native benchmark snapshots equal exact deployment scan and never reuse a retired snapshot',()=>{
+  let spec
+  const instrumented=SETTINGS_CHUNK.replace('return { createSettingsComponent, patchSettingsCopy, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }','return { findCandidate, latestJob, prepareBenchmarkSnapshot }')
+  assert.notEqual(instrumented,SETTINGS_CHUNK)
+  vm.runInNewContext(instrumented,{window:{__ModuleLoader__:{load(s){spec=s}}},WeakMap,Map,Array,Object,Number,String})
+  const {findCandidate,latestJob,prepareBenchmarkSnapshot}=spec.factory()
+  const provider=fc.constantFrom('a','a/b','b'),model=fc.constantFrom('b/c','c','d')
+  const key=fc.constantFrom('a/b/c','k1','k2'),fingerprint=fc.constantFrom('old','new','other')
+  const candidate=fc.record({provider,model,key,fingerprint})
+  const job=fc.record({key,fingerprint,state:fc.constantFrom('running','queued','failed','completed','cancelled'),enqueuedAt:fc.integer({min:0,max:10})})
+  const rank=j=>j.state==='running'?0:j.state==='queued'?1:2
+  fc.assert(fc.property(fc.array(candidate,{maxLength:80}),fc.array(job,{maxLength:100}),fc.array(candidate,{maxLength:20}),(candidates,jobs,replacement)=>{
+    const body={candidates,jobs},next={candidates:replacement,jobs:[]}
+    const before=JSON.stringify(body)
+    prepareBenchmarkSnapshot(body)
+    prepareBenchmarkSnapshot(next)
+    for(const c of [...candidates,...replacement]){
+      assert.equal(findCandidate(body,c),candidates.find(x=>x.provider===c.provider&&x.model===c.model))
+      assert.equal(latestJob(body,c.key,c.fingerprint),jobs.filter(j=>j.key===c.key&&j.fingerprint===c.fingerprint).sort((a,b)=>rank(a)-rank(b)||b.enqueuedAt-a.enqueuedAt)[0])
+      assert.equal(findCandidate(next,c),replacement.find(x=>x.provider===c.provider&&x.model===c.model))
+      assert.equal(latestJob(next,c.key,c.fingerprint),undefined)
+    }
+    assert.equal(JSON.stringify(body),before)
+    const unindexed={candidates:replacement,jobs}
+    for(const c of replacement)assert.equal(findCandidate(unindexed,c),replacement.find(x=>x.provider===c.provider&&x.model===c.model))
+  }),{numRuns:200,seed:9591})
+})
+
+test('native model modal cannot treat a previous deployment job as current progress or a completed result',()=>{
+  const h=exactHarness()
+  const candidate={key:'p/m',provider:'p',model:'m',fingerprint:'B',benchmarkable:true,imageCapability:'native-image',cloudCostWarning:false,presentation:{background:{state:'waiting'}}}
+  const job={id:'old-job',key:'p/m',fingerprint:'A',state:'running',completed:2,total:6}
+  const tree=h.render({benchmarkOperation:{identity:'p/m',queuedId:job.id,submittedFingerprint:'A',checkingSubmission:true},store:{...h.dialog.store,getSnapshot:()=>({body:{candidates:[candidate],jobs:[job]}})}})
+  const full=h.find(tree,n=>n.props?.['data-modal-action']==='full')
+  assert.ok(full)
+  assert.equal(full.props.disabled,false)
+  assert.equal(h.find(tree,n=>n.type==='progress'),undefined)
+})

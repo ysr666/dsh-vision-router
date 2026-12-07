@@ -564,6 +564,7 @@ function publicJob(job, position) {
   return {
     id: job.id,
     key: job.key,
+    fingerprint: job.fingerprint,
     mode: job.mode,
     state: job.state,
     position: job.state === 'queued' ? position : 0,
@@ -605,20 +606,23 @@ function statusForError(error) {
   return 500
 }
 
-// Public rows are snapshot-local; keys are strings. Keep their original order,
+// Public rows are snapshot-local; key AND fingerprint identify a deployment. Keep original order,
 // and index synthetic rows as soon as they are appended so duplicate candidates
 // cannot create a second profile row. Never replace an existing diagnostic.
 export function attachPersistedGroundingDiagnostics(publicJobs, publicCandidates) {
   const byKey = new Map()
-  for (const job of publicJobs) {
-    const same = byKey.get(job.key)
-    if (same) same.push(job)
-    else byKey.set(job.key, [job])
+  const bucket = (key, fingerprint) => {
+    let deployments = byKey.get(key)
+    if (!deployments) byKey.set(key, deployments = new Map())
+    let rows = deployments.get(fingerprint)
+    if (!rows) deployments.set(fingerprint, rows = [])
+    return rows
   }
+  for (const job of publicJobs) bucket(job.key, job.fingerprint).push(job)
   for (const candidate of publicCandidates) {
     const diagnostic = candidate?.measured?.groundingDiagnostic
     if (!diagnostic) continue
-    const same = byKey.get(candidate.key) ?? []
+    const same = bucket(candidate.key, candidate.fingerprint)
     for (const job of same) {
       if (job.state !== 'running' && job.state !== 'queued' && !job.groundingDiagnostic) {
         job.groundingDiagnostic = diagnostic
@@ -629,6 +633,7 @@ export function attachPersistedGroundingDiagnostics(publicJobs, publicCandidates
       const profile = {
         id: `profile-${candidate.fingerprint}`,
         key: candidate.key,
+        fingerprint: candidate.fingerprint,
         mode: 'full',
         state: 'completed',
         position: 0,
@@ -642,7 +647,7 @@ export function attachPersistedGroundingDiagnostics(publicJobs, publicCandidates
         profileDiagnostic: true,
       }
       publicJobs.push(profile)
-      byKey.set(candidate.key, [profile])
+      same.push(profile)
     }
   }
 }

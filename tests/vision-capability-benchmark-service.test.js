@@ -718,9 +718,10 @@ test('manual full benchmark does not publish a stale deployment result or reject
 
 test('property: persisted grounding rows match a scan oracle and preserve active jobs and existing diagnostics', () => {
   const key = fc.constantFrom('p/a', 'p/b', 'p/c', 'q/a', 'q/b')
+  const fingerprint=fc.constantFrom('deployment-a','deployment-b','deployment-c')
   const diagnostic = fc.record({score:fc.integer({min:0,max:100}),iou:fc.integer({min:0,max:100})})
-  const job = fc.record({key,state:fc.constantFrom('running','queued','completed','failed','cancelled'),groundingDiagnostic:fc.option(diagnostic,{nil:undefined})})
-  const candidate = fc.record({key,fingerprint:fc.string({minLength:1,maxLength:8}),measured:fc.option(fc.record({groundingDiagnostic:fc.option(diagnostic,{nil:undefined}),measuredAt:fc.integer({min:1,max:100000}),fixtureCount:fc.integer({min:1,max:6})}),{nil:undefined})})
+  const job = fc.record({key,fingerprint,state:fc.constantFrom('running','queued','completed','failed','cancelled'),groundingDiagnostic:fc.option(diagnostic,{nil:undefined})})
+  const candidate = fc.record({key,fingerprint,measured:fc.option(fc.record({groundingDiagnostic:fc.option(diagnostic,{nil:undefined}),measuredAt:fc.integer({min:1,max:100000}),fixtureCount:fc.integer({min:1,max:6})}),{nil:undefined})})
   fc.assert(fc.property(fc.array(job,{maxLength:30}),fc.array(candidate,{maxLength:40}),(jobs,generatedCandidates)=>{
     // Model the JSON snapshot boundary, not fast-check's generated prototypes.
     const candidates=structuredClone(generatedCandidates)
@@ -730,12 +731,12 @@ test('property: persisted grounding rows match a scan oracle and preserve active
     for(const c of candidates){
       const d=c.measured?.groundingDiagnostic
       if(!d)continue
-      const matches=expected.filter(j=>j.key===c.key)
+      const matches=expected.filter(j=>j.key===c.key&&j.fingerprint===c.fingerprint)
       if(matches.length){
         for(const j of matches)if(j.state!=='running'&&j.state!=='queued'&&!j.groundingDiagnostic)j.groundingDiagnostic=d
       }else{
         const n=c.measured.fixtureCount,at=c.measured.measuredAt
-        expected.push({id:'profile-'+c.fingerprint,key:c.key,mode:'full',state:'completed',position:0,completed:n,total:n,enqueuedAt:at,startedAt:at,finishedAt:at,elapsedMs:0,groundingDiagnostic:d,profileDiagnostic:true})
+        expected.push({id:'profile-'+c.fingerprint,key:c.key,fingerprint:c.fingerprint,mode:'full',state:'completed',position:0,completed:n,total:n,enqueuedAt:at,startedAt:at,finishedAt:at,elapsedMs:0,groundingDiagnostic:d,profileDiagnostic:true})
       }
     }
     const actual=structuredClone(original)
@@ -748,7 +749,7 @@ test('property: persisted grounding rows match a scan oracle and preserve active
       if(original[i].state==='running'||original[i].state==='queued'||original[i].groundingDiagnostic)assert.deepEqual(actual[i],original[i])
     }
     const added=actual.slice(original.length)
-    assert.equal(new Set(added.map(j=>j.key)).size,added.length)
+    assert.equal(new Set(added.map(j=>JSON.stringify([j.key,j.fingerprint]))).size,added.length)
     // Repeating decoration must be idempotent.
     const once=structuredClone(actual)
     attachPersistedGroundingDiagnostics(actual,candidates)
@@ -825,4 +826,15 @@ test('duplicate admission revalidates confirmation and credential identity',asyn
     core.local.apiKeyEnv='CHANGED_CREDENTIAL_REF'
     await assert.rejects(manager.enqueue(key,'quick',false,authority,confirmation),e=>e.code==='CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
   }finally{release();await manager.waitForIdle()}
+})
+
+test('persisted diagnostic cannot be attached to a previous deployment of the same model',()=>{
+  const historical={id:'old',key:'p/m',fingerprint:'A',state:'failed'}
+  const jobs=[historical]
+  const diagnostic={score:0.8,iou:0.8}
+  attachPersistedGroundingDiagnostics(jobs,[{key:'p/m',fingerprint:'B',measured:{groundingDiagnostic:diagnostic,measuredAt:100,fixtureCount:1}}])
+  assert.equal(historical.groundingDiagnostic,undefined)
+  assert.equal(jobs.length,2)
+  assert.equal(jobs[1].fingerprint,'B')
+  assert.deepEqual(jobs[1].groundingDiagnostic,diagnostic)
 })
