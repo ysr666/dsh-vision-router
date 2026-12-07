@@ -499,12 +499,12 @@ function createSettingsComponent(React, helpers) {
   function setStatus(control,message,detail){control.status=message;control.detail=detail||message;}
   function setPrimary(control,label,action,visible,disabled){control.label=label;control.action=action;control.visible=visible!==false;control.disabled=disabled===true;}
   function setProgress(control,completed,total){control.total=Number(total)>0?Number(total):0;control.completed=Math.min(control.total,Math.max(0,Number(completed)||0));}
-  function latestJob(body, key){
-    if (!body || !Array.isArray(body.jobs) || !key) return undefined;
-    var jobs = body.jobs.filter(function(j){ return j && j.key === key; });
+  function latestJob(body, candidate){
+    if (!body || !Array.isArray(body.jobs) || !candidate || !candidate.key) return undefined;
+    var jobs = body.jobs.filter(function(j){ return j && j.key === candidate.key && j.fingerprint === candidate.fingerprint; });
     jobs.sort(function(a,b){
       var rank = function(j){ return j.state === 'running' ? 0 : j.state === 'queued' ? 1 : 2; };
-      return rank(a) - rank(b) || Number(b.enqueuedAt || 0) - Number(a.enqueuedAt || 0);
+      return rank(a) - rank(b) || Number(a.profileDiagnostic===true)-Number(b.profileDiagnostic===true) || Number(b.enqueuedAt || 0) - Number(a.enqueuedAt || 0);
     });
     return jobs[0];
   }
@@ -586,7 +586,7 @@ function createSettingsComponent(React, helpers) {
     }
     setData(control,'candidateKey',candidate.key||'');
     setData(control,'cloudCostWarning',candidate.cloudCostWarning===true?'1':'0');
-    var job=latestJob(body,candidate.key);
+    var job=latestJob(body,candidate);
     var activeBackground=presentationBackground(candidate);
     var liveProgress=job&&job.state==='running'?job:activeBackground&&activeBackground.state==='running'?activeBackground.running:undefined;
     setProgress(control,liveProgress&&liveProgress.completed,liveProgress&&liveProgress.total);
@@ -782,9 +782,10 @@ function createSettingsComponent(React, helpers) {
         // Exact results (including rejections) belong to the tested deployment, not its display name.
         if(benchmarkOperation.identity&&benchmarkOperation.identity!==selection.provider+'/'+selection.model)benchmarkOperation={};
         if(benchmarkOperation.kind==='exact'&&(benchmarkOperation.settingsIdentity!==settingsIdentity||(!benchmarkOperation.busy&&(benchmarkOperation.exactFingerprint||current&&current.fingerprint)&&(!current||current.fingerprint!==benchmarkOperation.exactFingerprint))))benchmarkOperation={};
+        if(benchmarkOperation.benchmarkFingerprint&&(!current||current.fingerprint!==benchmarkOperation.benchmarkFingerprint))benchmarkOperation={};
         var scoreRows=measured&&SCORE_ORDER.map(function(axis){var covered=coverageOf(measured).includes(axis)&&Number.isFinite(measured.scores&&measured.scores[axis]);return h('tr',{key:axis},h('td',null,axisLabel(axis)),h('td',null,covered?Math.round(measured.scores[axis]*100):tx('未测','Not tested')),h('td',null,covered?seconds(measured.benchmarkMedianLatencyMs&&measured.benchmarkMedianLatencyMs[axis]):'—'),h('td',null,covered?axisStateText(measured,axis):'—'));});
-        var diag=measured&&measured.groundingDiagnostic,job=current&&latestJob(benchmarkData.body,current.key),proofFailed=job&&job.state==='failed'&&job.errorClass==='visual-proof';
-        var submittedJob=benchmarkOperation.queuedId&&arr(benchmarkData.body&&benchmarkData.body.jobs).find(function(entry){return entry.id===benchmarkOperation.queuedId;}),waitingForJob=!!benchmarkOperation.queuedId&&!submittedJob&&!benchmarkData.error&&benchmarkOperation.checkingSubmission===true,activeJob=job&&(job.state==='queued'||job.state==='running'),working=!!(activeJob||waitingForJob),finished=!!(benchmarkOperation.verified||(submittedJob||job)&&((submittedJob||job).state==='completed'));
+        var diag=measured&&measured.groundingDiagnostic,job=current&&latestJob(benchmarkData.body,current),proofFailed=job&&job.state==='failed'&&job.errorClass==='visual-proof';
+        var submittedJob=benchmarkOperation.queuedId&&arr(benchmarkData.body&&benchmarkData.body.jobs).find(function(entry){return entry.id===benchmarkOperation.queuedId&&current&&entry.key===current.key&&entry.fingerprint===current.fingerprint;}),waitingForJob=!!benchmarkOperation.queuedId&&!submittedJob&&!benchmarkData.error&&benchmarkOperation.checkingSubmission===true,activeJob=job&&(job.state==='queued'||job.state==='running'),working=!!(activeJob||waitingForJob),finished=!!(benchmarkOperation.verified||(submittedJob||job)&&((submittedJob||job).state==='completed'));
         if(submittedJob&&!activeJob){job=submittedJob;proofFailed=job.state==='failed'&&job.errorClass==='visual-proof';}
         return h('dialog',{ref:modalRef,'data-vr-capability-modal':'1','data-vr-after-add':added?'1':undefined,className:'vr-ia-model-picker vr-owned-benchmark-dialog','aria-label':tx('模型能力测评','Model capability test'),onCancel:function(event){event.preventDefault();event.stopPropagation();onClose();}},
           h('div',{className:'vr-ia-picker-head'},h('div',null,h('h3',null,added?tx('模型已添加','Model added'):tx('模型能力测评','Model capability test')),h('p',{className:'vr-hint'},selection.provider+' / '+selection.model)),h('button',{type:'button',className:'vr-owned-dialog-close','aria-label':tx('关闭','Close'),onClick:onClose},h('svg',{viewBox:'0 0 16 16',width:16,height:16,fill:'none',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round','aria-hidden':'true'},h('path',{d:'m4 4 8 8m0-8-8 8'})))),
@@ -1269,7 +1270,7 @@ function createSettingsComponent(React, helpers) {
             if(controller.signal.aborted)return;
             if(!matchesConfirmedCandidate(candidate,confirmed))throw new Error(tx('模型配置已变化，请重新确认测评','Model configuration changed; confirm the test again'));
             result=await capabilityRequest('capability-benchmark','POST',{key:candidate.key,mode:'full',force:candidate.imageCapability==='text-only',confirmation:{fingerprint:confirmed.fingerprint,cloudCostWarning:confirmed.cloudCostWarning}},controller.signal);
-            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,queuedId:result.job&&result.job.id,checkingSubmission:true,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,benchmarkFingerprint:confirmed.fingerprint,queuedId:result.job&&result.job.id,checkingSubmission:true,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
           }
           if(!controller.signal.aborted){if(kind==='full'){await benchmarkStore.refresh();if(!controller.signal.aborted)setBenchmarkOperation(function(previous){return previous.identity===identity&&previous.queuedId===(result.job&&result.job.id)?Object.assign({},previous,{checkingSubmission:false}):previous;});}else{void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
         }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,settingsIdentity:benchmarkIdentity,exactFingerprint:kind==='exact'?(error.body&&error.body.fingerprint||(!(error.body&&error.body.code==='VISION_CHECK_UNSUPPORTED_IMAGE')&&initialCandidate&&initialCandidate.fingerprint)||undefined):undefined,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}

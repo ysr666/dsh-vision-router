@@ -192,3 +192,17 @@ test('an unidentified image rejection does not borrow the preflight catalog fing
   const rendered = h.render({ benchmarkOperation: h.latest() })
   assert.equal(h.find(rendered, node => node.props?.['data-vr-exact-check-status'] === '1'), undefined)
 })
+
+
+test('native benchmark history never attributes an old deployment failure to the replacement', () => {
+  const h=exactHarness()
+  const render=(fingerprint)=>h.render({
+    store:{...h.dialog.store,getSnapshot:()=>({body:{
+      candidates:[{provider:'p',model:'m',key:'p/m',fingerprint,benchmarkable:true}],
+      jobs:[{id:'old',key:'p/m',fingerprint:'A',state:'failed',errorClass:'visual-proof',error:'old deployment failure'}],
+    }})},
+  })
+  const oldFailure=node=>node.type==='p'&&node.children?.includes('old deployment failure')
+  assert.ok(h.find(render('A'),oldFailure))
+  assert.equal(h.find(render('B'),oldFailure),undefined)
+})
