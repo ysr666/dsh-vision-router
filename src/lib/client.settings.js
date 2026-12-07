@@ -755,6 +755,7 @@ function createSettingsComponent(React, helpers) {
           measuredPoints.length<axes.length?h('p',{className:'vr-hint'},tx('仅显示已测维度；未测不等于零分。','Only measured axes are shown; untested does not mean zero.')):null);
       }
       function uiGlyph(kind,size){
+        var h=React.createElement;
         var paths={check:'m4 8 3 3 5-6',image:'M3 3h10v10H3z M5 11l2.5-3 2 2 1.5-1.5L13 11 M6 6h.01',chart:'M3 12V8 M8 12V4 M13 12V6',close:'m4 4 8 8m0-8-8 8',dots:'M4 8h.01M8 8h.01M12 8h.01',up:'m4 9 4-4 4 4 M8 5v8',down:'m4 7 4 4 4-4 M8 3v8',replace:'M3 5h10m-3-3 3 3-3 3 M13 11H3m3-3-3 3 3 3',remove:'M4 5h8m-7 0 1 9h4l1-9 M6 5V3h4v2',cloud:'M5 12h7a3 3 0 0 0 0-6 4 4 0 0 0-7-1A3.5 3.5 0 0 0 5 12',device:'M2 3h12v8H2z M6 14h4 M8 11v3',list:'M5 4h8M5 8h8M5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01'};
         return h('svg',{viewBox:'0 0 16 16',width:size||16,height:size||16,fill:'none',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true',className:'vr-ui-glyph'},h('path',{d:paths[kind]||paths.image}));
       }
