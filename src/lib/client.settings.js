@@ -182,6 +182,7 @@ function createLiveCatalogOwner(ctx) {
     var listeners = new Set();
     var snapshot;
     var inFlight;
+    var demandEpoch = 0;
     var inFlightFull = false;
     var pendingFull = false;
     var activeController;
@@ -247,8 +248,13 @@ function createLiveCatalogOwner(ctx) {
         return inFlight;
       }
       inFlightFull = full;
-      inFlight = (async function() {
+      var epoch = demandEpoch;
+      function current(){return !disposed && epoch === demandEpoch && listeners.size > 0;}
+      // Publish the flight before invoking fetch: even a synchronous throw
+      // must not strand an already-settled promise in the single-flight slot.
+      inFlight = Promise.resolve().then(async function() {
         try {
+          if (!current()) return snapshot;
           var controller = typeof AbortController === 'function' ? new AbortController() : undefined;
           activeController = controller;
           var timer = controller ? setTimeout(function(){ controller.abort(); }, 1200) : undefined;
@@ -262,16 +268,17 @@ function createLiveCatalogOwner(ctx) {
           } finally {
             if (timer !== undefined) clearTimeout(timer);
           }
+          if (!current()) return snapshot;
           if (!response || !response.ok) {
             if (fullCatalogDemanded) schedulePoll(true);
             return snapshot;
           }
           var next = await response.json();
+          if (!current()) return snapshot;
           if (!next || next.ok !== true) {
             if (fullCatalogDemanded) schedulePoll(true);
             return snapshot;
           }
-          if (disposed) return snapshot;
           refreshAllowed = next.refreshAllowed !== false;
           var changed = !sameSnapshot(snapshot, next);
           snapshot = next;
@@ -291,19 +298,38 @@ function createLiveCatalogOwner(ctx) {
           }
           return snapshot;
         } catch (_) {
-          if (fullCatalogDemanded) schedulePoll(true);
+          if (current() && fullCatalogDemanded) schedulePoll(true);
           return snapshot;
         } finally {
-          inFlight = undefined;
-          activeController = undefined;
-          inFlightFull = false;
-          if (pendingFull) {
-            pendingFull = false;
-            if (!disposed) void refresh(true, true);
+          // A retired response (including its cleanup) has no authority over
+          // the next mounted consumer's flight, polling or cached snapshot.
+          if (epoch === demandEpoch) {
+            inFlight = undefined;
+            activeController = undefined;
+            inFlightFull = false;
+            if (pendingFull) {
+              pendingFull = false;
+              if (current()) void refresh(true, true);
+            }
           }
         }
-      })();
+      });
       return inFlight;
+    }
+
+    function retireDemand(){
+      demandEpoch++;
+      var controller = activeController;
+      activeController = undefined;
+      inFlight = undefined;
+      inFlightFull = false;
+      fullCatalogDemanded = false;
+      pendingFull = false;
+      pendingEmit = false;
+      pollFull = false;
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      pollTimer = undefined;
+      if (controller) controller.abort();
     }
 
     return {
@@ -320,25 +346,14 @@ function createLiveCatalogOwner(ctx) {
         if (typeof listener !== 'function') return function(){};
         listeners.add(listener);
         return function(){
-          listeners.delete(listener);
-          if (listeners.size !== 0) return;
-          fullCatalogDemanded = false;
-          pendingFull = false;
-          pendingEmit = false;
-          pollFull = false;
-          if (pollTimer !== undefined) clearTimeout(pollTimer);
-          pollTimer = undefined;
-          if (activeController) activeController.abort();
+          if (!listeners.delete(listener) || listeners.size !== 0) return;
+          retireDemand();
         };
       },
       dispose: function() {
         disposed = true;
-        if (activeController) activeController.abort();
-        pendingEmit = false;
-        pendingFull = false;
-        if (pollTimer !== undefined) clearTimeout(pollTimer);
-        pollTimer = undefined;
         listeners.clear();
+        retireDemand();
       }
     };
   }

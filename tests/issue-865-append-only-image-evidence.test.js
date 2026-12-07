@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import {
   planAppendOnlyImageEvidence,
   createSessionImageEvidencePlanner,
@@ -738,4 +739,63 @@ test('canonical committed LF evidence also suppresses a later CRLF variant', () 
   planner.onSessionEvent(session, event)
   memory.set(id, 'first\r\nline')
   assert.deepEqual(planner.plan(session, [], [], memory, source), [])
+})
+
+test('property #865: committed normalized revisions are monotone across retries and cold recovery', () => {
+  const step = fc.record({
+    revision: fc.integer({ min: 0, max: 8 }),
+    crlf: fc.boolean(),
+    commit: fc.boolean(),
+    cold: fc.boolean(),
+  })
+  fc.assert(fc.property(fc.array(step, { minLength: 1, maxLength: 40 }), steps => {
+    const original = history()[0]
+    const events = [{ type: 'user/message', data: original }]
+    const committed = new Set()
+    let session = { snapshotEvents: () => events }
+    let planner = createSessionImageEvidencePlanner()
+    const originalWire = JSON.stringify(original)
+    for (const action of steps) {
+      if (action.cold) {
+        session = { snapshotEvents: () => events }
+        planner = createSessionImageEvidencePlanner()
+      }
+      const description = 'revision-' + action.revision + (action.crlf ? '\r\n' : '\n') + 'line'
+      const memory = new Map([[id, description]])
+      const planned = planner.plan(session, [], [], memory, source)
+      assert.equal(planned.length, committed.has(action.revision) ? 0 : 1)
+      assert.deepEqual(planner.plan(session, [], [], memory, source), planned,
+        'a plan is not a commit')
+      if (action.commit && planned.length) {
+        const event = { type: 'user/message', data: planned[0] }
+        events.push(event)
+        planner.onSessionEvent(session, event)
+        committed.add(action.revision)
+        assert.deepEqual(planner.plan(session, [], [], memory, source), [])
+      }
+      assert.equal(JSON.stringify(original), originalWire)
+    }
+    assert.equal(new Set(events.map(event => event.data.id)).size, events.length)
+  }), { numRuns: 150, seed: 865 })
+})
+
+test('property #865: bounded planner preserves public projection order and wire bytes', () => {
+  fc.assert(fc.property(
+    fc.array(fc.record({ attachment: fc.integer({ min: 0, max: 15 }),
+      description: fc.string({ minLength: 1, maxLength: 80 }) }), { maxLength: 80 }),
+    fc.integer({ min: 1, max: 8 }),
+    (rows, maxMessages) => {
+      const originals = rows.map((row, i) => ({
+        id: 'origin-' + i, role: 'user',
+        content: [{ type: 'image', attachment: { attachmentId: 'attachment-' + row.attachment } }],
+      }))
+      const descriptions = new Map(rows.map(row => ['attachment-' + row.attachment, row.description]))
+      const events = originals.map(data => ({ type: 'user/message', data }))
+      const session = { snapshotEvents: () => events }
+      const expected = planAppendOnlyImageEvidence(originals.slice(-64).reverse(), [], descriptions, source, { maxMessages })
+      const actual = createSessionImageEvidencePlanner().plan(session, [], [], descriptions, source, { maxMessages })
+      assert.equal(JSON.stringify(actual), JSON.stringify(expected))
+      assert.ok(actual.length <= 4)
+    },
+  ), { numRuns: 150, seed: 866 })
 })

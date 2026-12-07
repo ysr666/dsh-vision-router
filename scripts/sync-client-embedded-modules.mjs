@@ -39,7 +39,6 @@ export function renderedNativePresentation(source = CLIENT_PRESENTATION_PRELUDE)
     '  }\n}\n'
 }
 
-const ACTIVATION = fileURLToPath(new URL('../src/lib/client.activation.js', import.meta.url))
 export function renderedClientActivation() {
   const helpers = [createLocalSettingsScope, createClientImagePresentation,
     createRemoteSettingsRiskClientBoundary,
@@ -80,16 +79,12 @@ async function main() {
   const check = process.argv.includes('--check')
   const source = await readFile(CLIENT, 'utf8')
   const next = replaceEmbeddedClientMaintenanceActions(source)
-  const activation = renderedClientActivation()
-  const currentActivation = await readFile(ACTIVATION, 'utf8').catch(() => undefined)
   if (check) {
     if (source !== next) throw new Error('src/lib/client.js embedded maintenance actions are out of sync')
-    if (currentActivation !== activation) throw new Error('src/lib/client.activation.js is out of sync')
     console.log('client embedded modules are in sync')
     return
   }
   if (source !== next) await writeFile(CLIENT, next)
-  if (currentActivation !== activation) await writeFile(ACTIVATION, activation)
   console.log('synced client embedded modules')
 }
 

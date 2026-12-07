@@ -157,3 +157,92 @@ test('owned Settings retains the historical Session catalog and legacy facade', 
   const llm = { models() { assert.equal(this, llm); return { groups: [], failures: [] } } }
   try { assert.equal((await legacy.read({ api: { llm } })).groups.length, 0) } finally { legacy.dispose() }
 })
+
+function noncooperativeCatalog(chunk = SETTINGS_CHUNK) {
+  const flights = [], notifications = []
+  let captured
+  vm.runInNewContext(chunk, {
+    window: { __ModuleLoader__: { load(spec) { captured = spec } } },
+    AbortController,
+    setTimeout() { return 1 }, clearTimeout() {},
+    fetch(_url, options) {
+      let finish
+      const promise = new Promise(resolve => { finish = resolve })
+      flights.push({ signal: options.signal, finish(version) {
+        finish({ ok: true, async json() { return {
+          ok: true, version, refreshing: false,
+          providers: [{ provider: 'p', discoveredAt: version, stale: false, models: [{ id: 'm' + version }] }],
+        } } })
+      } })
+      return promise
+    },
+  })
+  const owner = captured.factory().createLiveCatalogOwner({})
+  const connection = { api: { llm: {
+    models() { return { groups: [{ id: 'p', models: [] }], failures: [] } },
+    providers() { return { providers: [{ provider: 'p', active: true }] } },
+  } } }
+  const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+  const read = async () => {
+    const result = await owner.read(connection)
+    await settle()
+    return Array.from(result.groups[0].models, m => m.id)
+  }
+  return {
+    flights, notifications, owner, read, settle,
+    subscribe(epoch) { return owner.subscribe(() => notifications.push(epoch)) },
+  }
+}
+
+test('catalog demand generations isolate noncooperative old responses and cleanup', async () => {
+  // Check both completion orders, plus late resolutions after final unmount.
+  for (const order of [[0, 1], [1, 0]]) {
+    const h = noncooperativeCatalog()
+    const stopOld = h.subscribe(0)
+    await h.read()
+    assert.equal(h.flights.length, 1)
+    stopOld()
+    assert.equal(h.flights[0].signal.aborted, true)
+    const stopNew = h.subscribe(1)
+    await h.read()
+    assert.equal(h.flights.length, 2, 'new demand must not wait for an aborted noncooperative fetch')
+    stopOld() // stale unsubscribe must not retire the new demand
+    assert.equal(h.flights[1].signal.aborted, false)
+    for (const i of order) {
+      h.flights[i].finish(i + 1)
+      await h.settle()
+    }
+    assert.deepEqual(h.notifications, [1])
+    assert.deepEqual(await h.read(), ['m2'])
+    assert.equal(h.flights.length, 3)
+    stopNew()
+    h.flights[2].finish(3)
+    await h.settle()
+    assert.deepEqual(h.notifications, [1])
+    assert.deepEqual(await h.read(), ['m2'])
+    h.owner.dispose()
+  }
+})
+
+test('synchronous discovery failure cannot strand an in-flight promise', async () => {
+  let captured, calls = 0
+  vm.runInNewContext(SETTINGS_CHUNK, {
+    window: { __ModuleLoader__: { load(spec) { captured = spec } } },
+    AbortController, setTimeout() { return 1 }, clearTimeout() {},
+    fetch() {
+      calls++
+      if (calls === 1) throw Error('synchronous transport failure')
+      return Promise.resolve({ ok: true, json: async () => ({ ok: true, version: 1, refreshing: false, providers: [] }) })
+    },
+  })
+  const owner = captured.factory().createLiveCatalogOwner({})
+  const connection = { api: { llm: { models() { return { groups: [], failures: [] } } } } }
+  const stop = owner.subscribe(() => {})
+  try {
+    await owner.read(connection)
+    for (let i = 0; i < 8; i++) await Promise.resolve()
+    await owner.read(connection)
+    for (let i = 0; i < 8; i++) await Promise.resolve()
+    assert.equal(calls, 2)
+  } finally { stop(); owner.dispose() }
+})

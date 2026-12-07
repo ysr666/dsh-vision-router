@@ -1,0 +1,1001 @@
+commit	date_utc	triage	issue_or_pr_mentions	commit_subject
+8ec1127048607bd8218d85be98cb84c2e1490cf3	2026-12-07T05:18:18Z	other-review-required	934	Merge pull request #934 from ysr666/integration/settings-alpha4-feec8e4
+9c2c97870e681a4e07db87ad78be162a004a656b	2026-12-07T03:45:28Z	other-review-required	932	Merge pull request #932 from ysr666/compat/dsh-0.2.3-alpha.4
+2e7efa6080ab4789ba8b1baed1d8143e5273deaa	2026-12-07T03:40:14Z	review-candidate		fix(integration): keep client source within Store review bound
+889ab6c40f072a10b1826b9c799ee6b02eeb4802	2026-12-07T03:35:27Z	other-review-required	931	test(integration): follow owned Settings card identity and OCR busy status; sync #931
+1b84f1960d6c310a7920e7f281f91414bc1d9147	2026-12-07T03:34:42Z	other-review-required		test(ocr): match actual busy status across owned and legacy Settings
+3beea9bbae7d819c0531a147dbbac48ab452a08a	2026-12-07T03:33:38Z	review-candidate		fix(client): retain advisory capability warning contract within Store size limit
+088976bafeb21accf6946924e93dc4f3b1372820	2026-12-06T19:26:15Z	other-review-required		refactor(client): remove unused legacy copy and keep entry within Store review bound
+43156e21c19522e1c8bc431b9113bea1eccb258a	2026-12-06T19:26:12Z	other-review-required		refactor(onboarding): move keyboard scope into owned Settings chunk
+06e47e0f5fab6261f2e481a687665e4077546bb0	2026-12-06T19:22:53Z	other-review-required		integration: combine owned Settings and exact DSH alpha.4 compatibility for qualification
+6a76d99ba1b7822a9bdf7d35a2e90a0d1c16fd99	2026-12-06T19:21:27Z	other-review-required		test(onboarding): capture both model configuration paths in real Host
+025b7cc91580d64d70f499e009a580cdfbbbe302	2026-12-06T19:21:18Z	review-candidate		fix(onboarding): shorten repeated explanations and distinguish setup from the chat preview
+8c08b776cf71a7d26e424580e569c17b2d29538b	2026-12-06T19:20:59Z	review-candidate		fix(onboarding): show the actual next task and keep keyboard navigation within the guide
+feec8e4f57259448d417312249ebc6bfa79d6324	2026-12-06T19:14:51Z	other-review-required		test(settings): exercise local provider choice, Escape rollback and explicit staging
+63d441f898eaf89623387d720ac8323d736e5b00	2026-12-06T19:14:34Z	other-review-required		feat(settings): choose a local service before editing and enable it on explicit Add
+90a540dd6786b80415e44c349675f3b6a48b7402	2026-12-06T19:13:10Z	review-candidate		fix(settings): place routing controls beside their switch and remove redundant onboarding callout
+1338af23f47bedaf699f5e0b329197da5e7db412	2026-12-06T19:12:54Z	review-candidate		fix(settings): recover OCR action failures and follow existing installation progress
+6fee5027d7f61f2f4e4a7181109dde48183baadb	2026-12-06T19:12:01Z	review-candidate		fix(settings): distinguish active diagnostics from drafts and provide honest action feedback
+d54cde26d9690c21a70f9b7d2f838cdabe93d7c2	2026-12-06T19:11:44Z	review-candidate		fix(settings): make local model editor cancel transactional and confirm drafts explicitly
+378a27bf8bd734cf5f8bfa387a741b6331274445	2026-12-06T19:04:46Z	other-review-required		test(vision): exercise proof-only fixture through exact streaming adapter
+9c7251ff2609082bf1ef5bcf2c0f84dcc41cfa02	2026-12-06T19:04:31Z	review-candidate		fix(settings): consume live Host catalog from owned Settings component
+770a82c06201ba59702717c7364ef6ec0185c79a	2026-12-06T19:04:00Z	other-review-required		test(vision): enforce random-code isolation for the quick image check
+92d3a8a2e206570679b447151a98ded37cc8fa83	2026-12-06T19:03:47Z	review-candidate		fix(vision): run one dedicated random-code image check without capability scoring
+39398a2ee1a74d8eafdecf6948190675da3a7eaf	2026-12-06T19:03:44Z	review-candidate		fix(benchmark): propagate explicit proof-only mode to response verification
+b0798ba00969dac0e2fcdc1e579faed1bc6914ca	2026-12-06T19:03:34Z	review-candidate		fix(vision): separate exact image admission check from OCR scoring prompts
+09595b184e91c03c9389d4d7db0b372a3a30dc2f	2026-12-06T19:01:24Z	other-review-required	930	test: align remaining readiness contracts and synchronize #930 stack
+27c7181de74f0d2341b7100f6a4beb7cecf6e0ba	2026-12-06T19:00:49Z	review-candidate		fix(settings): open active benchmark progress instead of cancelling from the model table
+17f41cbfb41aeab65140338caaf6e377e8c6e0b1	2026-12-06T19:00:18Z	other-review-required		test: synchronize Desktop readiness assertions and OCR remount readback
+7c00ab4db19ff02c2e49bad070b3c8cc2b2086bd	2026-12-06T19:00:10Z	review-candidate		fix(settings): retain benchmark feedback and stable actions through submission and progress
+d1d3c3d760551678b07c964dad48f0516eb40086	2026-12-06T18:59:33Z	other-review-required		test(desktop): recognize parameterized continuous readiness interval
+80917761f9489741f05bb2e0a5d24159545251e3	2026-12-06T18:59:31Z	other-review-required		test(settings): align catalog search fixture with current state owner
+89ba2f4127c79a668854d8fe398c2d5cbf08795f	2026-12-06T18:44:01Z	review-candidate		fix(settings): disclose cost before either measurement and clarify loading
+65a2f6674921790f390a3377684cc9e0b727d395	2026-12-06T18:43:35Z	other-review-required		test(settings): verify post-save benchmark prompt and no implicit measurement
+5ba9e59be596b726e9224cb8f996873d6b2543b1	2026-12-06T18:43:10Z	other-review-required		feat(settings): offer optional visual benchmark immediately after model save
+4d2a35d488960d9131b2ca0f961e7d55f2998aad	2026-12-06T18:39:44Z	other-review-required		test(settings): capture actual benchmark dialog in Host palette review
+a4b22658868f180ffcf7c68e07a02e95ab1f6da1	2026-12-06T18:39:10Z	other-review-required		test(benchmark): cover interleaved reasoning and visible answer deltas
+9f3be1bb260a2d1e921bf28e03e9ff198125f7ab	2026-12-06T18:38:47Z	review-candidate		fix(settings): flatten benchmark feedback and align dialogs with host surface and spacing
+86f45f0aab3ab106c5c2d953f292926b3bb1dba9	2026-12-06T18:38:27Z	review-candidate		fix(benchmark): keep reasoning deltas out of visual proof and scoring
+4206d7516f55f56339fe7678f0ba27869eb8c6a7	2026-12-06T18:13:35Z	review-candidate		fix(settings): expose redacted exact-check diagnostic instead of collapsing failures into a generic label
+f727482373bec4c149a2ae94d178162f220d1025	2026-12-06T18:12:34Z	review-candidate		fix(benchmark): retain failed fixture context and verify localized exact-proof acceptance
+f11d7eb678c05cb56f0ad6a9e29bd15aa291739e	2026-12-06T18:12:31Z	review-candidate		fix(benchmark): retain failed fixture context and verify localized exact-proof acceptance
+744273c69637b33457bfd85cb583a12bc30aac61	2026-12-06T18:12:03Z	review-candidate		fix(settings): replace oversized benchmark boxes with compact native rows and expose proof failure details
+291f869924b969e6082672a9f683ffffe3f81000	2026-12-06T18:11:22Z	review-candidate		fix(benchmark): accept exact visual proof with localized punctuation and standalone formatting
+2bbf5ae1156622d64a0cd240759fda3b49d151cc	2026-12-06T10:55:36Z	other-review-required		test(desktop): distinguish actionable state and new selections from guide history
+4e7b528fb3da4c5b8447440807dfc9a5109d62a0	2026-12-06T10:55:28Z	other-review-required		test(desktop): distinguish actionable state and new selections from guide history
+c2270d7ee7d5d9a63352db61fe539e1deeb5e226	2026-12-06T07:50:16Z	other-review-required		test(settings): await installed OCR state after Settings remount
+29c8f3eb465d01a0aaae76f09b7d87607a083ce4	2026-12-06T07:47:56Z	other-review-required		test(settings): use existing VM harness for guide helper checks
+fb3c6110d2ee70609fcbe6388f21533e25f97b44	2026-12-06T04:30:15Z	review-candidate		fix(ci): retain runner-owned signed apt sources for browser qualification
+e1513676e83149ebd4e92df64994837ae0f3c504	2026-12-06T01:31:22Z	other-review-required		test(compat): qualify latest Host filesystem authority and remote tool refusal
+1df23d1217bc7cf35f1cb928d58350197ee6ee05	2026-12-06T01:28:50Z	other-review-required		ci: reuse verified Chromium dependency bootstrap across Host gates
+2539dc405c9d89c6587be7a1cee6aa976d15b2ef	2026-12-06T01:27:06Z	review-candidate		test(compat): decouple fixed RC pin tests from rolling alpha runtime
+a6e500fc63b5c75f15ddb5900ec7edfdf21d5734	2026-12-06T01:10:21Z	review-candidate		fix(compat): resolve live model catalog authority and validate actual Host Node range
+b4b3538f4bb0c6ac5f50a98bf1fc13f2562b5888	2026-12-06T01:08:31Z	review-candidate		fix(web): preserve Host-admitted peer through DVR route policy
+9889a47809b624fcb5533012ed7e76cb2ba0f469	2026-12-06T01:07:32Z	other-review-required		test(compat): follow Host tool roots, composition and Desktop admission contracts
+0bca10f580a1ef29ae467bb58346c844b626b865	2026-12-05T15:57:12Z	other-review-required		test(compat): construct real alpha Sessions through Host SessionData
+2de90f7eac6d81bd745ba72f4b3a9e2b650f97c7	2026-12-05T15:55:25Z	other-review-required		ci: pin DSH alpha.4 and use its supported Node runtimes
+4aa35d9f76bd27ee4a7c585109f5170d2758c525	2026-12-05T15:54:43Z	review-candidate		fix(compat): support DSH models remote and split Session Store contracts
+d812ab1e62f055816fd5486f89f84204c491e257	2026-12-05T15:17:31Z	review-candidate		fix(build): align generated native presentation and exact OCR fixture with retired Settings modules
+290a96cec6228a262f67f928612288425204829e	2026-12-05T15:17:28Z	review-candidate		fix(build): align generated native presentation and exact OCR fixture with retired Settings modules
+f5fdb74120cf82c49a29721f69ce7675757254b7	2026-12-05T14:04:41Z	other-review-required		docs(settings): record ordered causal experiment and real screenshot corrections
+c580333ccf2cb8d44b84a5fb33539ebcfe593206	2026-12-05T14:03:59Z	other-review-required		refactor(client): register the Settings lifecycle independently of chat and attachment presentation
+482da88f4abd4d92dbaf65d244cbbe6a8fe9628a	2026-12-05T14:03:08Z	other-review-required		test(settings): preserve source identity and verify the informative egress tooltip
+b3d548cb6a3e9bd5f94de15c137b48f0ae27eaa8	2026-12-05T14:03:05Z	review-candidate		fix(guide): give native Settings sole ownership of the approved guide title
+85e3d9ac371ba59a9785d9d094f8fcfb67ae5695	2026-12-05T14:02:33Z	other-review-required		test(review): close the local dialog through its own native action before continuing
+d08aad88480d3da6b2d3afada181e9873561acdf	2026-12-05T14:02:20Z	review-candidate		fix(settings): finish actual privacy layout, source hints and native local-model editor
+6e7d5dd717a66e91869fc184830dce4130a7ab92	2026-12-05T13:55:40Z	other-review-required		test(client): pin native Settings copy ownership and retain legacy chat compatibility
+81c11c45a028d56b86401c028b8032a64fbd08fe	2026-12-05T13:55:37Z	other-review-required		refactor(client): remove native chat-side locale proxy from Settings activation
+f6b5ed95c49b49a5189478240994f5998ec1941b	2026-12-05T13:54:18Z	other-review-required		refactor(client): keep chat presentation compatibility off the native Settings context
+09d5b219f09da894791d21aae7959624872462c3	2026-12-05T13:19:06Z	other-review-required		docs(settings): record ownership cleanup and controlled historical guide evidence
+035e7bbdce170a096d5dd52614524e99759d787f	2026-12-05T13:17:35Z	other-review-required		test(pack): require one shipped Settings owner and reject historical presentation modules
+7f85c1879fa43e7c9dedfb8a2d6578ad8dcad541	2026-12-05T13:17:33Z	other-review-required		build(settings): exclude retired Settings presentation implementations from distributed package
+ab380de0f80f63c8c2b34f1f46994358baa70f3e	2026-12-05T13:12:26Z	other-review-required		refactor(settings): delete dead legacy layout styles and scope theme variables to DVR surfaces
+291473b4ec55230abe9bc6899769afacc6ee0dd4	2026-12-05T13:11:32Z	other-review-required		test(settings): move existing ownership and transaction checks to the actual native component
+e86cad9cc46ac85b3861ccb289931f6952287cb4	2026-12-05T13:11:29Z	other-review-required		test(settings): move existing ownership and transaction checks to the actual native component
+c0c177afbdb9897eb27652be42cb53bb3c312599	2026-12-05T13:11:27Z	other-review-required		test(settings): move existing ownership and transaction checks to the actual native component
+4fb0e7a1e46bb4dcb7f0e1d1012d35604729d45b	2026-12-05T13:11:24Z	other-review-required		test(settings): move existing ownership and transaction checks to the actual native component
+7d847ddb84262fbb25660c33535a5f2296599cfc	2026-12-05T13:11:21Z	other-review-required		test(settings): move existing ownership and transaction checks to the actual native component
+1efd68f97cfe01b6c82f41260f603854e81594a2	2026-12-05T13:11:19Z	other-review-required		test(settings): move existing ownership and transaction checks to the actual native component
+fa84bce631e5e15b2246717b90680f879f3b141a	2026-12-05T13:10:55Z	other-review-required		refactor(settings): remove unreachable old editor, duplicate headings and whole-page save path
+fc26ead98993db472e07f6ac16f83d5ca619bcaf	2026-12-05T13:09:01Z	other-review-required		refactor(guide): retire the global MutationObserver fence and filter only at the actual consumer
+e88225dd62bd23aabcb497b5764b116f65c5b8eb	2026-12-05T13:08:59Z	other-review-required		refactor(guide): retire the global MutationObserver fence and filter only at the actual consumer
+7aed268616e0b9c4c8460684ffc1797fa1e30fe5	2026-12-05T13:08:56Z	other-review-required		refactor(guide): retire the global MutationObserver fence and filter only at the actual consumer
+d1f50bb72fdb04ee529207c8c908014ff509d830	2026-12-05T12:21:57Z	review-candidate		fix(settings): cancel catalog discovery demand when the last Settings consumer leaves
+e841381ddb574a240d2aff8d9a8687387299984c	2026-12-05T12:21:00Z	review-candidate		fix(client): preserve proven chat presentation ownership independently of native Settings
+45ecbd0e4ff06309d68f767f7151caceb1f54692	2026-12-05T12:20:57Z	review-candidate		fix(client): preserve proven chat presentation ownership independently of native Settings
+e322563d9c9e31bf262ed9a17ecd4579f510bd3d	2026-12-05T12:20:54Z	review-candidate		fix(client): preserve proven chat presentation ownership independently of native Settings
+7df62a0868d55c353f5e1760a6bb7b6182273705	2026-12-05T10:25:59Z	review-candidate		fix(settings): preserve stable catalog and capability references during background discovery
+85ebd49b2a40e56b6a9b173b35084e949b1ec4bd	2026-12-05T10:24:59Z	review-candidate		fix(onboarding): preserve approved service-selection title in the native Settings locale
+fe997d61af56300d653acac79e539ff9721f13f1	2026-12-05T10:23:45Z	review-candidate		fix(settings): keep root identity stable and build search index only when picker is open
+822e9054d96fdb84197d6198e70c99194e9204a9	2026-12-05T10:23:42Z	review-candidate		fix(settings): keep root identity stable and build search index only when picker is open
+3e8aef9153265b5e7d129b550fada4d4f2a13a97	2026-12-05T10:23:23Z	other-review-required		test(desktop): verify retired boot owners are absent and native settings is mounted
+478ae69a25bb7a7716fb7fd9fce32254dc13388c	2026-12-05T10:21:22Z	other-review-required		test(settings): assert the actual native owner and keep security scanner gates unchanged
+ee6a915c9170d1aa04753bfa678e3818ec322a19	2026-12-05T10:21:19Z	other-review-required		test(settings): assert the actual native owner and keep security scanner gates unchanged
+01ab32b990eee19f41aa307e280392c6abeeed50	2026-12-05T10:21:16Z	other-review-required		test(settings): assert the actual native owner and keep security scanner gates unchanged
+a7f3bf8a3b4dc2c93067d0249a0f9f7131019c0c	2026-12-05T10:21:02Z	review-candidate		fix(settings): memoize the catalog and index model search in linear time
+f2460a4d9e2035dba4230d36161fcf13296d7862	2026-12-05T10:17:46Z	review-candidate		fix(settings): show local draft models and require persisted identity for full profiling
+67b837e65d67240c5cd97bd7d504643d0c21a1e4	2026-12-05T10:16:30Z	other-review-required		refactor(client): use native presentation on supported async hosts and retire global presentation carrier
+942a0d413853ba4979e6d6db5241d93ce3852366	2026-12-05T10:16:27Z	other-review-required		refactor(client): use native presentation on supported async hosts and retire global presentation carrier
+f29f9aa887eeb33f2445f25493077189a2ad16d9	2026-12-05T10:16:25Z	other-review-required		refactor(client): use native presentation on supported async hosts and retire global presentation carrier
+13c297ca61d85741b17aaffb9afc40016f187a05	2026-12-05T10:15:59Z	other-review-required		refactor(settings): retire the global live-catalog and manual-select decorator
+cf183e6eadc1052b826eb371a1f4e49fc9c48c38	2026-12-05T10:15:51Z	other-review-required		refactor(settings): replace global picker DOM access and manual sentinel mutation with controlled inputs
+aeecf2bb9489d8f77738d3e9eaff498fddf1b903	2026-12-05T10:14:38Z	other-review-required		refactor(settings): wire the fiber-owned catalog and native settings order
+334c12051419323233ad5c6d99016d78f9314831	2026-12-05T10:14:28Z	other-review-required		refactor(settings): own live model discovery and provider-directory reads without Loader interception
+63ae1c30466c51907a3484fda014b24038c1727d	2026-12-05T10:12:13Z	other-review-required		refactor(settings): isolate polling to benchmark cells and restore measured profiles
+fe69c3e0fb9e10aed4681988585b5219edb1e35a	2026-12-05T10:10:17Z	other-review-required		refactor(settings): retire the duplicate browser presentation installer
+1839526a108b1727a55f3cf34dffdfd0afb187e5	2026-12-05T10:10:14Z	other-review-required		refactor(settings): retire the duplicate browser presentation installer
+fc89d636dd757586be60fe62a4695950eabdd3e4	2026-12-05T10:10:12Z	other-review-required		refactor(settings): retire the duplicate browser presentation installer
+bcca1ac39d27589f9520acc008a48ff016079aff	2026-12-05T10:09:59Z	other-review-required		refactor(settings): own routing, benchmark status and exact-check interactions in React
+f1e7c168c2397922aff3cdcb8c6eb8cc55d2b11f	2026-12-05T10:05:57Z	other-review-required		test(settings): exercise the actual final component instead of its historical decorator
+d968045b46818be05d734a753b61e1184aefae29	2026-12-05T10:05:41Z	other-review-required		test(client): exercise the package-owned Settings chunk with existing activation harness
+7722f42d79cb06cc139f5a44ac9ce1064de728e2	2026-12-05T10:05:38Z	other-review-required		test(client): exercise the package-owned Settings chunk with existing activation harness
+8e0bcad3dbb3a843c422fbbe1e708ff2c17b5c5c	2026-12-05T10:05:08Z	other-review-required		refactor(settings): retire boot-time Settings factory decorators from active installation
+3d9bb2a0c7bd4d852dc60871de4f4b7d84f558b2	2026-12-05T10:04:57Z	other-review-required		refactor(settings): register the final owned component through the native slot
+3733531266bb7af219b89e2eccde8bdf6dabf462	2026-12-05T10:04:32Z	other-review-required		refactor(settings): introduce directly loadable final Settings component and owned styles
+ae3a6d3af7775655925ca4db316c6fa224c748df	2026-12-05T10:01:29Z	other-review-required		test(settings): align existing model edit assertions with unified picker
+b73c6b349b8aa74119b7ed4d34b830211bb0e0e2	2026-12-05T10:01:18Z	other-review-required		test(settings): keep existing visual acceptance on the unified picker flow
+715bf00675a08386cf4684f5e63734f4a70b9d0e	2026-12-05T10:00:20Z	review-candidate		fix(settings): restore source-menu focus and mark staged model rows
+cb93155a6e0e6a52caf221dff9a7d7e8a668571d	2026-12-05T09:59:15Z	review-candidate		fix(settings): keep validation scope identity stable across renders
+97a6e6174106b95f6ad1c4def854de0b590e69be	2026-12-05T09:58:35Z	review-candidate		fix(settings): remove legacy editor focus and keep picker focus local
+3017a2c0b724e592098b11c45ffaa257889a96b7	2026-12-05T09:58:14Z	review-candidate		fix(settings): use one model table and picker for draft and saved rows
+df9a81d8d106d0671df824a286294c7c51cdd144	2026-12-05T06:32:10Z	other-review-required		test(ux): add same-renderer native macOS Settings scroll control
+1827dbbd2740e110b0165c266503f96e56858399	2026-12-05T06:29:28Z	review-candidate		fix(guide): restore scroll cache invariant at the actual mutation observer
+21c295e4c1fa0316268e6c7b09f12a709252aa6e	2026-12-05T06:25:34Z	other-review-required		test(ux): detect whole Settings overlay dropout during real wheel input
+10b2f31be6f9081cb7d6e9e143b9198cf593eeeb	2026-12-04T08:13:43Z	review-candidate		fix(ui): preserve native translucent Settings surface without opaque root backing
+64b044dc3e9fa141ff4d9b0c540a7efe73e6d61a	2026-12-04T03:43:24Z	other-review-required		test(ux): verify saved privacy policy across real Settings remount
+a2fca317a56f7d34b0b1f880f65cdb3341558fc8	2026-12-04T03:41:27Z	other-review-required		refine(ui): truthful guide actions and saved-policy presentation before UI freeze
+25c1a4bcd85034167fabb70fa61d13604c1fbe93	2026-12-03T19:08:45Z	review-candidate		fix(control): retry transient strict endpoint withdrawal without compatibility downgrade
+e5cb6368d904fb265e96ccea5d2af9249d518ff2	2026-12-03T19:08:12Z	review-candidate		fix(ux): recover strict vision observation across settings revisions and repair visual assertions
+5b164323ab885e6526033b8118816a542d4cb308	2026-12-03T18:56:35Z	other-review-required		refine(ux): simplify onboarding intent and replace spotlight with one restrained outline
+ea64539c4d950ef2be82010460699bdd87f68487	2026-12-03T18:49:03Z	other-review-required		test(ux): verify confirmed wizard writes and isolate tool-only Desktop scenario
+4b69713d527ecc27133ecef7298a2abff3b478e9	2026-12-03T10:58:39Z	review-candidate		fix(ux): resolve actual accessible settings menu label and qualify localized strategy
+ee2576b6ae8008f41a0d910cdb3163c1650315aa	2026-12-03T10:21:13Z	review-candidate		fix(ux): remove obsolete guide glow and enforce actual target geometry
+cafca65101e5171882265eca934bc2f25388448b	2026-12-03T10:16:32Z	review-candidate		fix(ux): persist onboarding strategy, verify guide targets and remove competing scroll owner
+c01a9158008b326e4ef0ae058707705dbe72e5d9	2026-12-03T10:04:56Z	other-review-required		test(ui): qualify OCR disclosure states and conditional installation actions
+c61ad1120155655fbb6736d59fc4cc84086a8601	2026-12-03T10:02:37Z	other-review-required		refine(ui): calm disclosure states and compact OCR engine settings
+8da5979dab18f0f9700bbed3bbc2cf1a05aebb08	2026-12-03T08:16:56Z	review-candidate	926	fix: align workspace artifact cleanup with Host lifecycle (#926)
+70876b06de06654649b102506c228fb9d503185f	2026-12-03T07:48:16Z	review-candidate	928	fix: guard Session Vision creation lifecycle (#928)
+75b0faefffcd436438b0dd58a63ce466b09e446d	2026-12-03T06:41:28Z	review-candidate	925	fix: preserve committed image evidence identity across long sessions (#925)
+32340ddbf8187e41a2128f6d8cc65805526e41e9	2026-12-03T05:31:18Z	review-candidate	927	fix(ci): recover forced X11 download timeout (#927)
+219cc53c9008cde2ebd531fee0970817bf8e264a	2026-12-03T00:22:30Z	review-candidate	923	fix(ci): bound X11 apt downloads and retry official Ubuntu archive safely (#923)
+88a34d5c323a16bc9860215a8e3de4c07fb1b563	2026-12-02T20:12:28Z	review-candidate	924	fix(ci): adopt verified native pnpm bootstrap in fetch composition gate (#924)
+0b3e55e31141b084066f6c546a1fe703cd9314ce	2026-12-02T15:50:06Z	other-review-required	914	chore(deps): bump hashgraph-online/ai-plugin-scanner-action (#914)
+4b2b50104926294f3848c18ff91d7278f62b9eb9	2026-12-02T14:55:44Z	other-review-required	913	chore(deps): bump github/codeql-action/upload-sarif (#913)
+bbcd3de53127f7ce0e84aa108bc544475a872e5e	2026-12-02T14:31:22Z	other-review-required	912,920	feat(settings): initialize Vision on verified new native-image sessions (#912) (#920)
+50b69de5265db28cc1e85b3bb7117553d20f87d5	2026-12-02T13:31:56Z	other-review-required	921	ci: streamline trunk-based development and preserve pre-merge qualification (#921)
+9f14c22c6ae6231a93971eb7b4f3e7a9a18408ab	2026-12-02T12:38:36Z	review-candidate	918	fix: use Host writeBytes for scoped workspace artifact publication (#918)
+595c0e601d4646d8824882ca37cc61f44ffb8486	2026-12-02T11:23:11Z	review-candidate	917	fix(subagent): admit verified continuable child Vision controls (alpha.3 compatibility C) (#917)
+8d365af005f3970a6fcb235f510d23653fe571b6	2026-12-02T09:43:30Z	review-candidate	916	fix(tools): separate mounted DVR bindings from Native/PTC model entries (alpha.3 compatibility B) (#916)
+e9cb63502c8372e8e39e5e781fbcffe6e7590dd6	2026-12-02T09:11:27Z	other-review-required		ci(ux): separate fast iteration from staged and final Host qualification
+0bef6169bfd2bba0239165d4e69b07ba9a674f0e	2026-12-02T08:30:15Z	review-candidate		fix(ux): center compact controls and verify Chinese layout in real hosts
+f25865c430e9a3ab59ef3f9981d93d6191763e82	2026-12-02T08:08:09Z	review-candidate		fix(ux): finish native settings and onboarding presentation in one pass
+dd0826c2aa4fd252bb3e92b4d037f1caab97d637	2026-12-02T07:58:53Z	review-candidate	915	fix(provider): unify effective route, credential authority and discovery (alpha.3 compatibility A) (#915)
+b1500b0b7c393282dd94df9f394c65e32be14b20	2026-12-02T07:56:19Z	review-candidate		fix(ux): align responsive model grid and compact status presentation
+28355b23d040ed0ca22dc82af5a439f20d7a0202	2026-12-02T07:52:58Z	review-candidate		fix(ux): establish native type roles and spacing rhythm with visual review contract
+53cdd186de1137ae22aa640fdffe41f3fc0a19d5	2026-12-02T07:49:35Z	review-candidate		fix(ux): keep deep vision tuning in advanced disclosure
+73836353061fc8a75ee9b40878c078004d5ff73b	2026-12-02T07:41:33Z	review-candidate		fix(ux): match native DSH settings density and typography
+9b3007ecf376894c0e906634c258eb20c12406fc	2026-12-02T07:24:11Z	review-candidate		fix(build): retain store client size limit by tightening comments
+415d9983a1b0e9f1e074bfa6f7a4bfeff74de278	2026-12-02T07:22:36Z	review-candidate		fix(ux): address real macOS screenshot color and row density
+0b7fa3bccf58c2e971ba83cff0f52807de5c42bb	2026-12-02T07:20:31Z	review-candidate		fix(ux): finish approved settings details and real-host layout gates
+8b57d6e661e862d8cb72f1fef8d365a316300625	2026-12-02T07:14:21Z	review-candidate		fix(ux): implement approved model table and privacy layout
+129b89b225b9967b63535e69210052a5f4f00713	2026-12-02T07:06:10Z	review-candidate		fix(ux): unify model list and compact settings hierarchy
+407b312116dd336e709bb95f16ad5937948e36e9	2026-12-02T07:00:08Z	review-candidate		fix(ux): make onboarding examples and strategy interactive
+8c90dcc5171b03e03870530a1687886d563be7ad	2026-12-02T05:33:42Z	review-candidate		fix(build): match generated native activation separator exactly
+104adf467001b9224b2ed9a0e6ff55afec49543d	2026-12-02T04:32:21Z	other-review-required		refactor(client): disconnect retired remote permission bridges from activation
+1744b87db100ccfa8ee8a7750af56a26d901870c	2026-12-02T04:31:55Z	other-review-required		refactor(settings): retire DVR remote permission switch and delegate access to DSH
+3e8759ab267f374ce5ac3cef3604f166f3bec21c	2026-12-02T04:26:08Z	review-candidate		fix(onboarding): deliver service selection to already mounted Settings and clear stale handoffs
+f4509c982f6de33d0b3786721c34993584a8474c	2026-12-02T04:22:44Z	review-candidate		fix(review): bind remote admission to checked revision and inspect actual Electron scroll surface
+da4863899e7cded4d29d7bbca1976e5dbb11d2c9	2026-12-02T04:13:01Z	review-candidate		fix(ux): route Escape key directly through model-picker React cancel action
+c7a3fafdfaf86a5e9b94204586197e050d7b6740	2026-12-02T04:06:46Z	other-review-required		refine(ux): shorten mode help copy and prioritize visual hierarchy
+6b6f7982ecf19935456ed0451c8a3ee79aa39555	2026-12-02T04:05:57Z	review-candidate		fix(ux): keep model editor focus after picker selection
+0306865b676d006c298e2f03300bf71b7c77879d	2026-12-02T04:05:28Z	review-candidate		fix(ux): restore picker focus only on cancel, not model selection
+1c7b7194e2652c16e15dc4884b4136dffcab4e76	2026-12-02T04:04:14Z	review-candidate		fix(ux): handle picker cancel natively without bubbling to Host
+3c60b476c76579503114190f55644a7a7cdffbaa	2026-12-02T04:04:07Z	review-candidate		fix(ux): route native Escape cancellation through picker close action
+4dc261adff11ad7ca33377c3ddfd59959dbc0464	2026-12-02T04:03:30Z	other-review-required		test(ux): require visibly empty flexible composer middle gap
+a0ed000ccd4b4e3a551d3fa3f11be6932b286344	2026-12-02T04:03:06Z	other-review-required		refine(onboarding): draw compact vector chevrons in composer preview
+708d13fc5de01ce463dd5d7817b491e1d7926b42	2026-12-02T04:02:56Z	other-review-required		refine(onboarding): use compact labels for composer controls
+64d1a4e4b9901d36b7c5ba7e650abb1a4a96e5dc	2026-12-02T04:02:37Z	other-review-required		test(ux): ensure Escape leaves Host Settings open
+562e94c0df649618a1d3a0dfcd6ad5a41444b767	2026-12-02T04:02:26Z	review-candidate		fix(ux): isolate model-picker Escape from Host settings dialog
+a98f323e6b1dddf5b40972ca0d2b1ec3f4a2b96c	2026-12-02T03:55:11Z	other-review-required		test(remote-settings): keep legacy authorize read-only after local opt-in
+7504970583d2f377e21280d86d730c4cc1697cb0	2026-12-02T03:54:53Z	other-review-required		test(remote-settings): prevent legacy remote consent from enabling writes
+983f8b0112ebe4bdbf4d7b879d4fa5528d9baeae	2026-12-02T03:54:16Z	review-candidate		fix(remote-settings): make legacy authorize endpoint read-only
+ed707463e077fd1c24a465e54ecf24f6e624fbec	2026-12-02T03:50:45Z	other-review-required		refactor(remote-settings): keep loader shim free of native risk dialogs
+3b1886be93a446032f6484eb36fd004a9119fd47	2026-12-02T03:50:34Z	other-review-required		test(routing): assert idempotent Auto control disabled state
+7cf460fe596001013114e704ff2cc4d36131046a	2026-12-02T03:50:26Z	other-review-required		test(remote-settings): model local opt-in without remote confirmation
+e322ad1396624cb9bb387fd106438a16c520d8b5	2026-12-02T03:50:18Z	review-candidate		fix(onboarding): align service privacy page title
+a577bde13dfc98ef6b3a34531517c39b3119711c	2026-12-02T03:50:15Z	review-candidate		fix(onboarding): align service privacy page title
+ab7fe96c25791de782d9066e8f6c72f5dbe6c353	2026-12-02T03:50:02Z	review-candidate		fix(onboarding): keep service and privacy page title consistent
+320005c86667735781e8c286acdf42d19d0bb82e	2026-12-02T03:48:47Z	other-review-required		test(remote-settings): assert no automatic risk popup injection
+bd430cbf269effb39816277cb1d37e5370ad4689	2026-12-02T03:48:40Z	other-review-required		refactor(remote-settings): remove obsolete risk popup injection
+56c10778f0c64e598ddf62e60db8365be2ab0c01	2026-12-02T03:46:17Z	other-review-required		test(ux): detect blank white compositor frames in Settings scroll capture
+1d544b0efadfa8b65960d8f23e11a6073fa67aaf	2026-12-02T03:45:50Z	other-review-required		test(ux): require real compositor frames during settings scroll
+6d1c7345ed9889892fe22c02584b880e6fe59a31	2026-12-02T03:44:58Z	other-review-required		refactor(ux): use vector hover-help icon in vision mode selector
+df9879a31ed6bdc1ada61b31283ab421615fbf55	2026-12-02T03:44:40Z	review-candidate		fix(remote-settings): remove native confirm shim from browser prelude
+7679fd22581ef777be0cdc13c785e6f2fb1fe391	2026-12-02T03:43:48Z	other-review-required		build(client): sync embedded remote settings boundary
+bd2310e6e11e697d3915b270f19ca6cbdf602582	2026-12-02T03:42:47Z	other-review-required		test(remote-settings): clarify local opt-in read-only behavior
+6025798484b724d7429815f3e061a704f69a1c68	2026-12-02T03:41:14Z	other-review-required		refactor(onboarding): replace decorative glyphs with consistent vector icons
+330018be0cc7a8ed3a51f1124e27d7867aabd81c	2026-12-02T03:40:36Z	other-review-required		docs(remote-settings): explain local opt-in without remote popup
+2f25c6a4b2f68b61b9bf35318a2bc606be6f708c	2026-12-02T03:40:24Z	other-review-required		test(remote-settings): lock in no automatic popup on remote Settings load
+cb410394ffbb0da8709cc1d15ff0152d891ab13e	2026-12-02T03:39:51Z	other-review-required		test(remote-settings): require local opt-in without automatic popup
+b0d8ccdb619bc21a52f569f01de6b1da5b51fc94	2026-12-02T03:39:16Z	review-candidate		fix(remote-settings): remove automatic remote permission prompt
+1a120d1940b0b8cf64f23f5ed6f3da18109cbd32	2026-12-02T03:38:51Z	other-review-required		test(onboarding): cover selected-service handoff from guide
+21034d7d5f006f85a2975bbfa91e62ea7a853c07	2026-12-02T03:38:34Z	review-candidate		fix(ux): restore focus to live model-picker trigger after close
+2e27bae19d1a88f8cfadd88a251d76df902c57ed	2026-12-02T03:21:23Z	review-candidate		docs(ux): link actual historical scrolling regressions and distinct root causes
+c0791c4e407cc02e7a752575d4c72560b4ed86e4	2026-12-02T03:20:50Z	review-candidate		docs(ux): document service setup, approved composer and scroll regression gates
+d7cc6d1fc028077c45a5baa64e2caf311e9f435c	2026-12-02T03:20:48Z	review-candidate		docs(ux): document service setup, approved composer and scroll regression gates
+771f79fe8d9db7301036496e8c65434b14f11f3e	2026-12-02T03:20:45Z	review-candidate		docs(ux): document service setup, approved composer and scroll regression gates
+68a79794cef24eb688266e46c95d91ba11324dd7	2026-12-02T03:20:21Z	other-review-required		ci(ux): retain scroll frame evidence from synthetic Host profiles
+86e5b2d7d65ba0f2b1ea75c42d0547be3f9cbc0f	2026-12-02T03:20:10Z	other-review-required		test(desktop): retain actual compositor frames during wheel scrolling
+0318623a71251a9c2e744f3a288f8d13f7767ed0	2026-12-02T03:19:49Z	other-review-required		test(settings): prevent unrelated mutation-driven routing scans
+466127920a78b3c1cdec06f45a72bdf08fc6ee84	2026-12-02T03:19:36Z	other-review-required		test(ux): validate label with vector icon owned by CSS
+9647f67025d889f41482e03f99fdd732cb3b0c68	2026-12-02T03:19:28Z	review-candidate		fix(ux): open selected onboarding service editor once, without saving
+83c5d90c4dee829040d141d50a230d6273dc32d5	2026-12-02T03:19:24Z	review-candidate		fix(ux): open selected onboarding service editor once, without saving
+5ef27aeb1e24c0b3930184376564a34c28f3ad36	2026-12-02T03:19:10Z	review-candidate		fix(onboarding): preserve selected service for targeted setup and remove duplicate icon
+278a8c63b716a4a386a2fd46501b39736a18081d	2026-12-02T03:18:15Z	other-review-required		perf(settings): stop closed-editor polling and redundant renderer mutations
+c9cf36f9c727184dd7a97e471044f3b79e5cac5e	2026-12-02T03:17:59Z	other-review-required		perf(settings): ignore unrelated Host mutation churn in routing decoration
+ace84dae9757e1d0255b8cb749036422b97fa595	2026-12-02T03:17:43Z	other-review-required		refactor(ux): implement approved compact composer with consistent vector icons
+7853e7b9f56d18ea2498038a5848db2a36da56b0	2026-12-02T02:52:40Z	other-review-required		test(ux): require real scrolling rather than a zero-sample pass
+cd63912ecb9a503c32763ee0f91999188046bc3b	2026-12-02T02:52:27Z	other-review-required		refactor(ux): flatten home hierarchy and use visual privacy flow
+76e87150ae9d9da2e4a2a1d1a5ea03f0d8671437	2026-12-02T02:51:54Z	other-review-required		refactor(ux): replace repeated home copy with compact data-flow disclosure
+4ac1206a3dcc15649109ba0ffdfe5b41fc1d9c5d	2026-12-02T02:49:50Z	other-review-required		test(ux): assert real composer geometry and settings scroll continuity
+fbb4919d1ad5f89135fa1c1644a0697f0f6c3fb5	2026-12-02T02:49:47Z	other-review-required		test(ux): assert real composer geometry and settings scroll continuity
+370f6bcaa051467185eac82269096a587c52a57a	2026-12-02T02:49:18Z	review-candidate		fix(ux): align composer controls and avoid deferred paint in native cards
+fd959962cb7cc1febedf48d9bb09e156bebcc5ae	2026-12-02T02:48:58Z	review-candidate		fix(ux): match full composer control order and preserve privacy disclosure
+c3293344886f9838110faf37676a47b85ce8d5ae	2026-12-02T02:47:15Z	other-review-required		test(ux): verify service selection, hover help and opaque picker
+cc7a26a3692234cd3126a25df7801c1fc4ab6faa	2026-12-02T02:47:13Z	other-review-required		test(ux): verify service selection, hover help and opaque picker
+52fabe7f7af889df77b5a20bf7cd11e2cf868770	2026-12-02T02:47:01Z	review-candidate		fix(ux): opaque overlay surfaces and composer-aligned visual layout
+e850d97df748ad19579801b56e181a18cce456e5	2026-12-02T02:46:31Z	review-candidate		fix(settings): non-sticky accessible mode help
+0a90a09e6f05d7d9ba0c4ea14905b3a292d48a33	2026-12-02T02:46:21Z	review-candidate		fix(ux): make service choice actionable and anchor the actual Vision toggle
+41ea93c3d3602636a93fc462941a880adf015b81	2026-12-01T16:40:14Z	other-review-required		docs: correct Desktop plugin installation (README.zh.md)
+a57f86c4cd692f245897d5875b82319641f7a831	2026-12-01T16:40:11Z	other-review-required		docs: correct Desktop plugin installation (README.md)
+e33cb2b6c3ca29a171d1405302f89891b72e6848	2026-12-01T15:36:58Z	other-review-required		test(ux): require actual picker focus, palette and persisted model roundtrip
+915171f38929d488430e50b9fe70ff111f93cb67	2026-12-01T15:33:28Z	review-candidate		fix(onboarding): preserve current copy through native presentation decoration
+59fc9c4269726c673bde859315e599421a616903	2026-12-01T15:31:57Z	other-review-required		feat(ux): independent model picker with explicit draft semantics
+931ccc09ded0ab059cf3cbd220bf6dc90257560e	2026-12-01T15:24:24Z	review-candidate		fix(ux): align actual Host onboarding copy and add catalog model search
+e44bff0b6047383cbf3a119d1939e84bfd01cbea	2026-12-01T15:12:38Z	other-review-required		feat(ux): refine model editing, compact themed UI and real host screenshot coverage
+f53781954bfd31d86d8cad65a9ec1ac4fd03714b	2026-12-01T14:37:48Z	other-review-required		feat(ux): restore model capability profiles and preview the composer
+1902b4f505be51ce5df8047c7a0690efce4932d2	2026-12-01T14:33:31Z	review-candidate		fix(ux): keep core controls visible and align four-page regression
+a77a15a919b476f69d54454f87199b30ee75a578	2026-12-01T14:30:01Z	other-review-required		feat(ux): visualize four onboarding pages and restore full replay
+6fd3c400e13d1409f200c12df9ac3d2d98accd2e	2026-12-01T14:27:55Z	other-review-required		feat(ux): default smart selection, mode help and unified model cards
+4ddec91c9fbfacfcd903cdcb589d7666f4907b70	2026-12-01T14:19:44Z	review-candidate		fix(ux): restore four-page first-use guide and navigation acceptance
+9a2a7a27c651a1aef87ebb9d5c281afde80e1a88	2026-12-01T13:38:31Z	review-candidate		feat(ux): single add-model entry and first-run direct-path browser regression
+bcaaa6967e6c08f2f702fdde775cc27ec477aaa5	2026-12-01T13:37:06Z	other-review-required		feat(ux): first-run direct try path and optional local model capability tests
+3bb86730e2c2b7aeaa20d711f60d5469753813d7	2026-12-01T13:36:04Z	other-review-required		feat(ux): make saved model list the home, unify local connections and separate privacy
+9b07382d5410f40718d12d6a941755eefdc1b95a	2026-12-01T12:35:23Z	review-candidate		fix(ux): preserve Store review bound and bind benchmark consent to Host candidate
+2b97cfda063bdebe651fb806cf9131ef4e22aa45	2026-12-01T12:19:04Z	review-candidate		test(ux): pin historic regression ledger and exact Web/Desktop feature gates
+0e6ea79fe6de93aa1f3b99cb6a53665cdf49cfad	2026-12-01T12:16:17Z	review-candidate		fix(ux): restore historic onboarding dismissal and refresh exact Host acceptance for new settings
+dff479abbf29984c1e22097265802aa33a220416	2026-12-01T12:03:04Z	other-review-required		docs(ux): keep privacy warning adjacent to free fallback and explain native boundary
+15dd33ede9b5185baf46b107fb43ddee8d60a02a	2026-12-01T12:02:01Z	review-candidate		fix(build): synchronize generated activation with local permission owner
+53eabc7ed475b6bf45ffc0b3ca03ee5766fe07a4	2026-12-01T12:00:49Z	other-review-required		ci(feature): run UX acceptance without opening a main PR
+882117133791aebbfc310b1f3c881cf578c8cd0a	2026-12-01T12:00:21Z	review-candidate		feat(ux): accessible vision-mode choices and real-browser benchmark regression cases
+3885ff6d9639b6f9a55a7d450c47f6337b07f87f	2026-12-01T11:58:26Z	other-review-required		feat(ux): polish capability progress, consent identity and settings feedback
+e299527462beea074c622ed3541ae4cedf59ebbe	2026-12-01T11:56:55Z	other-review-required		feat(ux): finish onboarding in the real chat composer, preserve optional setup and drafts
+f4adc873a5164bda8648d9afc309cdddd008be97	2026-12-01T11:45:20Z	review-candidate		fix(ux): escape remote settings copy and align default state
+53753330448fd6196bb79083d24e7ddb3217ff92	2026-12-01T11:44:29Z	other-review-required		feat(settings): inherit authenticated DSH owner access without redundant risk prompt
+d6ceb8f2add1ffbd62b83ed1c88e6eb307079a60	2026-12-01T11:41:19Z	other-review-required		feat(ux): keep privacy and smart selection on home without eager catalog loading
+655a930504537a598e0ac7bc2c422bf9819ffa7c	2026-12-01T11:37:28Z	other-review-required		feat(ux): disclose expert controls, simplify capability results and refresh first-use guide
+3b54e5185d4d131fcc955bff97a79ad39c11a69a	2026-12-01T11:33:53Z	other-review-required		feat(ux): offer capability test after saved model addition and retain home privacy summary
+a0f87bd4ccd046dbd2f67c53ce57a7b9fa4c69c1	2026-12-01T11:32:05Z	other-review-required		feat(ux): surface vision mode, unify manual capability test and clarify privacy
+59722bb1fbf1f7b4a8d6ea9ad98a766dc9140a76	2026-12-01T10:42:14Z	other-review-required	910	test(client): complete real browser Vision toggle acceptance (#910)
+80646ad20267b8fc94bdf5b0695b3fb1604d2214	2026-12-01T06:32:03Z	other-review-required	911,910	Merge current main after #911 into #910 browser acceptance branch
+7136482bf8246a0275bf5569ae2c3874e82ec4a5	2026-12-01T03:58:23Z	review-candidate	911	fix(client): authoritative vision wrapper identity (#911)
+ff68d4a8581e81421e51c863c659b3d880c891ca	2026-12-01T03:56:37Z	other-review-required		test(client): track original Vision button across catalog-induced layout movement
+9b76e2ddbf7eceaf92fe0be1d4b1546e65964d6d	2026-12-01T03:36:46Z	other-review-required		test(client): wait for authoritative directory readiness before refresh gestures
+6d527e07ed8b2ac059e5df582fd5fc78698bc9c2	2026-12-01T00:00:28Z	review-candidate		fix(client): resolve owned vision wrappers by route identity, not display names
+981f6d188814c78ae293dde6a0fe674bee273c48	2026-11-30T23:58:28Z	other-review-required		test(client): compare effective reasoning effort across Host default projection
+1ad84b1a630a15bea8ba2abaa75aa3afc1f3d764	2026-11-30T23:53:30Z	other-review-required		test(client): distinguish native permission dispatch from wrapper selection on current main
+53a3735b3345d6411bace7521d471c99ffabb26d	2026-11-30T17:35:47Z	other-review-required		test(client): assert blocked and recovered pointer-up against real catalog reset
+b071913121f3522b672f860f3fc9582d73a01ece	2026-11-30T17:33:35Z	review-candidate	909	fix(client): own hot activation and settings presentation (#909)
+541f449084be9fa28604ff62af33b2398767bc51	2026-11-30T17:31:57Z	other-review-required		test(client): integrate contributor's pointer-across-refresh follow-up
+d14105429b77a0967a48cb1e49e2a2f6633b2d7e	2026-11-30T17:28:39Z	other-review-required		test(client): hold a real pointer across a real directory refresh
+3b4d3c589074f7750d56b3069955831d06833fe4	2026-11-30T16:55:14Z	other-review-required	904	test(client): integrate deepseekmaid's post-#904 browser acceptance on current main
+f44fae5346c166f73ae29e2d30d789272193a08d	2026-11-30T16:48:00Z	other-review-required		test(client): fail the refresh-window case instead of passing silently
+eb2d348b4601b2e485add876ad5a69008123d04f	2026-11-30T16:48:00Z	other-review-required		test(client): fail the refresh-window case instead of passing silently
+2f08eb84d13b20bf44025095adbcd11a6cc91286	2026-11-30T14:03:52Z	other-review-required		test(client): drive the Vision toggle with real pointer and keyboard input
+09a096bbff194fa961a95d4085291e3f37a0c2e1	2026-11-30T14:03:52Z	other-review-required		test(client): drive the Vision toggle with real pointer and keyboard input
+0d3037ab4d40612510045922c148c4bf8a20ec86	2026-11-30T12:21:14Z	review-candidate	905	fix(host): guard optional tapIndex HTML carriers (#905)
+1070222cf0ebc3e3ac27e57747825dc2f9621fa3	2026-11-30T09:07:34Z	review-candidate	904	fix(client): keep Vision toggle responsive during transient Host refresh (#904)
+d7a133929f3ea993f650a7a2f64f48934a8f44ea	2026-11-30T08:20:07Z	other-review-required	903	test(client): cover the pointer gesture and keyboard activation for #903
+5a571fc7e041ecd8976cb0468eebaa0c0335c1d6	2026-11-30T08:20:07Z	other-review-required	903	test(client): cover the pointer gesture and keyboard activation for #903
+1f94ec73ee5a2359ec774a347572e00cab1cf0a7	2026-11-30T07:51:44Z	review-candidate		fix(client): distinguish transient Vision blocks from session prohibitions
+b2c7950c73ea2d03832d55cdf200c3b1a42d3c5c	2026-11-30T07:51:44Z	review-candidate		fix(client): distinguish transient Vision blocks from session prohibitions
+b2fdd8dab5227afe0c852eeed142a693506fa1c3	2026-11-30T06:52:04Z	review-candidate		fix(wrapper): derive the DeepSeek wrapper name from the official row
+f9a3dabf7bf1df2a45ff3219f7e035905471f268	2026-11-29T23:22:24Z	review-candidate		fix(client): keep the composer Vision toggle clickable while blocked
+72f9991555459eb8568f5354d638295eab9de01f	2026-11-27T17:08:56Z	other-review-required	901	chore(release): prepare v3.5.0 (#901)
+47419262021a5a792f13114627279f11bb63b2e8	2026-11-27T17:02:40Z	other-review-required	900	test: restore published DSH alpha Host tool contract fixture (#900)
+b8dbfafa52472484eacd711aeef72b96dfb49bf8	2026-11-27T16:25:03Z	review-candidate	899	fix: unify DVR model directory presentation without upstream changes (#899)
+f7306817118576099f98423840266363ada4f894	2026-11-27T08:38:50Z	other-review-required	893,897	perf(discovery): defer unrelated provider discovery until settings demand (#893 phase 3) (#897)
+e8be476ca0311b7ced3ee35b1507d11a25843ced	2026-11-27T07:49:36Z	other-review-required	893,896	perf(discovery): coalesce Host invalidation bursts (#893 phase 2) (#896)
+53de57f60f7d83e85e77a3f6e2553089935236b8	2026-11-27T06:56:48Z	other-review-required	890	chore(deps): bump ossf/scorecard-action from 2.5.0 to 2.6.0 (#890)
+e738409f4f3eef0773c53264ace9bd86db02b0e9	2026-11-27T05:38:54Z	other-review-required	892	chore(deps): bump github/codeql-action/upload-sarif (#892)
+46770e23a65c5fdfcaa45a4268d47ffacdb7d76a	2026-11-27T04:15:56Z	other-review-required	893,894	perf(discovery): batch synchronous profile configuration reads (#893) (#894)
+575e5af894cf80131e43c067c1e17aaa18376aef	2026-11-27T03:47:15Z	other-review-required	891	chore(deps): bump actions/dependency-review-action from 5.0.0 to 5.0.1 (#891)
+89b913e99121cbe284517d3dd7dbb854bb625c37	2026-11-24T20:07:28Z	review-candidate	889	fix: preserve legacy Vision click intent across transient authority refresh (#889)
+12edf500a5f239ed39a9f479e03d2f423b4ce929	2026-11-24T06:07:31Z	other-review-required	859	chore(deps): bump hashgraph-online/ai-plugin-scanner-action (#859)
+aad7365ab23cb437ed41a28cf56df6693cf1c628	2026-11-24T04:52:36Z	other-review-required	879	refactor: retire legacy Doctor CLI and restore reactive Vision ownership (#879)
+d9189a638f4b1eeb4b188ccb73c3f20c6afa15c3	2026-11-24T03:23:21Z	review-candidate	865,888	fix(#865): integrate cache continuity and Vision lifecycle repairs (#888)
+8132e14959fc8aa9c95a278107e924826a58ae48	2026-11-24T01:37:36Z	review-candidate	887	fix: retire stale Agent restrictions and reactive adapter mounts safely (#887)
+d5eae7cc65b7cb98609a55d1dac003f86f3897e4	2026-11-23T15:08:08Z	review-candidate	881,883	fix(#881): restore authenticated DSH alpha2 Settings bridge (#883)
+dcbc9e8a8873b515750f9f0dc30d7f5e7d15c3eb	2026-11-23T14:37:24Z	review-candidate	869,882	fix(#869): preserve native images in official DeepSeek wrapper (#882)
+3b1bf425a015dc9fcd89b1d239c23cae8218aab0	2026-11-19T16:05:48Z	other-review-required	862	feat(ocr): deliver verified PP-OCRv6 native npm resources (#862)
+fdba08e062923ab0c230bce71f9d0a16254c8705	2026-11-19T01:24:57Z	other-review-required		chore(compat): qualify DSH 0.2.2-rc.5 and retire obsolete gates
+e278b7ca1f305d27b11cb987c004d0632bf43633	2026-11-18T07:26:28Z	other-review-required	858	Merge PR #858: close optional OCR delivery code and verification gates
+8d5d98c78346d21c96ee04d251b61a863ad367b3	2026-11-18T05:31:18Z	other-review-required		Merge main after RC4 qualification; retain OCR delivery and safety gates
+9bed8ca84e850db32a5b211dd8c5769f253206a5	2026-11-18T05:29:12Z	other-review-required	861	Merge PR #861: qualify DSH 0.2.2-rc.4
+da84972cdc6b9508c3bba9f043ff2d6bc2cedf70	2026-11-18T05:08:09Z	review-candidate		fix(ocr): bind file reads to checked handles and verify moved install directories
+c0031d08fea4fc82c55dc841511ef6fca842f173	2026-11-18T04:43:42Z	other-review-required		test(ocr): join independently pinned CRT reconstruction and exact worker link in one review job
+8cac4d64e5abb3fba2ca11686645e31ddaf735bc	2026-11-18T04:37:50Z	other-review-required		Pin deterministic CRT reconstruction evidence without admitting distribution
+80a2387585211b000e4324164991302f42ec739b	2026-11-18T04:30:31Z	review-candidate		fix(ocr): require reproducible stripped CRT objects across independent build directories
+46f6ede096f6770817e688ba926dc4b040fe730e	2026-11-18T04:24:40Z	other-review-required		test(ocr): verify exact private delivery archives without extraction
+f3e8bb5829cf9f0ed743180b935a3374a0e81036	2026-11-18T04:22:29Z	other-review-required		test(ocr): pin independent CRT reconstruction for private exact-worker replay
+2efaa35502058f3a7dfe4c9dee8e8ced375e3424	2026-11-18T04:11:57Z	review-candidate		fix(ocr): bind CRT make targets to exact reviewed source directories
+dc2541370b2bebaef6a530e459651410acbead3a	2026-11-18T03:58:10Z	review-candidate		fix(ocr): canonicalize CRT dependency roots without allowing symlink escapes
+b37948bc0224ee47453dd5e936f5474975fd9e63	2026-11-18T03:57:57Z	other-review-required		docs(compat): record RC4 acceptance and register Doctor evidence
+71db47be753d6bfea468c6410be799079af02ea1	2026-11-18T03:35:10Z	other-review-required		test(ocr): reconstruct reviewed CRT objects from pinned upstream archives
+64ea1dcd85e2e3616a429df54515826c0e74793e	2026-11-18T03:30:03Z	other-review-required		test(compat): admit exact published 3.4.0 in RC4 historical diagnostic
+66fec7b49463fe7d924fa662436691ed874c73a9	2026-11-18T03:28:59Z	other-review-required		test(compat): align protected current Host gate assertion with immutable RC4
+5c11d28438c7573c7969d13c88573bfc921bcee4	2026-11-18T03:27:23Z	review-candidate		fix(ci): register native archive test and retry transient verified downloads
+0ae0916f07136b21ef7b83a6441bd80d6897455c	2026-11-18T03:27:05Z	review-candidate		fix(compat): preserve explicit DSH content refusal without fallback
+511ef665a8f5e1cf06dc4828abce901b699fe19f	2026-11-18T03:01:28Z	other-review-required		test(compat): qualify immutable DSH 0.2.2-rc.4 host candidate
+97ca6a57ac8f6f31fb90f3b535948d096bb84e48	2026-11-18T02:48:33Z	review-candidate		fix(ocr): make native archives reproducible and preserve CRT header notice
+0b31433beedb1c575be37d8719d627b927ed22b4	2026-11-17T15:47:47Z	other-review-required		Record and replay private Windows CRT remediation
+99dd0327481bc99a5c8a12a15bc547f67854f198	2026-11-17T12:51:56Z	review-candidate		fix(doctor): align installed Host version diagnostics across output modes
+5dca672ed5ae2c6c985f8acec912d17ffac71a90	2026-11-17T12:26:08Z	other-review-required		Preserve pinned PaddleOCR copyright in native OCR bundles
+b37053a8d0a6661c5c6e5960a7cbfa80697dfd06	2026-11-17T12:04:41Z	review-candidate		fix(ocr): reject stale checkout license bytes during packaging
+0a9a4ffce8c720d438d36632bea06b24993ac6ac	2026-11-17T11:47:15Z	review-candidate		fix(ocr): include exact Windows runtime component notices
+939e3c8da836f01b6efd504a23ccecd12ab0bfd0	2026-11-17T09:33:45Z	other-review-required		audit(native-ocr): attribute selected MinGW sources and bundle additional notices
+40729b78ecb95c65cc333d5a2bb6402cbc088e20	2026-11-17T09:22:05Z	other-review-required		audit(native-ocr): record exact selected Windows archives and static members
+91e394cc97d1ddc056cb8344b011eabe7c1751ba	2026-11-17T09:15:13Z	review-candidate		fix(audit): pin platform converter outputs and preserve host lifecycle invariants
+b9d3ddf9ed44dee1b3b68fabda866ed9b8532234	2026-11-17T08:22:56Z	other-review-required		feat(native-ocr): verified v2 bundle metadata and cross-platform candidate inference audit
+2479bf63a3334c0355f9fb818a974a819f63c776	2026-11-17T08:09:54Z	other-review-required		test(ocr): require deterministic Windows candidate and exact header/runtime evidence
+7b1c8698978854ea032ddaa4e5c210fe35bf5506	2026-11-17T07:57:55Z	review-candidate		fix(audit): preserve native source bytes and build an explicit macOS 13 candidate
+cbb97c4980dad6c3e4051480eadc8c47cb0f1764	2026-11-17T07:50:29Z	review-candidate		fix(ocr): recover damaged installs and gate reviewed native downloads; add clean build audit
+e360d1ff975b53505b8d0f41e1f670cea27a3a37	2026-11-17T03:13:57Z	other-review-required	857	chore(release): prepare stable v3.4.0 optional local OCR (#857)
+28fd5e03d7a16677c6d1198f4345011b5513e4c1	2026-11-17T03:10:16Z	other-review-required		docs(release): curate bilingual v3.4.0 optional OCR notes and distribution limits
+a454df0dfcf407082df2af4d78849677ece624d5	2026-11-17T03:09:45Z	other-review-required		docs(release): add bilingual v3.4.0 changelog with actual verification and limits
+ad0778cf62e92f7f7558e3b495a1d8411e846506	2026-11-17T03:09:42Z	other-review-required		docs(release): announce 3.4.0 opt-in OCR behavior and native limits in Chinese
+29e03fbac2cc2364e15b8b9d0c13e7afa3ecbb9e	2026-11-17T03:09:39Z	other-review-required		docs(release): announce 3.4.0 opt-in local OCR and fallback policy in English
+5658515aa265f0a8a5fbfa4704f7d2ab8e899b80	2026-11-17T03:09:35Z	other-review-required		chore(release): advance minor version to 3.4.0
+03fc696737c13b40acd95bc50a780b0cb0eeac2a	2026-11-17T03:07:28Z	other-review-required	856	feat(ocr): optional local Tesseract and PP-OCRv6 lifecycle (#856)
+c8d3b9278ec3259862a40926608d139be560aea7	2026-11-17T02:49:50Z	other-review-required		test(settings): damaged native OCR installs remain removable from UI
+b137061b8104123990ac0f7355ba644c32718a41	2026-11-17T02:49:38Z	other-review-required		test(ocr): show uninstall even when owner-managed native worker is corrupt
+bd76c24e3fcd0fa864ae695d00968d70ac8bf79c	2026-11-17T02:49:28Z	other-review-required		ux(ocr): show recoverable damaged PP-OCRv6 state
+8e886b716283468eff1122a185a6a605b19c6272	2026-11-17T02:49:25Z	other-review-required		style(ocr): simplify owner-installed notice verification
+697fd459560f9cf78942facc1f74ae129593f455	2026-11-17T02:49:06Z	review-candidate		fix(ocr): surface safe uninstall for damaged but owner-managed PP-OCRv6
+4e2705cfc00af9418fefce9056f46098c8b1d34e	2026-11-17T02:41:50Z	other-review-required		test(ocr): keep Electron OCR subprocess mode and preload isolation covered
+4e60caec817b909c556db9801db8ce43b626a64b	2026-11-17T02:41:39Z	review-candidate		fix(ocr): support Electron-hosted Node subprocesses and Windows PATH npm CLI discovery
+99ba4b5e53ee9082bdb14120280fc214eec114be	2026-11-17T02:39:45Z	other-review-required		test(settings): avoid needless fake authorization token in render fixtures
+da5cc27f06c5febc56f7dceaf7e058621f3c9443	2026-11-17T02:37:40Z	other-review-required		test(settings): verify optional OCR buttons reflect actual system/private state
+bfc1b8ee483dda652bda7644fcec184587521eb3	2026-11-17T02:34:01Z	other-review-required		test(ocr): permit removal of corrupt owned worker but protect unowned paths
+6218103a672579561434c36573178b917aa73089	2026-11-17T02:33:47Z	review-candidate		fix(ocr): avoid redundant system OCR probe after managed fallback
+8ba58b0d2828af4156ef5ecd34d263c4a9b877cd	2026-11-17T02:33:43Z	review-candidate		fix(ocr): allow safe removal of corrupt owner-managed PP-OCRv6
+4d7eac7c522ce5575c5e8c1a14b0a609cb5b7e22	2026-11-17T02:29:01Z	other-review-required		docs(ocr): clarify optional settings, system Tesseract reuse and model fallback
+110a135cd6ee5093d85fc3ba385a7da1ba025be6	2026-11-17T02:28:58Z	other-review-required		docs(ocr): clarify optional settings, system Tesseract reuse and model fallback
+2a2a8e1d130928fc746dd1af1402dbf61626562c	2026-11-17T02:27:28Z	review-candidate		fix(ocr): accept npm --prefix canonicalized package-lock paths without weakening integrity pins
+2e8f498c73b2cc0631d5ebbaa6720250e5164a36	2026-11-17T02:23:48Z	other-review-required		ux(ocr): show system Tesseract ready and disable duplicate install
+02046e73088525ab47370a9c426debc27bed887b	2026-11-17T02:23:27Z	other-review-required		test(ocr): enforce no duplicate install for complete system Tesseract
+e5b0fef2ec6883685388361f073599f34adb6aa3	2026-11-17T02:23:14Z	review-candidate		fix(ocr): skip Tesseract installation server-side when usable system copy exists
+955cefa70defd0447bc5d216e9f5f1fad84f47f5	2026-11-17T02:23:01Z	review-candidate		fix(ocr): reuse system Tesseract when complete chi_sim+eng language support exists
+4874187dfc71553c02c3cae59d3c21572acd4c7d	2026-11-17T02:22:42Z	other-review-required		testability(ocr): expose owner-scoped optional engine lifecycle for direct isolated acceptance
+7dc4128e819469741c4c97864d03677df10c84af	2026-11-17T02:22:01Z	other-review-required		test(ocr): remove unused fixtures in local OCR tests
+448dbd8b2a86afe814c92dd23f34b8f12788fd75	2026-11-17T02:21:58Z	other-review-required		test(ocr): include optional engine lifecycle tests in required CI suite
+c0cd0b127edcad637c24e2f22e1b1b2938f2c978	2026-11-17T02:21:56Z	other-review-required		security(ocr): explicitly register local-only GET/POST install capability
+2c38a9231053694113ca0fa2c29cd9a4f0c7f66e	2026-11-17T02:21:38Z	other-review-required		test(ocr): cover local-only routes, anti-CSRF, bounded archives, and opt-in ownership
+640f11d11c3c33f601f74eadce0a163f70a8b741	2026-11-17T02:20:50Z	other-review-required		feat(ocr): route optional managed Tesseract WASM through OCR and long-screenshot tools
+eb94a8129565073b3486d9ca56baaa619847dd2d	2026-11-17T02:20:28Z	other-review-required		feat(settings): add optional Tesseract and PP-OCRv6 controls in Local & device card
+c285f7db36c740297feb58ae7b62e5d2c24acc09	2026-11-17T02:19:48Z	other-review-required		feat(settings): register optional OCR management beside existing maintenance routes
+2b8e067146391812b5b58f2434dfc22e4737eccb	2026-11-17T02:19:44Z	other-review-required		feat(settings): add local-only authenticated optional OCR install/uninstall route
+af81cbeac987c911502516f3847061eb4dc526ec	2026-11-17T02:19:18Z	review-candidate		fix(ocr): isolate optional Tesseract.js inference with hard process bounds
+37134e3c57368a418ed2c3d5a06abe4d91806688	2026-11-17T02:19:15Z	other-review-required		feat(ocr): execute opt-in Tesseract WASM in a bounded isolated Node process
+6bd4a8f85cdc22e478fa35b40cdf2df571de8d93	2026-11-17T02:18:45Z	other-review-required		feat(ocr): add owner-scoped optional Tesseract.js and PP-OCRv6 lifecycle manager
+ef91a537a7a837c60925d796849628b56382fbac	2026-11-16T15:18:12Z	review-candidate	855	chore(release): prepare stable v3.3.0 and fix release audit gates (#855)
+98f5b11c00e504e28107887815beac5a6e28c79a	2026-11-16T15:03:51Z	other-review-required		ci(release): request exact v3.3.0 candidate validation after review
+96e84daf8a987f8655be7ca87595abebcf46b8b6	2026-11-16T15:03:08Z	other-review-required		docs(ocr): align native preview comments with owner-installed auto policy and release gates
+86872f86771703ae610e6fbb3a5ae3d1b3bf9e1e	2026-11-16T15:00:50Z	other-review-required		docs(release): keep 3.3.0 publication language accurate before and after release
+df44385186d832b2a5cbc31b4f54650dc04b4920	2026-11-16T15:00:46Z	other-review-required		docs(release): keep 3.3.0 publication language accurate before and after release
+375310b099006bc7a9b9dc46c5242b4cd56d90ab	2026-11-16T15:00:42Z	other-review-required		docs(release): keep 3.3.0 publication language accurate before and after release
+132b884ac09be282452797e0b9406203dc14bec4	2026-11-16T14:55:17Z	other-review-required		test(ocr): exercise invalid binary guard on all CI platforms without overriding safety
+e707b2ce16b91a1187b7efc8013e53e322f7955f	2026-11-16T14:52:01Z	other-review-required		docs(release): clarify Tesseract auto compatibility fallback
+7f704612b1797c5c4916395daa5b3f71353e3a40	2026-11-16T14:51:58Z	other-review-required		docs(release): clarify Tesseract auto compatibility fallback
+b85d2f9e7ca421e3298ebff11c4403211973a1a1	2026-11-16T14:51:36Z	other-review-required		docs(release): add curated 3.3.0 minor candidate notes with evidence and distribution limits
+0762be4bc3f5e6fb98a4ebb160030af330439efe	2026-11-16T14:50:51Z	other-review-required		docs(release): update bilingual 3.3.0 scope and privacy/upgrade policy
+53b619f5c9473db1e1c69130b2a8ff4b1885fdfd	2026-11-16T14:50:48Z	other-review-required		docs(release): describe 3.3.0 minor scope and native distribution boundary (EN)
+6ff10044a09b36aa23e6499fffaea01e2f9a82df	2026-11-16T14:50:13Z	other-review-required		test(release): guard full native OCR test execution and license contract
+01d8f556a5c5a00609ad2033f84599bb050273cd	2026-11-16T14:50:10Z	review-candidate		fix(release): enforce both runtime and native OCR license gates
+abbfbd362d72fb22a8a8a4c4234100a0eabeafd3	2026-11-16T14:50:07Z	review-candidate		fix(release): promote 3.3.0 and execute native OCR regression suite
+3cd82d3ffe86b6f92417e43061c522692d74a0d4	2026-11-16T10:05:26Z	review-candidate	854	Merge pull request #854 from ysr666/fix/issue-836-ncnn-uncertain-review
+5b678cfdd5bf2ccddc55c6962daa817fe66799f2	2026-11-16T09:12:14Z	review-candidate		fix(ocr): preserve configured engine policy wording in tool contract
+a19885f337d78ccbe2639cf70c79a775bb341da5	2026-11-16T09:10:16Z	other-review-required		test(ocr): cover uncertain native auto review and privacy gates
+f7b68391ebdfadea0e48eb35ea252cfc84f85a44	2026-11-16T09:10:13Z	review-candidate		fix(ocr): apply shared-budget review to uncertain ncnn text
+98e6bec30a2f330cde2595fe447782a03b942aa3	2026-11-16T09:10:09Z	review-candidate		fix(ocr): preserve native uncertainty and allow policy-gated review
+77220041609cd41822206b060d61d38e26b732c3	2026-11-16T07:23:09Z	review-candidate	853	Merge pull request #853 from ysr666/fix/issue-836-ppocrv6-ncnn
+e0948eef1e9ed40be40acde87b62fd9efad26143	2026-11-16T06:51:47Z	review-candidate		fix(ocr): invoke npm CLI without shell for Windows license gate
+71687873f69d845d9eaf034c17c4deefdd242529	2026-11-16T06:45:06Z	review-candidate		fix(ocr): preserve exact upstream license bytes on Windows checkout
+5cfc7b9c988c96131230b4d332af2d08d1797f99	2026-11-16T06:39:50Z	other-review-required		test(ocr): use random credential sentinels for HOL security scan
+b1314589c392a298fbcaea57c53f7f5f728b1cbc	2026-11-16T06:29:30Z	review-candidate	836	fix(ocr): address #836 with verified native auto OCR and Tesseract recovery
+cecb136a36c7bb175f9c562fc436bea78907942a	2026-11-16T05:00:21Z	review-candidate	852	fix(vision): attachment deadline, native trace isolation and cache hardening (#852)
+72a3b689d0a36dc07366c2ca86e43bd7864d427e	2026-11-13T17:38:27Z	other-review-required	835	Merge pull request #835 from ysr666/compat/dsh-0.2.2-rc3-exact-host
+abdf49dbf1b087e611e39e3b369fba2e8002a45f	2026-11-13T15:17:55Z	review-candidate		fix(ci): reserve required contract status names for protected CI only
+0410d551cdafd2ca9cec4b3a545f0fc5badc5ad2	2026-11-13T14:27:06Z	review-candidate		fix(ci): restore valid API-only workflow and validate trust-boundary tests
+acc512a9a53319896ef2bd90791c646a18e06a5b	2026-11-13T14:24:15Z	review-candidate		fix(ci): retrieve pinned PR change data via read-only API, never git-fetch PR HEAD
+c6e447b5db9f7b34d53383d927f7df8a17bdb7f6	2026-11-13T13:04:02Z	review-candidate		fix(ci): eliminate checkout from trusted Host impact gate and fence PR head Git ref
+49da4c044007af343c629c5ffa08f4adc757ebd8	2026-11-13T12:40:58Z	other-review-required		test(ci): correct literal shell-variable regexes for base checkout security guard
+d850ca9d59e0562976a05f8d69b74bb9666db4a1	2026-11-13T12:40:22Z	review-candidate		fix(ci): check out trusted PR base for Host impact classification
+87074b35d7621763289e31c1fc9989daedc7c30a	2026-11-13T12:07:22Z	other-review-required		test(ci): keep executable Bash guard validation portable on Windows hosts
+ac692253b5125f18f1d0b1a725039191c700f74d	2026-11-13T12:05:43Z	review-candidate		fix(ci): reject source-to-doc rename bypass in trusted Host impact classifier
+a3ab082ab9f5343e01688d0d34a42e79ef62ed56	2026-11-13T12:00:49Z	other-review-required		test(ci): execute adversarial Host result scenarios and persist verified evidence
+48b20bf47e190affecc8c12dbc6aa01909bc599b	2026-11-13T11:56:22Z	other-review-required		test(ci): normalize regex escapes for mandatory Host coverage assertions
+74756e27543afebfeb0fe6d55e7aac0435c14fc9	2026-11-13T11:56:00Z	other-review-required		test(ci): validate rc5 source coverage through required reusable Host gate
+70691cf7aadae24fae2a430cae23da1218f6cf15	2026-11-13T11:52:35Z	other-review-required		test(compat): enforce three-tier protected Host gate and safe Markdown-only impact classification
+33aa2489fc510d34729ca4827ca8393395d4e475	2026-11-13T11:50:22Z	review-candidate		fix(ci): enforce minimum, recommended and latest Host from protected contracts with trusted impact
+4dfba17fadfbe21305083054a44dcbbc773212ef	2026-11-13T11:18:29Z	other-review-required		test(ci): parse reusable workflow triggers with real newline patterns
+f7e25049342f664e5b7f8de8f777ae782d7fffda	2026-11-13T11:17:35Z	review-candidate		fix(ci): require real latest Host acceptance before protected contract checks pass
+d4ea0f973a9daeb8376fcc6abcad9af9396a1fd6	2026-11-13T10:20:04Z	other-review-required		test(doctor): align JSON verification-evidence contract with exact RC3 qualification
+8622ab99b3d74eb5e7ed9e63c201bf9fc7358f5e	2026-11-13T10:17:46Z	review-candidate		fix(compat): distinguish verified RC3 from recommended Host; retire duplicate RC2 auto gate
+ebd3cbadfa4ef5c7e25a55dbafa9f1300eeecfd4	2026-11-13T10:11:05Z	other-review-required		test(rc3): execute published 3.2.1 advisory instead of rejecting fixture
+5b994d6ab083e4cc29f57a659172404dcb8abdcd	2026-11-13T08:19:17Z	other-review-required		test(compat): qualify immutable DSH 0.2.2-rc.3 on real Host
+33429bd39d7302daec1ceb842f3fca145cbea96b	2026-11-12T08:40:37Z	review-candidate	834	fix(release): preserve VTracer license gate in protected publishing (#834)
+a4661ec96485f157eae0d0e84c625ec224334d73	2026-11-12T07:49:28Z	other-review-required	832	chore(release): prepare v3.2.1 maintenance release (#832)
+013d00e094ef3687f40c6fae88e96364cc7046eb	2026-11-12T04:27:41Z	review-candidate	825	fix(ci): upgrade pnpm/action-setup to v6.1.1 across all workflows (#825)
+502170a910b1cf3c5b23a3cca4fabbbd1c3c1046	2026-11-12T04:09:54Z	review-candidate	824	fix(ci): bump CodeQL SARIF upload action to v4.39.3 (#824)
+0fe32e3ae328b5eab0ad91c946dee6bc9f6de3c6	2026-11-12T03:47:48Z	other-review-required	830	test(compat): qualify DSH 0.2.2-rc.2 on immutable real Host (#830)
+300ec9828d7769fabd0ae423a4b3331f6b79d462	2026-11-11T17:00:43Z	other-review-required	829	feat(trace): replace Potrace with VTracer WASM and license gates (#829)
+c198bc064f7595e593c6f0dcd71759dd3ba657b4	2026-11-11T16:44:58Z	review-candidate	828	fix(settings): mount native provider bridge with lifecycle gating (#828)
+020d0a57f36e5b2c4dd20e477c065faa1918f946	2026-11-09T17:59:44Z	review-candidate	823	fix(settings): unify opt-in configuration and restore local bridge (#823)
+676c6d7a09644586fe440422a8d2fba58f0af1f3	2026-11-09T13:56:45Z	other-review-required	821	chore(release): prepare v3.2.0 stable publication (#821)
+0c8726c8bacb5bdf4c1c152fde642e395dc9a781	2026-11-09T12:13:31Z	other-review-required	820	ci(host): bound Desktop E2E and recover transient official Electron downloads (#820)
+67f1fecd7bf1b034739617563329b241b4c739f0	2026-11-09T06:27:42Z	review-candidate	819	fix(vision): bounded grounding JSON recovery and letterbox validation (#819)
+e8e9db869f87faae1e7553fd5392750d4483b07e	2026-11-09T02:30:07Z	review-candidate	817	fix(release): fail closed across macOS and Windows CLI paths (#817)
+1940900ada35b3886bae3bd22173d3df1b26debb	2026-11-09T02:27:55Z	review-candidate	816	fix(vision): clarify next-step progressive deep tool activation (#816)
+188864b674b3115ca3668aca232774eb5dd67a48	2026-11-09T02:12:05Z	review-candidate	813	fix(release): make channel validation dependency-free in OIDC publish job (#813)
+cdfe5a7e900a4ac501103d54c0494e1a4ed691d6	2026-11-09T02:06:28Z	other-review-required	815	ci: restore protected Node24 contract checks (#815)
+077b3103918eb629867777cbbfe93883968434b6	2026-11-08T19:47:43Z	other-review-required	807	feat(3.2): retire legacy DSH Hosts and preserve Connection RPC ordering (#807)
+5e1603caddda6d28df3b2ab8813579a28c7f166a	2026-11-08T19:15:07Z	other-review-required	803	chore(release): prepare v3.1.5 vision stability patch (#803)
+c2ba3791403b563d4d37d6cc7f3db76698babd40	2026-11-08T17:49:58Z	review-candidate	809	fix: correct progressive Vision activation across deferred Host fibers (#809)
+8e6b460d04f85767a2ddb8d25b15e00f5529d2a0	2026-11-08T17:18:30Z	review-candidate	810	fix(vision): bound silent OCR and grounding fallback waits (#810)
+fbe230ca04c2e6c0e6b8f318634f94125326268b	2026-11-07T07:52:58Z	review-candidate	805	fix(vision): classify unbranded HTTP 5xx for bounded fallback recovery (#805)
+dacc0b3ad53770797c9ad799407560a016f3200e	2026-11-07T06:08:46Z	review-candidate	804	fix(vision): bound silent HTTP fallback after consecutive 5xx (#804)
+a3cdbbd5a3c6c2d175fc8897f2fb393124d6dbac	2026-11-07T04:24:09Z	review-candidate	802	fix(doctor): detect unverified profile Host core shadowing (#802)
+601d6b402db4cf77e2133937a1fb35c1c4d10e8d	2026-11-07T03:11:36Z	review-candidate	801	fix(vision): route listed composite visual models to vision-chain (#801)
+001edaab9215bd0954ca77822ff2fdeed1423045	2026-11-06T18:51:16Z	review-candidate	800	fix(vision): reserve fallback budget across describe, OCR and whole-turn routing (#800)
+279ce08e4e1ad01f54de8f8b023f3dd8e5e093d1	2026-11-06T18:07:34Z	review-candidate	799	fix(vision): do not poison failure memory after user cancellation (#799)
+dfab7b468da7e967608d5abc2db5d88e0a43f7f8	2026-11-06T17:18:01Z	review-candidate	798	fix(vision): bound canceled streams and avoid empty-result cache poisoning (#798)
+b8c36fe42b262389a9fd7044de159050ce53c90e	2026-11-06T15:36:02Z	other-review-required	796	chore(release): prepare v3.1.4 stability patch (#796)
+60f8b9d63dfc449ce2b8594401fb067799f3d9c5	2026-11-06T13:11:01Z	other-review-required	795	test(desktop): detect boot source exposed as visible JS/CSS (#795)
+3a326cc8a2230783c098cf9fcac8f581b621c406	2026-11-06T12:09:06Z	review-candidate	794	fix(vision): bound whole-turn failures and preserve fallback output isolation (#794)
+b193abfa20fd920dbe08d4c57617069186a263ef	2026-11-06T09:54:40Z	review-candidate	793	fix(client): restrict root-hardening rewrites to DVR-owned scripts (#793)
+d0144312c41019035fc20abdfd320d60ce49e964	2026-11-05T15:31:53Z	review-candidate	790	fix(ci): restore DSH RC1 release-channel canary (#790)
+11bfa54292bbd66ed9750bb63295940b0df908cf	2026-11-05T07:24:23Z	other-review-required	789	chore(release): prepare v3.1.3 RC1 routing compatibility patch (#789)
+976123c2ac6e8e0599761816e7ca399906ce8433	2026-11-05T07:05:11Z	other-review-required	788	chore(ci): pin HOL plugin scanner v1.2.816 (#788)
+4b632ed11be5693ce69725422b34989f9e7297cd	2026-11-05T06:17:46Z	review-candidate	786	fix: adapt DVR routing to DSH 0.2.2-rc.1 pre-step API (#786)
+0f057642301a64250461da4b87080e67de352062	2026-11-03T09:36:01Z	other-review-required	784	chore(release): prepare v3.1.2 after native icons and alpha3 validation (#784)
+888dcad04e272c3361d65c999a2e2fc6a926346e	2026-11-03T09:23:59Z	other-review-required	783	feat(ui): add Vision Router icons to Plugins and Settings (#783)
+94a06ea7ac82d990b68bbbe5a0b8f4fa967cf493	2026-11-03T08:21:47Z	other-review-required	782	ci: pin DSH 0.2.2-alpha.3 after Cordis Host validation (#782)
+983e47c03f557fd6a743bfe254384ceea940a20e	2026-11-02T16:09:40Z	other-review-required	779	ci: pin reviewed DSH 0.2.2-alpha.2 for Alpha Settings Host Gate (#779)
+81e24f40e787a47521dd06ad5a68d7a9e8e36927	2026-11-02T15:54:15Z	other-review-required	781	test(compat): accept additive DSH alpha2 WebServer resource-route union (#781)
+e683e6f86ed4f2665693adaa118d4ad0ef3e5186	2026-11-02T15:49:49Z	review-candidate	780	fix(compat): recognize DSH alpha2 attachment dimension defaults (#780)
+aea09f737b1729517de4e868774ed14496fe18fe	2026-11-02T15:39:00Z	review-candidate	778	fix(ci): decouple alpha pin from workflow and repair updater (#778)
+80d4c46b529fc5d99a6930a3a94ef7421c413162	2026-11-02T08:53:38Z	review-candidate	775	fix(deps): resolve follow-redirects credential redirect advisory (#775)
+bcd7c6a1378910523c341f1db2dc1e140902c9bd	2026-11-02T08:24:56Z	review-candidate	777	fix(execFile): preserve promise.child for non-OCR Host plugins (#777)
+ae9bac8b1028cad26c78f1532a559dd2e6517577	2026-10-31T14:08:06Z	other-review-required	774	chore(release): prepare v3.1.1 maintenance patch (#774)
+de9b0eda515c3b789415be369ad188e1ac2ae787	2026-10-31T12:22:35Z	other-review-required	770	test(compat): qualify DSH 0.2.1-rc.5 exact-source Host (#770)
+b61fd02b62a0a21baa1383bf85870f1686722b76	2026-10-31T12:09:59Z	other-review-required	773	test(compat): guard RC3 source builds across Zod copies (#773)
+7b0dd04acedcbdbd9a07600509637f68fefaba80	2026-10-31T10:15:04Z	review-candidate	772	fix(build): keep DomainSpec assignable across zod copies (#772)
+b18698eb3916388fbeadc7957f60db6c5d336691	2026-10-29T15:33:01Z	review-candidate	765	fix(deps): bump github/codeql-action/upload-sarif from 4.39.0 to 4.39.1 (#765)
+6336260bd0a39afef2c1c080ccb82e9722bd5ebd	2026-10-29T15:29:37Z	review-candidate	766	fix(deps): bump hashgraph-online/ai-plugin-scanner-action from 1.2.792 to 1.2.804 (#766)
+f44a68a1b6e9ee5b4ee4e1071912210e5bb7d2bb	2026-10-29T15:25:42Z	other-review-required	767	test(compat): mount alpha native tool executor in exact Host gates (#767)
+aa44c941316596c82aa8ac81be62edaad9fc6be7	2026-10-29T15:22:25Z	other-review-required	763	test(compat): assert RC3 Agent-scoped Vision tool visibility in real Host gates (#763)
+88a325c0cda1fd2aa034d6fc90526d7003a07f69	2026-10-29T15:05:44Z	review-candidate	768,769	fix(vision): recognize explicit non-multimodal upstream rejection (#768) (#769)
+79ddbb8377b7319e68dba8e6570b98d3b87a01fc	2026-10-27T04:18:08Z	other-review-required	764	docs: clarify Vision Session tool access and activation (#764)
+f72af47d236ee522f61806a3d10f37d04f2ca739	2026-10-27T03:58:55Z	review-candidate	762	fix(session): honor Agent scope for same-name tool shadows (#762)
+43df828460b1027828d2a51d09c07ddbf5cbf5ce	2026-10-27T03:22:13Z	review-candidate	761	fix(session): restore retained Agent Vision masks after HMR (#761)
+8c920d37e4744221b4ec898ac6c80a9051267655	2026-10-24T06:05:44Z	other-review-required	757	chore(release): prepare v3.1.0 minor release (#757)
+edfb9cbddf8983c66403234d83d31824ddfd3836	2026-10-24T05:38:25Z	review-candidate	758	fix(deps): eliminate high-severity runtime audits before v3.1.0 (#758)
+99ac8c2a2a22a508c55983080cb476a86690f961	2026-10-24T04:29:04Z	other-review-required	756	feat(settings): actionable cloud-upload notice and local-only guidance (#756)
+0266e7bc3863d1da3c7e21c0b04989999f7287d2	2026-10-24T01:43:17Z	other-review-required	754	feat(settings): guide image input without technical overload (#754)
+ff63f057ed6931506cbfb801916ef86727d1c64f	2026-10-23T19:20:36Z	review-candidate	753	fix(deps): patch Zod constrained-collection resource exhaustion (#753)
+1cdc69f4f32e5b3b89ccb02c61443b8134e44155	2026-10-23T18:27:48Z	review-candidate	752	fix(deps): patch transitive follow-redirects credential stripping advisories (#752)
+a3777c5e90f3c02761fcbe13c448b803884e0462	2026-10-23T18:21:34Z	other-review-required	746	refactor: return vendor catalog ownership to DSH while retaining Web sidecar (#746)
+bbd2524da71810b9c3521d217b07cc22c0819b62	2026-10-23T18:13:30Z	review-candidate	750	fix(model-discovery): require original official Host URL proof for trusted GLM hints (#750)
+e346fc77fc506c252e5a24d5700dcfe7a348400d	2026-10-23T17:40:11Z	other-review-required	751	test(compat): qualify DSH 0.2.1-rc.3 exact next Host and Chromium (#751)
+6bce1d87bacb472b84e30b281ee573d9862d679e	2026-10-22T17:15:53Z	review-candidate	748	fix(http): scope GLM-4V-Flash eager token cap to proven official endpoint (#748)
+6939b50b926e7acffd1d0cab2e3f9c849f0d7dc8	2026-10-22T16:06:22Z	review-candidate	747	fix(compat): only redirect exact official OpenCode Go catalog routes (#747)
+9cc090cfe90e5e0af5b672190ff07c1214bb6013	2026-10-21T09:38:46Z	other-review-required	740	Merge pull request #740 from ysr666/feat/doctor-issue-template
+affef7bea0051b56d384ef946b7605037e985400	2026-10-21T09:36:02Z	other-review-required		Merge branch 'main' into feat/doctor-issue-template
+752283ac0792c93fb809e16d3bd5865bdb2fa50e	2026-10-21T09:35:42Z	other-review-required	743	Merge pull request #743 from ysr666/dependabot/github_actions/github/codeql-action/upload-sarif-4.39.0
+6e642b36fb2e4d3bc43c54c645f08f72dfcf6729	2026-10-21T09:32:18Z	other-review-required		Merge branch 'main' into dependabot/github_actions/github/codeql-action/upload-sarif-4.39.0
+f2b3d0709090e0112e5a43baefda3b997f86405c	2026-10-21T09:31:02Z	other-review-required	742	Merge pull request #742 from ysr666/dependabot/github_actions/actions/download-artifact-8.0.2
+987bbfa2cd3fd009010ba1cb5b00c06348258747	2026-10-21T09:29:12Z	other-review-required		Merge branch 'main' into dependabot/github_actions/github/codeql-action/upload-sarif-4.39.0
+1559077066553aa14fcdd744168db75a2f324d54	2026-10-21T09:29:08Z	other-review-required		Merge branch 'main' into dependabot/github_actions/actions/download-artifact-8.0.2
+0f7c8a6a355e483f4c08c6e2fb78e2b1544e6467	2026-10-21T09:28:49Z	other-review-required	741	Merge pull request #741 from ysr666/dependabot/github_actions/hashgraph-online/ai-plugin-scanner-action-1.2.792
+110ebb61339340a27a9cf66e6227509d612cf998	2026-10-21T09:25:42Z	other-review-required		Merge branch 'main' into dependabot/github_actions/github/codeql-action/upload-sarif-4.39.0
+654f455d1f2d016fb7458c9a7304531a57e69f31	2026-10-21T09:25:39Z	other-review-required		Merge branch 'main' into dependabot/github_actions/actions/download-artifact-8.0.2
+1696877ffd12642b3695749c49581db61580090d	2026-10-21T09:25:36Z	other-review-required		Merge branch 'main' into dependabot/github_actions/hashgraph-online/ai-plugin-scanner-action-1.2.792
+de77bd4d487a113c418df48705e185f7ec72935a	2026-10-21T08:54:50Z	review-candidate	745	Merge pull request #745 from ysr666/fix/qoder-issue-716-http400
+fcd620c7ac187d2778bba0c468d218bcc965db98	2026-10-21T08:27:12Z	review-candidate		fix(http): do not read image-count/pixel limits as a max_tokens ceiling
+9e5bf99f7d4ab26ba9ebaed174aa1b33bd11c8f1	2026-10-21T08:05:35Z	review-candidate		fix(http): read Chinese max_tokens ceiling words over the echoed rejected value
+175fb82f1606b7d670e7ae09af388a10d641de4e	2026-10-21T05:50:43Z	review-candidate		fix(http): resolve max_tokens ceiling over the echoed rejected value on HTTP 400
+0aff445296e092935b70c677c1130c9b310ab0cd	2026-10-20T17:17:04Z	other-review-required		Merge remote-tracking branch 'origin/main' into feat/doctor-issue-template
+10e61413257c54072d1c4a413470a3e77af1dd24	2026-10-20T17:15:43Z	other-review-required	744	Merge pull request #744 from ysr666/docs/opencode-mimo-v26
+a379b363f6c24bba8325d4a095aefe051b7648e7	2026-10-20T15:50:10Z	other-review-required		docs: refresh OpenCode Zen MiMo free model guidance
+36e1a33a0f46859a75cab8d76a2e9f66a0556dfe	2026-10-20T12:26:02Z	other-review-required		chore(deps): bump github/codeql-action/upload-sarif
+c5a11a4004ec2adb073d70cb2edaa75898783f56	2026-10-20T12:24:50Z	other-review-required		chore(deps): bump actions/download-artifact from 8.0.1 to 8.0.2
+60d77bd57ad4934a17f66cada91c223d770b538a	2026-10-20T12:24:11Z	other-review-required		chore(deps): bump hashgraph-online/ai-plugin-scanner-action
+14760a6c5052234724c732330eb7341be0c42318	2026-10-20T05:25:32Z	other-review-required	739	Merge pull request #739 from ysr666/chore/v305-release-ready
+2fb5fc819fa2b3a16c0d57dc90c3d9de34b7ffb7	2026-10-20T05:23:43Z	other-review-required		feat(doctor): offer safe paste-ready GitHub issue template
+cf19395edb4aafe834fca73ae5a3836cb0fed877	2026-10-20T05:22:43Z	other-review-required		test(release): avoid ineffective regex escape in README gate
+80fc1ba1bdb9e3fdef9fafb1ffd87f51e24f8c1f	2026-10-20T05:16:45Z	other-review-required		chore(release): restore v3.0.5 publication gate and update current evidence
+f955d4902e98a66ea7abbac77704c4b74150cc4c	2026-10-20T05:07:31Z	other-review-required	737	Merge pull request #737 from ysr666/test/684-gateway-error-origin
+609e91294843f06febb942e12740f3d1d4f25a81	2026-10-20T04:53:40Z	other-review-required		test(684): classify gateway internal model-selection failures without logging errors
+9e937de184bcd2d212314ee1198c51112f079b36	2026-10-20T04:51:09Z	other-review-required	736	docs: improve README onboarding and keep primary badges (#736)
+6d1eb867094616bb72499a2000f1c9fb2166767b	2026-10-20T04:45:46Z	review-candidate	735	Merge pull request #735 from ysr666/fix/684-catalog-click-race
+c122f653c6d72f19c5f2df939c184432fa71d470	2026-10-20T03:53:13Z	review-candidate	684	fix(vision): preserve clickable cached pair through Host catalog refresh (#684)
+ed82e32486d89564e5071ae7980939713c90b1e5	2026-10-19T17:28:44Z	other-review-required	727,734	docs(release): record #727 vision continuation in v3.0.5 notes (#734)
+0fc51c329dd1f3183f8020f5524e00e2a40dc45c	2026-10-19T17:23:09Z	review-candidate	733,728	Merge original community vision continuation fix (#733, from #728)
+5ccb8bace55d3b5f2cbfb542504fcdaccc19d35b	2026-10-19T16:46:57Z	other-review-required	728	Merge current main into original community PR #728 commit
+2f825f8ab7ce572489f20ea5a5cd81bbcd082bb2	2026-10-19T16:43:58Z	review-candidate	731	fix(compat): preserve DSH notice metadata across Session V3/V4 (#731)
+1b3fc50b1fb29ef37500e919ed367307728b763a	2026-10-19T12:50:11Z	other-review-required	730	test(compat): load latest DSH alpha JSONL namespace plugin (#730)
+14c67c70b8c3689f54a8b48b3995a2533b4ec0f0	2026-10-18T13:43:09Z	review-candidate		fix(evidence-guidance): 以 form:'notice' 注入提示，避免识图后回合被当成用户插话
+1da5811638cc620411332b2656e88ec5470d8471	2026-10-18T04:32:03Z	other-review-required	724	test(compat): qualify DSH 0.2.1-rc.2 exact next Host and Chromium (#724)
+ab72fb0f76aebc562505fa26cd8570738c67826e	2026-10-17T14:04:14Z	other-review-required	725	chore(release): prepare v3.0.5 corrective patch and acceptance (#725)
+55a749ba8f0e1357279da1397d61144f94d5617a	2026-10-17T09:36:04Z	review-candidate	723	fix(http): preflight OVH VLM aggregate JSON payload budget (#723)
+dd9d78ac87705aa78e199a145d716488e017faa2	2026-10-17T09:07:36Z	review-candidate	719,722	fix(activation): keep optional DSH peer imports out of activation graph (#719, #722)
+c6fd18f6ececafdc829697dd4210d2e7aaf8306a	2026-10-17T08:52:53Z	other-review-required	721	test(compat): qualify DSH 0.2.1-rc.1 next exact Host and Chromium (#721)
+5e94e9fbba1dfae015e63a6db2146be013bbeb3a	2026-10-16T17:07:04Z	review-candidate	718	fix(ovh): retire Mistral Small 3.2 from anonymous fallback (#718)
+55de5217c43a27bd331086df82515847df928128	2026-10-16T16:47:21Z	review-candidate	715	fix(http): parse English token ranges using the upper bound (#715)
+65bebf0b20a3854331f58d0915e2d8b39fa47c92	2026-10-16T15:21:42Z	other-review-required	714	chore(release): prepare v3.0.4 and consolidate CI action updates (#714)
+87da5e0476774f4841e4efb00d0aff50445653a9	2026-10-16T14:49:59Z	other-review-required	713	test(compat): qualify DSH 0.2.1-alpha.5 exact Host and Web lifecycle (#713)
+92b54009c7e8073b5996e66fcc9d445f7af9fd7e	2026-10-16T12:47:51Z	other-review-required	712	docs: keep README release badge current for HOL launch (#712)
+b2aaa2041d06bdba5ed8898ffe02831d78d43aa5	2026-10-15T14:46:59Z	review-candidate	711	fix(compat): validate DSH 0.2.1-alpha.4 canonical plugin admission (#711)
+be376959dc6230f007f8ca863a1dcae0a9ef4685	2026-10-15T07:47:26Z	review-candidate	710	fix(compat): validate DSH 0.2.1-alpha.3 against exact Host contracts (#710)
+dadd0a4115db59280d8ffcda918db57d80bf8f76	2026-10-12T09:29:53Z	other-review-required	702	test(684): preserve Desktop pointer targeting evidence across catalog refresh (#702)
+35728c655310a9ad61c4186acfc9d16c750b7417	2026-10-12T09:06:11Z	other-review-required	668	chore(deps-dev): update sharp lockfile to 0.35.5 (#668)
+dacb3694b2dafc8d0872926fdbe039a7291350dd	2026-10-12T08:59:37Z	review-candidate	675	fix(vision): close image-delivery diagnostics and retest lifecycle gaps (#675)
+0e0451684cc3514ed207885f6fcf50df2b5427b8	2026-10-12T08:34:21Z	other-review-required	701	docs: close out native DSH Web HMR developer guidance (#701)
+0ad3d3d127e799a8c6d664b3b449aad991415b8f	2026-10-12T07:58:54Z	review-candidate	700	fix(dev): stage and verify artifacts before DVR native HMR (#700)
+53d17fa1ad8b690330d4a64d522713b0fbda82d9	2026-10-12T07:22:09Z	other-review-required	699	dev: use upstream DSH native Web HMR (#699)
+2a4863a05e3f961eaa57f57c66ec03d7a86c0629	2026-10-12T07:00:28Z	other-review-required	698	dev: isolated DSH Web live reload workflow (#698)
+46e8d0610e66e751cb7273b88f624646ef3ea396	2026-10-10T06:20:25Z	other-review-required	684	test(vision): preserve transient rejection and click evidence in Desktop #684
+ebd4dd031c17b862a07b1387f211dfb2d63e96ff	2026-10-10T05:39:57Z	review-candidate	693	fix(vision): stabilize recovered model snapshots across React reads (#693)
+356c4df746347cd873c63c5cc0e51587957c4a43	2026-10-10T04:32:12Z	review-candidate	691	fix(vision): avoid unbound recovery on rejected model toggle (#691)
+cab68c2044055b2e40de696eb95ec08b86d4469e	2026-10-10T02:44:28Z	other-review-required	689	test(vision): characterize ON-to-OFF failure and reset races (#689)
+4ccd9c029b6b3281f4c2453ad76eedbfa2342073	2026-10-10T02:38:14Z	other-review-required	684,688	test(vision): trace transient ModelDirectory changes for Issue #684 (#688)
+f1bc1f6e31d55cc79b858ebba3af9cff9efa9827	2026-10-10T02:20:21Z	other-review-required	687	test(vision): forensic Host/client projection and continuous Desktop readiness (#687)
+05098b80b3c836c545e52557f6f40d54efee3fbf	2026-10-09T23:50:09Z	other-review-required	686	test(vision): positive-control Desktop Host selection forensic probe (#686)
+a596f39ac196e9e0e5e9cf3e55581327742d0eb9	2026-10-09T23:36:46Z	other-review-required	685	test(vision): collect bounded Host selection evidence on Desktop toggle timeout (#685)
+166959dacd6467c15aae5d88decdacd3898e0d87	2026-10-09T17:33:09Z	review-candidate	683	fix(security): downgrade proxy-marked loopback requests for local-only UI capabilities (#683)
+d2260846fa3b0d27d4a72f808f91bbf5b267547b	2026-10-09T17:18:27Z	review-candidate	682	fix(security): fail closed on remote metadata response redaction (#682)
+48499fe24ad14c1b1906c7f4755fd9df053b7c3e	2026-10-09T15:12:17Z	review-candidate	681	fix(security): bound remote forced update metadata checks (#681)
+c405f305508a4bdc548ec94c8790fd6b2e250bf5	2026-10-09T14:56:04Z	review-candidate	677	fix(vision): harden Desktop Vision toggle settlement across Host generations (#677)
+29af170d0db565d384d9b24268c5face58cd038d	2026-10-09T12:17:32Z	review-candidate	676	fix(compat): support DSH 0.2.1-alpha.2 across Web and Desktop (#676)
+b163dd2bbb5311686ed2836f0d5147b2eee831ec	2026-10-08T16:30:45Z	review-candidate	671,672	fix(vision): guide safe Host image-input remediation for #671 (#672)
+c85c5a52a8a5c8bcee1e434a34a0aaac7ecde939	2026-10-08T16:11:45Z	other-review-required	674	docs: replace AtomGit G-Star badge with text mirror link (#674)
+8a47c63e7ed84cd6073eb7c0da77412c2ec0bb1f	2026-10-08T15:26:36Z	other-review-required	673	docs: resize AtomGit G-Star badge (#673)
+3c67d485ede2f2fd7b5739ed293ddae538cc4bcd	2026-10-08T13:22:52Z	review-candidate	670	docs: add AtomGit G-Star badge and fix docs-only CI gate (#670)
+01c6ee94699fba7e9d87f5a7cde6fdce70e7a681	2026-10-07T07:09:50Z	other-review-required	669	Merge pull request #669 from ysr666/release/3.0.3
+ff83f02d3e6196d2b1544a70a0deaa225b324357	2026-10-07T07:00:44Z	other-review-required		release: 3.0.3
+4c7f24fa0182222ed15c0e89f89aadf82b892325	2026-10-07T06:59:06Z	review-candidate	667	Merge pull request #667 from ysr666/fix/issues-664-666-boundaries
+ad58fadb70580e06bc1d91a1388a2d0f1952b87d	2026-10-07T06:56:51Z	review-candidate		Merge branch 'main' into fix/issues-664-666-boundaries
+96b0ad66dcf1570d89cce219c9711eed60f37ca3	2026-10-07T06:56:36Z	other-review-required	662	Merge pull request #662 from ysr666/dependabot/github_actions/hashgraph-online/ai-plugin-scanner-action-1.2.752
+00187fa5310d908625eb08622f2ac2e7dad40d48	2026-10-07T06:55:07Z	review-candidate		Merge branch 'main' into fix/issues-664-666-boundaries
+615e2e2c2f4e6aafcb15335f3c8dcf239874ebb8	2026-10-07T06:54:54Z	other-review-required		chore(deps): bump hashgraph-online/ai-plugin-scanner-action
+914ce0cace51ab86707ab978d34489d8d8b6a7da	2026-10-07T06:51:02Z	other-review-required	663	Merge pull request #663 from ysr666/dependabot/github_actions/actions/download-artifact-8.0.1
+c4632017f901ffc9dc4848df3cae6bfb3d85eebb	2026-10-07T06:35:57Z	other-review-required		test: cover legacy presentation tuple
+461fb908a9b2bf42090dda73a39578e989115e40	2026-10-07T06:35:55Z	other-review-required		refactor: keep client presentation state compact
+f1b64e3d01e25d64cf66b5480f0850146bad82aa	2026-10-07T06:35:52Z	other-review-required		refactor: normalize presentation lifecycle tuple
+7c3b4d7dda22951b38a155ad7fb9b263d293300b	2026-10-07T06:31:29Z	review-candidate		fix: keep presentation prelude template valid
+89db654e3627c1ce3951ecdf2e2fc85f097fbf86	2026-10-07T06:30:07Z	other-review-required		test: pin DSH 0.1.5 presentation fallback
+178a4d101800ca1fe66039bd8a87a2a36cd32e16	2026-10-07T06:30:05Z	review-candidate		fix: thread legacy presentation state
+c27638ac2b848ede34d121f149ec11ffd5a5929b	2026-10-07T06:30:03Z	review-candidate		fix: preserve legacy presentation lifecycle
+2076f6b56680e074b8e6ad57fb98af67d4432275	2026-10-07T05:19:26Z	review-candidate		fix: close presentation and proxy boundary gaps
+9ab88e08444e471dd121b5370bed578581c1924c	2026-10-06T12:25:50Z	other-review-required		chore(deps): bump actions/download-artifact from 4.3.0 to 8.0.1
+63f14e35f6d5f610f5d3dd2aee40769d85a6cf45	2026-10-06T07:38:30Z	review-candidate	661	Merge pull request #661 from ysr666/fix/issues-659-660-normalization-redaction
+25ca2903918f5fb5b43e4749ab048632a61a1f5b	2026-10-06T07:35:53Z	review-candidate		fix(redaction): keep header anchor line-local
+06bee0e8fff7daf57631464514a437f67016834c	2026-10-06T07:35:13Z	review-candidate		fix(proxy): correct IPv6 serializer template literal
+5eecd08024c114f6d494676b60834088ee883a21	2026-10-06T07:34:52Z	other-review-required		test: cover issues 659 and 660
+e865410462ecc91b1d11aca769b5d936a0cafb49	2026-10-06T07:34:49Z	review-candidate		fix(redaction): bound cookie handling in free text
+10e28088c0dd22f398ea20bb4953efe43c8217ef	2026-10-06T07:34:24Z	review-candidate		fix(proxy): canonicalize equivalent IPv6 literals
+6e49f0de06befa7336907274e2da381aeb5beba4	2026-10-05T17:45:50Z	other-review-required		ci: reduce redundant workflow fan-out
+df69139dabd4fa721f8e83a4c0034656a4aedd47	2026-10-05T17:43:51Z	other-review-required		ci: stop browser smoke from running on unrelated source edits
+2cf267d2c596a68f633afa629c7072b5ac5a74dc	2026-10-05T17:43:21Z	other-review-required		ci: scope image resource stress to affected files
+84a685f310e5bbaaa30d98034d76677dcbb92e75	2026-10-05T17:43:06Z	other-review-required		ci: skip docs-only core runs and cancel stale branches
+41b048647a5c5b2f6aa7d3fdc5eec3cc5b8db2ec	2026-10-05T11:33:27Z	other-review-required	656	Merge pull request #656 from ysr666/release/3.0.2
+8cae0a73c708ce4745883764d872bc491fd29a72	2026-10-05T09:20:42Z	other-review-required		release: 3.0.2
+ea1a2d70765d401667c49cd556b738fdd37b4354	2026-10-05T11:19:50Z	review-candidate	657	Merge pull request #657 from ysr666/fix/composer-toggle-responsive
+6032ccf8bd323e724e33e294b0d061cf9a1aead3	2026-10-05T11:06:45Z	other-review-required		test: evaluate the presented-card focus helper in a vm sandbox instead of the Function constructor
+2f12e4cbe0c7b8a90f15b91dd2a791a5742c889b	2026-10-05T11:01:00Z	review-candidate		fix: a presented image also lands in the message body, where the reader is
+2ea6686adbf10a9e197b8de1065d3eabf67c98ad	2026-10-05T10:54:32Z	review-candidate		fix: a presented image card brings itself into view instead of waiting to be scrolled back to
+d81535db5bd5a24b8f7743f1e99d905b75d152bc	2026-10-05T10:25:58Z	review-candidate		fix: keep the Vision eye when the label collapses, and only let the check mark state while the label is there
+e87c263c1b21dbf9ee5a8ba0113f8072deb88faf	2026-10-05T10:20:36Z	review-candidate		fix: let a presented image travel with the reply body, not only the tool card
+b5d1967b9fad2776db7cb60ca91f5568439983be	2026-10-05T09:40:59Z	review-candidate		fix: make the composer Vision chip follow the shipped chip chrome and collapse on narrow rows
+091b2bd1ab9cc0bb05180c51f232f40a395d0c9a	2026-10-05T09:10:14Z	review-candidate	655	Merge pull request #655 from ysr666/fix/adv-review-residuals
+170718a6b5fde3fd96bbff33a16429c4fd51d34d	2026-10-05T08:23:35Z	review-candidate		fix: close the four residuals left by the adversarial-review fixes
+8b86d3a5a59291e750cf2cfc697ff55c4bd9424e	2026-10-05T02:12:55Z	review-candidate	653	Merge pull request #653 from ysr666/fix/adversarial-review-6-findings
+b27b41d3359281206e4feb407d16dde94074e546	2026-10-05T02:00:38Z	other-review-required		test: build credential-shaped fixtures at run time
+92c522a3b98bc49f012e1447b0a70443a572ca1c	2026-10-05T01:49:24Z	other-review-required		test: pin the web panel wrappers to the shared client-carrier seam
+46527ae6bf679803d2746daf31a0cf982cc61b15	2026-10-05T01:41:14Z	review-candidate		fix: bound the doctor host probe when the fetch ignores AbortSignal
+f33304ea05f22294b6cf69bd7d18f40641665f3b	2026-10-05T01:35:02Z	other-review-required		docs: align the ownership module header with its implementation
+8c69a6c4cfbe42eb8b813110be04a02699a646e1	2026-10-05T01:33:51Z	review-candidate		fix: redact the stored doctor probe error at the source
+3ca13a224998c522f3d05356cedbc6af24d7fc50	2026-10-05T01:24:04Z	review-candidate		fix: report unproven host capabilities as unknown and reject inherited policy rows
+6277176228558fd668160061e1e0f01599729436	2026-10-05T01:16:19Z	review-candidate		fix: keep the client-serialized settings boundary self-contained
+9c3f7eb7393311e97f7e6b1a789536e4ef5cf1af	2026-10-05T01:15:22Z	review-candidate		fix: absorb an explicit null options bag at four entry points
+9c935972e26d58dbf0a1d745913880ad2796c72e	2026-10-05T00:47:54Z	review-candidate		fix: close six adversarial-review findings (one class-level rule per family)
+1b809bf01d88a80c959e6bb79456dbbdfb94b85a	2026-10-04T16:24:23Z	review-candidate	652	Merge pull request #652 from ysr666/fix/provider-guard-value-check
+c2bf380463aecf937d7a82305a2760654b364fbd	2026-10-04T16:21:14Z	other-review-required		test: make the provider egress guard check values, not tokens
+f1eebe88c54f83b762e9289680a3dc240241e7b6	2026-10-04T15:59:42Z	review-candidate	651	Merge pull request #651 from ysr666/fix/alpha-gate-cache-save-guard
+350e36541c26ab7e76e12c4179529a68b566d11c	2026-10-04T15:56:56Z	other-review-required		ci: save the alpha Host build when any cached output exists
+a997c3e11a7f98488bedf5f0e25d01d44e4ef431	2026-10-04T15:19:39Z	review-candidate	650	Merge pull request #650 from ysr666/fix/alpha-gate-build-cache
+ecbfc51ee2bcb2fd234a0061a138c9410dfcc084	2026-10-04T15:06:02Z	other-review-required		ci: cache the alpha Host build so the gate costs minutes instead of an hour
+8f38dd8306c00d8e23d3abddc0ec45c7c500f7a5	2026-10-04T14:58:07Z	review-candidate	649	Merge pull request #649 from ysr666/fix/provider-egress-class-guard
+418ce972ed282438044d2263e9e4ae9e5eff8847	2026-10-04T14:45:54Z	other-review-required		docs: correct the recorded outcome of the token permission alerts
+ce630e3470373500bba9f37fb9cf6c9ac2fcf03f	2026-10-04T14:26:05Z	other-review-required		test: guard the provider egress family instead of one leg at a time
+8319d32f8210aebdaf06f13425ad98dbc1ed7925	2026-10-04T14:23:56Z	other-review-required	645	Merge pull request #645 from ysr666/compat/dsh-0.2.1-alpha.1
+73e49b163309d9522850ddf709b33d25c7196b63	2026-10-04T14:21:41Z	other-review-required		Merge branch 'main' into compat/dsh-0.2.1-alpha.1
+20766492990db13098ab7635e085e7879fd5b310	2026-10-04T14:20:59Z	review-candidate	647	Merge pull request #647 from ysr666/fix/issue-646-instant-provider-transport
+5b6ec82bf09feb5d2dd219e6bc97f29704f89b83	2026-10-04T14:17:25Z	other-review-required		Merge branch 'main' into compat/dsh-0.2.1-alpha.1
+4dd524596654059054b62f1d6997db1badea4ff5	2026-10-04T14:17:21Z	review-candidate		Merge branch 'main' into fix/issue-646-instant-provider-transport
+9e7982faaa4584491452957ac6f97265ee34345b	2026-10-04T14:16:29Z	other-review-required	648	Merge pull request #648 from ysr666/ci/record-risk-posture
+c59af7f96f9ca41941ed4ca533856934c54b98a6	2026-10-04T12:38:52Z	other-review-required		ci: record the accepted CI risk posture and scope write grants to their jobs
+b57958abeff6fed2dacabdeed9b128b9a9e33d6a	2026-10-03T19:49:04Z	other-review-required		test: cover instant describe transport ownership
+6f43612ca491272dec59fef05b25cdcdce974993	2026-10-03T19:48:41Z	review-candidate		fix: preserve transport for instant local describe
+f9b0f08820e4c8d432df0a48f4480866370a1a79	2026-10-03T14:19:27Z	other-review-required		ci: validate DSH 0.2.1-alpha.1 across real Hosts
+c08ca73448ace73814512e9f3281a13faa7e2e49	2026-10-03T10:57:56Z	other-review-required	644	Merge pull request #644 from ysr666/ci/alpha-settings-host-gate
+d9e98628b9e3b0450c0a5bf12634da19b584b1ca	2026-10-03T10:50:29Z	other-review-required		ci: discover alpha pins automatically and execute them on review
+f404c4b26e68aff939a9a83d422f3b69f490a93c	2026-10-03T10:42:43Z	other-review-required		ci: pin the alpha settings gate to a reviewed source commit
+2646445d0f5722ee6df11f9cdd6ce0b19adea7ee	2026-10-03T10:40:51Z	other-review-required		ci: keep the alpha settings gate free of shared caches
+978253d43230b952bdb7fb29c046762dbf8aac5f	2026-10-03T10:36:12Z	other-review-required		ci: keep the alpha settings gate read-only for caches
+ce3ec5ba4f0f15b2c98f2aa781e2d244f4bacb7d	2026-10-03T10:29:32Z	other-review-required		ci: run the real-Host settings lifecycle against the alpha line
+6afbca55ab661d24e2ee757c69a195f4847eb982	2026-10-03T10:03:37Z	other-review-required	643	Merge pull request #643 from ysr666/release/3.0.1
+47132db0e49cf5e85c2aa7bde0f7c0e736a448a6	2026-10-03T09:49:30Z	other-review-required		chore(release): prepare v3.0.1
+134e00b5f40994d01b039427ab002e23464f535e	2026-10-03T09:15:51Z	other-review-required	642	Merge pull request #642 from ysr666/ci/cover-e2e-workflow-triggers
+c49a9895b500cd1250500fe4cfdf2c81e3355556	2026-10-03T09:03:19Z	other-review-required		ci: cover the build script in every gate that executes it
+d4744e5f5a43dda3709ca94dfa28936d1f3860ea	2026-10-03T08:48:11Z	other-review-required		ci: trigger end-to-end gates on the full source tree
+d4391e89586bd19d2702208dcd21d78ad9f3eba0	2026-10-03T08:41:44Z	review-candidate	641	Merge pull request #641 from ysr666/fix/latest-canary-seam-trigger
+054496f73f6d41d9e8c82884cd2a25d1c3d9dbeb	2026-10-03T08:27:17Z	other-review-required		ci: run the channel canary when the settings-seam module changes
+8a260e604f2491893677087263b81f92d4aa0adc	2026-10-03T07:40:52Z	other-review-required	640	Merge pull request #640 from ysr666/test/drift-canary-seam-guard
+01ddc3686ed39f2e2042bd6816f8c24eb36f8820	2026-10-03T07:37:49Z	other-review-required		test(canary): keep the floating gates free of settings-seam pins
+cc060f0d4ee6d013cade9443da340bed2045dba0	2026-10-03T07:16:53Z	review-candidate	639	Merge pull request #639 from ysr666/fix/dsh-021-settings-seam-auto
+38ab2760c79328159e4760f3b7e0fdc90dc18a3e	2026-10-03T07:11:51Z	other-review-required		test(host-contract): derive the settings seam from the Host instead of pinning one shape
+acaf5feef05582c9d27ea4962399e414573dc4d1	2026-10-03T06:00:47Z	review-candidate	637	Merge pull request #637 from ysr666/fix/633-634-transport-coverage
+8359e6eb6a84c79363abefb0919433522e044f59	2026-10-03T05:57:30Z	review-candidate		Merge branch 'main' into fix/633-634-transport-coverage
+309ca2d447b2ec2fa3747e57714cb929ed5434ee	2026-10-03T05:56:47Z	other-review-required	636	Merge pull request #636 from ysr666/perf/node-cache-macos-only
+48fd611b9e8f4712160eef9220c2dba666dcce02	2026-10-02T20:05:55Z	review-candidate		fix(proxy): reach every provider leg with the Router-owned transport
+4d32cdc532ecd3ea3eca3d31af105ecbc3511bf5	2026-10-02T19:40:07Z	other-review-required		perf(ci): keep the Node runtime cache only on macOS
+b01c0b4eaefd837dc54382d06488c8311f5009dc	2026-10-02T19:27:31Z	other-review-required	635	Merge pull request #635 from ysr666/perf/node-cache-scope
+5fe3cd32e6c9d6f42b5d5f253fc8b463eb9dc309	2026-10-02T19:22:39Z	other-review-required		perf(ci): keep the Node runtime cache where it beats the download
+4e38eadc95c17c249e50b55646a2eb2d318bace9	2026-10-02T19:14:17Z	other-review-required	632	Merge pull request #632 from ysr666/perf/ci-toolchain-cache
+f156aba70830a1aa4ffe22d2874dbbdb86c9c68f	2026-10-02T18:55:50Z	other-review-required		revert(ci): keep the Linux Host scenarios sequential
+5afd78f8e8cc3d3461743dfe0159cd6a223efe2f	2026-10-02T18:42:59Z	other-review-required		perf(ci): cache exact Node runtimes and share the Playwright apt cache
+89822b8c8090350fd513743bf7112df6b0cee9c0	2026-10-02T18:29:32Z	other-review-required	631	Merge pull request #631 from ysr666/perf/playwright-apt-cache
+abb1e21e4c4cbd0d56ab8d7ffb38496f5f17e1c0	2026-10-02T18:28:00Z	review-candidate		fix(ci): never cache an empty Playwright package set
+f06ffae196528be445a24f821dc0c6ed517ba2f4	2026-10-02T18:10:08Z	other-review-required		perf(ci): run the Windows Desktop Host scenarios together
+c57f1499dd1781c180c0530aacae5acd98b5bd70	2026-10-02T18:03:23Z	other-review-required		perf(ci): cache the Playwright system packages for the alpha smoke
+f7dc22ba3573a2e05381824c31d468669875cbab	2026-10-02T17:57:33Z	other-review-required	630	Merge pull request #630 from ysr666/perf/desktop-adversary-shards
+ed69685d0811e4ee8fc02d072d86e368989e6c56	2026-10-02T17:45:19Z	other-review-required		perf(ci): shard the Desktop multi-plugin adversary across two Host boots
+5717bb709b2912580e4d675e64da279ef4851ab8	2026-10-02T17:31:58Z	review-candidate	629	Merge pull request #629 from ysr666/fix/623-provider-transport-background
+17ed29baffc7ff73dbb09033153eb47c75ddead9	2026-10-02T17:28:32Z	review-candidate		Merge branch 'main' into fix/623-provider-transport-background
+0a98de2cb0de974dcfed81585291fbedbbf6940b	2026-10-02T17:28:17Z	review-candidate	628	Merge pull request #628 from ysr666/fix/619-620-desktop-boundaries
+7fc35ee9fe39ee004c9c326ca906f6f1b701ef1a	2026-10-02T17:15:49Z	review-candidate		Merge branch 'main' into fix/623-provider-transport-background
+d81ba1505f7dc688c0816706e51b8fa0a0a32b1d	2026-10-02T17:15:45Z	review-candidate		Merge branch 'main' into fix/619-620-desktop-boundaries
+29d32a21ba92e9f76f58e351f0f565bcb6847dd5	2026-10-02T15:09:17Z	other-review-required		test: model the 3.0 Cordis settings service shape
+6236630d506c88ebb5f8de466d3f9d9b9bfb9205	2026-10-02T15:07:22Z	review-candidate	627	Merge pull request #627 from ysr666/fix/code-scanning-hardening
+27f84a1c8f44b9a21691910f2e3f8b3ec9c8a6cd	2026-10-02T15:02:46Z	review-candidate		fix: port provider transport coverage to 3.0
+e3b53ba30d135964be806437a68d32321b2c7de6	2026-10-02T15:01:40Z	review-candidate		Merge branch 'main' into fix/code-scanning-hardening
+d2418a4dd1997702d4b645d67cfaf5824701cd73	2026-10-02T14:59:20Z	review-candidate		fix(quality): bound the harness page-history write
+7698d399d30a0cafcb482b58ebcde0c6396ba4e8	2026-10-02T14:58:17Z	other-review-required	600	Merge pull request #600 from ysr666/dependabot/github_actions/hashgraph-online/ai-plugin-scanner-action-1.2.709
+4f777f4c7d3c927c38685c09d2cb760b264d7de4	2026-10-02T14:58:10Z	review-candidate		fix(client): port Desktop settings and picker boundaries to 3.0
+bde30d3b6425cb438796d162e42fb9481179c0d1	2026-10-02T14:50:09Z	other-review-required		chore(deps): bump hashgraph-online/ai-plugin-scanner-action
+286359ed8acb23e252e68549aad89900699fcfd7	2026-10-02T14:47:59Z	other-review-required	626	Merge pull request #626 from ysr666/release/3.0.0
+132167da8bac32d96619de8c8642034fac5905a6	2026-10-02T14:29:58Z	review-candidate		fix(scripts): remove the check-then-use race in the artifact verifier
+3a5127ffd12198ba02d206aa6c8a64dff973d5c8	2026-10-02T14:29:58Z	other-review-required		test(release): pin the 3.0.x support row in the frozen contract
+9eabb91a9186c6f631406881c2cf794bc28423b8	2026-10-02T14:29:58Z	other-review-required		chore(release): prepare v3.0.0
+1314b96efe21dba1796d83cbdf89ce9600e63065	2026-10-02T14:03:58Z	other-review-required	625	Merge pull request #625 from ysr666/r11-adversarial-final-audit
+35599fb0ef32307bef51d7abdc826d69181fe84c	2026-10-02T13:38:07Z	other-review-required		docs(r11): record the pushed branch and the green PR
+206ca7014a29d136d044cd85695e85447c69b649	2026-10-02T13:26:50Z	other-review-required		test: follow 3.0 source entry relocation
+c71898c076497eb097c0a46c3b5d014924a11e0a	2026-10-02T13:17:28Z	review-candidate		fix(ci): build the runtime artifacts once and hand them to the pnpm-free Windows smoke
+9d556e408975511688a0642df222e1c84ae2ea5b	2026-10-02T13:13:05Z	review-candidate		fix(ci): align the packed public API contract and build before the Windows runtime test
+47cc87e990933bf38b0dd053e298c647da764368	2026-10-02T11:50:54Z	other-review-required		docs(r11): close the provider-probe proxy gap
+ee6566c12adb8d8ae4852b47f96be8aabaa6a323	2026-10-02T11:50:54Z	review-candidate		fix(proxy): route provider probes through the scoped proxy transport
+ab7051d318dc608913b8e1527432c598642279c9	2026-10-02T11:41:54Z	review-candidate		docs(r11): record the activation-shim regression guard
+2ad162067794eb000c768b0e1848156114e9f13e	2026-10-02T11:41:54Z	other-review-required		test(r11): guard the bundle-patch activation shim
+163cc63024816d67eccfbfdfb86265fccad3a4f3	2026-10-02T11:27:02Z	other-review-required		docs(r11): map every previous issue to its recurrence guard
+fdc3fdb32d21f4bb40f32ad8bce09a0b108e2252	2026-10-02T11:17:55Z	other-review-required		docs(r11): re-verify the upstream-gated trackers
+d3d2d88f6b13f669ae967b9fdf7e885a3e521813	2026-10-02T11:12:53Z	other-review-required		docs(r11): record the 3.0-vs-main cross-line state
+c8219d2896530cc2d49ac6536ba3c1fcf7632774	2026-10-02T11:07:58Z	other-review-required		docs(r11): pin the battery commit against the tip
+ff55426be38d20d953e2525e1bec8d6b63a9e0ae	2026-10-02T11:07:45Z	other-review-required		docs(r11): close the audit with the delivery state
+a56415936fc9a254c4e54c0580b8231c5cdb069e	2026-10-02T11:06:48Z	other-review-required		docs(readme): explain which profile to install into, including Desktop
+c13d9321a133515b3b898d33cb20c1a95516af64	2026-10-02T11:04:32Z	other-review-required		docs(r11): record the clean-clone consumer path
+6efd671f5630b3b260567da8930d3b558c45d14f	2026-10-02T10:58:36Z	other-review-required		docs(r11): record the commit hygiene audit and drop a credential-looking string
+f59ae68840f6712a9c646364def9284e3dcdc3c4	2026-10-02T10:58:07Z	other-review-required		docs(r11): name the guarding artifact for every finding
+44faa225d1a30076848f2411e0f1f5b741cfb1bd	2026-10-02T10:57:01Z	other-review-required		docs(r11): record the packed-tarball gate re-run at HEAD
+fe3957a18607901e2f93d36c7e37b9f46801cd90	2026-10-02T10:54:54Z	other-review-required		docs(r11): verify delegation inheritance at request time
+988c4e782444eacf7848a74d18649d1225131260	2026-10-02T10:51:05Z	other-review-required		docs(r11): pin the final battery in the status block
+f8bafbc0a7d32539587c8d6bd2279d49ede8179a	2026-10-02T10:50:42Z	other-review-required		docs(r11): make the evidence index exhaustive
+e7771fe3e6567a1578a28df1a3dcf63b0dccece5	2026-10-02T10:49:51Z	other-review-required		docs(r11): cover the Electron-shell first paint with a real second window
+0003dae649bfa7960257ef1daeb8a7c2ba6be908	2026-10-02T10:45:19Z	other-review-required		docs(r11): add the per-condition status and the evidence index
+bf468bf7144d0ba66ae89ef5451514e12a31541e	2026-10-02T10:44:21Z	other-review-required		docs(r11): pin why the delegation sub-cases stay UI-unreachable
+9f5f5e6cd9784e1a07d4c9bfc1ff6a3ad1949fc2	2026-10-02T10:42:20Z	other-review-required		docs(r11): complete the model-selection row
+dfd1f5c166b043995a94ee379ccb31b2dd43e68a	2026-10-02T10:39:37Z	other-review-required		docs(r11): record the release state-machine exercise
+35b8cc2e82495c8a47b2d82213d8c60650f0fc42	2026-10-02T10:39:37Z	other-review-required		test(release): exercise the release state machine offline
+6051213d596fa506937dd7d45db6d364f23fe423	2026-10-02T10:37:31Z	other-review-required		docs(r11): record the boundary-coverage audit and open items
+59ce5dff953f5a0ad73622e8714d2a741c87a331	2026-10-02T10:37:31Z	other-review-required		test(r11): pin the launchEnvironment adversarial boundary
+a31ea9e04b8618f02c39a39495a3df6df5282117	2026-10-02T10:35:23Z	other-review-required		docs(r11): answer N2-N4 and refine the model-selection row
+d2072c9c5258ea92a8c947e01fce52281b890549	2026-10-02T10:31:03Z	other-review-required		docs(r11): answer N1 and record the progressive-tool row
+31b956810295a16eaf320e9d89b8fefe5efe8fcc	2026-10-02T10:22:07Z	other-review-required		docs(r11): record the discovery edge cases
+1d7ed6ed90f0017a9a481722676f9c2faef242ba	2026-10-02T10:22:07Z	review-candidate		fix(r11): treat an empty config-editor provider map as authoritative
+698de6bc822e48dbab2588b48ab7bab7b127c958	2026-10-02T10:04:39Z	review-candidate		docs(r11): record finding 20 as fixed
+0a5e1640aba8785ae3cd99842428d872ffb9c0a3	2026-10-02T10:04:39Z	review-candidate		fix(r11): read provider profiles from the Host config editor
+00d31138ddafe1025dd23645eb6f8c70b6c6b236	2026-10-02T10:01:45Z	other-review-required		docs(r11): record the live-discovery dead-path finding
+9850f4967dbf59348f1b4680d0e0e36f5cee81bd	2026-10-02T09:57:42Z	other-review-required		docs(r11): record the cold-load flicker probe
+9a1af28f123b7aef6943c1f2bda7e6f43f1d5104	2026-10-02T09:28:00Z	other-review-required		docs(r11): record the provider-failure and recovery row
+2c45850bf7b31d255e37d430549950562395dbf3	2026-10-02T09:27:32Z	other-review-required		docs(r11): record the systematic sweep and findings 18-19
+62e4b986011645551b7d2313fb11ce83ddc2accc	2026-10-02T09:27:32Z	review-candidate		fix(r11): own and roll back deep tool registration
+c959d7c8021fd965227598acee5b74917252616b	2026-10-02T09:27:32Z	review-candidate		fix(r11): retire the last computed Context capability read
+c0fb2f690841e4f55aac75df68871cb69373e07e	2026-10-02T09:23:32Z	other-review-required		docs(r11): record the delegation inheritance row
+935afa32bead645c55f9ae771540b40cc1e4ffc3	2026-10-02T09:18:01Z	other-review-required		docs(r11): record proxy, logging, resume and packed-gate rows
+c300e4519dd0705056c6d8b0241ea010e5079984	2026-10-02T08:56:26Z	other-review-required		chore(release): make README announcement gates hard failures
+a6f0152509cac7caf3d6ac1066286810d2b997b5	2026-10-02T08:56:26Z	other-review-required		test(r11): gate declaration semantics under skipLibCheck false
+fe93f2672e9366aa6dc860617d0964659b887939	2026-10-02T08:56:26Z	review-candidate		fix(r11): retire dead 0.1.7 compatibility fallbacks
+bf2c93609ebaac9637aae7f0849aacf2d9c67bf8	2026-10-02T08:56:26Z	review-candidate		fix(r11): route Ollama warmup failures to the DVR logger
+0115b08d6d7165b8e3771f4152fd68422bac53ec	2026-10-02T08:56:20Z	other-review-required		test(contracts): pin Host lifecycle ownership in source contracts
+66340d50148089cc90b116786f9d547cf9f2d2c6	2026-10-02T08:56:19Z	review-candidate		chore(ci): wire lifecycle lint and regression-closure gates
+a26105d2e315feccd4d5557f543adaff6f0b8cf4	2026-10-02T08:56:19Z	other-review-required		test(r11): cover landed teardown, profiler and warmup guarantees
+0fb2a4fa277bbcb33ae30ae15dc4a4a96f7b7df0	2026-10-02T08:56:19Z	other-review-required		feat(release): inspect registry identity and compare package content
+416795e4e5ed3a22d0ccb80746b05c1e998227a2	2026-10-02T08:56:19Z	review-candidate		fix(r11): order and admit Session Vision policy mutations
+b22ad4e5a39cfaa71d3acd34b62af0aa06e81390	2026-10-02T08:56:19Z	review-candidate		fix(r11): refuse unowned Settings scopes and directory handles
+681320d6f96965db783af3dea18dfc6cf35949f7	2026-10-02T08:56:19Z	review-candidate		fix(r11): own generation resources before publishing routes
+a0f9867b71ea1c26c717118f21dc4217f6da0439	2026-10-02T08:56:19Z	review-candidate		fix(r11): pass request-route authority options explicitly
+8040c471fc7bad45d588a222c775ea063d51c71e	2026-10-02T08:56:18Z	review-candidate		fix(r11): require a Cordis lifecycle context at the public entry
+8afea72317c3f4242219aba8593569d819b003c0	2026-10-02T08:56:18Z	review-candidate		fix(r11): probe Host services via Context#get and scope revisions
+8bb431a2dda1158eb56f443cebc60e5104b6e939	2026-10-02T08:56:18Z	review-candidate		fix(r11): roll back process-global seams when lifecycle fails
+22a68a0f7b74913b311e4d720f3b3b560869078f	2026-10-02T08:56:18Z	review-candidate		fix(r11): release generation-scoped wrapper caches on unload
+6ea7bc01a8d810c122a1b48c6b2801f223c0fe06	2026-10-02T07:35:01Z	other-review-required		docs(r11): make the review stopping rule reachable by triage
+e79ab7edd82ac0f165760d52dce6b49cf09f04d0	2026-10-02T05:31:59Z	other-review-required		test(r11): enforce the defect classes that keep returning
+cada1d989b2e2da117358a6514a1dc86c0bfe54e	2026-10-02T05:31:57Z	review-candidate		fix(r11): make the release state machine refusal-first and draft-safe
+1b568563c728a424eeeba1174ad72cc00149bb56	2026-10-02T05:31:54Z	review-candidate		fix(r11): keep live Settings reachable for every Host generation
+878a5af85b18ef5a4320b4cf3b8c37275a8edcec	2026-10-02T05:31:51Z	review-candidate		fix(r11): freeze process fetch capture and make background teardown observable
+05e7483a61576db1beb91a375b01767f81688b7a	2026-10-01T16:25:36Z	other-review-required		docs(3.0): mark R10 integrated
+3e63545804617a3ffcd354cca05db9e6ff6918a5	2026-10-01T16:25:07Z	other-review-required		merge: R10 Final Correctness Closure
+9c77880c69e3a85ff07666a83c9006d82cc48cba	2026-10-01T16:24:38Z	other-review-required		merge(3.0): reconcile concurrent R10 closure
+6421c3d74d914896faa06e139289295ddd6731c1	2026-10-01T15:58:27Z	other-review-required		test(3.0): pin Session event lifecycle seam
+19cdeabc07a2fe2e05be93f5d66b5132ce83f953	2026-10-01T15:55:19Z	other-review-required		docs(3.0): record R10 correctness closure
+b38d427d54024f739dabbb3dacf389dc719a960f	2026-10-01T15:53:36Z	review-candidate		fix(3.0): close R10 correctness gaps
+67486b139ad7960e4b08e1cd9854ca630fc02247	2026-10-01T15:47:51Z	other-review-required		ci(3.0): cover typed Session owners
+e52900cf01230ca9588899cb41e45d745b94707f	2026-10-01T15:44:45Z	other-review-required		ci(3.0): align gates with canonical source
+74f483bb6538db3a4ba553c43f73243ef7186199	2026-10-01T15:44:26Z	review-candidate		fix(3.0): close runtime correctness gaps
+cc6bdd8d24bc186e13ae5bfa73502a30196aa16b	2026-10-01T13:22:46Z	other-review-required		merge: absorb current main into 3.0
+ea898b7a4af049c2e922fdc9dc2c3f61c26de760	2026-10-01T13:05:03Z	other-review-required		docs(3.0): mark architecture plan complete
+6e0ce159dfcef08cc82815f557f83d4ae28ee7c7	2026-10-01T13:03:59Z	other-review-required		docs(3.0): close R9 final architecture audit
+1e331b1b8f8ea74a5cd38a1347f4e0bd13ef9ef9	2026-10-01T12:39:12Z	other-review-required		test(3.0): guard optional storage-domain lookup
+db2ac54d9f360281639c57e8ccec30fffcfd3632	2026-10-01T12:38:44Z	other-review-required		test(3.0): guard optional Session projection lookup
+96178e11b4dc8c46a7de5cfd3e44944b266bda81	2026-10-01T12:38:40Z	other-review-required		test(3.0): lock Agent delegation lifecycle seam
+c14da358a7d9ebb2ecc63e1df9a8efd206154f4e	2026-10-01T12:37:27Z	review-candidate		fix(3.0): keep storage-domain capability optional
+875b3a0dfc452411e4c641c8dda9846436ebafca	2026-10-01T12:37:21Z	review-candidate		fix(3.0): read optional Session projection safely
+f8136e62aa5cfab06275407d1f1b0ae731c3766a	2026-10-01T12:37:17Z	review-candidate		fix(3.0): bind Agent delegation through Host lifecycle
+a835cb4545286b8a1d23260303887a7334f32f59	2026-10-01T11:47:18Z	other-review-required		test(3.0): derive Host admission peers from manifest
+de0d5888c37ca65eefa94ad1df71fb78f6bedf94	2026-10-01T11:40:43Z	other-review-required		test(3.0): lock Host workflow artifact materialization
+34be958536ba3f77dcec26336aa75e63f3881a86	2026-10-01T11:40:17Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+987e575c4a6f05af3b20cc8c545b34feebe9e997	2026-10-01T11:40:14Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+67d4f54a6a01f76358cd2df98d4251992ddb790c	2026-10-01T11:40:11Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+c7cd3598a21fd24a19ef75536b20de1bba903324	2026-10-01T11:40:08Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+3c80d1daa2a2fe57f667b09544331da03ecfed05	2026-10-01T11:40:05Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+9e44de084c946d5d3365bf2929b55f32cfe2c268	2026-10-01T11:40:02Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+a5e80e7db7907db33960af3f82e7a654941bac69	2026-10-01T11:39:59Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+7530d4acc7a247fe7c6fc48710494bfd3a0311a5	2026-10-01T11:39:56Z	other-review-required		ci(3.0): materialize DVR artifacts in Host workflows
+8edea1b86fdb1555e4e63aacb2fedd593293ad42	2026-10-01T11:36:23Z	other-review-required		docs(3.0): close R8 CI and release
+046fd10bc1e6eae9bb72bdf68f0a5e0580ae1efd	2026-10-01T11:29:54Z	review-candidate		fix(3.0): preserve frozen fallback dispatcher invariants
+e9e69ed6fc9b45135ee87318a15b9c1f1b618a54	2026-10-01T11:25:05Z	review-candidate		fix(3.0): avoid source artifact verifier shadowing
+63a0246da72ab19c308e6b05893212026071406c	2026-10-01T11:24:24Z	other-review-required		ci(3.0): make release build explicit before pack
+f281c80da98e5f013376e28dc735e62e8fca35f6	2026-10-01T11:23:27Z	other-review-required		ci(3.0): add source and packed API gates
+89112c8270a4d5cb4c33c8805881552cc1761e85	2026-10-01T11:23:02Z	other-review-required		build(3.0): expose source verification gates
+6e5bc7d467c5048f3b24607f744b8de0c4404c27	2026-10-01T11:22:51Z	other-review-required		build(3.0): add packed public API smoke
+355617d1e765e0e245d7c958f0bc82059e2ce2a4	2026-10-01T11:22:06Z	other-review-required		build(3.0): add source artifact evidence gate
+40bca2e3245c633c0cd10bcd47cc389081116285	2026-10-01T11:21:35Z	other-review-required		build(3.0): add source ownership lint
+df81b7c84104c2ef4f39b0051e382f1dbe0f2e89	2026-10-01T11:15:51Z	other-review-required		docs(3.0): close R7 public API
+ad8cbf7f38daf458d60ec5a03f62d694173973f0	2026-10-01T11:14:30Z	other-review-required		test(3.0): lock package root runtime and type surfaces
+6cb773184089827611a4437775e88e8c012e5c32	2026-10-01T11:13:57Z	other-review-required		refactor(3.0): publish explicit package root types
+60bce5a9e8ebf8cb39385a250a9805182f8ce631	2026-10-01T11:13:49Z	other-review-required		build(3.0): copy public declarations from canonical source
+e0203ebf9d1ee0daee6ebbb1498e0ffd567dd5df	2026-10-01T11:13:38Z	other-review-required		refactor(3.0): declare deliberate package root API
+8dc6c6c4070e64821e96c7a36f576f85275bd9fe	2026-10-01T10:33:22Z	other-review-required		test(3.0): lock deliberate package root API
+1fd65eb145ef90b0d4c022d777f96620b8be32c1	2026-10-01T10:33:03Z	other-review-required		refactor(3.0): make package root exports explicit
+75ecadf22afd6abb8b4c8043c72c2bc163de4358	2026-10-01T10:28:32Z	other-review-required		docs(3.0): close R6 compatibility re-audit
+2dffa240c01769eb8082ab49b94b33aa483cb7d4	2026-10-01T10:27:19Z	other-review-required		test(3.0): lock retired client runtime edge
+7cb1c5b0fb3e556b046827e163f47d6ea98faa24	2026-10-01T10:24:20Z	other-review-required		refactor(3.0): retire stale client runtime diagnostic
+eaed719ef001a5ac4e5371455f027d030546051b	2026-10-01T10:24:17Z	other-review-required		refactor(3.0): retire stale client runtime injection
+c433f423084d1d53624bb37af8674a095f947c65	2026-10-01T10:22:01Z	other-review-required		docs(3.0): close R5 browser typed-source experiment
+8bda618ae7ebb2a5ee2ec9a2dd2f8868fb833a1c	2026-10-01T10:10:15Z	other-review-required		test(3.0): narrow Session surface operation variants
+20a321cbdc541d91e700f7d3adc42227a69d238f	2026-10-01T10:09:33Z	other-review-required		test(3.0): target Session surface variant type error
+bcf4385f4f06410bfd6b81b2b1a2cc0af54fd53d	2026-10-01T10:09:23Z	other-review-required		test(3.0): type Session surface format variants
+8a14ca2c24b52514d4105a87cc5fb74b5def82df	2026-10-01T10:09:14Z	other-review-required		build(3.0): include typed Session surface compatibility
+5e27201d6d11796cfb1f646e6b75db11329dc2df	2026-10-01T10:09:11Z	other-review-required		build(3.0): include typed Session surface compatibility
+87a0ae362e2d162b6b6b585ffba8e8b1a68ec44a	2026-10-01T10:09:03Z	other-review-required		refactor(3.0): make Session surface compatibility source typed
+608be54365204f5a552340b90299cc9c61ef576d	2026-10-01T10:08:56Z	other-review-required		refactor(3.0): type Session surface replacement contract
+16da66e02991d8e45ff068ca89defda9cdfa863c	2026-10-01T10:07:02Z	other-review-required		test(3.0): type Core Vision surface boundary
+003f608e35a43bea91d7364a641208206fae728a	2026-10-01T10:06:46Z	other-review-required		build(3.0): include typed Core surface domains
+4542779aa621993a1fe7e3b54526ae902f3127a4	2026-10-01T10:06:43Z	other-review-required		build(3.0): include typed Core surface domains
+a484d1746cf5a39d1638c163ff61d43334c8055c	2026-10-01T10:06:32Z	other-review-required		refactor(3.0): delegate Core surface projection domain
+c6e2d07f94a9d15364d36ad64b465598678aee6a	2026-10-01T10:06:14Z	other-review-required		refactor(3.0): type Core Vision surface projection
+ff34ef2e79f77d02c396fd031e8e946e7df05439	2026-10-01T10:05:54Z	other-review-required		refactor(3.0): delegate Session surface policy domain
+b9185fd6b74dd78f6bce0940f768e090911f0966	2026-10-01T10:05:44Z	other-review-required		refactor(3.0): type Session surface policy domain
+22f587a8b0743724d855a53c8c63a3c6a5d894cd	2026-10-01T10:03:25Z	review-candidate		fix(3.0): narrow lazy affinity iterator lifecycle
+f473595ab0206067dc111c415ccb630761f5a14d	2026-10-01T10:02:53Z	other-review-required		test(3.0): type Session affinity lifecycle contract
+953db399e384512caead9f2c01b927a56fe38d64	2026-10-01T10:02:34Z	other-review-required		build(3.0): include typed Session affinity lifecycle
+b92960973fd95ff930b10c80851baf599d2a1d19	2026-10-01T10:02:31Z	other-review-required		build(3.0): include typed Session affinity lifecycle
+4446cf080dd81edfaf56a15df3445c065ff34e83	2026-10-01T10:02:24Z	other-review-required		refactor(3.0): make Session affinity source typed
+e54fa497e6fe0f9e3d017b811240a27cd5fd7243	2026-10-01T10:02:21Z	other-review-required		refactor(3.0): make Session affinity source typed
+8b63343dcd46ef2358901f35108c624ff73b3286	2026-10-01T10:02:12Z	other-review-required		refactor(3.0): type Session affinity lifecycle scope
+88b33e81e4c3fe72d100f4850c63cca31c3a0193	2026-10-01T10:02:06Z	other-review-required		docs(3.0): record Browser TypeScript No-Go gate
+2d32ac77f7d3184de6fac15d658220ac1f5ca3cb	2026-10-01T10:01:35Z	other-review-required		refactor(3.0): type Session affinity wire contract
+20723c368433fcc628a09fe168ca4a9d221e55e1	2026-10-01T09:57:06Z	other-review-required		test(3.0): target background stop axis type error
+7ef8c0ae67fe332a14891d2f15fba1e43d0ec407	2026-10-01T09:56:46Z	other-review-required		test(3.0): type durable background stop ownership
+2d29d9778a6c62e798720c4b6656cb05c44cf13e	2026-10-01T09:56:33Z	other-review-required		build(3.0): include typed background lifecycle owners
+bee74905ce7eeb14652f62e2edfebe97e84aa898	2026-10-01T09:56:29Z	other-review-required		build(3.0): include typed background lifecycle owners
+dec7a4a1efea605e5c3a7972366b362c2441d0a0	2026-10-01T09:56:21Z	other-review-required		refactor(3.0): delegate background stop persistence
+60a55dbe66dd868a5668a1b7553a58102210fcbd	2026-10-01T09:55:54Z	other-review-required		refactor(3.0): type background stop persistence owner
+cc798f5eb1e36b5a5cacf8ec3b2be2a35e1800c0	2026-10-01T09:55:18Z	review-candidate		fix(3.0): bind typed chunk assembler inside Core
+76f27887d5b058dde9d8f42d8304774407e4ce7f	2026-10-01T09:54:30Z	other-review-required		test(3.0): type DSH chunk assembly contract
+d095736dd81098da78168bbeb462b3bd76e8bb4e	2026-10-01T09:54:18Z	other-review-required		build(3.0): include typed vision chunk assembler
+e157b4ed08f32c4339d9ac2fd8bfe5a4fdfef0d8	2026-10-01T09:54:15Z	other-review-required		build(3.0): include typed vision chunk assembler
+5ea29f2b8e7af3d99fc37f9c0f4f548aae004eff	2026-10-01T09:54:06Z	other-review-required		refactor(3.0): delegate vision chunk assembly
+aeac2d55e1edb84210390d9d168ebe943ba6954f	2026-10-01T09:53:53Z	review-candidate		fix(3.0): preserve chunk assembly coercion semantics
+08a344ead832057fc4ac0e83ab2e596e174d04ff	2026-10-01T09:53:32Z	other-review-required		refactor(3.0): type DSH vision chunk assembly
+a25b9f7dbd0c8704d323d776f38e10c4e88cfb19	2026-10-01T09:53:26Z	other-review-required		test(3.0): type background failure lifetime policy
+0fb6a5ef1ac4af81f3f7d8cb3c815fc4979e4e8f	2026-10-01T09:53:18Z	other-review-required		build(3.0): include typed background failure policy
+bf1292c3e7ee324f3707ea3c783905200ac80731	2026-10-01T09:53:15Z	other-review-required		build(3.0): include typed background failure policy
+2cc070ec1b11be1e403d9ef8f9c23980e680037f	2026-10-01T09:53:07Z	other-review-required		refactor(3.0): make background failure policy source typed
+930a4ae6c0034fd8227c4289796d1b52f7077e5c	2026-10-01T09:53:01Z	other-review-required		refactor(3.0): type background failure lifetime policy
+672bd8604fb2688d77f490d75a4caf2671e49ba7	2026-10-01T09:51:13Z	review-candidate		fix(3.0): preserve Core cache module surface
+548e45aa936d51a105ce5a7f834ce021d364b0ca	2026-10-01T09:51:03Z	review-candidate		fix(3.0): preserve Core cache weight export
+3cd20b47a8bab249e03a7657286d63f5add39810	2026-10-01T09:50:12Z	other-review-required		test(3.0): type bounded Core cache ownership
+ebdbd02a8e5e6bc18f88922d0bed34cdb8b537c8	2026-10-01T09:50:04Z	other-review-required		build(3.0): include typed Core cache owner
+2e75e25e4f8a8f306803feda80bf0785da712fa0	2026-10-01T09:50:01Z	other-review-required		build(3.0): include typed Core cache owner
+9b4183a5a33995c17c7798b6633a0c01f2a8097e	2026-10-01T09:49:52Z	other-review-required		refactor(3.0): delegate bounded Core cache ownership
+a118dd6d7ddf1247263a288d7523b5c655c5d203	2026-10-01T09:49:44Z	review-candidate		fix(3.0): preserve bounded cache edge semantics
+eb2093deaff2c1d3b193007e5e6f2f85f903a5d0	2026-10-01T09:49:38Z	review-candidate		fix(3.0): depend on typed capability fingerprint owner
+0533f291ee55fbea9099ac125479c2c28a05f96e	2026-10-01T09:49:19Z	other-review-required		refactor(3.0): type bounded Core cache owner
+807744222d7577fce0cd6f4be883b5e9625dfae1	2026-10-01T09:45:06Z	other-review-required		test(3.0): enforce source artifact ownership
+89d838f4f7e4598390bf2e0ae47ef347b31cf441	2026-10-01T09:44:34Z	other-review-required		build(3.0): keep generated Session artifacts untracked
+10773b85058a10490867eb7dd3bf1883e831ccc6	2026-10-01T09:44:32Z	other-review-required		build(3.0): keep generated Session artifacts untracked
+e85b4335e6168b09aab0d7a8517d64a2e9a156a8	2026-10-01T09:44:30Z	other-review-required		build(3.0): keep generated Session artifacts untracked
+945d4b4ed7134dbeaf4d89eacfd9bf6ba6445fa0	2026-10-01T09:44:09Z	other-review-required		build(3.0): keep generated Session artifacts untracked
+ba3e3c5ccd1e238ceee28fc6f8323df77a64baa4	2026-10-01T09:41:05Z	other-review-required		build(3.0): include typed capability fingerprint
+9f00471388f690e0850826f76681b1cb010a3b7a	2026-10-01T09:41:02Z	other-review-required		build(3.0): include typed capability fingerprint
+1195e8c10b0acaf52ed8b8c0a18a906d1bcbf395	2026-10-01T09:40:53Z	other-review-required		refactor(3.0): bind capability identity to typed fingerprint
+e5a85c93455717de180004dbf78e1a2d82989c07	2026-10-01T09:40:43Z	other-review-required		refactor(3.0): delegate benchmark fingerprint ownership
+da819e8407387c5a0afcd76b9beadbe922374dc1	2026-10-01T09:40:31Z	other-review-required		refactor(3.0): type capability fingerprint substrate
+f3c730a4116c924e9dc9955dddee779f7705c499	2026-10-01T09:39:04Z	other-review-required		test(3.0): lock capability identity against credentials
+2209c2ecd9c08821d0629e814929589ccbaf5ae5	2026-10-01T09:38:50Z	other-review-required		build(3.0): include typed capability identity
+ad430af696d0cefaa3a844c6e6841d8b573397af	2026-10-01T09:38:47Z	other-review-required		build(3.0): include typed capability identity
+d9523bb6c401e8c8a174b269b3b1352532cabb0e	2026-10-01T09:38:37Z	other-review-required		refactor(3.0): make capability identity source typed
+8ce0a08b4cb2eb2b3ca74181c57e15ef12613fb4	2026-10-01T09:38:22Z	review-candidate		fix(3.0): preserve credential resolution semantics
+6131aa5585623529d8c88f78b6a49d666ae8f6f0	2026-10-01T09:37:54Z	other-review-required		refactor(3.0): type capability evidence identity
+ad16d08bc5a8c36afe32b7ab69a9e219af88f243	2026-10-01T09:36:43Z	other-review-required		test(3.0): type runtime performance sample ownership
+6c4821e129a12e30701974d3517b1035f68dbb81	2026-10-01T09:36:32Z	other-review-required		build(3.0): include runtime performance sample store
+403200d2ab4e7bc3ca23560aa145803b5c085164	2026-10-01T09:36:18Z	other-review-required		build(3.0): include runtime performance sample store
+db99bfd4206c23f2df4c0c6dd18379323651d45e	2026-10-01T09:36:07Z	other-review-required		refactor(3.0): delegate runtime performance storage
+9f520af8e58bad03d6467b464f6089f9f692376e	2026-10-01T09:35:54Z	review-candidate		fix(3.0): preserve runtime identity activation semantics
+8aa254dabc3a5f10f1f32a5ee49f18330cb5b69e	2026-10-01T09:35:30Z	other-review-required		refactor(3.0): type runtime performance sample store
+08a0f6e0dfdb804eab9bd77cf08f31cdce7c74b7	2026-10-01T09:33:41Z	other-review-required		refactor(3.0): decouple runtime performance axis vocabulary
+f53f245a8f44dbf2d83b44f9095bf70ad5f7bfdc	2026-10-01T09:33:28Z	other-review-required		test(3.0): type capability evidence vocabulary
+3886a7dcb07385dc6bb3fe920d8c532d54c15b9f	2026-10-01T09:33:15Z	other-review-required		build(3.0): include capability evidence vocabulary
+5ae58cfc26615f046b3db7926dfe60f0ea6f0b3d	2026-10-01T09:33:13Z	other-review-required		build(3.0): include capability evidence vocabulary
+ffa84e3f7bf83ea863c4be8470c028de99ef0215	2026-10-01T09:33:05Z	other-review-required		refactor(3.0): route capability vocabulary through typed owner
+f100d3804a6d5e0e61f3a05fe77d63e5367c6be0	2026-10-01T09:32:43Z	other-review-required		refactor(3.0): type capability evidence vocabulary
+262658029869d0ac6a7fded1ba71d076c9d2d15d	2026-10-01T08:59:08Z	other-review-required		build(3.0): add Session Vision policy domain artifact
+e35fb6db7d3a219a8532e805c0253126b2eb3406	2026-10-01T08:59:04Z	other-review-required		build(3.0): sync hydrated Vision delegation artifact
+33d4f46448d657103d4fb2fcd841e84ccd888d6e	2026-10-01T08:57:44Z	other-review-required		test(3.0): run durable child Vision cold-resume coverage
+e47e9e3a4c6c6c88221e69a8f3b155a2c988c10b	2026-10-01T08:57:32Z	other-review-required		test(3.0): cover durable child Vision cold resume
+27f07712ffa517bed9baa0920d2ca433c3ea195e	2026-10-01T08:24:30Z	other-review-required		feat(3.0): use durable Session Vision policy store
+b329dd2275e5980b2f57c457ac84f93b6e6a25cb	2026-10-01T08:24:11Z	other-review-required		test(3.0): run Session Vision policy sidecar coverage
+e509b08f377a2f85fccf16d0eb7a367b62ead71f	2026-10-01T08:24:08Z	other-review-required		build(3.0): typecheck Session Vision policy sidecar
+c3d01da1e5fd4ed1b10b616af2295dfe386bf96d	2026-10-01T08:24:04Z	other-review-required		build(3.0): compile Session Vision policy sidecar
+4a10b9ad2a0099d75b6820cd7040f2cdb9f30765	2026-10-01T08:23:40Z	other-review-required		test(3.0): cover durable Session Vision sidecar
+c6c50c3035c45e9b184021ca5e2de8c5b5d32f0f	2026-10-01T08:23:36Z	other-review-required		feat(3.0): persist Session Vision policy in Host sidecar
+6b2b174bd4fcae61cea538903c2073f751a01bef	2026-10-01T08:21:50Z	other-review-required		build(3.0): lock Session Vision storage dependencies
+37e17b7b7edc3a40a9d6ac7bd6554a86cbdf7dc7	2026-10-01T08:21:13Z	other-review-required		build(3.0): add optional storage-domain policy support
+f179c295ef0802a95c741dc4e12986e6cb6a94a0	2026-10-01T08:20:56Z	other-review-required		feat(3.0): hydrate Vision policy before child publication
+63bf213549d857c40b9fe4c380b670f55bce749f	2026-10-01T08:20:45Z	other-review-required		feat(3.0): allow durable Session Vision policy hydration
+8ab6ee0d24f553ea333d79e9c8e35860e11c10d9	2026-10-01T08:17:44Z	other-review-required		test(3.0): run delegated child runtime integration
+2b948a9532e6a4ecaada4819181e98a92d3ea0d7	2026-10-01T08:17:29Z	other-review-required		test(3.0): integrate delegated Vision child runtime
+eb98645099de1b321f95a7d4a222d2beff6e517a	2026-10-01T08:13:15Z	other-review-required		test(3.0): exercise policy-aware direct Vision tool execution
+553f9d4ecdb6814e10a72b1da5a089f474165a3c	2026-10-01T08:12:41Z	review-candidate		fix(3.0): inject Session policy lookup into tool wrapper
+07f276431712c34f18443a1da473d5f7c8add449	2026-10-01T08:12:12Z	other-review-required		build(3.0): sync session-vision-delegation-boundary.js artifact
+19c66f29b23286ac0e1547cd058ee38f1dc16d6e	2026-10-01T08:12:08Z	other-review-required		build(3.0): sync session-vision-policy.js artifact
+26f2aabc79b1ee088de127017fa83cc8cb6657c5	2026-10-01T08:10:10Z	other-review-required		feat(3.0): wire delegated Session Vision policy into runtime
+404a43817756488d10c114aac591af7bb48c876f	2026-10-01T08:09:50Z	other-review-required		feat(3.0): consume Session Vision policy in mode boundary
+23df0ebc1d19054e973dbaabb7d9109eb16169ed	2026-10-01T08:09:34Z	other-review-required		feat(3.0): carry Session policy into direct Vision checks
+14e56c751dd975ca58318e9e055ec08806380baf	2026-10-01T08:09:20Z	review-candidate		fix(3.0): gate Vision delegation on Host Agent capabilities
+53de02f60214036abd5daf6675fef107b3177e4b	2026-10-01T08:08:47Z	other-review-required		feat(3.0): add scoped volatile Session Vision policy backend
+1464df9f443f51afdc1838bf2e0b049d0e632d6e	2026-10-01T08:06:59Z	other-review-required		test(3.0): prove Session policy survives child model override
+bb672b9bbfe26f7af738bf548bf9c1411bd5977c	2026-10-01T08:06:38Z	other-review-required		feat(3.0): let Session policy own Vision authority
+e0eb7b191cda2c85ae1a19bec69b68e930c7d479	2026-10-01T08:04:58Z	other-review-required		build(3.0): sync Agent Vision delegation boundary artifact
+dfa866773162cb5aecaa8df6b858660cefafb38e	2026-10-01T08:04:54Z	other-review-required		test(3.0): include Agent Vision delegation in session suite
+0fea5f5a2ef9a54b6a8b6481a7fb8b36deebadf0	2026-10-01T08:04:07Z	other-review-required		test(3.0): run Agent Vision delegation boundary coverage
+a1016fb0be7505e55bb061ec0bab09b87913c288	2026-10-01T08:04:05Z	other-review-required		build(3.0): typecheck Agent Vision delegation boundary
+c18fdf3ae8190e8d3d08e52cb90f3982e0f0a596	2026-10-01T08:04:02Z	other-review-required		build(3.0): compile Agent Vision delegation boundary
+6e810b2f2d928dbd2d3c5edadeacab7ec6ff1cfb	2026-10-01T08:03:46Z	other-review-required		test(3.0): cover Agent lifecycle Vision delegation
+7a32a1b3335229d8fdd184198704a5c0b68363fc	2026-10-01T08:03:44Z	other-review-required		feat(3.0): bind Session Vision delegation to Agent lifecycle
+0d5291ecb9d3aa07614d442a2e3b98f0495d8896	2026-10-01T08:02:36Z	other-review-required		build(3.0): sync Session Vision delegation artifact
+c57e78889970ba106c3e2c19068d2a4873ce54f1	2026-10-01T08:02:06Z	other-review-required		test(3.0): run Session Vision delegation coverage
+373896c9431db0c3b2d51154c1e0cd20c91a933e	2026-10-01T08:02:04Z	other-review-required		build(3.0): typecheck Session Vision delegation owner
+57e30bd4e0b4cc85d74a54f949549d1e9e98449f	2026-10-01T08:02:01Z	other-review-required		build(3.0): compile Session Vision delegation owner
+e8f29d2d7d1616a6adb685ae3cddc9474d20cba6	2026-10-01T08:01:40Z	other-review-required		test(3.0): cover Session Vision delegation snapshot
+7d880127149ece379d0953733323355686b2ab33	2026-10-01T08:01:38Z	other-review-required		feat(3.0): add Session Vision delegation snapshot
+a419c7e6be0e71236610cb2d90aedcb8e003a4b9	2026-10-01T08:00:00Z	other-review-required		build(3.0): sync Session Vision policy artifact
+a470b30d507f402d6942f0ad850c8d7d529b1679	2026-10-01T07:55:55Z	other-review-required		test(3.0): follow typed Session attachment owner
+5fa77767e8e8d2a6b515556b43dbb1433a0b5cbf	2026-10-01T07:54:07Z	other-review-required		build(3.0): keep Session Vision policy artifact generated
+d8112f22739ca7f8d337d461a2c6041e1cc5fd05	2026-10-01T07:54:00Z	other-review-required		build(3.0): compile Session Vision policy source
+28ae6a85866553c1fc1845fc70be12d2114a599e	2026-10-01T07:53:51Z	review-candidate		fix(3.0): discriminate Session Vision policy types
+cc04a5a756c9787e75509de04c123d8dc070f31f	2026-10-01T07:52:41Z	other-review-required		build(3.0): sync Session Vision policy artifact
+26ce949999616939117dbc405c0de79c68f77955	2026-10-01T07:50:58Z	review-candidate		fix(3.0): preserve Session surface repair state
+7558f25df02503c2359904563a9774b7dc00fd6a	2026-10-01T07:49:24Z	other-review-required		test(3.0): run subagent Vision characterization
+153edd0898635f73ee630b860d33eacf65247927	2026-10-01T07:49:21Z	other-review-required		test(3.0): characterize subagent Vision inheritance gap
+2304049a124c385ad12ce9cb46a8ed1a50ddef6a	2026-10-01T07:48:57Z	other-review-required		build(3.0): typecheck Session Vision policy owner
+55df502740f9f31187b83851dedfb27293e38f9f	2026-10-01T07:48:55Z	other-review-required		test(3.0): include Session Vision policy coverage
+65c312213ea70dd2fffe1a4e85c6c2574147f48d	2026-10-01T07:45:19Z	other-review-required		test(3.0): type Session Vision policy contract
+d45ffab901076751a7e8ab0e7e0d942a5315fff8	2026-10-01T07:45:16Z	other-review-required		test(3.0): cover Session Vision policy semantics
+b9f3f218e0515d69b3b2a8efa4168f75ad83065f	2026-10-01T07:45:12Z	other-review-required		feat(3.0): add Session Vision policy owner
+0d14322e0501b5faeec23902e4d362199b01bff7	2026-10-01T07:41:49Z	other-review-required		test(3.0): lock Session attachment ownership
+799cbdae65a724feab9365705cc35b5a83686907	2026-10-01T07:41:22Z	other-review-required		test(3.0): type Session attachment recovery boundary
+8bc61a5000d871ea8dc481c5b46631816f0ce9ca	2026-10-01T07:40:41Z	other-review-required		build(3.0): include typed Session attachment boundaries
+ab80c0acd03fcd9fa4f989d8d609292792af47c9	2026-10-01T07:40:39Z	other-review-required		build(3.0): include typed Session attachment boundaries
+517b3a870c55dca8477ad25c641793d9bdf70d33	2026-10-01T07:40:19Z	other-review-required		refactor(3.0): delegate Session attachment indexing
+9dbb2bf2779cb93760effbf76856df3f4fb40db4	2026-10-01T07:39:42Z	other-review-required		refactor(3.0): type Session attachment recovery owner
+5d91a5262a0e9c3ba2751689bf44869d05d36c24	2026-10-01T07:38:43Z	other-review-required		refactor(3.0): type legacy Session event compatibility
+5a0af6dbf241673b5deb80475889f5f0730d39c5	2026-10-01T07:29:53Z	review-candidate		fix(3.0): feature-detect Session observation disposal
+fdfe74eff0f70664e79dee6f31457277aeb53114	2026-10-01T07:28:07Z	other-review-required		test(3.0): type SessionQuery reader result semantics
+a0b59eb26365381590905158f03741281fd02efd	2026-10-01T07:27:54Z	other-review-required		test(3.0): track typed SessionQuery reader owner
+16371fc208a692f70a092f2caa5af9bda8c1f852	2026-10-01T07:27:42Z	other-review-required		build(3.0): include typed SessionQuery reader boundary
+1aaeb706bbd247d9872940e887fdc83e9840d8a3	2026-10-01T07:27:39Z	other-review-required		build(3.0): include typed SessionQuery reader boundary
+ecfa583f7297f688447fc08e83ee97d9aad61817	2026-10-01T07:25:53Z	other-review-required		refactor(3.0): route Session readers through typed owner
+2a9132f42d062181e3e8f6b4aaa69a2471ae6ddd	2026-10-01T07:25:00Z	other-review-required		refactor(3.0): add typed SessionQuery reader boundary
+f3747968fa67d291acee038ffd36c77fec23c54f	2026-10-01T03:20:33Z	other-review-required	617	Merge pull request #617 from ysr666/release/2.3.0-prep-closure
+777ed06aa28e7800faf8d6bca5e5a261abae7d3c	2026-10-01T03:17:50Z	other-review-required		docs(release): make final audit SHA-stable
+ddace9f298a9710668f2a78305e4cfb964a6ccdb	2026-10-01T03:16:30Z	other-review-required	616	Merge pull request #616 from ysr666/release/2.3.0-prep-final
+48e961ba583a54566a196c2c7e57e18b2ddeba29	2026-10-01T03:14:44Z	other-review-required		docs(release): reconcile v2.3.0 final evidence
+0c3c08078fd4c744f97560dc4fb6fea7935698f1	2026-10-01T02:53:16Z	review-candidate	611	Merge pull request #611 from ysr666/fix/2.3-final-review-integrated
+b8bbd8de7658423019dc83090e7c6a15a5b651d4	2026-10-01T02:41:46Z	other-review-required		test(settings): cover live rpc replacement
+2cd69b7e95801e6cf7c194a8a3c1e6e6ce63c405	2026-10-01T02:32:48Z	review-candidate		fix(runtime): complete cancellation ownership
+f9028a0a0d18da5c69a5ca0be291e5f06f8b1170	2026-09-30T19:22:34Z	other-review-required		test(architecture): own provider transport in execution phase
+7cdbe35eaa9c1832a5581d84178a280fc5749a68	2026-09-30T19:18:04Z	other-review-required		test(update): isolate registry failure fixture
+bf4b97b8c3614e43aa7a062643b56e2aad9f6e6e	2026-09-30T19:18:04Z	review-candidate		fix(client): ignore stale vision selection recovery
+1fa74210bf027e7d279354fef1b2277c87b359e7	2026-09-30T19:18:04Z	review-candidate		fix(settings): isolate remote authorization by RPC
+fd6e7e552e0b6ad62a22f657efb6cee09b8c70be	2026-09-30T19:18:04Z	review-candidate		fix(runtime): make local vision cancellation terminal
+9445f0fa8c84640126b19cdd46e92060d49353ac	2026-09-30T19:11:27Z	review-candidate		fix(runtime): propagate vision tool cancellation
+d5f8f06c51ac421bc995afb82b252ef3d5e97071	2026-09-30T19:11:27Z	review-candidate		fix(runtime): preserve explicit provider transport
+a1ff6533fd5ea1c61669fde1aeba898b41d6f76a	2026-09-30T18:50:49Z	other-review-required		refactor(3.0): type Session vision state owner
+5d94a0130a5ea19bacfdd2f5b072c4481c6e09b5	2026-09-30T18:48:07Z	other-review-required		docs(3.0): close R1 source artifact migration
+df509b0cf13dd44d0a9f89454a9348c8f3623474	2026-09-30T18:45:04Z	other-review-required		build(3.0): make src the sole runtime source
+1901241d3c2ce228308932728cd43f1206552bc4	2026-09-30T18:43:57Z	other-review-required		ci(3.0): trigger DSH gates from source tree
+687dd94d32b8d97e01362d99cf6a644c3a0696ba	2026-09-30T18:43:33Z	other-review-required		ci(3.0): trigger architecture gates from source tree
+6b489265bcfbd444876235237daa602f971e199c	2026-09-30T18:42:53Z	other-review-required		ci(3.0): trigger Host gates from source tree
+490a7cf87c632c32593010c909dcc3ffb6127958	2026-09-30T18:42:27Z	other-review-required		ci(3.0): build fuzz from canonical source
+060c254b93d3e9b6f6d8e6b89d6352f6a4316b40	2026-09-30T18:38:33Z	other-review-required		refactor(3.0): type Session vision authority lifecycle
+bc0ce7db0aa81bf394a5c13fe1dec0901adfffdd	2026-09-30T18:35:30Z	other-review-required		refactor(3.0): type image resource ownership
+a101c806820232566884e6f5b51f48cc69d66da4	2026-09-30T18:33:48Z	other-review-required		refactor(3.0): type turn budget ownership
+04f71747d1128056a8942c3f72fd87393f3e84df	2026-09-30T18:31:20Z	other-review-required		refactor(3.0): type execution order domain
+457ecc86163a5a97564b8ea759ee0b76a8f04ff0	2026-09-30T18:16:36Z	other-review-required	609	Merge pull request #609 from ysr666/hardening/session-v4-admission-gates
+9434b7f574f976aedfb0e30059f44f609acc42f9	2026-09-30T18:00:37Z	other-review-required		test(contract): scope v4 admission to v4-capable sources
+1ec027f64ea9e658b0dc155a9035b65497fbb451	2026-09-30T17:58:09Z	other-review-required		test(session): scope durable identity probe to messages
+a4567af77f836d62f86d5d49f3f16caa878b3443	2026-09-30T17:57:38Z	other-review-required		test(contract): run DVR sources through upstream v4 admission
+1e880e96018f5481c3e5baa59d120e56f7c83bc8	2026-09-30T17:57:04Z	other-review-required		test(session): verify every durable DVR v4 message source
+823b8a4e4b944b47e65af6d46c82d2f30e5b4818	2026-09-30T17:56:34Z	other-review-required		test(session): enforce v4 replacement semantics
+232df923a418afb604d2d7ea7aad717cc46ba99d	2026-09-30T17:36:19Z	review-candidate	607	Merge pull request #607 from ysr666/fix/606-session-source-ownership
+c6ee843f9b690e9597fd3d9fb858416981485f4d	2026-09-30T17:11:47Z	other-review-required		test(session): import assert for source verification
+e7c2f749b06cd1dcf411a4f9c327e7f198c253a1	2026-09-30T17:05:42Z	other-review-required		test(session): explicitly inject live Session registry
+467f9cd21272b3895a6a637a640d00c435faa190	2026-09-30T16:58:24Z	other-review-required		docs(session): define source boundary as defense in depth
+e13dfce3b9e55aa20157c8300086f22402347773	2026-09-30T16:57:57Z	other-review-required		test(session): verify v4 source in real Desktop log
+d5964de80550979524d94ec193969bd66234eb4c	2026-09-30T16:57:31Z	other-review-required		test(session): run issue 606 ownership contract
+4bd40c14e5acf533ff30707d77b5989c1e5b9b71	2026-09-30T16:57:29Z	other-review-required		test(session): lock producer ownership for issue 606
+dde6b7f6e123633b57e207f1e2503b9bad097771	2026-09-30T16:56:40Z	other-review-required		test(session): assert v4 structured guard sources
+6156082acd30f4c914a28ecf4ad0b896c8fb3d40	2026-09-30T16:56:37Z	other-review-required		test(session): assert v4 localized reminder source
+64a92a2148457beef474a65ac0571c1599223c8d	2026-09-30T16:56:34Z	other-review-required		test(session): assert v4 evidence source at producer
+adafd9504db15f8ff613aef1aa7bf613c3710265	2026-09-30T16:55:46Z	review-candidate		fix(session): stamp localized reminder with session source
+4ae4c8cb4f46583f51c0e3a4c2fd28066722d7d7	2026-09-30T16:55:44Z	review-candidate		fix(session): stamp vision evidence with session source
+93d3ab40a185d27686f8cabf189bef7437bda440	2026-09-30T16:55:41Z	review-candidate		fix(session): stamp structured guards with host format source
+baff24ea91819c16e531da79fb01ea2adc5af2ce	2026-09-30T16:55:38Z	review-candidate		fix(session): own durable message source at producers
+3ecf4123012db01fa68b94a4681e06189179c0ac	2026-09-30T16:44:19Z	review-candidate		fix(3.0): use Undici dispatcher type authority
+ff82bf267360e5c60a91fc1c1ba9602bd23b2170	2026-09-30T16:42:19Z	review-candidate		fix(3.0): align proxy selector with Dispatcher contract
+ee04f9a0de8f6c7ee7b39ae5da627153d354755d	2026-09-30T16:38:25Z	other-review-required		refactor(3.0): type provider transport owner
+1dbdac84fdeae5751bede62b80ab9839890a5aa5	2026-09-30T16:36:07Z	other-review-required		refactor(3.0): type bounded HTTP ingress
+d859a3cab6d0163bf3c8dc2994708757204ac87d	2026-09-30T16:34:03Z	other-review-required		refactor(3.0): type proxy dispatcher ownership
+a1691d7f48c6b19b3ba97af5444f7ed5bd929c51	2026-09-30T16:31:55Z	other-review-required		build(3.0): type Host against Node 22
+bafe4a3d3fb0e9c0b8a3747b2d689cd19f51ceb9	2026-09-30T16:28:24Z	other-review-required		refactor(3.0): type provider proxy boundary
+504d452f1e511e4cecb56a9615909a9845392777	2026-09-30T16:25:06Z	other-review-required		refactor(3.0): type public Config schema boundary
+18d73c92511b975a09c3d688a4790aba12b773b0	2026-09-30T16:23:53Z	review-candidate		fix(3.0): preserve attachment handle narrowing
+df54b16a120086a4fa7f02990b6f28a726f84392	2026-09-30T16:21:58Z	other-review-required		refactor(3.0): type attachment handle identity
+28eeda5c296a42bd2cb8f3c39f8c878580598ced	2026-09-30T16:19:33Z	other-review-required		refactor(3.0): type delegated DSH call projection
+9f209a815469426f6e1a827e0d68762fc61fb938	2026-09-30T16:17:02Z	other-review-required		refactor(3.0): type DSH image offload boundary
+1c3577ad4e60879b420d66bbe90a06d68d47bff7	2026-09-30T16:15:54Z	other-review-required		build(3.0): build runtime artifacts after install
+5616ed9571fc54942cc37e4cc0a83f206aad4a4d	2026-09-30T15:34:18Z	other-review-required		refactor(3.0): type Core apply lifecycle
+8dad5d49fbbab654865e2c8e5d4260b267a94ebd	2026-09-30T15:32:37Z	review-candidate		fix(3.0): preserve manual authority literal token
+7c7d9b9448cd6cdffc1ed3bf140f4d71eb181770	2026-09-30T15:31:21Z	review-candidate		fix(3.0): isolate TypeScript build output
+83f7dfbdb0d950fa2127be26e333988be4fcab15	2026-09-30T15:30:28Z	other-review-required		ci(3.0): build artifacts before native host tests
+9a0d1275642ed671a9548aaf61f2d042b9e75802	2026-09-30T15:29:40Z	other-review-required		refactor(3.0): type routing product authority
+8316fa00a6196dc53695482b371be876bfdb7e99	2026-09-30T15:25:12Z	other-review-required		build(3.0): establish strict TypeScript programs
+407a0da7332d82746b06b9d2c24cc9dfbc52f512	2026-09-30T15:22:56Z	other-review-required		build(3.0): verify reproducible runtime artifacts
+8ad8848caa30d46c56afd24da85929b193ad3195	2026-09-30T15:18:09Z	other-review-required		build(3.0): establish canonical source mirror
+93d7f9629cf51bc83f2a4d595268db28a69f1daa	2026-09-30T14:01:15Z	other-review-required		ci(3.0): validate development branch
+39f70f025b17b880fe9cbf0f3a965bd6224f1d29	2026-09-30T14:01:04Z	other-review-required		test(3.0): gate DSH production source boundaries
+f3380af0a9a74b820f3a7ad10ca0ef9e23dfb92b	2026-09-30T14:00:43Z	other-review-required		docs(3.0): record R0 contract ledger
+9fe18fb0abe8732ee2848140e10113dfada92623	2026-09-30T13:55:59Z	other-review-required		docs(3.0): establish typed architecture plan

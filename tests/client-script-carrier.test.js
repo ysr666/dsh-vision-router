@@ -70,7 +70,6 @@ test('direct tapIndex client installers are restricted to reviewed carrier owner
     ['client-script-carrier.js', 'shared dual-carrier owner'],
     ['remote-settings-risk-confirmation.js', 'deliberate remote-Web-only confirmation'],
     ['settings-client-017-compat.js', 'owns its structured Desktop row explicitly'],
-    ['settings-factory-lifecycle.js', 'owns custom structured script/style convergence'],
     ['v2-settings-ia-integration.js', 'owns custom structured script/style convergence'],
     ['vision-toggle-root-hardening.js', 'rewrites structured scripts plus HTML fallback'],
   ])

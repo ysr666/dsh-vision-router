@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { createClientMaintenanceActions } from '../lib/client-maintenance-actions.js'
 import { renderedClientMaintenanceActions, renderedClientActivation } from '../scripts/sync-client-embedded-modules.mjs'
@@ -1552,6 +1552,8 @@ test('built-in OVH fallback UI uses actual model count and per-model RPM', () =>
 test('native activation chunk is generated from canonical owners', () => {
   const chunk = readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
   assert.equal(chunk, renderedClientActivation())
+  assert.equal(existsSync(new URL('../src/lib/client.activation.js', import.meta.url)), false,
+    'generated browser chunk must not be checked into the source tree')
 })
 
 test('bare client factory does not require removed attachment exports or settingsScope', () => {

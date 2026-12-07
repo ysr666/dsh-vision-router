@@ -5,7 +5,6 @@ on:
     paths:
       - 'src/**'
       - 'src/lib/client.js'
-      - 'src/lib/settings-native-card-layout.js'
       - 'src/lib/settings-ia-client-prelude.js'
       - 'src/lib/vision-capability-benchmark-client.js'
       - 'tests/browser-p1-acceptance.test.js'
