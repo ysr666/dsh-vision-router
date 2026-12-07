@@ -70,7 +70,7 @@ function valueOf(body) {
 
 function ids(body, provider) {
   const found = valueOf(body).groups.find((entry) => entry.id === provider)
-  return found ? found.models.map((model) => model.id) : []
+  return found ? Array.from(found.models, model => model.id) : []
 }
 
 test('fresh endpoint /models extends an active provider even when DSH already enumerates it', async () => {
@@ -182,7 +182,7 @@ test('property: owned catalog only adds fresh authorized model IDs or fills empt
     const body = await runCatalog({ baseGroups, providerRows, liveProviders, providerDirectoryFails: offline })
     const result = valueOf(body).groups
     const expectedProviders = rows.flatMap((r, i) => r.basePresent || (!offline && r.active) ? ['p' + i] : [])
-    assert.deepEqual(result.map(g => g.id).sort(), expectedProviders.sort())
+    assert.deepEqual(Array.from(result, g => g.id).sort(), expectedProviders.sort())
     rows.forEach((r, i) => {
       const p = 'p' + i
       const baseline = r.basePresent ? r.baseModels : []
