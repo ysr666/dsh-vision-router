@@ -1493,7 +1493,7 @@ function createSettingsComponent(React, helpers) {
         var id=item[0],fixed=id==='strategy'||id==='general',opened=id==='strategy'||!!(cardsOpen&&cardsOpen[id]===true),pending=pageDirty(id),cardValid=pageValid(id);
         var pageState=saveState&&((saveState.page===undefined)||saveState.page===id)?saveState:{status:'idle'};
         return h('li',{className:'vr-ia-plugin-card'+(opened?' vr-ia-plugin-card-open':''),key:id,'data-vr-settings-card':id},
-          h('div',{className:'vr-ia-section-toolbar'},h(fixed?'div':'button',fixed?{className:'vr-ia-plugin-card-header vr-ia-fixed-header'}:{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+(id==='general'?tx('模型与会话选项','Model and session options'):item[1]),onClick:function(){toggleCard(id);}},
+          h('div',{className:'vr-ia-section-toolbar'},h(fixed?'div':'button',fixed?{className:'vr-ia-plugin-card-header vr-ia-fixed-header','aria-expanded':id==='strategy'?true:undefined}:{type:'button',className:'vr-ia-plugin-card-header','aria-expanded':opened,'aria-label':(opened?tx('收起：','Collapse: '):tx('展开：','Expand: '))+(id==='general'?tx('模型与会话选项','Model and session options'):item[1]),onClick:function(){toggleCard(id);}},
             sectionIcon(id),h('span',{className:'vr-ia-plugin-card-headtext'},
               h('span',{className:'vr-ia-plugin-card-name'},item[1]),
               id==='general'||id==='strategy'||!opened?null:h('span',{className:'vr-ia-plugin-card-description'},item[2])
