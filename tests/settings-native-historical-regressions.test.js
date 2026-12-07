@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fc from 'fast-check'
-import { harness, baseSettings, button, findAll, textOf, settle, saveButton } from './helpers/native-settings-harness.js'
+import { harness, baseSettings, button, card, findAll, textOf, settle, saveButton } from './helpers/native-settings-harness.js'
 
 test('property #200: active Settings shows partial failures without dropping successful models',()=>{
   fc.assert(fc.property(fc.array(fc.record({id:fc.string({minLength:1,maxLength:20}),name:fc.string({minLength:1,maxLength:20}),message:fc.string({minLength:1,maxLength:20})}),{minLength:1,maxLength:5}),failures=>{
     const catalog={status:'ready',groups:[{id:'healthy',models:[{id:'vision',name:'Vision'}]}],failures}
     for(const page of ['general','diagnostics']){
       const ui=harness({page,catalog,value:{providers:[{provider:'healthy',model:'vision',fallbacks:[]}]},lang:'en-US'})
-      const tree=ui.tree(),notice=findAll(tree,node=>node.props?.['data-vr-catalog-partial']==='1')
+      const tree=ui.tree(),notice=findAll(card(tree,page),node=>node.props?.['data-vr-catalog-partial']==='1')
       assert.equal(notice.length,1)
       for(const row of failures)assert.ok(textOf(notice[0]).includes(row.message))
       if(page==='general')assert.ok(textOf(tree).includes('vision'))
@@ -50,4 +50,13 @@ test('property: free fallback capacity is based only on the reported catalog and
   }),{numRuns:100,seed:9712})
   const absent=harness({page:'diagnostics',lang:'en-US'}).tree()
   assert.doesNotMatch(textOf(absent),/Free model nominal rate limit/)
+})
+
+test('property: Host-owned DeepSeek advisory appears only for the authoritative completed diagnostic',()=>{
+  fc.assert(fc.property(fc.constantFrom('idle','running','done'),fc.constantFrom('host-owned-official-unavailable','other',undefined),(status,reason)=>{
+    const ui=harness({page:'diagnostics',lang:'en-US',extraStates:{9:{status,result:{ok:true,stealth:{reason}}}}})
+    const notices=findAll(card(ui.tree(),'diagnostics'),node=>node.props?.['data-vr-host-owned-deepseek']==='1')
+    assert.equal(notices.length,status==='done'&&reason==='host-owned-official-unavailable'?1:0)
+    if(notices.length)assert.match(textOf(notices[0]),/will not recreate it/)
+  }),{numRuns:100,seed:9713})
 })

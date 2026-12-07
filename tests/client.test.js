@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { harness as nativeHarness, baseSettings as nativeBase, findAll as nativeFindAll, textOf as nativeText } from './helpers/native-settings-harness.js'
+import { harness as nativeHarness, baseSettings as nativeBase, findAll as nativeFindAll, card as nativeCard, textOf as nativeText } from './helpers/native-settings-harness.js'
 import { createClientMaintenanceActions } from '../lib/client-maintenance-actions.js'
 import { renderedClientMaintenanceActions, renderedClientActivation } from '../scripts/sync-client-embedded-modules.mjs'
 
@@ -166,7 +166,10 @@ test('text-only backend warnings explain Host projection, model editor and provi
 
 test('DeepSeek ownership notice exposes only supported Host-owned provider behavior', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.match(source, /state\.reason !== 'host-owned-official-unavailable'/)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/state\.reason!=='host-owned-official-unavailable'/)
+  const ui=nativeHarness({page:'diagnostics',lang:'en-US',extraStates:{9:{status:'done',result:{ok:true,stealth:{reason:'host-owned-official-unavailable'}}}}})
+  assert.match(nativeText(nativeCard(ui.tree(),'diagnostics')),/Vision Router will not recreate it/)
   assert.match(source, /stealthOfficialHostOwnedHint/)
   assert.match(source, /will not recreate it/)
   assert.match(source, /不会自行重建它/)
@@ -660,7 +663,7 @@ test('local vision settings expose backends only and keep 1+x as the sole first-
   assert.doesNotMatch(active,/toggle\('instantDescribe'/)
   assert.match(active,/toggle\('desktopScreenshot'/)
   assert.match(active,/if\(set\.has\('desktopScreenshot'\)\)/)
-  const local=nativeHarness({page:'local',lang:'en-US'}).tree()
+  const local=nativeCard(nativeHarness({page:'local',lang:'en-US'}).tree(),'local')
   assert.match(nativeText(local),/Allow the agent to capture the desktop/)
   assert.match(nativeText(local),/Default OCR engine/)
   assert.doesNotMatch(nativeText(local),/Deep vision \(1\+x\)/)
