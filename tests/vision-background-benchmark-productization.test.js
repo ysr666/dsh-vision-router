@@ -573,21 +573,31 @@ test('live backoff mutations cannot leave stale model or transport blocks', () =
 })
 
 
+function exactCheckCtx(config, piProviders) {
+  const ctx = fakeCtx(config, { piProviders })
+  const get = ctx.get.bind(ctx)
+  ctx.get = name => name === 'attachments'
+    ? { async saveImage() { return { id: 'exact-check-fixture', mediaType: 'image/png' } } }
+    : get(name)
+  return ctx
+}
+
 test('exact check rejects a same-name deployment switch before or during the one request', async () => {
-  for (const phase of ['preflight', 'request']) {
+  for (const phase of ['preflight', 'request']) for (const rejectImage of [false, true]) {
     const config = configFor([['relay', 'vision']])
     const piProviders = { relay: { baseURL: 'https://one.example.invalid/v1', api: 'openai-completions' } }
-    const ctx = fakeCtx(config, { piProviders })
-    let calls = 0
+    const ctx = exactCheckCtx(config, piProviders)
+    let calls = 0, challenge
     const change = () => { piProviders.relay.baseURL = 'https://two.example.invalid/v1' }
     await assert.rejects(runExactVisionCheck({
       ctx, config, core: fakeCore(), store: memoryStore(), provider: 'relay', model: 'vision',
       invokerOptions: {
-        renderFixture: async () => { if (phase === 'preflight') change(); return Buffer.from('png') },
+        renderFixture: async fixture => { challenge = fixture.visualProofChallenge; if (phase === 'preflight') change(); return Buffer.from('png') },
         streamExact() {
           calls++
           change()
-          throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+          if (rejectImage) throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+          return (async function* () { yield { type: 'text-delta', text: challenge }; yield { type: 'finish', reason: { kind: 'stop' } } })()
         },
       },
     }), error => error?.code === 'VISION_CHECK_STALE_CONFIG', phase)
@@ -600,7 +610,7 @@ test('property: exact verdict recording never migrates to a replacement deployme
     async (switchDeployment, supported, id) => {
       const config = configFor([['relay', 'vision']])
       const piProviders = { relay: { baseURL: 'https://one.example.invalid/v1', api: 'openai-completions' } }
-      const ctx = fakeCtx(config, { piProviders })
+      const ctx = exactCheckCtx(config, piProviders)
       const verdicts = memoryVerdictStore()
       const store = memoryStore()
       const profiler = profilerFor(config, ctx, store, async () => {}, { imageVerdictStore: verdicts })
