@@ -63,7 +63,7 @@ test('branch protection requires trusted impact and all three real Host results'
   }
   const contract = workflow.match(/\n  contract:\n([\s\S]*?)(?=\n  [a-z][a-z-]*:\n|$)/)?.[1]
   assert.ok(contract)
-  assert.match(contract, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification\]/)
+  assert.match(contract, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification, preview_qualification, ocr_runtime_qualification, ocr_full_qualification\]/)
   assert.match(contract, /if: always\(\)/)
   assert.match(contract, /CORE_RESULT: \$\{\{ needs\.test\.result \}\}/)
   assert.match(contract, /if \[ "\$CORE_RESULT" != success \]; then/)
@@ -97,7 +97,7 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
     .split('\n').map((line) => line.startsWith('          ') ? line.slice(10) : line).join('\n')
   assert.match(script, /set -euo pipefail/)
 
-  const invoke = (classifierResult, impact, floor, recommended, latest, coreResult = 'success') => {
+  const invoke = (classifierResult, impact, floor, recommended, latest, coreResult = 'success', lanes = {}) => {
     const result = spawnSync('bash', ['-c', script], {
       encoding: 'utf8',
       env: {
@@ -108,6 +108,12 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
         FLOOR_RESULT: floor,
         RECOMMENDED_RESULT: recommended,
         LATEST_RESULT: latest,
+        PREVIEW_PLAN: 'true',
+        OCR_PLAN: 'full',
+        PREVIEW_RESULT: 'success',
+        OCR_RUNTIME_RESULT: 'skipped',
+        OCR_FULL_RESULT: 'success',
+        ...lanes,
       },
     })
     assert.equal(result.error, undefined, 'bash guard must execute')
@@ -115,6 +121,20 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
   }
   assert.equal(invoke('success', 'true', 'success', 'success', 'success'), 0)
   assert.equal(invoke('success', 'false', 'skipped', 'skipped', 'skipped'), 0)
+  const run = lanes => invoke('success', 'true', 'success', 'success', 'success', 'success', lanes)
+  assert.equal(run({ PREVIEW_PLAN: 'false', PREVIEW_RESULT: 'skipped', OCR_PLAN: 'none', OCR_FULL_RESULT: 'skipped' }), 0)
+  assert.equal(run({ OCR_PLAN: 'runtime', OCR_RUNTIME_RESULT: 'success', OCR_FULL_RESULT: 'skipped' }), 0)
+  for (const bad of ['failure', 'cancelled', 'skipped', '', 'unknown']) {
+    assert.notEqual(run({ PREVIEW_RESULT: bad }), 0)
+    assert.notEqual(run({ OCR_FULL_RESULT: bad }), 0)
+    assert.notEqual(run({ OCR_PLAN: 'runtime', OCR_RUNTIME_RESULT: bad, OCR_FULL_RESULT: 'skipped' }), 0)
+  }
+  for (const lanes of [
+    { PREVIEW_PLAN: 'invalid' }, { OCR_PLAN: 'invalid' },
+    { PREVIEW_PLAN: 'false' }, { OCR_PLAN: 'none' },
+    { OCR_RUNTIME_RESULT: 'success' },
+  ]) assert.notEqual(run(lanes), 0)
+
   for (const bad of ['failure', 'cancelled', 'skipped', '', 'unknown']) {
     assert.notEqual(invoke('success', 'true', 'success', 'success', 'success', bad), 0)
     assert.notEqual(invoke('success', 'false', 'skipped', 'skipped', 'skipped', bad), 0)
