@@ -931,7 +931,7 @@ function createSettingsComponent(React, helpers) {
         return function(){if(typeof stop==='function')stop();};
       },[props&&props.subscribeConnectionReset]);
       React.useEffect(function(){
-        return function(){var previous=operationRef.current;if(previous&&previous.exactSettingsIdentity===benchmarkIdentity)cancelBenchmarkOperation();};
+        return function(){var previous=operationRef.current;if(previous&&previous.exactSettingsIdentity===benchmarkIdentity){cancelBenchmarkOperation();setBenchmarkOperation(function(state){return state.kind==='exact'&&state.settingsIdentity===benchmarkIdentity?{}:state;});}};
       },[benchmarkIdentity]);
       React.useEffect(function(){
         if(!benchmarkModal)return;var node=modalRef.current;if(!node)return;

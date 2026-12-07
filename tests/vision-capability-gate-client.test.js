@@ -15,7 +15,7 @@ test('capability UI distinguishes measured text-only from visual proof failure',
 
 
 function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 'm' }, chunk = SETTINGS_CHUNK } = {}) {
-  const updates = [], requests = [], timers = []
+  const updates = [], requests = [], timers = [], effects = []
   let stateIndex = 0, spec
   const states = [{ general: true }, {}, undefined, undefined, undefined,
     { status: 'idle' }, { status: 'ready', groups: [], failures: [] },
@@ -32,7 +32,7 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
       const index = stateIndex++
       return [index in states ? states[index] : initial, next => updates.push([index, next])]
     },
-    useEffect() {}, useRef(current) { return { current } },
+    useEffect(effect,deps) { effects.push({effect,deps}) }, useRef(current) { return { current } },
   }
   vm.runInNewContext(chunk, {
     window: { __ModuleLoader__: { load(s) { spec = s } }, location: { hostname: host } },
@@ -66,7 +66,7 @@ function exactHarness({ host = '127.0.0.1', selection = { provider: 'p', model: 
   const rendered = dialog.type(dialog.props)
   const button = find(rendered, n => n.props?.['data-vr-exact-check-button'] === '1')
   assert.ok(button)
-  return { updates, requests, timers, dialog: dialog.props, button, find,
+  return { updates, requests, timers, effects, dialog: dialog.props, button, find,
     render(overrides) { return dialog.type({ ...dialog.props, ...overrides }) },
     latest() { return updates.filter(([i]) => i === 19).at(-1)?.[1] } }
 }
@@ -205,4 +205,27 @@ test('native benchmark history never attributes an old deployment failure to the
   const oldFailure=node=>node.type==='p'&&node.children?.includes('old deployment failure')
   assert.ok(h.find(render('A'),oldFailure))
   assert.equal(h.find(render('B'),oldFailure),undefined)
+})
+
+
+test('retiring exact work on saved-settings change clears busy state, without clearing replacement work',async()=>{
+  const h=exactHarness()
+  const settingsEffect=h.effects.find(e=>e.deps?.length===1&&e.deps[0]===h.dialog.settingsIdentity)
+  assert.ok(settingsEffect)
+  const cleanup=settingsEffect.effect()
+  const pending=h.dialog.onAction('exact',{provider:'p',model:'m'})
+  const busy=h.latest()
+  assert.equal(busy.busy,true)
+  cleanup()
+  assert.equal(h.requests[0].options.signal.aborted,true)
+  const clear=h.latest()
+  assert.equal(typeof clear,'function')
+  assert.deepEqual(JSON.parse(JSON.stringify(clear(busy))),{})
+  const replacement={kind:'exact',settingsIdentity:'replacement',busy:true}
+  assert.equal(clear(replacement),replacement)
+  const full={kind:'full',busy:true}
+  assert.equal(clear(full),full)
+  h.requests[0].finish({ok:true,latencyMs:20,fingerprint:'old'})
+  await pending
+  assert.equal(h.latest(),clear,'late completion must not publish or restore busy state')
 })
