@@ -216,6 +216,12 @@ export function createSessionVisionAttachmentIndex({
 
       const resultRecord = propertyBag(result)
       if (resultRecord?.supported === true) {
+        // An advertised but malformed snapshot is a failure, not an
+        // unsupported capability. Never authorize from a different seam.
+        if (!Array.isArray(resultRecord.events)) {
+          warnAttachmentRecoveryFailure(session, remaining[0], new Error('invalid Session log snapshot'))
+          return resolved
+        }
         const key = weakKey(session)
         if (key !== undefined) attachmentRecoveryWarnings.delete(key)
         events = resultRecord.events

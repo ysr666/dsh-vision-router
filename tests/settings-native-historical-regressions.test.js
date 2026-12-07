@@ -60,3 +60,43 @@ test('property: Host-owned DeepSeek advisory appears only for the authoritative 
     if(notices.length)assert.match(textOf(notices[0]),/will not recreate it/)
   }),{numRuns:100,seed:9713})
 })
+
+test('property: self-update must have an eligible token and affirmative confirmation on the local Host',async()=>{
+  await fc.assert(fc.asyncProperty(fc.boolean(),fc.boolean(),fc.constantFrom('token','', ' ',undefined,42),fc.constantFrom('yes','no','throw','missing'),async(local,supported,token,confirmation)=>{
+    let confirmations=0
+    const confirmImpl=confirmation==='missing'?null:()=>{confirmations++;if(confirmation==='throw')throw Error('dialog unavailable');return confirmation==='yes'}
+    const checked={ok:true,updateAvailable:true,currentVersion:'3.1.4',latestVersion:'3.2.0',autoUpdate:{supported,token,profile:'web'}}
+    const ui=harness({page:'diagnostics',lang:'en-US',local,confirmImpl,extraStates:{10:{status:'done',result:checked}},fetchImpl:async(url)=>({ok:true,status:200,json:async()=>url.endsWith('/self-update')?{ok:true,updated:true}:checked})})
+    const tree=card(ui.tree(),'diagnostics')
+    const buttons=findAll(tree,node=>node.type==='button'&&textOf(node).trim()==='Update now')
+    const eligible=local&&supported&&token==='token'
+    assert.equal(buttons.length,eligible?1:0)
+    if(buttons.length)buttons[0].props.onClick()
+    await settle()
+    const writes=ui.fetchCalls.filter(([url])=>url.endsWith('/self-update'))
+    const allowed=eligible&&confirmation==='yes'
+    assert.equal(writes.length,allowed?1:0)
+    if(allowed){assert.equal(writes[0][1].method,'POST');assert.equal(writes[0][1].headers['x-dsh-vision-router-update-token'],token)}
+    if(local&&!eligible)assert.match(textOf(tree),/dsh-vision-router@3.2.0/)
+    assert.equal(confirmations,eligible&&confirmation!=='missing'?1:0)
+  }),{numRuns:160,seed:9721})
+})
+
+test('active maintenance controls preserve local HTTP contracts and successful readback',async()=>{
+  const checked={ok:true,updateAvailable:true,currentVersion:'3.1.4',latestVersion:'3.2.0',autoUpdate:{supported:true,token:'sample-token',profile:'web'}}
+  const ui=harness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:checked}},fetchImpl:async(url)=>({ok:true,status:200,json:async()=>url.includes('update-check')?checked:{ok:true}})})
+  for(const label of ['Test connection','Check for updates','Update now','Open logs folder']){
+    button(card(ui.tree(),'diagnostics'),label).props.onClick()
+    await settle()
+  }
+  assert.deepEqual(ui.fetchCalls.map(([url])=>url),['/_dsh/vision-router/test-connection','/_dsh/vision-router/update-check?force=1','/_dsh/vision-router/self-update','/_dsh/vision-router/update-check?force=1','/_dsh/vision-router/logs'])
+  assert.ok(ui.stateWrites.some(x=>x.slot===9&&x.next?.result?.ok===true))
+  assert.ok(ui.stateWrites.some(x=>x.slot===11&&x.next?.result?.ok===true))
+  assert.ok(ui.stateWrites.some(x=>x.slot===12&&x.next?.status==='logs-opened'))
+  const local=harness({page:'local',lang:'en-US',drafts:{desktopScreenshot:true}})
+  saveButton(local.tree(),'local').props.onClick()
+  await settle()
+  const permissions=local.fetchCalls.filter(([url])=>url.endsWith('/request-screenshot-permission'))
+  assert.equal(permissions.length,1)
+  assert.equal(permissions[0][1].method,'POST')
+})

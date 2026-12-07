@@ -76,7 +76,7 @@ export function saveButton(tree,id){return one(card(tree,id),n=>n.props?.classNa
 export const settle=()=>new Promise(resolve=>setImmediate(resolve))
 export function harness({
   page='general',cards, drafts={},value=baseSettings(),user={},base={},status='ready',writable=true,
-  mode='host',remoteDisabled=false,remoteReason,remoteErrorCode,local=true,location,storage,fetchImpl,mutateScope,
+  mode='host',remoteDisabled=false,remoteReason,remoteErrorCode,local=true,location,storage,fetchImpl,mutateScope,confirmImpl=()=>true,
   catalog={status:'ready',groups:[],failures:[]},caps={status:'ready',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2},
   extraStates={},helpers={},lang='zh-CN',
 }={}){
@@ -91,7 +91,7 @@ export function harness({
     useEffect(fn){effects.push(fn)},useRef(current){return {current}}
   }
   const sandbox={
-    window:{__ModuleLoader__:{load(spec){captured=spec}},location:location??{hostname:local?'127.0.0.1':'10.0.0.20'},localStorage:storage,confirm(){return true},addEventListener(){},removeEventListener(){}},
+    window:{__ModuleLoader__:{load(spec){captured=spec}},location:location??{hostname:local?'127.0.0.1':'10.0.0.20'},localStorage:storage,confirm:confirmImpl,addEventListener(){},removeEventListener(){}},
     document:{documentElement:{lang}},navigator:{clipboard:{async writeText(){}}},
     Object,Promise,Array,String,Number,Map,Set,WeakMap,Reflect,Proxy,Symbol,Math,JSON,Error,TypeError,URL,AbortController,console,
     setTimeout(){return 1},clearTimeout(){},

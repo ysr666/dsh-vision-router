@@ -55,11 +55,7 @@ manually re-inject them; restart the isolated Host/fresh page for those
 changes. No production carrier registry, package export, or Host authority
 changes are part of this feature.
 
-If `src/lib/client-maintenance-actions.js` changes, the embedded generated
-section in `src/lib/client.js` must be synchronized deliberately by running
-`pnpm client:sync` before the watcher can pass the embedded-source check.
-It is deliberately **not** rewritten by the watcher: an automated source
-rewrite would conceal unreviewed Client changes.
+The native Settings chunk owns maintenance actions. `pnpm client:sync` rebuilds generated runtime artifacts; `pnpm client:check` verifies their reproducibility against source.
 
 **Scope:** Web-only development. Desktop's custom scheme is unverified and
 must not be treated as HMR. Source changes that affect Host runtime services

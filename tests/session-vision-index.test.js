@@ -752,3 +752,17 @@ test('exact cold recovery does not traverse a long irrelevant history suffix', a
   assert.equal(await index.resolveAttachment(session, target.attachmentId), target)
   assert.equal(visits, 1)
 })
+
+test('property: malformed advertised SessionQuery snapshots never authorize from legacy events',async()=>{
+  await fc.assert(fc.asyncProperty(fc.constantFrom(undefined,null,{},'not an array',42),fc.string({minLength:1,maxLength:20}),async(events,id)=>{
+    const image=ref(id),session=sessionWith([])
+    let syncReads=0
+    session.snapshotEvents=()=>{syncReads++;return [{type:'user/message',data:{refs:[image]}}]}
+    const warnings=[]
+    const index=createSessionVisionIndex({stateStore:createSessionVisionStateStore(),core:coreStub(),logger:{warn:(...args)=>warnings.push(args)},readSessionLog:async()=>({supported:true,events})})
+    assert.equal(await index.resolveAttachment(session,id),undefined)
+    assert.equal(index.lookupAttachment(session,id),undefined)
+    assert.equal(syncReads,0)
+    assert.equal(warnings.length,1)
+  }),{numRuns:150,seed:9722})
+})

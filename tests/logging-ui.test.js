@@ -11,13 +11,11 @@ import {
 
 test('settings card exposes a one-click logs-folder action', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  const actions = readFileSync(new URL('../lib/client-maintenance-actions.js', import.meta.url), 'utf8')
   assert.equal(source.includes("openLogFolder: '打开日志文件夹'"), true)
   assert.equal(source.includes("openLogFolder: 'Open logs folder'"), true)
   const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
   assert.match(active,/onClick:function\(\)\{void openLogs\(\);\}/)
-  assert.equal(actions.includes("fetchImpl('/_dsh/vision-router/logs'"), true)
-  assert.equal(actions.includes("method: 'POST'"), true)
+  assert.match(active,/fetch\('\/_dsh\/vision-router\/logs',\{method:'POST'/)
 })
 
 test('settings UX keeps beginner guidance while using user-facing labels', () => {
@@ -46,13 +44,10 @@ test('settings UX keeps engineering controls behind advanced groups', () => {
   assert.equal(source.includes("groupDeveloper: '开发者设置'"), true)
   const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
   assert.ok(active.includes('vr-ia-save'))
+  for(const key of ['downscale','cache','reverseRouting','rewriteImages','freeFallback','stealth']) assert.ok(active.includes("toggle('"+key+"'"),key)
   assert.equal(source.includes('width:max-content;max-width:100%'), true)
   assert.equal(source.includes('margin:0 -8px'), false)
   assert.equal(source.includes('backdrop-filter:blur(10px)'), false)
-  assert.equal(source.includes("const TOGGLE_KEYS = ['autoWrapProviders', 'tool', 'structuredVisionBootstrap', 'routing']"), true)
-  assert.equal(source.includes("const PERFORMANCE_TOGGLE_KEYS = ['downscale', 'cache']"), true)
-  assert.equal(source.includes("const COMPATIBILITY_TOGGLE_KEYS = ['reverseRouting', 'rewriteImages', 'freeFallback']"), true)
-  assert.equal(source.includes("const DEVELOPER_TOGGLE_KEYS = ['stealth']"), true)
 })
 
 test('settings UX puts model setup before advanced and diagnostics', () => {
