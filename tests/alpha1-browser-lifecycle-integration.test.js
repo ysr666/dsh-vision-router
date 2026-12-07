@@ -5,11 +5,8 @@ import vm from 'node:vm'
 
 import { CLIENT_HOST_COMPAT_PRELUDE } from '../lib/client-host-compat-prelude.js'
 import { CLIENT_PRESENTATION_PRELUDE } from '../lib/client-presentation-boundary.js'
-import { LIVE_MODEL_CLIENT_PRELUDE } from '../lib/live-model-client-prelude.js'
-import { SETTINGS_FACTORY_LIFECYCLE_PRELUDE } from '../lib/settings-factory-lifecycle.js'
 import { SETTINGS_NUMBER_META } from '../lib/settings-number-contract.js'
 import { VISION_MODEL_VISIBILITY_PRELUDE } from '../lib/vision-model-visibility-boundary-main.js'
-import { V2_SETTINGS_IA_CLIENT } from '../lib/v2-settings-ia-integration.js'
 import { VISION_TURN_BUDGET_CLIENT_PRELUDE } from '../lib/vision-turn-budget-client-prelude.js'
 
 function childrenOf(value) {
@@ -107,21 +104,21 @@ function textOf(tree) {
   return parts.join(' ')
 }
 
-function alphaHarness() {
+function alphaHarness({ legacy = true } = {}) {
   const pending = []
   const live = new Map()
   const loader = {
     mode: 'queue',
     load(spec) {
       if (this.mode === 'queue') pending.push(spec)
-      else live.set(spec.id, spec)
+      else live.set(spec.chunk ?? spec.id, spec)
       return spec
     },
     create() {
       assert.equal(this.mode, 'queue')
       this.mode = 'live'
       this.load = (spec) => {
-        live.set(spec.id, spec)
+        live.set(spec.chunk ?? spec.id, spec)
         return spec
       }
       for (const spec of pending.splice(0)) this.load(spec)
@@ -154,14 +151,12 @@ function alphaHarness() {
     setTimeout() { return 1 },
     clearTimeout() {},
   }
-  for (const prelude of [
+  for (const prelude of legacy ? [
     CLIENT_HOST_COMPAT_PRELUDE,
     CLIENT_PRESENTATION_PRELUDE,
-    LIVE_MODEL_CLIENT_PRELUDE,
     VISION_MODEL_VISIBILITY_PRELUDE,
-    SETTINGS_FACTORY_LIFECYCLE_PRELUDE,
     VISION_TURN_BUDGET_CLIENT_PRELUDE,
-  ]) {
+  ] : []) {
     vm.runInNewContext(prelude, context)
   }
   loader.create()
@@ -175,6 +170,7 @@ function slotContext({ React, events, catalogCalls }) {
     writable: true,
     value: {
       settingsContractRevision: 3,
+      onboardingSeen: true,
       providers: [],
       freeFallback: true,
       visionTaskTimeoutMs: 45000,
@@ -257,8 +253,13 @@ function slotContext({ React, events, catalogCalls }) {
   return { ctx, ledger, catalog }
 }
 
-test('alpha.1 real DVR browser lifecycle keeps one Settings IA surface and all client boundaries', async () => {
-  const harness = alphaHarness()
+test('real native DVR chunks reach a live loader and mount exactly one Settings owner', async () => {
+  const harness = alphaHarness({ legacy: false })
+  harness.context.document = { documentElement: { lang: 'en' }, head: { appendChild() {} }, createElement() { return { dataset: {}, setAttribute() {}, remove() {} } } }
+  harness.context.navigator = { language: 'en' }
+  for (const chunk of ['client.activation.js', 'client.settings.js']) {
+    vm.runInNewContext(readFileSync(new URL('../lib/' + chunk, import.meta.url), 'utf8'), harness.context)
+  }
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   vm.runInNewContext(source, harness.context)
 
@@ -267,12 +268,14 @@ test('alpha.1 real DVR browser lifecycle keeps one Settings IA surface and all c
 
   const React = fakeReact()
   const requested = []
-  const plugin = spec.factory((id) => {
+  const require = (id) => {
     requested.push(id)
     if (id === 'react') return React
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return {}
+    if (id.startsWith('@deepseek-ai/dsh-client-ui-primitives')) return {}
     throw new Error(`unexpected browser module request: ${id}`)
-  })
+  }
+  require.async = async id => harness.live.get(id.slice(2)).factory()
+  const plugin = spec.factory(require)
 
   const events = []
   const catalogCalls = []
@@ -295,7 +298,7 @@ test('alpha.1 real DVR browser lifecycle keeps one Settings IA surface and all c
   React.setSettingsCardsOpen({ general: true })
   const generalTree = React.renderSettings(section.component, props)
   assert.ok(findNode(generalTree, (node) => String(node.props?.className || '').split(/\s+/).includes('vr-settings-ia-root')))
-  assert.ok(findNode(generalTree, (node) => node.props?.id === 'vr-vision-backend-chain'))
+  assert.ok(findNode(generalTree, (node) => node.props?.['data-vr-home-add-model'] === '1'))
 
   React.setSettingsCardsOpen({ strategy: true })
   const strategyTree = React.renderSettings(section.component, props)
@@ -312,8 +315,6 @@ test('alpha.1 real DVR browser lifecycle keeps one Settings IA surface and all c
   assert.ok(depthCapToggle)
   assert.equal(depthCapToggle.props.checked, false)
   assert.equal(findNode(depthCap, (node) => node.props?.['data-vr-depth-cap-value'] === '1'), undefined)
-  assert.match(V2_SETTINGS_IA_CLIENT, /var ROOT='\.vr-settings-ia-root'/)
-  assert.match(V2_SETTINGS_IA_CLIENT, /var CHAIN='#vr-vision-backend-chain'/)
 
   React.setSettingsCardsOpen({ advanced: true })
   const advancedTree = React.renderSettings(section.component, props)
@@ -327,16 +328,18 @@ test('alpha.1 real DVR browser lifecycle keeps one Settings IA surface and all c
   React.setSettingsCardsOpen({ diagnostics: true })
   const diagnosticsTree = React.renderSettings(section.component, props)
   assert.match(textOf(diagnosticsTree), /Settings contract|设置协议/)
-  assert.ok(findNode(diagnosticsTree, (node) => node.props?.['data-vr-limit-diagnostics'] === '1'))
+  assert.ok(findNode(diagnosticsTree, (node) => node.props?.className === 'vr-ia-diagnostic-report'))
 
-  const compatConnection = props.getConnection()
-  const modelCatalog = await compatConnection.api.llm.models({})
+  const modelCatalog = await props.catalogOwner.read(props.getConnection())
   assert.deepEqual(JSON.parse(JSON.stringify(modelCatalog)), { result: { ok: true, value: catalog } })
   assert.deepEqual(catalogCalls, ['remote.session.modelCatalog'])
-  props.remote.$on('credentials/updated', () => {})
+  const stop = props.catalogOwner.subscribeInvalidations(() => {})
   assert.ok(events.includes('credentials/reference-updated'))
+  stop()
+  props.catalogOwner.dispose()
 
-  assert.equal(requested.includes('@deepseek-ai/dsh-client-ui-attachment'), false)
+  assert.equal(requested.filter(id => id === '@deepseek-ai/dsh-client-ui-attachment').length, 1,
+    'legacy optional gallery is probed but is not required for native activation')
   assert.ok(ledger.some((entry) => entry.options?.name === 'tool.call.toolview' && entry.options?.key === 'vision_present'))
 })
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import { createSessionVisionStateStore } from '../lib/session-vision-state.js'
 
 test('stable session id survives Session object replacement without cross-session leakage', () => {
@@ -120,4 +121,62 @@ test('idle stable sessions expire, while id-less sessions are weakly owned only'
   assert.equal(anonymousMemory.get('local'), 'weak state')
   assert.equal(store.stats().stableSessions, 0)
   assert.equal(store.descriptionFacade.get('local'), undefined)
+})
+
+test('property: bounded stable Session ownership matches full-scan TTL/LRU model under clock jumps', () => {
+  const op = fc.record({
+    kind: fc.constantFrom('write', 'read', 'forget', 'clock', 'stats', 'direct-touch'),
+    session: fc.integer({ min: 0, max: 9 }),
+    delta: fc.integer({ min: -200, max: 200 }),
+  })
+  fc.assert(fc.property(fc.integer({ min: 1, max: 8 }), fc.constantFrom(0, 20, 100),
+    fc.array(op, { minLength: 1, maxLength: 150 }), (capacity, ttl, ops) => {
+      let time = 1000
+      const store = createSessionVisionStateStore({ maxSessions: capacity, idleTtlMs: ttl, now: () => time })
+      const model = new Map()
+      const prune = () => {
+        for (const [id, row] of model) if (ttl > 0 && row.at < time - ttl) model.delete(id)
+        while (model.size > capacity) model.delete(model.keys().next().value)
+      }
+      const get = (id, create) => {
+        prune()
+        let row = model.get(id)
+        if (!row && create) {
+          row = { at: time, value: undefined }
+          model.set(id, row)
+          prune()
+        }
+        if (row) {
+          row.at = time
+          model.delete(id)
+          model.set(id, row)
+          prune()
+        }
+        return row
+      }
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i], id = String(op.session), session = { id }
+        if (op.kind === 'clock') time += op.delta
+        if (op.kind === 'write') {
+          const row = get(id, true)
+          row.value = 'v' + i
+          assert.equal(store.setDescription(session, 'image', row.value), true)
+        }
+        if (op.kind === 'read') assert.equal(store.getDescription(session, 'image'), get(id, false)?.value)
+        if (op.kind === 'forget') assert.equal(store.forgetSession(session), model.delete(id))
+        if (op.kind === 'direct-touch') {
+          const row = get(id, false)
+          const state = store.stateFor(session, false)
+          assert.equal(!!state, !!row)
+          if (state) { state.lastAccessAt = time + op.delta; row.at = time + op.delta }
+        }
+        if (op.kind === 'stats') {
+          prune()
+          assert.equal(store.stats().stableSessions, model.size)
+          assert.deepEqual(store.stableStates().map(state => state.key), [...model.keys()])
+        }
+      }
+      prune()
+      assert.deepEqual(store.stableStates().map(state => [state.key, state.lastAccessAt]), [...model].map(([id, row]) => [id, row.at]))
+    }), { numRuns: 350, seed: 9481 })
 })

@@ -3,7 +3,10 @@ import { benchmarkAxisForVisionIntent } from './vision-capability-evidence.js'
 import { inferToolVisionIntent } from './vision-capability-router.js'
 import { capabilityEvidenceFingerprint } from './vision-capability-identity.js'
 import { providerTransportFor } from './live-model-discovery.js'
-import { createVisionRuntimePerformanceSampleStore } from './vision-runtime-performance-store.js'
+import {
+  createVisionRuntimePerformanceSampleStore,
+  normalizeRuntimePerformanceBackendKey,
+} from './vision-runtime-performance-store.js'
 
 export {
   DEFAULT_RUNTIME_PERFORMANCE_MAX_AGE_MS,
@@ -15,7 +18,7 @@ export {
 const runtimeScope = new AsyncLocalStorage()
 
 function backendParts(backendKey) {
-  const key = cleanBackendKey(backendKey)
+  const key = normalizeRuntimePerformanceBackendKey(backendKey)
   if (!key) return undefined
   const slash = key.indexOf('/')
   if (slash <= 0 || slash === key.length - 1) return undefined
@@ -127,7 +130,12 @@ export function contextWithVisionRuntimePerformance(ctx, store, options = {}) {
           const model = typeof options.model === 'string' ? options.model : ''
           const backendKey = provider && model ? `${provider}/${model}` : undefined
           if (!scope?.axis || !backendKey || !canObserve()) return stream.call(target, options)
+          // Pin the exact storage identity before dispatch. Re-resolving only at
+          // publication would attribute an old deployment's request to a new one.
+          let identity
+          try { identity = store.captureBackendIdentity?.(backendKey) } catch {}
           const source = stream.call(target, options)
+          if (identity === undefined) return source
           return (async function* () {
             const started = Number(now())
             let succeeded = false
@@ -138,16 +146,20 @@ export function contextWithVisionRuntimePerformance(ctx, store, options = {}) {
                 if (successFinish(chunk)) succeeded = true
                 yield chunk
               }
+            } catch (error) {
+              // A successful finish frame does not erase a later iterator failure.
+              failed = true
+              throw error
             } finally {
               // Re-check at publication time as well: revoking Auto while a
               // call is in flight must prevent that call from becoming future
               // routing evidence.
-              if (succeeded && !failed && canObserve()) {
+              if (succeeded && !failed && options.signal?.aborted !== true && canObserve()) {
                 const finished = Number(now())
                 const latencyMs = Number.isFinite(started) && Number.isFinite(finished)
                   ? Math.max(0, finished - started)
                   : undefined
-                if (latencyMs !== undefined && store.record(backendKey, scope.axis, latencyMs, finished)) {
+                if (latencyMs !== undefined && store.record(backendKey, scope.axis, latencyMs, finished, identity)) {
                   logger?.debug?.(
                     'vision-router: runtime performance backend=%s axis=%s latencyMs=%d',
                     backendKey,

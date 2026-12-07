@@ -605,6 +605,48 @@ function statusForError(error) {
   return 500
 }
 
+// Public rows are snapshot-local; keys are strings. Keep their original order,
+// and index synthetic rows as soon as they are appended so duplicate candidates
+// cannot create a second profile row. Never replace an existing diagnostic.
+export function attachPersistedGroundingDiagnostics(publicJobs, publicCandidates) {
+  const byKey = new Map()
+  for (const job of publicJobs) {
+    const same = byKey.get(job.key)
+    if (same) same.push(job)
+    else byKey.set(job.key, [job])
+  }
+  for (const candidate of publicCandidates) {
+    const diagnostic = candidate?.measured?.groundingDiagnostic
+    if (!diagnostic) continue
+    const same = byKey.get(candidate.key) ?? []
+    for (const job of same) {
+      if (job.state !== 'running' && job.state !== 'queued' && !job.groundingDiagnostic) {
+        job.groundingDiagnostic = diagnostic
+      }
+    }
+    if (same.length === 0) {
+      const measuredAt = Number(candidate.measured?.measuredAt) || Date.now()
+      const profile = {
+        id: `profile-${candidate.fingerprint}`,
+        key: candidate.key,
+        mode: 'full',
+        state: 'completed',
+        position: 0,
+        completed: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
+        total: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
+        enqueuedAt: measuredAt,
+        startedAt: measuredAt,
+        finishedAt: measuredAt,
+        elapsedMs: 0,
+        groundingDiagnostic: diagnostic,
+        profileDiagnostic: true,
+      }
+      publicJobs.push(profile)
+      byKey.set(candidate.key, [profile])
+    }
+  }
+}
+
 export function createCapabilityBenchmarkManager(ctx, config, core, options = {}) {
   const logger = options.logger ?? ctx?.logger
   const store = options.store ?? createCapabilityProfileStore({ logger })
@@ -660,6 +702,17 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       config: candidate.endpointConfig,
     }
     const expectedFingerprint = candidate.endpointFingerprint
+    const assertCurrentDeployment = async () => {
+      signal?.throwIfAborted?.()
+      const { candidate: live } = await candidateFor(candidate.key)
+      signal?.throwIfAborted?.()
+      if (live.endpointFingerprint !== expectedFingerprint
+        || live.endpointCredentialRef !== candidate.endpointCredentialRef) {
+        throw Object.assign(new Error('benchmark backend changed while the run was active'), {
+          code: 'CAPABILITY_BENCHMARK_BACKEND_STALE', benchmarkClass: 'host-configuration',
+        })
+      }
+    }
     const baseInvoke = createExactCapabilityInvoker(ctx, core, candidate, current, options)
     await withHardDeadline(
       baseInvoke.preflight?.(listCapabilityBenchmarkFixtures(intents)),
@@ -675,6 +728,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         intent: payload.fixture?.intent,
       })
       try {
+        await assertCurrentDeployment()
         return await baseInvoke(payload)
       } finally {
         completed += 1
@@ -686,11 +740,21 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         })
       }
     }
-    const result = await withHardDeadline(
-      runBenchmark({ backend, invoke, intents, signal }),
-      runTimeoutMs,
-      'capability benchmark exceeded the run deadline',
-    )
+    await withHardDeadline(assertCurrentDeployment(), runTimeoutMs, 'benchmark backend validation timed out')
+    let result
+    try {
+      result = await withHardDeadline(
+        runBenchmark({ backend, invoke, intents, signal }),
+        runTimeoutMs,
+        'capability benchmark exceeded the run deadline',
+      )
+    } catch (error) {
+      if ((error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)) === 'unsupported-image') {
+        await withHardDeadline(assertCurrentDeployment(), runTimeoutMs, 'benchmark backend validation timed out')
+      }
+      throw error
+    }
+    await withHardDeadline(assertCurrentDeployment(), runTimeoutMs, 'benchmark backend validation timed out')
     if (result?.record?.fingerprint !== expectedFingerprint) {
       const error = new Error('benchmark result fingerprint changed while the run was active')
       error.code = 'CAPABILITY_BENCHMARK_FINGERPRINT_CHANGED'
@@ -708,7 +772,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
       throw error
     }
     const record = await store.put(result.record)
-    try { await backgroundProfiler?.recordImageSupported?.(candidate.provider, candidate.model) } catch {}
+    try { await backgroundProfiler?.recordImageSupported?.(candidate.provider, candidate.model, candidate) } catch {}
     logger?.info?.(
       'vision-router: capability benchmark completed backend=%s fixtures=%d failures=%d',
       candidate.key,
@@ -757,6 +821,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
     job.state = 'running'
     job.startedAt = Date.now()
     running = job
+    let observedCandidate
     try {
       assertManualMeasurementAuthority(job.authority)
       const { current, candidate } = await candidateFor(job.key)
@@ -767,6 +832,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         error.code = 'CAPABILITY_BENCHMARK_BACKEND_STALE'
         throw error
       }
+      observedCandidate = candidate
       const signal = mergedSignal(controller.signal, AbortSignal.timeout(runTimeoutMs))
       const execution = await executeCandidate({
         candidate,
@@ -808,8 +874,8 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         job.error = bounded(error?.message ?? error, 360)
         job.failedIntent = job.currentIntent
         job.failedFixture = job.currentFixture
-        if (job.errorClass === 'unsupported-image') {
-          try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model) } catch {}
+        if (job.errorClass === 'unsupported-image' && observedCandidate) {
+          try { await backgroundProfiler?.recordImageUnsupported?.(job.provider, job.model, observedCandidate) } catch {}
         }
       }
     } finally {
@@ -854,34 +920,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         })
         .map((job) => publicJob(job, queuedPositions.get(job.id) ?? 0))
 
-      for (const candidate of publicCandidates) {
-        const diagnostic = candidate?.measured?.groundingDiagnostic
-        if (!diagnostic) continue
-        const same = publicJobs.filter((job) => job.key === candidate.key)
-        for (const job of same) {
-          if (job.state !== 'running' && job.state !== 'queued' && !job.groundingDiagnostic) {
-            job.groundingDiagnostic = diagnostic
-          }
-        }
-        if (same.length === 0) {
-          const measuredAt = Number(candidate.measured?.measuredAt) || Date.now()
-          publicJobs.push({
-            id: `profile-${candidate.fingerprint}`,
-            key: candidate.key,
-            mode: 'full',
-            state: 'completed',
-            position: 0,
-            completed: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
-            total: Number(candidate.measured?.fixtureCount) || CAPABILITY_BENCHMARK_MODE_REQUESTS.full,
-            enqueuedAt: measuredAt,
-            startedAt: measuredAt,
-            finishedAt: measuredAt,
-            elapsedMs: 0,
-            groundingDiagnostic: diagnostic,
-            profileDiagnostic: true,
-          })
-        }
-      }
+      attachPersistedGroundingDiagnostics(publicJobs, publicCandidates)
 
       return {
         ok: true,
@@ -978,7 +1017,7 @@ export function createCapabilityBenchmarkManager(ctx, config, core, options = {}
         } catch (error) {
           const errorClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
           if (errorClass === 'unsupported-image') {
-            try { await backgroundProfiler?.recordImageUnsupported?.(candidate.provider, candidate.model) } catch {}
+            try { await backgroundProfiler?.recordImageUnsupported?.(candidate.provider, candidate.model, candidate) } catch {}
           }
           throw error
         }

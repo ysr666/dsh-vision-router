@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
+import fc from 'fast-check'
 
 import { readFileSync } from 'node:fs'
 const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
@@ -85,7 +86,7 @@ function baseSettings(overrides = {}) {
   }
 }
 
-function createHarness(React, { value = baseSettings(), guideStep, guideService = 0 } = {}) {
+function createHarness(React, { value = baseSettings(), user = {}, base = {}, guideStep, guideService = 0, commitOutcome } = {}) {
   let captured
   let registeredComponent
   let guideStarts = 0
@@ -128,14 +129,14 @@ function createHarness(React, { value = baseSettings(), guideStep, guideService 
         finishVisionSettingsGuide(options) { finishCalls.push(options) },
         async commitSettingsPlan(_scope, items) {
           commits.push(items.map((item) => ({ key: item.key, run: item.run })))
-          return { landed: true, failed: false, landedFields: items.map((item) => item.key), failures: [] }
+          return commitOutcome ?? { landed: true, failed: false, landedFields: items.map((item) => item.key), failures: [] }
         },
   }
   registeredComponent = direct.createSettingsComponent(React, helpers)
 
   const scope = {
     subscribe() { return () => {} },
-    getSnapshot() { return { status: 'ready', writable: true, value, user: {} } },
+    getSnapshot() { return { status: 'ready', writable: true, value, user, base } },
     async set() {},
     async load() {},
   }
@@ -641,6 +642,102 @@ test('privacy flow uses saved policy even when the switch has an opposite unsave
     assert.match(source.props.title,/^OVHcloud · 云端；.*发送图片/)
     assert.equal(harness.commits.length,0)
   }
+})
+
+function checkNumericDraft(key, raw) {
+  const limits = {
+    timeoutMs: [1000, 600000, 1],
+    visionTaskTimeoutMs: [1000, 180000, 1000],
+    ocrTimeoutMs: [1000, 120000, 1],
+    visionTurnBudgetMs: [0, 600000, 1000],
+  }
+  const [min, max, step] = limits[key]
+  const valid = Number.isInteger(raw) && raw >= min && raw <= max &&
+    (raw - min) % step === 0 && (key !== 'visionTurnBudgetMs' || raw === 0 || raw >= 10000)
+  const saved = baseSettings({ [key]: raw === 120000 ? 18000 : 120000 })
+  const React = reactStub(stateValues({ cardsOpen: { advanced: true }, drafts: { [key]: raw } }))
+  const harness = createHarness(React, { value: saved })
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const root = findOne(tree, node => node.props?.['data-vr-settings-ia'] === '1')
+  const save = findOne(tree, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  assert.equal(root.props['data-vr-invalid'], valid ? '0' : '1')
+  assert.equal(save.props.disabled, !valid)
+  save.props.onClick()
+  assert.equal(harness.commits.length, valid ? 1 : 0)
+  if (valid) {
+    assert.equal(harness.commits[0].length, 1)
+    assert.equal(harness.commits[0][0].key, key)
+    assert.equal(harness.commits[0][0].run.value, raw)
+  }
+}
+
+test('property #307: native numeric drafts cannot bypass bounds, steps or the custom turn minimum', () => {
+  fc.assert(fc.property(
+    fc.constantFrom('timeoutMs', 'visionTaskTimeoutMs', 'ocrTimeoutMs', 'visionTurnBudgetMs'),
+    fc.oneof(fc.integer({ min: -10000, max: 610000 }), fc.integer({ min: -1, max: 601 }).map(n => n * 1000),
+      fc.constantFrom(0, 999, 1000, 9000, 10000, 120500, 180000, 181000, 600000, 600001, 1200.5)),
+    checkNumericDraft,
+  ), { numRuns: 250, seed: 3071 })
+})
+
+test('issue 307: native diagnostics show active timeout and override source, not staged values', () => {
+  const React = reactStub(stateValues({ cardsOpen: { diagnostics: true }, drafts: { visionTaskTimeoutMs: 180000 } }))
+  const harness = createHarness(React, {
+    value: baseSettings({ visionTaskTimeoutMs: 120000, visionTurnBudgetMs: 180000 }),
+    user: { visionTurnBudgetMs: 180000 },
+  })
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const report = findOne(tree, node => node.type === 'textarea' && node.props?.['aria-label'] === '诊断报告')
+  assert.match(report.props.value, /单次识图任务超时: 120 秒 · 默认/)
+  assert.match(report.props.value, /首次识图后的整轮时间上限: 180 秒 · 用户设置/)
+  const notice = findOne(tree, node => node.props?.role === 'status' && node.children?.includes('以下为已生效设置；未保存的修改不计入诊断。'))
+  assert.ok(notice)
+})
+
+test('issue 307: rejected Host save retains draft and reports actual failure', async () => {
+  const React = reactStub(stateValues({ cardsOpen: { advanced: true }, drafts: { visionTaskTimeoutMs: 180000 } }))
+  const harness = createHarness(React, {
+    commitOutcome: { landed: false, failed: true, landedFields: [], failures: [{ key: 'visionTaskTimeoutMs' }] },
+  })
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  findOne(tree, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save').props.onClick()
+  for (let i = 0; i < 12; i++) await Promise.resolve()
+  assert.equal(harness.commits.length, 1)
+  const failure = React.updates.find(([index, state]) => index === 5 && state?.status === 'error')
+  assert.ok(failure)
+  assert.match(failure[1].error, /Host 未接受或未持久化/)
+})
+
+test('property: native manual entry never stages the sentinel or writes Host settings before Save',()=>{
+  fc.assert(fc.property(fc.integer({min:1,max:10000}),fc.boolean(),(number,duplicate)=>{
+    const provider='demo',model='vendor/new-'+number,sentinel='__vision_router_manual_model__'
+    const state=stateValues({cardsOpen:{picker:true}})
+    state[6]={status:'ready',groups:[{id:provider,name:'Demo',models:[{id:sentinel}]}],failures:[]}
+    const value=baseSettings({providers:duplicate?[{provider,model,fallbacks:[]}]:[]})
+    const first=reactStub(state),a=createHarness(first,{value})
+    const tree=a.registeredComponent({scope:a.scope})
+    const pick=findOne(tree,n=>n.props?.['data-vr-picker-model']===sentinel)
+    pick.props.onClick()
+    const draft=first.updates.find(([index])=>index===16)?.[1]
+    assert.equal(draft.provider,provider)
+    assert.equal(draft.model,'')
+    assert.equal(first.updates.some(([index])=>index===2),false)
+    assert.equal(a.commits.length,0)
+    state[16]={provider,model}
+    const second=reactStub(state),b=createHarness(second,{value})
+    const form=findOne(b.registeredComponent({scope:b.scope}),n=>n.props?.['data-vr-manual-model-form']==='1')
+    const confirm=findOne(form,n=>n.type==='button')
+    assert.equal(confirm.props.disabled,duplicate)
+    if(!duplicate){
+      confirm.props.onClick()
+      const staged=second.updates.find(([index,value])=>index===2&&Array.isArray(value))?.[1]
+      assert.ok(staged)
+      assert.equal(staged[0].model,model)
+      assert.equal(staged[0].provider,provider)
+    }
+    assert.equal(b.commits.length,0)
+    assert.equal(state[6].groups[0].models[0].id,sentinel)
+  }),{numRuns:80,seed:9543})
 })
 
 test('free vision retains effective status until Save and identifies the pending change',()=>{

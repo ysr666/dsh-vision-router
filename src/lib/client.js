@@ -810,6 +810,14 @@ openLogFolder,
       return { status: 'ready', groups, failures, error: undefined }
     }
 
+    function installLiveCatalogOwner(ctx, settingsModule) {
+      const owner = settingsModule?.createLiveCatalogOwner(ctx)
+      if (!owner) return owner
+      try { ctx.effect(() => () => owner.dispose(), 'vision-router: live catalog owner') }
+      catch (error) { owner.dispose(); throw error }
+      return owner
+    }
+
     function subscribeCatalogInvalidations(remote, onInvalidate) {
       if (!remote || typeof remote.$on !== 'function' || typeof onInvalidate !== 'function') return () => {}
       const disposers = [
@@ -4779,8 +4787,7 @@ openLogFolder,
       ctx.effect(() => installVisionSettingsGuide(t), 'vision-router: model selection guide')
       ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
       const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
-      const catalogOwner = settingsModule?.createLiveCatalogOwner(ctx)
-      if (catalogOwner) ctx.effect(() => () => catalogOwner.dispose(), 'vision-router: live catalog owner')
+      const catalogOwner = installLiveCatalogOwner(ctx, settingsModule)
       const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }
       const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
       const VisionRouterSettingsIcon = ({ size }) =>
@@ -4951,6 +4958,7 @@ openLogFolder,
     exports.catalogFailureDetail = catalogFailureDetail
     exports.catalogStateFromValue = catalogStateFromValue
     exports.subscribeCatalogInvalidations = subscribeCatalogInvalidations
+    exports.installLiveCatalogOwner = installLiveCatalogOwner
     exports.filterVisionBackendGroups = filterVisionBackendGroups
     exports.collectFilteredVisionBackends = collectFilteredVisionBackends
     exports.visionCapabilityWarningKey = visionCapabilityWarningKey

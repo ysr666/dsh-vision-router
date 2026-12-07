@@ -10,10 +10,6 @@ import {
 import {
   CLIENT_PRESENTATION_PRELUDE as BASE_CLIENT_PRESENTATION_PRELUDE,
 } from '../lib/client-presentation-boundary-main.js'
-import {
-  LIVE_MODEL_CLIENT_PRELUDE,
-  injectLiveModelClientPrelude,
-} from '../lib/live-model-client-prelude.js'
 
 const LEGACY_ATTACHMENT_VALUE = '@deepseek-ai/dsh-client-ui-attachment'
 
@@ -101,22 +97,11 @@ test('presentation prelude survives rc8 loader.create without requiring DSH ui-a
   assert.ok(!requested.includes(LEGACY_ATTACHMENT_VALUE))
 })
 
-test('presentation and live-model preludes compose across rc8 loader.create in either order', () => {
-  for (const order of [
-    [CLIENT_PRESENTATION_PRELUDE, LIVE_MODEL_CLIENT_PRELUDE],
-    [LIVE_MODEL_CLIENT_PRELUDE, CLIENT_PRESENTATION_PRELUDE],
-  ]) {
-    const { exports, requested } = materializePresentation(order)
-    assert.equal(typeof exports.ImageGallery, 'function')
-    assert.equal(exports.empty, null)
-    assert.ok(!requested.includes(LEGACY_ATTACHMENT_VALUE))
-  }
-})
 
 test('index transforms run after the DSH queue-loader bootstrap and before shell startup', () => {
   // rc.8 first creates the parser queue facade in <head>; the shell later
   // calls its create(), which replaces load() while retaining the same object.
-  // Both Vision Router preludes must run after the parser bootstrap so they can
+  // The active presentation prelude must run after the parser bootstrap so it can
   // wrap create() as well as the initial queue-mode load().
   const dshBootstrapped = [
     '<!doctype html><html><head>',
@@ -125,7 +110,6 @@ test('index transforms run after the DSH queue-loader bootstrap and before shell
   ].join('')
 
   for (const [inject, marker] of [
-    [injectLiveModelClientPrelude, 'data-vision-router-live-models'],
     [injectClientPresentationBoundary, 'data-vision-router-presentation-boundary'],
   ]) {
     const output = inject(dshBootstrapped)
@@ -234,15 +218,11 @@ test('manifest does not declare DSH ui-attachment as a client value dependency',
 test('issue #902: optional HTML carrier does not break structured injection or route ownership', async () => {
   const { installSettings017ClientCompatibility } = await import('../lib/settings-client-017-compat.js')
   const { installRemoteSettingsRiskConfirmationBridge } = await import('../lib/remote-settings-risk-confirmation.js')
-  const { installSettingsFactoryLifecycle } = await import('../lib/settings-factory-lifecycle.js')
-  const { installV2SettingsIaIntegration } = await import('../lib/v2-settings-ia-integration.js')
   const { createVisionToggleRootHardening } = await import('../lib/vision-toggle-root-hardening.js')
   const { installClientScriptCarriers } = await import('../lib/client-script-carrier.js')
   const installers = [
     [installSettings017ClientCompatibility, 'data-vision-router-settings-017-compat'],
     [installRemoteSettingsRiskConfirmationBridge, null],
-    [installSettingsFactoryLifecycle, 'data-vision-router-settings-factory-lifecycle'],
-    [installV2SettingsIaIntegration, 'data-vision-router-v2-settings-ia'],
     [ctx => createVisionToggleRootHardening(ctx).installClientBoundary(), 'data-vision-router-root-ownership'],
     [ctx => installClientScriptCarriers(ctx, { marker: 'data-issue-902', prelude: 'void 0', label: 'test carrier' }), 'data-issue-902'],
   ]

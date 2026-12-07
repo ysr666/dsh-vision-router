@@ -182,6 +182,7 @@ function createLiveCatalogOwner(ctx) {
     var listeners = new Set();
     var snapshot;
     var inFlight;
+    var demandEpoch = 0;
     var inFlightFull = false;
     var pendingFull = false;
     var activeController;
@@ -247,8 +248,13 @@ function createLiveCatalogOwner(ctx) {
         return inFlight;
       }
       inFlightFull = full;
-      inFlight = (async function() {
+      var epoch = demandEpoch;
+      function current(){return !disposed && epoch === demandEpoch && listeners.size > 0;}
+      // Publish the flight before invoking fetch: even a synchronous throw
+      // must not strand an already-settled promise in the single-flight slot.
+      inFlight = Promise.resolve().then(async function() {
         try {
+          if (!current()) return snapshot;
           var controller = typeof AbortController === 'function' ? new AbortController() : undefined;
           activeController = controller;
           var timer = controller ? setTimeout(function(){ controller.abort(); }, 1200) : undefined;
@@ -262,16 +268,17 @@ function createLiveCatalogOwner(ctx) {
           } finally {
             if (timer !== undefined) clearTimeout(timer);
           }
+          if (!current()) return snapshot;
           if (!response || !response.ok) {
             if (fullCatalogDemanded) schedulePoll(true);
             return snapshot;
           }
           var next = await response.json();
+          if (!current()) return snapshot;
           if (!next || next.ok !== true) {
             if (fullCatalogDemanded) schedulePoll(true);
             return snapshot;
           }
-          if (disposed) return snapshot;
           refreshAllowed = next.refreshAllowed !== false;
           var changed = !sameSnapshot(snapshot, next);
           snapshot = next;
@@ -291,19 +298,38 @@ function createLiveCatalogOwner(ctx) {
           }
           return snapshot;
         } catch (_) {
-          if (fullCatalogDemanded) schedulePoll(true);
+          if (current() && fullCatalogDemanded) schedulePoll(true);
           return snapshot;
         } finally {
-          inFlight = undefined;
-          activeController = undefined;
-          inFlightFull = false;
-          if (pendingFull) {
-            pendingFull = false;
-            if (!disposed) void refresh(true, true);
+          // A retired response (including its cleanup) has no authority over
+          // the next mounted consumer's flight, polling or cached snapshot.
+          if (epoch === demandEpoch) {
+            inFlight = undefined;
+            activeController = undefined;
+            inFlightFull = false;
+            if (pendingFull) {
+              pendingFull = false;
+              if (current()) void refresh(true, true);
+            }
           }
         }
-      })();
+      });
       return inFlight;
+    }
+
+    function retireDemand(){
+      demandEpoch++;
+      var controller = activeController;
+      activeController = undefined;
+      inFlight = undefined;
+      inFlightFull = false;
+      fullCatalogDemanded = false;
+      pendingFull = false;
+      pendingEmit = false;
+      pollFull = false;
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      pollTimer = undefined;
+      if (controller) controller.abort();
     }
 
     return {
@@ -320,25 +346,14 @@ function createLiveCatalogOwner(ctx) {
         if (typeof listener !== 'function') return function(){};
         listeners.add(listener);
         return function(){
-          listeners.delete(listener);
-          if (listeners.size !== 0) return;
-          fullCatalogDemanded = false;
-          pendingFull = false;
-          pendingEmit = false;
-          pollFull = false;
-          if (pollTimer !== undefined) clearTimeout(pollTimer);
-          pollTimer = undefined;
-          if (activeController) activeController.abort();
+          if (!listeners.delete(listener) || listeners.size !== 0) return;
+          retireDemand();
         };
       },
       dispose: function() {
         disposed = true;
-        if (activeController) activeController.abort();
-        pendingEmit = false;
-        pendingFull = false;
-        if (pollTimer !== undefined) clearTimeout(pollTimer);
-        pollTimer = undefined;
         listeners.clear();
+        retireDemand();
       }
     };
   }
@@ -762,6 +777,7 @@ function createSettingsComponent(React, helpers) {
       function BenchmarkDialog({store,benchmarkModal,benchmarkOperation,modalRef,onClose,onNext,onAction,onConfirm,persisted}){
         var h=React.createElement,benchmarkData=React.useSyncExternalStore(store.subscribe,store.getSnapshot);
         var selection=benchmarkModal.selection,unsavedLocal=!persisted&&selection.provider==='vision-http'&&/^local-(?:ollama|lmstudio)\//.test(selection.model),current=findCandidate(benchmarkData.body,selection),confirmed=benchmarkModal.confirmed||current,added=benchmarkModal.added===true,remaining=arr(benchmarkModal.remaining),view=benchmarkView(benchmarkData.body,selection),measured=current&&current.measured,background=presentationBackground(current),textOnly=background&&background.state==='measured-text-only';
+        if(benchmarkOperation.verified&&benchmarkOperation.exactFingerprint&&(!current||current.fingerprint!==benchmarkOperation.exactFingerprint))benchmarkOperation={};
         var scoreRows=measured&&SCORE_ORDER.map(function(axis){var covered=coverageOf(measured).includes(axis)&&Number.isFinite(measured.scores&&measured.scores[axis]);return h('tr',{key:axis},h('td',null,axisLabel(axis)),h('td',null,covered?Math.round(measured.scores[axis]*100):tx('未测','Not tested')),h('td',null,covered?seconds(measured.benchmarkMedianLatencyMs&&measured.benchmarkMedianLatencyMs[axis]):'—'),h('td',null,covered?axisStateText(measured,axis):'—'));});
         var diag=measured&&measured.groundingDiagnostic,job=current&&latestJob(benchmarkData.body,current.key),proofFailed=job&&job.state==='failed'&&job.errorClass==='visual-proof';
         var submittedJob=benchmarkOperation.queuedId&&arr(benchmarkData.body&&benchmarkData.body.jobs).find(function(entry){return entry.id===benchmarkOperation.queuedId;}),waitingForJob=!!benchmarkOperation.queuedId&&!submittedJob&&!benchmarkData.error&&benchmarkOperation.checkingSubmission===true,activeJob=job&&(job.state==='queued'||job.state==='running'),working=!!(activeJob||waitingForJob),finished=!!(benchmarkOperation.verified||(submittedJob||job)&&((submittedJob||job).state==='completed'));
@@ -902,11 +918,11 @@ function createSettingsComponent(React, helpers) {
       var benchmarkIdentity=JSON.stringify([snapshotValue.providers,snapshotValue.localOllama,snapshotValue.localLmStudio,snapshotValue.routingMode,snapshotValue.backgroundBenchmarking,snapshotValue.localOnlyVision]);
       var hasBenchmarkModels=splitChain(snapshotValue.providers).users.some(function(row){return row.provider&&row.model;})||snapshotValue.localOllama&&snapshotValue.localOllama.enabled===true||snapshotValue.localLmStudio&&snapshotValue.localLmStudio.enabled===true;
       var benchmarkStore=useBenchmarkStore(React,!!(snapshot&&snapshot.status==='ready'&&(hasBenchmarkModels||cardsOpen.general||benchmarkModal)),benchmarkIdentity,props&&props.subscribeConnectionReset,props&&props.remote,helpers);
-      React.useEffect(function(){return function(){if(operationRef.current)operationRef.current.abort();};},[]);
+      React.useEffect(function(){return function(){cancelBenchmarkOperation();};},[]);
       React.useEffect(function(){
         if(!benchmarkModal)return;var node=modalRef.current;if(!node)return;
         var previous=document.activeElement;
-        function escape(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(operationRef.current)operationRef.current.abort();setBenchmarkModal(undefined);setBenchmarkOperation({});}}
+        function escape(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelBenchmarkOperation();setBenchmarkModal(undefined);setBenchmarkOperation({});}}
         node.addEventListener('keydown',escape);
         try{if(typeof node.showModal==='function'&&!node.open)node.showModal();else if(!node.open)node.setAttribute('open','');}catch(_){node.setAttribute('open','');}
         return function(){node.removeEventListener('keydown',escape);if(node.open&&typeof node.close==='function')node.close();var target=previous&&previous.isConnected&&previous.getClientRects().length?previous:addModelRef.current;if(target&&target.isConnected&&typeof target.focus==='function')target.focus({preventScroll:true});};
@@ -1209,6 +1225,7 @@ function createSettingsComponent(React, helpers) {
         ['localOllama','localLmStudio'].forEach(function(key){if(!set.has(key))return;var item=items.find(function(entry){return entry.key===key;});if(!item||!item.run||item.run.clear)return;var next=obj(item.run.value),old=obj(saved[key]),name=String(next.model||(key==='localOllama'?'qwen2.5vl':''));if(next.enabled!==true||!name||old.enabled===true&&['model','baseURL','format'].every(function(field){return old[field]===next[field];}))return;added.push({provider:'vision-http',model:(key==='localOllama'?'local-ollama/':'local-lmstudio/')+name});});
         if(offer&&localPage()&&added.length){
           var unique=added.filter(function(row,index){return added.findIndex(function(other){return row.provider===other.provider&&row.model===other.model;})===index;});
+          cancelBenchmarkOperation();
           setBenchmarkOperation({});
           setBenchmarkModal({selection:unique[0],added:true,remaining:unique.slice(1)});
           void benchmarkStore.refresh();
@@ -1216,9 +1233,10 @@ function createSettingsComponent(React, helpers) {
         }
         return false;
       }
-      function openModelOffer(row){if(!row.provider||!row.model)return;var selected={provider:row.provider,model:row.model};setBenchmarkOperation({});setBenchmarkModal({selection:selected,confirmed:findCandidate(benchmarkStore.getSnapshot().body,selected)});void benchmarkStore.refresh();}
-      function closeBenchmark(){if(operationRef.current)operationRef.current.abort();setBenchmarkModal(undefined);setBenchmarkOperation({});}
-      function nextBenchmarkOffer(){var remaining=arr(benchmarkModal&&benchmarkModal.remaining);setBenchmarkOperation({});setBenchmarkModal(remaining.length?{selection:remaining[0],added:true,remaining:remaining.slice(1)}:undefined);}
+      function cancelBenchmarkOperation(){var previous=operationRef.current;operationRef.current=null;if(previous)previous.abort();}
+      function openModelOffer(row){if(!row.provider||!row.model)return;cancelBenchmarkOperation();var selected={provider:row.provider,model:row.model};setBenchmarkOperation({});setBenchmarkModal({selection:selected,confirmed:findCandidate(benchmarkStore.getSnapshot().body,selected)});void benchmarkStore.refresh();}
+      function closeBenchmark(){cancelBenchmarkOperation();setBenchmarkModal(undefined);setBenchmarkOperation({});}
+      function nextBenchmarkOffer(){cancelBenchmarkOperation();var remaining=arr(benchmarkModal&&benchmarkModal.remaining);setBenchmarkOperation({});setBenchmarkModal(remaining.length?{selection:remaining[0],added:true,remaining:remaining.slice(1)}:undefined);}
       async function benchmarkAction(kind,selection,confirmed,jobId){
         if(!localPage()||operationRef.current)return;
         var controller=new AbortController();operationRef.current=controller;
@@ -1228,18 +1246,19 @@ function createSettingsComponent(React, helpers) {
           var result;
           if(kind==='exact'){
             result=await capabilityRequest('capability-runtime','POST',selection,controller.signal,50000);
-            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,verified:true,message:tx('已确认支持识图','Image input verified')+' · '+seconds(result.latencyMs)});
+            if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,verified:true,exactFingerprint:result.fingerprint,message:tx('已确认支持识图','Image input verified')+' · '+seconds(result.latencyMs)});
           }else if(kind==='cancel'){
             await capabilityRequest('capability-benchmark','DELETE',{jobId:jobId},controller.signal);
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,message:tx('已请求取消','Cancellation requested')});
           }else{
             var fresh=await capabilityRequest('capability-benchmark','GET',undefined,controller.signal,5000),candidate=findCandidate(fresh,selection);
+            if(controller.signal.aborted)return;
             if(!matchesConfirmedCandidate(candidate,confirmed))throw new Error(tx('模型配置已变化，请重新确认测评','Model configuration changed; confirm the test again'));
             result=await capabilityRequest('capability-benchmark','POST',{key:candidate.key,mode:'full',force:candidate.imageCapability==='text-only',confirmation:{fingerprint:confirmed.fingerprint,cloudCostWarning:confirmed.cloudCostWarning}},controller.signal);
             if(!controller.signal.aborted)setBenchmarkOperation({identity:identity,queuedId:result.job&&result.job.id,checkingSubmission:true,message:tx('测评已提交，可在后台继续','Benchmark submitted; it can continue in the background')});
           }
           if(!controller.signal.aborted){if(kind==='full'){await benchmarkStore.refresh();if(!controller.signal.aborted)setBenchmarkOperation(function(previous){return previous.identity===identity&&previous.queuedId===(result.job&&result.job.id)?Object.assign({},previous,{checkingSubmission:false}):previous;});}else{void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
-        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});if(kind!=='exact')void benchmarkStore.refresh();}}
+        }catch(error){if(!controller.signal.aborted){setBenchmarkOperation({identity:identity,kind:kind,message:kind==='exact'?(error.name==='AbortError'?tx('请求超时，请重试','Request timed out; retry'):failureMessage(error.body,error.status)):String(error.message||error),detail:kind==='exact'&&error.body?[error.body.code,error.body.error].filter(Boolean).join(' · '):undefined,error:true});void benchmarkStore.refresh();if(kind==='exact')void loadCapabilities(true);}}
         finally{if(operationRef.current===controller)operationRef.current=null;}
       }
       function benchmarkCells(row,persisted){return h(BenchmarkCells,{store:benchmarkStore,row:row,persisted:persisted,busy:!!benchmarkOperation.busy,onAction:benchmarkAction,onOpen:openModelOffer});}

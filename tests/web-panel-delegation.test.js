@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { access } from 'node:fs/promises'
+import fc from 'fast-check'
+import { installVisionSettingsWebBoundary } from '../lib/web/index.js'
 
 // The web/ panels are thin delegating wrappers: each one calls a real installer and
 // returns the ctx it was given. They had no symbol-level test coverage, so the
@@ -9,9 +12,6 @@ import assert from 'node:assert/strict'
 // started requiring more from the ctx) would fail here.
 
 const SHIMS = [
-  { name: 'benchmark-panel', module: '../lib/web/benchmark-panel.js', installers: ['installVisionBenchmarkPanel'] },
-  { name: 'routing-section', module: '../lib/web/routing-section.js', installers: ['installVisionRoutingSection'] },
-  { name: 'settings-controller', module: '../lib/web/settings-controller.js', installers: ['installVisionSettingsController'] },
   {
     name: 'model-picker',
     module: '../lib/web/model-picker.js',
@@ -78,4 +78,28 @@ test('onboarding compatibility entry registers no duplicate carrier', async () =
   assert.equal(installVisionOnboarding(ctx), ctx)
   assert.deepEqual(registrations, [])
   for (const value of [{}, null, undefined]) assert.equal(installVisionOnboarding(value), value)
+})
+
+test('retired settings presentation wrappers are absent from source and package artifacts', async () => {
+  for (const root of ['../src/lib/web/', '../lib/web/']) {
+    for (const path of ['benchmark-panel.js', 'routing-section.js', 'settings-controller.js']) {
+      await assert.rejects(access(new URL(root + path, import.meta.url)), error => error.code === 'ENOENT')
+    }
+  }
+})
+
+test('property: settings web composition installs only transport regardless of retired override candidates', () => {
+  fc.assert(fc.property(fc.array(fc.constantFrom('settingsController', 'routingSection', 'benchmarkPanel', 'modelPresentation', 'onboarding', 'modelControls', 'diagnosticsPanel'), { maxLength: 20 }), names => {
+    const calls = []
+    const ctx = {}
+    const logger = {}
+    const overrides = Object.fromEntries(names.map(name => [name, () => calls.push(name)]))
+    overrides.remoteSettings = (actual, log) => {
+      assert.equal(actual, ctx)
+      assert.equal(log, logger)
+      calls.push('remoteSettings')
+    }
+    assert.equal(installVisionSettingsWebBoundary(ctx, logger, overrides), ctx)
+    assert.deepEqual(calls, ['remoteSettings'])
+  }), { numRuns: 150, seed: 931 })
 })

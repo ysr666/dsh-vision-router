@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 
 import { sessionSurfaceReplacementIntent } from '../lib/session-surface-compat.js'
 import { createSessionVisionStateStore } from '../lib/session-vision-state.js'
@@ -689,4 +690,65 @@ test('pre-step boundary prepares downstream decision before mature core resumes'
   assert.equal(index.lookupAttachment(session, 'durable'), undefined)
   assert.equal((await index.resolveAttachment(session, 'durable'))?.attachmentId, 'durable')
   assert.equal(store.lookupAttachment(session, 'current')?.attachmentId, 'current')
+})
+
+test('property: exact cold attachment recovery stops at the final first match and preserves authority', async () => {
+  await fc.assert(fc.asyncProperty(
+    fc.array(fc.record({ id: fc.integer({ min: 0, max: 7 }), nested: fc.boolean() }), { maxLength: 40 }),
+    fc.array(fc.integer({ min: 0, max: 9 }), { maxLength: 12 }),
+    async (rows, requested) => {
+      const refs = rows.map((row, i) => ({ ...ref('img-' + row.id), name: 'occurrence-' + i }))
+      let visited = 0, historyReads = 0, derivations = 0
+      const messages = refs.map((image, i) => ({
+        get content() {
+          visited++
+          const block = { type: 'image', attachment: image }
+          return rows[i].nested ? [{ type: 'tool-result', content: [block] }] : [block]
+        },
+      }))
+      const session = { id: 'property-session', deriveMessages() { derivations++; return messages } }
+      const ids = [...new Set(requested.map(id => 'img-' + id))]
+      const wanted = new Set(ids), expected = new Map()
+      let expectedVisits = 0
+      for (const image of refs) {
+        if (!wanted.size) break
+        expectedVisits++
+        if (wanted.delete(image.attachmentId)) expected.set(image.attachmentId, image)
+      }
+      const index = createSessionVisionIndex({
+        stateStore: createSessionVisionStateStore({ attachmentMaxEntries: 1 }),
+        core: coreStub(),
+        readSessionLog: async () => { historyReads++; return { supported: true, events: [] } },
+      })
+      const actual = await index.resolveAttachments(session, requested.map(id => 'img-' + id))
+      assert.deepEqual([...actual.keys()], [...expected.keys()])
+      for (const [id, image] of expected) assert.equal(actual.get(id), image)
+      assert.equal(visited, expectedVisits)
+      assert.equal(derivations, ids.length ? 1 : 0)
+      assert.equal(historyReads, wanted.size ? 1 : 0)
+    },
+  ), { numRuns: 250, seed: 9471 })
+})
+
+test('exact cold recovery does not traverse a long irrelevant history suffix', async () => {
+  const target = ref('target-image')
+  let visits = 0
+  const session = {
+    id: 'early-exact-target',
+    deriveMessages() {
+      return Array.from({ length: 10000 }, (_, i) => ({
+        get content() {
+          visits++
+          return [{ type: 'image', attachment: i === 0 ? target : ref('irrelevant-' + i) }]
+        },
+      }))
+    },
+  }
+  const index = createSessionVisionIndex({
+    stateStore: createSessionVisionStateStore(),
+    core: coreStub(),
+    readSessionLog: async () => { throw Error('target is already authorized in derived messages') },
+  })
+  assert.equal(await index.resolveAttachment(session, target.attachmentId), target)
+  assert.equal(visits, 1)
 })

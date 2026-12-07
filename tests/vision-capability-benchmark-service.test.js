@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import {
   CAPABILITY_BENCHMARK_MODE_REQUESTS,
+  attachPersistedGroundingDiagnostics,
   classifyCapabilityBenchmarkFailure,
   createCapabilityBenchmarkManager as createCapabilityBenchmarkManagerRaw,
   createExactCapabilityInvoker,
@@ -688,4 +690,66 @@ test('quick image check accepts the exact visible code from one adapter call and
   assert.equal(renders, 1)
   assert.equal(result.transport, 'adapter')
   assert.equal(result.output, '')
+})
+
+test('manual full benchmark does not publish a stale deployment result or rejection', async () => {
+  for (const rejectImage of [false, true]) {
+    const core = fakeCore()
+    const store = memoryStore()
+    const recorded = []
+    const manager = createCapabilityBenchmarkManager(fakeCtx({ providers: [] }), { providers: [] }, core, {
+      store,
+      backgroundProfiler: {
+        recordImageSupported(...args) { recorded.push(args) },
+        recordImageUnsupported(...args) { recorded.push(args) },
+      },
+      runBenchmark: async ({ backend }) => {
+        core.local.baseURL = 'http://127.0.0.1:22434/v1'
+        if (rejectImage) throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+        return successfulResult(backend)
+      },
+    })
+    await assert.rejects(manager.run('vision-http/local-ollama/qwen2.5vl', ['ocr']),
+      error => error?.code === 'CAPABILITY_BENCHMARK_BACKEND_STALE')
+    assert.equal(store.writes, 0)
+    assert.deepEqual(recorded, [])
+  }
+})
+
+test('property: persisted grounding rows match a scan oracle and preserve active jobs and existing diagnostics', () => {
+  const key = fc.constantFrom('p/a', 'p/b', 'p/c', 'q/a', 'q/b')
+  const diagnostic = fc.record({score:fc.integer({min:0,max:100}),iou:fc.integer({min:0,max:100})})
+  const job = fc.record({key,state:fc.constantFrom('running','queued','completed','failed','cancelled'),groundingDiagnostic:fc.option(diagnostic,{nil:undefined})})
+  const candidate = fc.record({key,fingerprint:fc.string({minLength:1,maxLength:8}),measured:fc.option(fc.record({groundingDiagnostic:fc.option(diagnostic,{nil:undefined}),measuredAt:fc.integer({min:1,max:100000}),fixtureCount:fc.integer({min:1,max:6})}),{nil:undefined})})
+  fc.assert(fc.property(fc.array(job,{maxLength:30}),fc.array(candidate,{maxLength:40}),(jobs,candidates)=>{
+    const original = jobs.map((j,i)=>({...j,id:'job'+i}))
+    const expected=structuredClone(original)
+    // Independent oracle: original list order and first eligible diagnostic win.
+    for(const c of candidates){
+      const d=c.measured?.groundingDiagnostic
+      if(!d)continue
+      const matches=expected.filter(j=>j.key===c.key)
+      if(matches.length){
+        for(const j of matches)if(j.state!=='running'&&j.state!=='queued'&&!j.groundingDiagnostic)j.groundingDiagnostic=d
+      }else{
+        const n=c.measured.fixtureCount,at=c.measured.measuredAt
+        expected.push({id:'profile-'+c.fingerprint,key:c.key,mode:'full',state:'completed',position:0,completed:n,total:n,enqueuedAt:at,startedAt:at,finishedAt:at,elapsedMs:0,groundingDiagnostic:d,profileDiagnostic:true})
+      }
+    }
+    const actual=structuredClone(original)
+    const before=structuredClone(candidates)
+    attachPersistedGroundingDiagnostics(actual,candidates)
+    assert.deepEqual(actual,expected)
+    assert.deepEqual(candidates,before)
+    for(let i=0;i<original.length;i++){
+      assert.equal(actual[i].id,original[i].id)
+      if(original[i].state==='running'||original[i].state==='queued'||original[i].groundingDiagnostic)assert.deepEqual(actual[i],original[i])
+    }
+    const added=actual.slice(original.length)
+    assert.equal(new Set(added.map(j=>j.key)).size,added.length)
+    // Repeating decoration must be idempotent.
+    const once=structuredClone(actual)
+    attachPersistedGroundingDiagnostics(actual,candidates)
+    assert.deepEqual(actual,once)
+  }),{numRuns:350,seed:9551})
 })
