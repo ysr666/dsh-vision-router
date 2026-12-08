@@ -227,8 +227,18 @@ export async function finishExactDesktopOcr(page, context, recognized, agentEvid
   const secondary = panel.locator('[data-vr-ocr-offline]')
   if (await secondary.count() && !await secondary.evaluate(el => el.open)) await secondary.locator('summary').click()
   await waitEnabled(remove)
-  page.once('dialog', dialog => dialog.accept())
-  await remove.click()
+  // The actual Electron dialog must appear. Reject once and verify the
+  // installation still exists before allowing an explicit affirmative click.
+  await Promise.all([
+    page.waitForEvent('dialog', { timeout: 10000 }).then(dialog => dialog.dismiss()),
+    remove.click(),
+  ])
+  assert.equal(existsSync(installation), true, 'cancelled OCR removal must preserve installed files')
+  await waitEnabled(remove)
+  await Promise.all([
+    page.waitForEvent('dialog', { timeout: 10000 }).then(dialog => dialog.accept()),
+    remove.click(),
+  ])
   await waitEnabled(download)
   assert.equal(existsSync(installation), false)
   const evidence = {

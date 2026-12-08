@@ -107,3 +107,33 @@ test('property: OCR mutations retry once only for the exact pre-mutation token r
     assert.ok(posts.every(([url])=>url.endsWith('engine=ppocrv6&action=download')))
   }),{numRuns:80,seed:9603})
 })
+
+// Both supported engines use the actual package-owned Settings action. A
+// missing/throwing dialog is not consent, and non-boolean bridge values
+// cannot authorize a destructive request. A normal cancel leaves state alone.
+test('native OCR removal requires affirmative confirmation for both managed engines',async()=>{
+  for(const [engine,labels] of [['ppocrv6',['卸载 PP-OCRv6','Remove PP-OCRv6']],['tesseract',['卸载插件版','Remove plugin copy']]]){
+    for(const [lang,label] of [['zh-CN',labels[0]],['en-US',labels[1]]]){
+      for(const [name,confirmImpl,allowed,unavailable] of [
+        ['missing',null,false,true],['throwing',()=>{throw Error('dialog unavailable')},false,true],
+        ['cancel',()=>false,false,false],['undefined',()=>undefined,false,false],
+        ['truthy',()=>({accepted:true}),false,false],['affirmative',()=>true,true,false],
+      ]){
+        const value={token:randomUUID(),ppocrv6:{supported:true,installed:true,canUninstall:true},tesseract:{managedInstalled:true,canUninstall:true}}
+        const view=harness({page:'local',lang,confirmImpl,extraStates:{13:{status:'ready',value}},fetchImpl:async()=>({ok:true,status:200,json:async()=>({ok:true})})})
+        const remove=button(view.tree(),label)
+        assert.equal(remove.props.disabled,false)
+        remove.props.onClick()
+        await settle()
+        const posts=view.fetchCalls.filter(([,init])=>init.method==='POST')
+        assert.equal(posts.length,allowed?1:0,engine+' '+lang+' '+name)
+        if(allowed)assert.match(String(posts[0][0]),new RegExp('engine='+engine+'&action=uninstall$'))
+        if(unavailable){
+          const error=view.stateWrites.find(({next})=>next?.status==='ready'&&typeof next.error==='string')
+          assert.ok(error,engine+' '+lang+' missing actionable error')
+          assert.equal(error.next.value,value)
+        }
+      }
+    }
+  }
+})
