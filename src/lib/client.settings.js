@@ -1703,6 +1703,6 @@ function onboardingKeyboard(getDialog,getTitle,escape){
       if(!dialog.contains(active)||(event.shiftKey&&(active===first||active===title))||(!event.shiftKey&&active===last)){event.preventDefault();(event.shiftKey?last:first).focus();}
     },restore:function(){if(previous&&previous.isConnected&&typeof previous.focus==='function'){try{previous.focus({preventScroll:true});}catch(_){}}}};
   }
-  return { createSettingsComponent, patchSettingsCopy, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard }
+  return { createSettingsComponent, patchSettingsCopy, createLiveCatalogOwner, settingsSectionOrder, onboardingKeyboard, openSettingsModal }
   },
 })
