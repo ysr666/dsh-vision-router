@@ -24,7 +24,9 @@ const TESS_LANGUAGES = Object.freeze({
 const MANAGED_MARK = 'dvr-tesseract-js-v1'
 const TESS_VERSION = '7.0.0'
 const MAX_BINARY_UPLOAD = 64 * 1024 * 1024
-const TESS_INSTALL_TIMEOUT_MS = 180_000
+// Portable OCR packages can include large language models on slow networks.
+// Keep npm's existing registry and verification policy; bound the whole process.
+const TESS_INSTALL_TIMEOUT_MS = 20 * 60_000
 let mutating = false
 let activeManagedRuns = 0
 export const managedTesseractPaths = ({ home = homedir() } = {}) => {
