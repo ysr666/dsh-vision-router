@@ -92,6 +92,7 @@ export function capabilityBenchmarkFingerprint({
   config,
   credentialFingerprint,
 }: CapabilityBenchmarkFingerprintInput = {}): string {
+  const adapterPolicy = capabilityBenchmarkAdapterPolicy(provider, model)
   const payload = JSON.stringify({
     schema: 'vision-capability-endpoint-v2',
     suiteRevision: CAPABILITY_BENCHMARK_SUITE_REVISION,
@@ -99,7 +100,7 @@ export function capabilityBenchmarkFingerprint({
     provider: String(provider ?? '').trim(),
     model: String(model ?? '').trim(),
     endpoint: normalizeEndpoint(endpoint),
-    ...(capabilityBenchmarkAdapterPolicy(provider, model) ? { adapterPolicy: capabilityBenchmarkAdapterPolicy(provider, model) } : {}),
+    ...(adapterPolicy ? { adapterPolicy } : {}),
     config: sanitizeFingerprintValue(
       config && typeof config === 'object' ? config : null,
     ),

@@ -772,7 +772,7 @@ test('supplementary model options precede independent privacy controls',()=>{
   walk(tree,n=>{
     if(n.props?.['data-vr-home-model-list'])order.push('models');
     if(n.props?.['data-vr-routing-settings-panel'])order.push('routing');
-    if(n.props?.className==='vr-ia-plugin-card-header vr-model-extra-disclosure')order.push('options');
+    if(n.props?.className==='vr-ia-plugin-card-header vr-model-extra-disclosure vr-settings-disclosure')order.push('options');
     if(n.props?.['data-vr-home-privacy'])order.push('privacy');
   });
   assert.deepEqual(order,['models','routing','options','privacy']);

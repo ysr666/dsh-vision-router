@@ -1391,8 +1391,8 @@ function createSettingsComponent(React, helpers) {
       }
       function egressInstructions(){
         return tx(
-          '数据流向：云端识图（含免费兜底）会上传图片、裁剪和提示词。免费或免 Key 不等于离线。要停止上传，请在本页开启「开启后仅本地视觉」，然后点击「保存」。此开关仅限制 Vision Router 的视觉请求，不限制 Host 原生多模态模型的图片输入。云端聊天模型仍可能收到识图结果文字；要完全不出网，还需在聊天页选择本地聊天模型。',
-          'Data flow: Cloud vision, including the free fallback, uploads images, crops and prompts. Free or keyless is not offline. To stop uploads from Vision Router, enable Local-only vision here and select Save. This does not control native Host multimodal image input. A cloud chat model may still receive result text; choose a local chat model in the composer to keep the whole workflow local.');
+          '数据流向：云端识图（含免费兜底）会上传图片、裁剪和提示词。免费或免 Key 不等于离线。要停止上传，请打开本页的「开启后仅本地视觉」开关，然后点击「保存」。此开关仅限制 Vision Router 的视觉请求，不限制 Host 原生多模态模型的图片输入。云端聊天模型仍可能收到识图结果文字；要完全不出网，还需在聊天页选择本地聊天模型。',
+          'Data flow: Cloud vision, including the free fallback, uploads images, crops and prompts. Free or keyless is not offline. To stop uploads from Vision Router, turn on the Enable local-only vision switch here and select Save. This does not control native Host multimodal image input. A cloud chat model may still receive result text; choose a local chat model in the composer to keep the whole workflow local.');
       }
       function egressNotice(localOnly,pending){
         return h('div',{className:'vr-ia-egress-flow','data-vr-egress-notice':'visible','data-vr-egress-policy':localOnly?'local-only':'cloud-allowed',key:'egress'},
@@ -1630,7 +1630,7 @@ function createSettingsComponent(React, helpers) {
       function pageFooter(item){
         var id=item[0],pending=pageDirty(id),cardValid=pageValid(id);
         var pageState=saveState&&((saveState.page===undefined)||saveState.page===id)?saveState:{status:'idle'};
-        return (id==='diagnostics'||(!pending&&pageState.status==='idle'))?null:h('div',{className:'vr-ia-card-footer',key:id,'data-vr-save-page':id},
+        return (id==='diagnostics'||(!pending&&pageState.status!=='error'&&pageState.status!=='saving'))?null:h('div',{className:'vr-ia-card-footer',key:id,'data-vr-save-page':id},
               h('strong',{className:'vr-ia-save-section'},item[1]),
               pageState.status==='error'?h('p',{className:'vr-failed',role:'status'},tx('保存失败：','Save failed: ')+String(pageState.error||'unknown'))
                 :pending?h('span',{className:cardValid?'vr-hint':'vr-failed'},cardValid?tx('有未保存的修改','Unsaved changes'):tx('当前卡片有设置值不完整或超出允许范围','This card has incomplete or out-of-range settings'))
