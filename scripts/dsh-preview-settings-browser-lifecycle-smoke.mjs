@@ -249,8 +249,8 @@ try {
     try{dialog.showModal();const surface=getComputedStyle(dialog),mask=getComputedStyle(dialog,'::backdrop');return {background:surface.backgroundColor,mask:mask.backgroundColor,blur:mask.backdropFilter||mask.webkitBackdropFilter};}
     finally{dialog.close();dialog.remove();if(oldBg)el.style.setProperty('--dsw-alias-bg-layer-2',oldBg);else el.style.removeProperty('--dsw-alias-bg-layer-2');if(oldBlur)el.style.setProperty('--dsw-mask-blur',oldBlur);else el.style.removeProperty('--dsw-mask-blur');}
   });
-  assert.match(glass.background,/^rgb\\(/,'dialog must stay opaque when Host background becomes translucent')
-  assert.match(glass.blur,/blur\\(/,'modal backdrop must retain blur')
+  assert.ok(glass.background.startsWith('rgb('),'dialog must stay opaque when Host background becomes translucent')
+  assert.ok(glass.blur.includes('blur('),'modal backdrop must retain blur')
   assert.notEqual(glass.mask,'rgba(0, 0, 0, 0)','modal backdrop must dim the page')
   const disclosures=await root.locator('.vr-settings-disclosure').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node),arrow=getComputedStyle(node,'::before');return [s.fontSize,s.lineHeight,s.fontWeight,s.minHeight,s.gap,arrow.width,arrow.height]}))
   assert.ok(disclosures.length>=4,'home plus data-flow disclosure must use the common style')
