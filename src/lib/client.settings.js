@@ -1068,7 +1068,7 @@ function createSettingsComponent(React, helpers) {
         if(engine==='ppocrv6'&&action==='install'&&!ocrFile)return Promise.resolve();
         if(action==='download'&&(engine!=='ppocrv6'||!value.ppocrv6||value.ppocrv6.canDownload!==true))return Promise.resolve();
         if(action==='uninstall'){
-          try{if(typeof window.confirm==='function'&&!window.confirm(tx('卸载此插件管理的 '+(engine==='ppocrv6'?'PP-OCRv6':'Tesseract')+' 文件？不会卸载系统其他软件。','Remove plugin-managed '+(engine==='ppocrv6'?'PP-OCRv6':'Tesseract')+' files? System-wide packages will be untouched.')))return Promise.resolve();}catch(_){}
+          try{if(typeof window.confirm!=='function')throw Error('confirmation unavailable');if(window.confirm(tx('卸载此插件管理的 '+(engine==='ppocrv6'?'PP-OCRv6':'Tesseract')+' 文件？不会卸载系统其他软件。','Remove plugin-managed '+(engine==='ppocrv6'?'PP-OCRv6':'Tesseract')+' files? System-wide packages will be untouched.'))!==true)return Promise.resolve();}catch(_){setOcrState({status:'ready',value:value,error:tx('无法显示卸载确认，未发起卸载。请重试或在本机 DSH 打开设置。','Could not display removal confirmation; no removal was requested. Retry or open Settings in local DSH.')});return Promise.resolve();}
         }
         setOcrState({status:'running',value:value});
         var headers={'x-dsh-vision-router-ocr-token':value.token};
