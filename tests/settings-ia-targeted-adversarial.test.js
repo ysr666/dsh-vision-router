@@ -1,307 +1,42 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import vm from 'node:vm'
-
-import { SETTINGS_IA_CLIENT_PRELUDE } from '../lib/settings-ia-client-prelude.js'
-import { migrateLegacyVisionSettings } from '../lib/settings-migration.js'
-
-function baseSettings(overrides = {}) {
-  return {
-    providers: [{ provider: 'vision-http', model: 'ovh/Qwen3.5-397B-A17B', fallbacks: [] }],
-    freeFallback: true,
-    tool: true,
-    structuredVisionBootstrap: false,
-    visionDepth: 'standard',
-    visionDepthMaxCalls: 0,
-    guidanceOverrides: [],
-    localOllama: { enabled: false, baseURL: 'http://127.0.0.1:11434/v1', model: 'qwen2.5vl', format: 'openai' },
-    localLmStudio: { enabled: false, baseURL: 'http://localhost:1234/v1', model: '', format: 'openai' },
-    desktopScreenshot: false,
-    downscale: true,
-    downscaleMaxPixels: 4000000,
-    cache: true,
-    cacheTtlSeconds: 3600,
-    cacheMaxEntries: 200,
-    timeoutMs: 120000,
-    visionTaskTimeoutMs: 120000,
-    visionTurnBudgetMs: 0,
-    ocrTimeoutMs: 30000,
-    freeCloudFirst: false,
-    autoWrapProviders: true,
-    wrappedProviders: [{ provider: 'deepseek-official', models: [] }],
-    allowRemoteSettings: false,
-    proxy: '',
-    proxyHosts: [],
-    rewriteImages: true,
-    routing: false,
-    reverseRouting: true,
-    textProvider: { provider: 'deepseek-official', model: 'deepseek-v4-pro' },
-    progressiveTools: false,
-    stealth: false,
-    wrapperRoute: 'deepseek-vision',
-    chainRoute: 'vision-chain',
-    extraVisionModels: [],
-    settingsContractRevision: 4,
-    ...overrides,
-  }
-}
-
-function parseLocalProviderDraft(value, defaults) {
-  const input = value && typeof value === 'object' ? value : {}
-  const temperature =
-    typeof input.temperature === 'number' && Number.isFinite(input.temperature)
-      ? Math.min(2, Math.max(0, input.temperature))
-      : undefined
-  const topP =
-    typeof input.top_p === 'number' && Number.isFinite(input.top_p)
-      ? Math.min(1, Math.max(0, input.top_p))
-      : undefined
-  return {
-    enabled: input.enabled === true,
-    baseURL:
-      typeof input.baseURL === 'string' && input.baseURL.trim() !== ''
-        ? input.baseURL.trim()
-        : defaults.baseURL,
-    model:
-      typeof input.model === 'string' && input.model.trim() !== ''
-        ? input.model.trim()
-        : defaults.model,
-    format: input.format === 'anthropic' ? 'anthropic' : 'openai',
-    ...(temperature === undefined ? {} : { temperature }),
-    ...(topP === undefined ? {} : { top_p: topP }),
-  }
-}
-
-function reactStub(stateValues, stateWrites, effects) {
-  let index = 0
-  return {
-    Fragment: Symbol('Fragment'),
-    beginRender() { index = 0 },
-    createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
-    useMemo(factory) { return factory() },
-    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
-    useState(initial) {
-      const slot = index++
-      const value = slot < stateValues.length ? stateValues[slot] : initial
-      return [value, (next) => stateWrites.push({ slot, next })]
-    },
-    useEffect(effect) { effects.push(effect) },
-    useRef(initial) { return { current: initial } },
-  }
-}
-
-function walk(node, visit) {
-  if (node === null || node === undefined || node === false) return
-  if (typeof node === 'string' || typeof node === 'number') return visit(node)
-  if (Array.isArray(node)) return node.forEach((item) => walk(item, visit))
-  if (typeof node !== 'object') return
-  visit(node)
-  for (const child of Array.isArray(node.children) ? node.children : []) walk(child, visit)
-}
-
-function textOf(node) {
-  const parts = []
-  walk(node, (item) => {
-    if (typeof item === 'string' || typeof item === 'number') parts.push(String(item))
-  })
-  return parts.join(' ')
-}
-
-function findAll(tree, predicate) {
-  const found = []
-  walk(tree, (node) => {
-    if (node && typeof node === 'object' && predicate(node)) found.push(node)
-  })
-  return found
-}
-
-function button(tree, label) {
-  const hit = findAll(tree, (node) => node.type === 'button' && textOf(node).trim() === label)[0]
-  assert.ok(hit, `button ${label} must exist`)
-  return hit
-}
-
-function settingsHarness({
-  page = 'general',
-  drafts = {},
-  value = baseSettings(),
-  catalog = { status: 'ready', groups: [], failures: [] },
-  caps = { status: 'ready', capabilities: {}, builtinFallback: [], anonymousRpmPerModel: 2 },
-  includeClientHelpers = true,
-} = {}) {
-  const stateWrites = []
-  const effects = []
-  const fetchCalls = []
-  const React = reactStub([
-    page,
-    drafts,
-    undefined,
-    undefined,
-    undefined,
-    { status: 'idle' },
-    catalog,
-    { ollama: false, lmstudio: false, developer: true },
-    caps,
-    { status: 'idle' },
-    { status: 'idle' },
-    { status: 'idle' },
-    { status: 'idle' },
-  ], stateWrites, effects)
-
-  let captured
-  let Component
-  const loader = { load(spec) { captured = spec } }
-  const sandbox = {
-    window: {
-      __ModuleLoader__: loader,
-      location: { hostname: '127.0.0.1' },
-      confirm() { return true },
-    },
-    document: { documentElement: { lang: 'zh-CN' } },
-    navigator: { clipboard: { async writeText() {} } },
-    fetch: async (...args) => {
-      fetchCalls.push(args)
-      return { ok: true, status: 200, async json() { return {} } }
-    },
-    Object,
-    Promise,
-    Array,
-    String,
-    Number,
-    Map,
-    Set,
-    WeakMap,
-    Reflect,
-    JSON,
-  }
-  vm.runInNewContext(SETTINGS_IA_CLIENT_PRELUDE, sandbox)
-
-  loader.load({
-    id: 'dsh-vision-router',
-    factory() {
-      return {
-        ...(includeClientHelpers ? { parseLocalProviderDraft } : {}),
-        apply(ctx) {
-          ctx.slots.register({ name: 'settings.section', id: 'vision-router' }, function Legacy() {})
-        },
-      }
-    },
-  })
-  const plugin = captured.factory((id) => {
-    assert.equal(id, 'react')
-    return React
-  })
-  plugin.apply({
-    slots: { register(_options, component) { Component = component; return () => {} } },
-    locale: { define() {} },
-  })
-
-  let snapshot = {
-    status: 'ready',
-    writable: true,
-    mode: 'host',
-    value,
-    user: {},
-    revision: 3,
-  }
-  const scope = {
-    subscribe() { return () => {} },
-    getSnapshot() { return snapshot },
-    async load() {},
-    async set(key, next) {
-      snapshot = { ...snapshot, value: { ...snapshot.value, [key]: next }, user: { ...snapshot.user, [key]: next } }
-    },
-    async unset(key) {
-      const nextUser = { ...snapshot.user }
-      delete nextUser[key]
-      snapshot = { ...snapshot, user: nextUser }
-    },
-  }
-
-  return {
-    fetchCalls,
-    stateWrites,
-    tree() {
-      React.beginRender()
-      return Component({ scope })
-    },
-    async runEffects() {
-      const pending = effects.splice(0)
-      for (const effect of pending) effect()
-      await new Promise((resolve) => setImmediate(resolve))
-    },
-  }
-}
-
-test('adversarial: historical nested fallbacks are visible rows and cannot ride across a provider edit', () => {
-  const view = settingsHarness({
-    value: baseSettings({
-      freeFallback: false,
-      providers: [{
-        provider: 'openrouter',
-        model: 'qwen-vl',
-        fallbacks: ['qwen-vl-backup', 'qwen-vl-last'],
-      }],
-    }),
-  })
-  const tree = view.tree()
-  const modelInputs = findAll(tree, (node) => node.type === 'input' && node.props.placeholder === 'model')
-  assert.equal(
-    JSON.stringify(modelInputs.map((node) => node.props.value)),
-    JSON.stringify(['qwen-vl', 'qwen-vl-backup', 'qwen-vl-last']),
-  )
-
-  const providerInputs = findAll(tree, (node) => node.type === 'input' && node.props.placeholder === 'provider')
-  assert.equal(providerInputs.length, 3)
-  providerInputs[0].props.onChange({ target: { value: 'zhipu' } })
-
-  const write = view.stateWrites.find((entry) => entry.slot === 2 && Array.isArray(entry.next))
-  assert.ok(write, 'editing the chain must write the chain draft slot')
-  assert.equal(write.next[0].provider, 'zhipu')
-  assert.equal(write.next[0].fallbacks.length, 0)
-  assert.equal(
-    JSON.stringify(write.next.slice(1).map((row) => [row.provider, row.model, row.fallbacks])),
-    JSON.stringify([
-      ['openrouter', 'qwen-vl-backup', []],
-      ['openrouter', 'qwen-vl-last', []],
-    ]),
-  )
+import fc from 'fast-check'
+import {migrateLegacyVisionSettings} from '../lib/settings-migration.js'
+import {harness,baseSettings,findAll,one,button,textOf,settle} from './helpers/native-settings-harness.js'
+test('property: nested fallback rows preserve their original provider across primary replacement',()=>{
+ fc.assert(fc.property(fc.integer({min:1,max:10}),count=>{
+ const fallbacks=Array.from({length:count},(_,i)=>'qwen-backup-'+i)
+ const options={cards:{general:true,picker:true,pickerIndex:0},value:baseSettings({freeFallback:false,providers:[{provider:'openrouter',model:'qwen-vl',fallbacks}]}),catalog:{status:'ready',failures:[],groups:[{id:'zhipu',name:'Zhipu',models:[{id:'glm-4.6v'}]}]}}
+ const view=harness(options),tree=view.tree()
+ const list=one(tree,n=>n.props?.['data-vr-home-model-list']==='1')
+ assert.deepEqual(findAll(list,n=>n.props?.['data-vr-model-selection']==='model').map(n=>n.props.value),['qwen-vl',...fallbacks])
+ one(tree,n=>n.props?.['data-vr-picker-model']==='glm-4.6v').props.onClick()
+ const picked=view.stateWrites.find(w=>w.slot===16&&w.next)?.next
+ assert.ok(picked)
+ const next=harness({...options,extraStates:{16:picked}})
+ one(next.tree(),n=>n.props?.['data-vr-picker-stage']==='1').props.onClick()
+ const rows=next.stateWrites.find(w=>w.slot===2&&Array.isArray(w.next))?.next
+ assert.ok(rows)
+ assert.deepEqual(JSON.parse(JSON.stringify(rows.map(r=>[r.provider,r.model,r.fallbacks]))),[['zhipu','glm-4.6v',[]],...fallbacks.map(m=>['openrouter',m,[]])])
+ }),{numRuns:30})
 })
-
-test('adversarial: diagnostics performs no connection or update probe until the user clicks', async () => {
-  const view = settingsHarness({ page: 'diagnostics' })
-  view.tree()
-  await view.runEffects()
-
-  assert.equal(view.fetchCalls.some(([url]) => String(url).includes('/test-connection')), false)
-  assert.equal(view.fetchCalls.some(([url]) => String(url).includes('/update-check')), false)
-
-  button(view.tree(), '测试连接').props.onClick()
-  button(view.tree(), '检查更新').props.onClick()
-  await new Promise((resolve) => setImmediate(resolve))
-
-  assert.equal(view.fetchCalls.some(([url]) => url === '/_dsh/vision-router/test-connection'), true)
-  assert.equal(view.fetchCalls.some(([url]) => url === '/_dsh/vision-router/update-check?force=1'), true)
+test('diagnostics does not probe connection or updates before explicit click',async()=>{
+ const view=harness({page:'diagnostics'})
+ view.tree();await view.runEffects()
+ assert.equal(view.fetchCalls.some(([u])=>String(u).includes('/test-connection')),false)
+ assert.equal(view.fetchCalls.some(([u])=>String(u).includes('/update-check')),false)
+ button(view.tree(),'测试连接').props.onClick()
+ button(view.tree(),'检查更新').props.onClick()
+ await settle()
+ assert.ok(view.fetchCalls.some(([u])=>u==='/_dsh/vision-router/test-connection'))
+ assert.ok(view.fetchCalls.some(([u])=>u==='/_dsh/vision-router/update-check?force=1'))
 })
-
-test('adversarial: old-bundle compatibility parsing rejects blank enabled LM Studio across VM realms', () => {
-  const view = settingsHarness({
-    page: 'local',
-    includeClientHelpers: false,
-    drafts: {
-      localLmStudio: {
-        enabled: true,
-        baseURL: 'http://localhost:1234/v1',
-        model: '',
-        format: 'openai',
-      },
-    },
-  })
-  const tree = view.tree()
-  assert.match(textOf(tree), /启用 LM Studio 时必须填写真实模型标识/)
-  assert.equal(button(tree, '保存').props.disabled, true)
+test('native local editor refuses blank enabled LM Studio across realms',()=>{
+ const view=harness({cards:{general:true,localModels:true,localKey:'localLmStudio'},drafts:{localLmStudio:{enabled:true,baseURL:'http://localhost:1234/v1',model:'',format:'openai'}}})
+ const tree=view.tree()
+ assert.match(textOf(tree),/请输入模型标识/)
+ assert.equal(one(tree,n=>n.props?.['data-vr-local-editor-save']==='1').props.disabled,true)
 })
-
 test('adversarial: migration conflict re-reads settings and never overwrites a concurrent providers chain', async () => {
   const concurrentProviders = [{ provider: 'zhipu', model: 'glm-4.6v-flash', fallbacks: [] }]
   let describes = 0

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import { performance } from 'node:perf_hooks'
 import { createHash } from 'node:crypto'
 import {
   rewriteHistoryImages,
+  rewriteImagesDeep,
+  rewriteToolResultImages,
   hasUnstableStableV2ImageIdentity,
 } from '../lib/core-primitives.js'
 import { createSessionImageEvidencePlanner } from '../lib/stable-image-evidence.js'
@@ -86,4 +89,82 @@ test('#865 default readiness: unknown image identity is refused for witnessed v2
   }]),false,'message ID gives a safe fallback identity')
   assert.throws(()=>rewriteHistoryImages([{role:'user',content:[{type:'image',attachment:{}}]}],
     new Map(),{stable:'stable-v2'}),/refused an image/)
+})
+
+const imageIdentity = fc.constantFrom(undefined, '', '  ', 'attachment', 'other')
+const imageNode = fc.record({
+  type: fc.constant('image'),
+  attachment: fc.record({ attachmentId: imageIdentity, id: imageIdentity }),
+})
+const leaf = fc.oneof(imageNode, fc.record({ type: fc.constant('text'), text: fc.string() }), fc.constant(null))
+function imageTree(depth) {
+  return depth === 0 ? leaf : fc.oneof(leaf, fc.record({
+    type: fc.constantFrom('tool-result', 'other'),
+    content: fc.array(imageTree(depth - 1), { maxLength: 4 }),
+  }))
+}
+
+function referenceMissing(messages) {
+  const missing = blocks => blocks.some(block => {
+    if (!block) return false
+    if (block.type === 'image') {
+      const a = block.attachment ?? {}
+      return ![a.attachmentId, a.id].some(id => typeof id === 'string' && id.trim() !== '')
+    }
+    return Array.isArray(block.content) && missing(block.content)
+  })
+  return messages.some(message =>
+    !(typeof message.id === 'string' && message.id.length > 0) && missing(message.content))
+}
+
+test('property #865: stable-v2 rejects exactly the image occurrences lacking both identity sources', () => {
+  fc.assert(fc.property(fc.array(fc.record({
+    id: imageIdentity,
+    content: fc.array(imageTree(3), { maxLength: 8 }),
+  }), { maxLength: 12 }), messages => {
+    const before = JSON.stringify(messages)
+    assert.equal(hasUnstableStableV2ImageIdentity(messages), referenceMissing(messages))
+    assert.equal(JSON.stringify(messages), before)
+  }), { numRuns: 400, seed: 8652 })
+})
+
+test('property #74: both image rewrite modes preserve all untouched content and visit only authorized images', () => {
+  const replace = block => ({ type: 'text', text: JSON.stringify(block.attachment) })
+  function reference(blocks, allowed) {
+    const out = []
+    let visits = 0
+    for (const block of blocks) {
+      if (block?.type === 'image' && allowed) {
+        visits++
+        out.push(replace(block))
+      } else if (Array.isArray(block?.content)) {
+        const nested = reference(block.content, allowed || block.type === 'tool-result')
+        visits += nested.visits
+        out.push(nested.visits ? { ...block, content: nested.out } : block)
+      } else out.push(block)
+    }
+    return { out, visits }
+  }
+  fc.assert(fc.property(fc.array(imageTree(3), { maxLength: 12 }), blocks => {
+    const before = JSON.stringify(blocks)
+    for (const [rewrite, allowed] of [[rewriteImagesDeep, true], [rewriteToolResultImages, false]]) {
+      const expected = reference(blocks, allowed)
+      let visits = 0
+      const actual = rewrite(blocks, block => { visits++; return replace(block) })
+      assert.deepEqual(actual.content, expected.out)
+      assert.equal(visits, expected.visits)
+      assert.equal(actual.changed, visits > 0)
+      if (!visits) assert.equal(actual.content, blocks)
+      assert.equal(JSON.stringify(blocks), before)
+    }
+  }), { numRuns: 400, seed: 74 })
+})
+
+test('stable-v2 durable message fast path avoids reading nested image blocks', () => {
+  let visits = 0
+  const message = { id: 'durable-id', content: [{ get type() { visits++; return 'image' } }] }
+  assert.equal(hasUnstableStableV2ImageIdentity([message]), false)
+  assert.equal(visits, 0)
+  assert.equal(hasUnstableStableV2ImageIdentity([{ content: message.content }]), true)
+  assert.equal(visits, 1)
 })

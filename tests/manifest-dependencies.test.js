@@ -173,7 +173,7 @@ test('public surfaces disclose remote image egress and strict local-only require
   const [readme, readmeZh, settings, legacySettings] = await Promise.all([
     readFile(new URL('../README.md', import.meta.url), 'utf8'),
     readFile(new URL('../README.zh.md', import.meta.url), 'utf8'),
-    readFile(new URL('../lib/settings-ia-client-prelude.js', import.meta.url), 'utf8'),
+    readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8'),
     readFile(new URL('../lib/client.js', import.meta.url), 'utf8'),
   ])
 
@@ -184,8 +184,8 @@ test('public surfaces disclose remote image egress and strict local-only require
   assert.match(readmeZh, /默认配置会让数据出网/)
   assert.match(readmeZh, /严格纯本地/)
   assert.match(settings, /数据流向/)
-  assert.match(settings, /remote OVHcloud service/)
-  assert.match(settings, /Result text may still go to a cloud chat model/)
+  assert.match(settings, /OVHcloud · Cloud/)
+  assert.match(settings, /A cloud chat model may still receive result text/)
   assert.match(settings, /Results may still go to a cloud chat model/)
   assert.match(settings, /Vision result destination/)
   assert.match(legacySettings, /Derived result text/)

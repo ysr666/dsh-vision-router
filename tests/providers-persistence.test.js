@@ -80,11 +80,10 @@ test('providers readback accepts inserted empty fallbacks but rejects a real mod
   assert.equal(rejected.failures[0].reason, 'readback-mismatch')
 })
 
-test('vision chain editor preserves or initializes fallbacks on provider/model edits', () => {
-  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("{ provider: '', model: '', fallbacks: [] }"), true)
-  assert.equal(
-    source.includes('fallbacks: row.fallbacks === undefined ? [] : row.fallbacks'),
-    true,
-  )
+test('native chain editor preserves effective fallback order as explicit rows', () => {
+  const source=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(source,/arr\(row\.fallbacks\)\.forEach\(/)
+  assert.match(source,/function chainUiRows\(value\)/)
+  assert.match(source,/function canonicalChain\(saved,rows\)/)
+  assert.ok(source.includes("fallbacks:[]"))
 })

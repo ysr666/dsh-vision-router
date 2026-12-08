@@ -54,23 +54,34 @@ export function planAppendOnlyImageEvidence(
 ) {
   if (!Array.isArray(observedMessages) || !Array.isArray(currentMessages) ||
       !(descriptions instanceof Map) || !source || typeof source !== 'object') return []
+  return projectOccurrences(observedImageOccurrences(observedMessages), currentMessages, descriptions, source,
+    { maxMessages, maxChars, excludeIds, excludeVersions, excludeCanonicalIds })
+}
+
+function projectOccurrences(
+  occurrences, currentMessages, descriptions, source,
+  { maxMessages = MAX_EVIDENCE_PER_STEP, maxChars = MAX_EVIDENCE_CHARS, excludeIds, excludeVersions, excludeCanonicalIds } = {},
+) {
+  if (!Array.isArray(currentMessages) || !(descriptions instanceof Map) ||
+      !source || typeof source !== 'object') return []
   const existing = new Set(currentMessages.map(message => message?.id).filter(Boolean))
   const output = []
   const limit = Number.isSafeInteger(maxMessages) && maxMessages > 0
     ? Math.min(maxMessages, MAX_EVIDENCE_PER_STEP) : MAX_EVIDENCE_PER_STEP
   const charCap = Number.isSafeInteger(maxChars) && maxChars > 0
     ? Math.min(maxChars, MAX_EVIDENCE_CHARS) : MAX_EVIDENCE_CHARS
-  for (const { originMessageId, attachmentId } of observedImageOccurrences(observedMessages)) {
+  for (const { originMessageId, attachmentId } of occurrences) {
     const description = descriptions.get(attachmentId)
     if (typeof description !== 'string' || description.trim() === '') continue
     const bounded = description.trim().slice(0, charCap)
     // A previous committed OCR result with only newline/whitespace differences
     // is not new evidence. The v1 ID and serialized body remain unchanged.
-    const occurrenceKey = JSON.stringify([originMessageId, attachmentId])
+    const canonical = sameEvidenceVersion(bounded)
     if (excludeVersions instanceof Map &&
-        excludeVersions.get(occurrenceKey) === sameEvidenceVersion(bounded)) continue
+        excludeVersions.get(JSON.stringify([originMessageId, attachmentId])) === canonical) continue
     const id = evidenceMessageId(originMessageId, attachmentId, bounded)
-    const canonicalId = evidenceMessageId(originMessageId, attachmentId, sameEvidenceVersion(bounded))
+    const canonicalId = canonical === bounded
+      ? id : evidenceMessageId(originMessageId, attachmentId, canonical)
     if (excludeCanonicalIds instanceof Set && excludeCanonicalIds.has(canonicalId)) continue
     if (existing.has(id) || (excludeIds instanceof Set && (excludeIds.has(id) || excludeIds.has(canonicalId)))) continue
     existing.add(id)
@@ -219,11 +230,8 @@ export function createSessionImageEvidencePlanner() {
       observe(state, observedMessages)
       // Newest occurrences first. An image must have been observed in this
       // Session; descriptions in another Session's memory cannot be injected.
-      const occurrences = [...state.images.values()].reverse().map(({ originMessageId, attachmentId }) => ({
-        id: originMessageId, role: 'user',
-        content: [{ type: 'image', attachment: { attachmentId } }],
-      }))
-      return planAppendOnlyImageEvidence(occurrences, currentMessages, descriptions, source, {
+      const occurrences = [...state.images.values()].reverse()
+      return projectOccurrences(occurrences, currentMessages, descriptions, source, {
         ...options,
         excludeIds: state.committed,
         excludeCanonicalIds: state.canonicalCommitted,

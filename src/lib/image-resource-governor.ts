@@ -130,12 +130,17 @@ export function scaledDimensions(
   if (w <= 0 || h <= 0) return { width: w, height: h, scale: 1 }
   const pixels = w * h
   if (pixels <= limit) return { width: w, height: h, scale: 1 }
-  const scale = Math.sqrt(limit / pixels)
-  return {
-    width: Math.max(1, Math.floor(w * scale)),
-    height: Math.max(1, Math.floor(h * scale)),
-    scale,
+  let scale = Math.sqrt(limit / pixels)
+  let scaledWidth = Math.max(1, Math.floor(w * scale))
+  let scaledHeight = Math.max(1, Math.floor(h * scale))
+  // Preserve the released dimensions and scale unless min-one rounding
+  // would exceed the actual area cap.
+  if (scaledWidth * scaledHeight > limit) {
+    scale = Math.min(scale, limit / w, limit / h)
+    scaledWidth = Math.min(limit, Math.max(1, Math.floor(w * scale)))
+    scaledHeight = Math.min(Math.floor(limit / scaledWidth), Math.max(1, Math.floor(h * scale)))
   }
+  return { width: scaledWidth, height: scaledHeight, scale }
 }
 
 export function scaleBox(
@@ -255,6 +260,9 @@ export class ImageResourceGovernor {
   }
 
   _nextRunnable(): { index: number; item: QueueItem; bypassed: QueueItem[] } | undefined {
+    // No queued request, exclusive or normal, can run while a lease is
+    // exclusive or the concurrency cap is already occupied.
+    if (this.activeExclusive || this.activeCount >= this.maxConcurrent) return undefined
     const bypassed: QueueItem[] = []
     for (let index = 0; index < this.queue.length; index++) {
       const item = this.queue[index]

@@ -200,11 +200,18 @@ function createState(
   stable: boolean,
   options: SessionVisionStateStore['options'],
   now: number,
+  observeAccess?: (at: number) => void,
 ): SessionVisionState {
+  let lastAccessAt = now
+  observeAccess?.(now)
   return {
     key,
     stable,
-    lastAccessAt: now,
+    get lastAccessAt() { return lastAccessAt },
+    set lastAccessAt(at: number) {
+      lastAccessAt = at
+      observeAccess?.(at)
+    },
     descriptions: new WeightedLruMap<string, unknown>({
       maxEntries: options.descriptionMaxEntries,
       maxWeight: options.descriptionMaxChars,
@@ -324,10 +331,22 @@ export function createSessionVisionStateStore(config: unknown = {}): SessionVisi
   const statesById = new Map<string, SessionVisionState>()
   const weakStates = new WeakMap<object, SessionVisionState>()
 
+  // A conservative lower bound, not an LRU-order assumption. Touches,
+  // new states and even a backward-moving clock can only lower this bound.
+  // Stale low values after a deletion are harmless; a scan tightens it.
+  let oldestPossibleAccess = Infinity
+  const observeAccess = (at: number): void => {
+    if (at < oldestPossibleAccess) oldestPossibleAccess = at
+  }
   const prune = (): void => {
     const cutoff = options.idleTtlMs <= 0 ? -Infinity : now() - options.idleTtlMs
-    for (const [key, state] of statesById) {
-      if (state.lastAccessAt < cutoff) statesById.delete(key)
+    if (oldestPossibleAccess < cutoff) {
+      oldestPossibleAccess = Infinity
+      for (const [key, state] of statesById) {
+        const at = state.lastAccessAt
+        if (at < cutoff) statesById.delete(key)
+        else observeAccess(at)
+      }
     }
     while (statesById.size > options.maxSessions) {
       const oldest = statesById.keys().next().value
@@ -353,7 +372,7 @@ export function createSessionVisionStateStore(config: unknown = {}): SessionVisi
     if (id !== undefined) {
       let state = statesById.get(id)
       if (state === undefined && create) {
-        state = createState(id, true, options, now())
+        state = createState(id, true, options, now(), observeAccess)
         statesById.set(id, state)
         prune()
       }

@@ -1,0 +1,5 @@
+# Bounded picker projection
+
+Historical diffs inspected: a7f3bf8a3b4dc2c93067d0249a0f9f7131019c0c (linear memoized catalog search), fe997d61af56300d653acac79e539ff9721f13f1 (build only on picker demand). The current picker consumes only matches.slice(0,30), length>30, and membership of a picked row within those first 30. Retain exactly 31 ordered matches at most. This is not a new search index or a change in token semantics.
+
+Five-round V8 isolated filter median, ms (old full scan plus visible prefix vs proposed bounded helper): 1000 matching rows, token vendor, 0.1139/0.0046; 5000 matching rows 0.5547/0.00467; 10000 matching rows 1.1033/0.00467; 10000 no-match rows 1.134/1.0753. Broad-query stress results are not entire Settings latency or a verified ordinary user workload. Search-index construction excluded. Actual Z3 5 UNSAT, 1 SAT for cap-30 counterexample; induction models match counts/prefix membership, not browser scheduling. New fast-check property checks 400 generated cases against the full filter and fixed overflow boundaries, including measured accessor visits.
