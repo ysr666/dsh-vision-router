@@ -5,6 +5,26 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+## v3.6.0
+
+### User-facing improvements / 用户可感知改进
+
+- **Native Settings:** Consolidated the Settings interface into its package-owned native component, with model discovery, backend diagnostics, explicit capability checks, grounding benchmark evidence, and lifecycle-safe cancellation. Removed obsolete duplicate decorators and unreachable Settings implementations. / 将设置页归并到插件原生组件，改善模型发现、后端诊断、能力检查、定位基准证据及取消操作，移除废弃的重复设置实现。
+- **Image and Session efficiency:** Reduced repeated image reads, hashing, delivery and history traversal; scope uploaded-image answer reuse to authorized sources and the active Session/Agent context. Preserve existing Session formats, native image authority and privacy policy. Optimize foreground extraction with connected horizontal spans while retaining the original pixel semantics. / 减少重复读图、哈希、传图及历史遍历；上传图片复用受来源授权及会话、Agent 上下文约束；保留既有会话格式和权限，优化前景提取且保持像素语义。
+- **Update and maintenance safety:** Use verified ownership of the running DSH profile, avoid guessing an update target, and require affirmative user confirmation. Keep supported recovery and upgrade/downgrade checks. / 更新操作校验实际 DSH profile 归属，不猜测更新对象，要求明确确认，保留支持的修复和升降级检查。
+- **Optional OCR (#972, #978):** Bounded progress-aware downloads, fixed integrity-checked mirror fallback for network failures, clearer diagnostics and explicit confirmation before removing plugin-owned files. Public resource identities remain 1.0.0; no automatic installation, native resource republishing, or removal of system OCR. / 支持进度感知的有界下载、网络故障时固定镜像兜底、明确诊断及卸载确认；资源包仍为 1.0.0，不自动安装、不重新发布原生资源、不卸载系统 OCR。
+
+### Engineering and qualification / 工程与验收
+
+- **#975, #976, #977:** Reduce duplicate runtime owners and build/test work; reuse only verified same-run Linux runtime artifacts and preserve independent required Host, Preview, OCR, security and compatibility obligations. Scope changes are classified from immutable trusted main evidence; incomplete evidence retains full verification. No measured end-to-end speedup or CI savings is asserted. / 收敛重复运行时实现与构建验收；仅复用同一 CI 运行中经核验的 Linux 产物，保留必要的 Host、Preview、OCR、安全和兼容性门槛；不宣称尚未量化的整体提速或 CI 节省。
+- Final source qualification: both Node test versions, packed API, supported Host families, Windows/macOS Desktop and real Chromium, including public OCR download, recognition, canceled removal and confirmed removal, passed at the audited source tree before this release metadata change. / 发布元数据修改前的源码验收覆盖两版 Node、打包 API、支持的 Host、Windows/macOS Desktop、真实 Chromium，以及公开 OCR 下载、识别、取消卸载及确认卸载。
+
+### Compatibility and privacy / 兼容与隐私
+
+- DSH >=0.2.1-rc.5 <0.3.0-0 and Node.js >=24.9.0 remain required. Back up before upgrading and verify the target reader before downgrading. / 兼容下限不变，升级前备份，降级前核对会话读取能力。
+- Default cloud vision can transmit images. Strict local-only use requires the appropriate local vision and chat configuration. Native OCR is optional, and existing resource package identities remain unchanged. / 默认云端视觉可能传图；严格纯本地还需正确配置本地视觉及聊天模型。本地 OCR 非必装，资源包身份不变。
+- Controlled Host and Desktop acceptance does not establish all user-specific configurations, mainland mirror connectivity, minimum-OS execution, live provider billing/cache hits, or complex OCR accuracy. / 已验收的 Host 与 Desktop 不代表所有用户配置、中国大陆镜像连通性、最低系统版本、实际供应商计费/缓存命中或复杂 OCR 准确率均已验证。
+
 ## v3.5.0
 
 ### Optional local OCR / 按需本地 OCR

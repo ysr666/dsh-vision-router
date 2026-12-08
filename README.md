@@ -22,7 +22,7 @@
 > **Data leaves your machine by default.** When a cloud vision model is used, Vision Router sends the image (or a derived crop), the vision prompt and related request metadata to that provider. A fresh install has an anonymous OVHcloud vision fallback enabled, so "free" and "no key" do **not** mean offline. Do not use the cloud chain for confidential, regulated or classified material. See [Data flow and strict local-only use](#data-flow-and-strict-local-only-use).
 
 > [!WARNING]
-> **v3.5.0 — optional PP-OCRv6 downloads, Session/cache continuity and Desktop reliability:** In Settings → Local & device → Optional local OCR, supported macOS ARM64 / Windows x64 users can explicitly download and install the SHA-verified PP-OCRv6/ncnn resource package (1.0.0), import a trusted offline archive, or uninstall the plugin-owned copy. Tesseract remains optional and a usable system copy is reused. New eligible Sessions use stable-v2 image evidence; existing history formats are preserved. Native Vision OFF/ON remains permission-isolated, not universally prefix-identical. The default cloud vision fallback can transmit images unless strict local-only is enabled. DSH >=0.2.1-rc.5 <0.3.0-0 and Node.js >=24.9.0 remain required. Back up before upgrading; check downgrade compatibility before returning to an older reader. See [v3.5.0 release notes](docs/releases/v3.5.0.md) and verify actual publication on GitHub Releases/npm.
+> **v3.6.0 — native Settings, runtime efficiency and reliability:** A consolidated native Settings interface, more efficient image and Session processing, safer update ownership and confirmation, and resilient optional OCR downloads. The fixed PP-OCRv6 resources remain at 1.0.0, installed only on request. Default cloud vision can transmit images; use strict local-only settings for sensitive material. DSH >=0.2.1-rc.5 <0.3.0-0 and Node.js >=24.9.0 remain required. Back up before upgrading and verify downgrade compatibility. See [v3.6.0 release notes](docs/releases/v3.6.0.md); actual publication is established by GitHub Releases/npm.
 
 ## Start here
 
@@ -633,7 +633,7 @@ exploration (LLM7.io and OVHcloud anonymous tiers) by
 
 ## Release notes and community
 
-Release details: [v3.5.0 notes](docs/releases/v3.5.0.md). Check GitHub Releases or npm for the actually published version.
+Release details: [v3.6.0 notes](docs/releases/v3.6.0.md). Check GitHub Releases or npm for the actually published version.
 
 <p align="center">
   <sub>Ecosystem:</sub>
