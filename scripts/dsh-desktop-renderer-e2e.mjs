@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { captureProductUxReview } from './product-ux-review-capture.mjs'
+import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -1426,6 +1426,26 @@ try {
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  if (process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH) {
+    await captureSettingsScroll(page, process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH, 'current', async () => {
+      if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
+        await accountMenu.click()
+        await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
+      }
+      await page.getByText('Vision Router', { exact: true }).last().click()
+      await page.locator('[data-vr-settings-ia="1"]').waitFor({ state: 'visible' })
+    })
+    // The same actual Host shell is also the navigation integration test.
+    const root=page.locator('[data-vr-settings-ia="1"]')
+    await root.locator('[data-vr-home-add-model]').click()
+    await root.locator('[data-vr-home-add-dsh]').click()
+    await root.locator('[data-vr-picker-host-models]').click()
+    await root.waitFor({state:'hidden'})
+    await page.getByRole('dialog',{name:/^(Settings|设置)$/}).locator('nav').getByRole('button',{name:/^(Models|模型)$/}).filter({hasText:/^(Models|模型)$/}).waitFor({state:'visible'})
+    await page.getByText('Vision Router',{exact:true}).last().click()
+    await root.waitFor({state:'visible'})
+    if(await root.getAttribute('data-vr-dirty')!=='0')throw new Error('Native Models navigation must not mutate DVR settings')
+  }
   if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) {
     await captureProductUxReview(page, process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, async () => {
       if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {

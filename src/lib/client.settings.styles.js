@@ -483,10 +483,6 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-stat
 
 .vr-onboarding-dialog .vr-onboarding-actions button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
 
-.vr-settings-ia-root .vr-ia-picker-manual-fields{display:grid;gap:8px;margin-top:12px}
-.vr-settings-ia-root .vr-ia-picker-manual-fields label{display:grid;gap:4px;min-width:0}
-.vr-settings-ia-root .vr-ia-picker-manual-fields .vr-input{width:100%;box-sizing:border-box}
-.vr-settings-ia-root .vr-ia-picker-manual-fields>.vr-btn{justify-self:end}
 
 .vr-settings-ia-root .vr-owned-routing-group{margin:10px 0}
 .vr-settings-ia-root .vr-routing-segment{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
