@@ -80,7 +80,7 @@ const SETTINGS_NATIVE_CARD_STYLE = String.raw`
 .vr-settings-ia-root .vr-owned-benchmark-running{display:grid;gap:4px;margin:8px 0}.vr-settings-ia-root .vr-owned-benchmark-running progress{width:100%;height:6px}.vr-settings-ia-root .vr-owned-benchmark-running .vr-owned-text-action{justify-self:start}
 .vr-settings-ia-root .vr-owned-add-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;margin-top:8px;padding-top:8px}
 .vr-owned-text-action{font:inherit;color:var(--vr-ux-accent);border:0;background:none;padding:4px 0;cursor:pointer;white-space:nowrap}.vr-owned-muted-action{color:var(--dsw-alias-label-secondary)}.vr-owned-text-action:hover{text-decoration:underline}
-.vr-settings-ia-root [data-vr-strategy-expert]>summary{cursor:pointer;min-height:32px;padding:6px 0}.vr-settings-ia-root [data-vr-strategy-expert]>summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary)}
+
 .vr-settings-ia-root [data-vr-egress-notice]{padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px}.vr-settings-ia-root [data-vr-egress-notice] p{margin:0 0 8px;line-height:1.6}
 /* Native Desktop vibrancy can make Host layer tokens translucent.
    Floating UI must use an opaque surface in both actual Host palettes. */
@@ -276,7 +276,7 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-stat
 .vr-settings-ia-root [data-vr-model-status]:empty{display:none}
 .vr-settings-ia-root [data-vr-model-table] [data-vr-capability-status]{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4}
 .vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert]:not([open]){padding:0;margin:0;border:0}
-.vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert]:not([open])>summary{min-height:0;padding:8px 0}
+
 .vr-settings-ia-root [data-vr-settings-card="strategy"] .vr-ia-plugin-card-body{padding-bottom:0}
 
 @media (max-width:560px){.vr-ia-mode-options{grid-template-columns:1fr}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps{gap:4px;padding:10px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div{font-size:11px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(2),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(6),.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:last-child{font-size:0}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(4){padding:4px}.vr-onboarding-dialog[data-vr-onboarding-page="4"] .vr-onboarding-steps>div:nth-child(3):before{display:none}.vr-onboarding-dialog{padding:16px!important}.vr-onboarding-dialog[data-vr-onboarding-page="3"] .vr-onboarding-steps{grid-template-columns:1fr}}
@@ -313,7 +313,7 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-stat
 .vr-settings-ia-root .vr-ia-mode-copy{gap:0}
 .vr-settings-ia-root .vr-ia-mode-option .vr-ia-mode-copy strong{font-size:var(--vr-type-body);line-height:var(--vr-line-body);font-weight:500}
 .vr-settings-ia-root .vr-ia-mode-copy .vr-hint{font-size:var(--vr-type-caption);line-height:var(--vr-line-caption)}
-.vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert]:not([open])>summary{padding:var(--vr-space-1) 0;font-size:var(--vr-type-caption);line-height:var(--vr-line-caption)}
+
 .vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert][open]{padding:var(--vr-space-1) 0 var(--vr-space-2)}
 .vr-settings-ia-root [data-vr-settings-card="strategy"] [data-vr-strategy-expert][open] .vr-ia-subcard{padding:var(--vr-space-1) 0}
 .vr-settings-ia-root [data-vr-settings-card="strategy"] .vr-ia-mode-header{justify-content:flex-end;min-height:0;margin:0 0 var(--vr-space-1)}
@@ -380,8 +380,8 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-stat
 .vr-settings-ia-root #vr-vision-backend-chain{margin-top:8px;padding:12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px}
 .vr-settings-ia-root #vr-vision-backend-chain .vr-ia-field-head{gap:8px}
 .vr-settings-ia-root #vr-vision-backend-chain .vr-chain-row{gap:8px}
-.vr-settings-ia-root .vr-ia-model-picker{padding:16px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,var(--vr-solid-panel))!important;color:var(--dsw-alias-label-primary,var(--vr-solid-text))!important;border-color:var(--dsw-alias-border-l2,var(--vr-solid-line))!important;box-shadow:none}
-.vr-settings-ia-root .vr-ia-model-picker::backdrop{background:rgb(0 0 0 / 32%)}
+.vr-settings-ia-root .vr-ia-model-picker{padding:16px;border-radius:8px;background:var(--vr-solid-panel,#fff)!important;color:var(--vr-solid-text,#202124)!important;border-color:var(--vr-solid-line,#dedfe3)!important;box-shadow:0 18px 60px #0005}
+.vr-settings-ia-root .vr-ia-model-picker::backdrop{background:rgb(0 0 0 / 32%);-webkit-backdrop-filter:var(--dsw-mask-blur,blur(12px));backdrop-filter:var(--dsw-mask-blur,blur(12px))}
 .vr-settings-ia-root .vr-owned-benchmark-dialog{width:min(440px,calc(100vw - 32px));padding:16px}
 .vr-settings-ia-root .vr-owned-benchmark-dialog>section{min-width:0;margin:12px 0}
 .vr-settings-ia-root .vr-owned-benchmark-dialog .vr-hint{margin:4px 0;overflow-wrap:anywhere}
@@ -435,12 +435,11 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-stat
 .vr-settings-ia-root .vr-owned-local-editor .vr-ia-subcard .vr-field{padding:0;margin:0 0 12px;border:0}
 .vr-settings-ia-root .vr-owned-local-editor .vr-ia-backend-head{align-items:center;padding:0 0 12px}
 .vr-settings-ia-root .vr-local-advanced{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--vr-solid-muted);font:inherit;font-size:12px;min-height:32px;padding:4px 0;cursor:pointer}
-.vr-settings-ia-root .vr-local-advanced .vr-ia-chevron:not(.vr-ia-chevron-open),.vr-settings-ia-root .vr-model-extra-disclosure .vr-ia-chevron:not(.vr-ia-chevron-open){transform:rotate(-90deg)}
-.vr-settings-ia-root .vr-model-extra-disclosure{justify-content:flex-start;min-height:32px;color:var(--vr-solid-muted);margin-top:0;padding:4px 0;gap:5px}
-.vr-settings-ia-root .vr-model-extra-disclosure .vr-model-extra-label{font-size:12px;line-height:18px;font-weight:400}
+.vr-settings-ia-root .vr-local-advanced .vr-ia-chevron:not(.vr-ia-chevron-open){transform:rotate(-90deg)}
+
 .vr-settings-ia-root .vr-owned-text-action:disabled{opacity:.45;cursor:default;text-decoration:none}
 .vr-settings-ia-root .vr-owned-benchmark-state[data-state="running"] .vr-owned-status-dot{background:var(--vr-ux-accent)}
-.vr-settings-ia-root .vr-routing-expert{margin:0 0 4px;padding:0;font-size:12px;line-height:18px}.vr-settings-ia-root .vr-routing-expert>summary{cursor:pointer;color:var(--dsw-alias-label-secondary);min-height:28px;align-content:center}.vr-settings-ia-root .vr-routing-expert[open]>.vr-owned-routing-group{margin-top:12px}
+.vr-settings-ia-root .vr-routing-expert{margin:0;padding:0}.vr-settings-ia-root .vr-routing-expert[open]>.vr-owned-routing-group{margin-top:12px}
 .vr-settings-ia-root .vr-ia-diagnostic-report{margin:12px 0;font-size:12px;line-height:18px}.vr-settings-ia-root .vr-ia-diagnostic-report textarea{display:block;box-sizing:border-box;width:100%;margin-top:8px;resize:vertical;font-family:monospace;font-size:12px;line-height:18px}
 .vr-onboarding-dialog{box-sizing:border-box;gap:12px!important;padding:20px!important}
 .vr-onboarding-dialog .vr-onboarding-title{font-size:18px;line-height:28px;font-weight:500}
@@ -466,10 +465,22 @@ body[data-ds-dark-theme] .vr-settings-ia-root{--vr-action-blue:#386dcc;--vr-stat
 .vr-settings-ia-root .vr-ia-guide-button,.vr-settings-ia-root [data-vr-model-table] .vr-ia-model-summary>.vr-btn,.vr-settings-ia-root [data-vr-model-table] [data-vr-capability-primary],.vr-settings-ia-root .vr-ia-card-footer .vr-btn,.vr-settings-ia-root .vr-ia-picker-head>button{display:inline-flex;justify-content:center;align-items:center;text-align:center}
 .vr-settings-ia-root .vr-ia-mode-help>button{box-sizing:border-box;padding:0;align-items:center;justify-items:center}
 .vr-settings-ia-root .vr-ia-flow-arrow{display:inline-flex;align-items:center;justify-content:center;min-width:14px;height:18px;line-height:18px}
-.vr-settings-ia-root [data-vr-strategy-expert]>summary,.vr-settings-ia-root .vr-routing-expert>summary,.vr-settings-ia-root .vr-ia-flow-details>summary{display:flex;align-items:center;gap:5px;list-style:none}
-.vr-settings-ia-root [data-vr-strategy-expert]>summary::-webkit-details-marker,.vr-settings-ia-root .vr-routing-expert>summary::-webkit-details-marker,.vr-settings-ia-root .vr-ia-flow-details>summary::-webkit-details-marker{display:none}
-.vr-settings-ia-root [data-vr-strategy-expert]>summary::before,.vr-settings-ia-root .vr-routing-expert>summary::before,.vr-settings-ia-root .vr-ia-flow-details>summary::before{content:"";box-sizing:border-box;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none}
-.vr-settings-ia-root [data-vr-strategy-expert][open]>summary::before,.vr-settings-ia-root .vr-routing-expert[open]>summary::before,.vr-settings-ia-root .vr-ia-flow-details[open]>summary::before{transform:rotate(45deg)}
+.vr-settings-ia-root :is(summary.vr-settings-disclosure,button.vr-settings-disclosure){display:flex;box-sizing:border-box;width:100%;min-height:32px;align-items:center;justify-content:flex-start;gap:8px;margin:0;padding:4px 0;list-style:none;cursor:pointer;font-size:var(--vr-type-caption);line-height:var(--vr-line-caption);font-weight:400;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-radius:6px}
+.vr-settings-ia-root .vr-settings-disclosure>span{font:inherit;color:inherit}
+.vr-settings-ia-root .vr-settings-disclosure:hover{background:var(--vr-disclosure-hover)}
+.vr-settings-ia-root .vr-settings-disclosure:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
+.vr-settings-ia-root .vr-settings-disclosure::-webkit-details-marker,.vr-settings-ia-root .vr-ia-flow-details>summary::-webkit-details-marker{display:none}
+.vr-settings-ia-root .vr-settings-disclosure::marker{content:""}
+.vr-settings-ia-root .vr-settings-disclosure::before,.vr-settings-ia-root .vr-ia-flow-details>summary::before{content:"";box-sizing:border-box;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none;margin-left:3px}
+.vr-settings-ia-root details[open]>.vr-settings-disclosure::before,.vr-settings-ia-root .vr-settings-disclosure[aria-expanded="true"]::before,.vr-settings-ia-root .vr-ia-flow-details[open]>summary::before{transform:rotate(45deg)}
+.vr-settings-ia-root .vr-ia-flow-details>summary{display:flex;align-items:center;gap:5px;list-style:none}
+.vr-settings-ia-root .vr-ia-save-dock{position:sticky;bottom:0;z-index:6;box-sizing:border-box;margin-top:12px;padding:8px 12px;border:1px solid var(--vr-solid-line);border-radius:8px 8px 0 0;background:var(--vr-solid-panel,#fff);color:var(--vr-solid-text,#202124);box-shadow:0 -4px 16px #0002;max-height:40vh;overflow:auto}
+.vr-settings-ia-root .vr-ia-save-dock .vr-ia-card-footer{align-items:center;flex-direction:row;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--vr-solid-line)}
+.vr-settings-ia-root .vr-ia-save-dock .vr-ia-card-footer:first-child{border-top:0}
+.vr-settings-ia-root .vr-ia-save-dock .vr-ia-save-section{font-size:12px;line-height:18px;flex:none;color:var(--vr-solid-text)}
+.vr-settings-ia-root .vr-ia-save-dock .vr-ia-save-actions{width:auto;margin-left:auto;justify-content:flex-end}
+.vr-settings-ia-root .vr-ia-save-dock .vr-hint{color:var(--vr-solid-muted)}
+
 .vr-onboarding-dialog .vr-onboarding-actions button{display:inline-flex;align-items:center;justify-content:center;text-align:center}
 
 .vr-settings-ia-root .vr-ia-picker-manual-fields{display:grid;gap:8px;margin-top:12px}

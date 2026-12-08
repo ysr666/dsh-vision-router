@@ -1397,7 +1397,7 @@ try {
   const originalChecked = await depthToggle.isChecked()
   await depthToggle.click()
   const expectedChecked = !originalChecked
-  const save = strategyCard.locator('.vr-ia-save')
+  const save = page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save')
   await save.click()
   await strategyCard.locator('.vr-ia-plugin-card-header').waitFor({ state: 'visible' })
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
@@ -1419,7 +1419,7 @@ try {
 
   // Restore the fixture's original value and require the same durable save path.
   await reopenedToggle.click()
-  await reopenedCard.locator('.vr-ia-save').click()
+  await page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save').click()
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
   // Re-open once more to verify the restoration survived the same save path.
   await exposeDepthCap(reopenedCard)
@@ -1446,7 +1446,7 @@ try {
   assert.equal(await structuredMode.isChecked(),true,'onboarding strategy must survive later settings mounts')
   const onDemandMode = modeRoot.locator('[data-vr-vision-mode-choice="on-demand"]')
   await onDemandMode.check()
-  await modeRoot.locator('[data-vr-settings-card="strategy"] .vr-ia-save').click()
+  await modeRoot.locator('[data-vr-save-page="strategy"] .vr-ia-save').click()
   await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty')==='0')
   assert.equal(await onDemandMode.isChecked(),true)
   reportPhase('onboarding-strategy-readback-and-tool-fixture-reset')

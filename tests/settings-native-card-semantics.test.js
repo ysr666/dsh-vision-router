@@ -176,8 +176,8 @@ test('hidden invalid Advanced draft does not block a valid General save', () => 
   const root = findOne(tree, (node) => node.props?.['data-vr-settings-ia'] === '1')
   const general = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'general')
   const advanced = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'advanced')
-  const save = findOne(general, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
-  const advancedSave = findOne(advanced, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const save = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='general'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const advancedSave = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='advanced'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
 
   assert.equal(root.props['data-vr-dirty'], '1')
   assert.equal(root.props['data-vr-invalid'], '1')
@@ -194,8 +194,8 @@ test('saving General commits only General-owned fields', () => {
   const tree = harness.registeredComponent({ scope: harness.scope })
   const general = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'general')
   const advanced = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'advanced')
-  const save = findOne(general, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
-  const advancedSave = findOne(advanced, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const save = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='general'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const advancedSave = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='advanced'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
 
   assert.equal(advancedSave.props.disabled, false)
   save.props.onClick()
@@ -448,7 +448,7 @@ test('OCR default engine is owned by Local and stays independently saveable', as
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
   const card = findOne(tree, (node) => node.props?.['data-vr-settings-card'] === 'local')
-  const save = findOne(card, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const save = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='local'), (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
   assert.equal(save.props.disabled, false)
   save.props.onClick()
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -471,7 +471,7 @@ test('home local model connection uses the same explicit save transaction', asyn
   const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
   findOne(tree,node=>node.props?.['data-vr-local-model-editor']==='1');
   const card=findOne(tree,node=>node.props?.['data-vr-settings-card']==='general');
-  const save=findOne(card,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
+  const save=findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='general'),node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
   save.props.onClick();await new Promise(resolve=>setTimeout(resolve,0));assert.deepEqual([...harness.commits[0].map(item=>item.key)],['localOllama']);
 })
 
@@ -801,4 +801,23 @@ test('property: scope and text fallback datalist preserve the ordered first 60 m
   // The suffix must not be read once the full visible prefix is collected.
   Object.defineProperty(large,60,{get(){throw Error('irrelevant suffix read')}})
   assert.equal(select(large,'').length,60)
+})
+
+
+test('dirty strategy and model settings share one save dock without changing save ownership', () => {
+  const React = reactStub(stateValues({ cardsOpen: { general: true }, drafts: { structuredVisionBootstrap: true, freeFallback: false } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const dock = findOne(tree, node => node.props?.['data-vr-settings-save-dock'] === '1')
+  const footers=[]
+  walk(dock,node=>{if(node.props?.['data-vr-save-page'])footers.push(node.props['data-vr-save-page'])})
+  assert.deepEqual(footers.sort(),['general','strategy'])
+  for(const id of footers){
+    const card = findOne(tree,node=>node.props?.['data-vr-settings-card']===id)
+    let nested=0;walk(card,node=>{if(node.props?.['data-vr-save-page'])nested++})
+    assert.equal(nested,0)
+  }
+  const strategy = findOne(dock,node=>node.props?.['data-vr-save-page']==='strategy')
+  findOne(strategy,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save').props.onClick()
+  assert.deepEqual([...harness.commits[0].map(item=>item.key)],['structuredVisionBootstrap'])
 })

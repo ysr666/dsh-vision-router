@@ -72,7 +72,7 @@ export function button(tree,label){
   return one(tree,n=>n.type==='button'&&textOf(n).trim()===label)
 }
 export function card(tree,id){return one(tree,n=>n.props?.['data-vr-settings-card']===id)}
-export function saveButton(tree,id){return one(card(tree,id),n=>n.props?.className==='vr-btn vr-btn-save vr-ia-save')}
+export function saveButton(tree,id){return one(one(tree,n=>n.props?.['data-vr-save-page']===id),n=>n.props?.className==='vr-btn vr-btn-save vr-ia-save')}
 export const settle=()=>new Promise(resolve=>setImmediate(resolve))
 export function harness({
   page='general',cards, drafts={},value=baseSettings(),user={},base={},status='ready',writable=true,

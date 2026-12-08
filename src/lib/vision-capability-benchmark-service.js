@@ -6,6 +6,7 @@ import {
 } from './vision-capability-probe.js'
 import { collectVisionRoutingCandidates } from './vision-routing-evidence.js'
 import { BENCHMARK_AXES } from './vision-capability-router.js'
+import { capabilityBenchmarkAdapterPolicy } from './vision-capability-fingerprint.js'
 import {
   CAPABILITY_BENCHMARK_SUITE_REVISION,
   listCapabilityBenchmarkFixtures,
@@ -204,7 +205,7 @@ function failureError(failure, fallback) {
   return error
 }
 
-async function collectStreamText(streamLike) {
+async function collectStreamText(streamLike, diagnostic) {
   const stream = await streamLike
   let text = ''
   let observedOutput = false
@@ -218,11 +219,14 @@ async function collectStreamText(streamLike) {
       // DSH reasoning-delta also has a text field. Only visible answer text
       // belongs to the visual-proof and scoring contract. Untyped text is
       // retained for legacy injected stream implementations.
+      if (chunk?.type === 'reasoning-delta') diagnostic.reasoningSeen = true
       if ((chunk?.type === 'text-delta' || chunk?.type === undefined) && typeof chunk?.text === 'string') {
+        if (chunk.text) diagnostic.textSeen = true
         text += chunk.text
       }
       if (chunk?.type === 'finish') {
         const kind = chunk.reason?.kind
+        diagnostic.finish = ['stop', 'max-tokens', 'tool-use', 'error', 'aborted'].includes(kind) ? kind : 'other'
         if (kind === 'error' || kind === 'aborted') throw failureError(chunk.reason?.failure, kind)
       }
       if (chunk?.type === 'error' || chunk?.type === 'aborted') throw failureError(chunk.failure, chunk.type)
@@ -365,6 +369,8 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
       let output
       let transport
       let latencyMs
+      const adapterDiagnostic = { reasoningSeen: false, textSeen: false, finish: 'missing' }
+      const adapterPolicy = capabilityBenchmarkAdapterPolicy(candidate.provider, candidate.model)
       if (candidate.provider === 'vision-http' || imagePlan.path === 'http-direct') {
         const direct = await callExactHttp()
         output = direct.output
@@ -381,11 +387,11 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
                 provider: candidate.provider,
                 model: candidate.model,
                 messages: assets.messages,
-                maxTokens: DEFAULT_BENCHMARK_MAX_TOKENS,
-                reasoningEffort: undefined,
+                maxTokens: adapterPolicy?.maxTokens ?? DEFAULT_BENCHMARK_MAX_TOKENS,
+                reasoningEffort: adapterPolicy?.reasoningEffort,
                 signal: callSignal,
               })),
-            )),
+            ), adapterDiagnostic),
             fixtureTimeoutMs,
             'capability benchmark adapter fixture timed out',
           )
@@ -400,7 +406,17 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
           transport = 'adapter-bridge'
         }
       }
-      const verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge, assets.proofMode)
+      let verifiedOutput
+      try {
+        verifiedOutput = verifyAndStripBenchmarkVisualProof(output, assets.challenge, assets.proofMode)
+      } catch (error) {
+        if (transport === 'adapter' && error?.proofDiagnostic?.responseEmpty === true) {
+          // Only flags and a bounded finish enum: never log private reasoning,
+          // answer text, credentials or the image challenge itself.
+          error.message += ` [vr-stream reasoningSeen=${adapterDiagnostic.reasoningSeen ? 1 : 0} textSeen=${adapterDiagnostic.textSeen ? 1 : 0} finish=${adapterDiagnostic.finish}]`
+        }
+        throw error
+      }
       return { output: verifiedOutput, usedFingerprint: backend.fingerprint, transport, latencyMs }
     } catch (error) {
       throw tagInvocationError(error)

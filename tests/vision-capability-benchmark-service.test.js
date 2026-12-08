@@ -9,7 +9,8 @@ import {
   createExactCapabilityInvoker,
   exactHostImageDeliveryPlan,
 } from '../lib/vision-capability-benchmark-service.js'
-import { capabilityBenchmarkFingerprint } from '../lib/vision-capability-benchmark.js'
+import { capabilityBenchmarkFingerprint, listCapabilityBenchmarkFixtures } from '../lib/vision-capability-benchmark.js'
+import { capabilityBenchmarkAdapterPolicy } from '../lib/vision-capability-fingerprint.js'
 import { exactImageCheckFixture } from '../lib/vision-capability-benchmark-hardening.js'
 import { grantManualMeasurementFromUserAction } from '../lib/vision-routing-authority.js'
 import { currentVisionSessionAffinityId } from '../lib/session-affinity-runtime.js'
@@ -837,4 +838,46 @@ test('persisted diagnostic cannot be attached to a previous deployment of the sa
   assert.equal(jobs.length,2)
   assert.equal(jobs[1].fingerprint,'B')
   assert.deepEqual(jobs[1].groundingDiagnostic,diagnostic)
+})
+
+
+test('exact account Flash benchmark explicitly disables thinking; actual image proof stays mandatory', async () => {
+  const backend = { provider: 'deepseek-account', model: 'deepseek-flash' }
+  backend.fingerprint = capabilityBenchmarkFingerprint(backend)
+  const fixture = listCapabilityBenchmarkFixtures().find(row => row.id === 'structured-dashboard-v2')
+  assert.ok(fixture)
+  let challenge, calls = 0
+  const invoke = createExactCapabilityInvoker(fakeCtx(), fakeCore(), { key: 'deepseek-account/deepseek-flash', ...backend }, {}, {
+    renderFixture: async row => { challenge = row.visualProofChallenge; assert.ok(row.svg.includes(challenge)); return Buffer.from('png') },
+    streamExact: call => {
+      calls++
+      assert.equal(call.provider, backend.provider)
+      assert.equal(call.model, backend.model)
+      assert.equal(call.reasoningEffort, 'off')
+      assert.equal(call.maxTokens, 1024)
+      assert.equal(call.sessionId, undefined)
+      return (async function* () {
+        if (calls === 2) {
+          yield { type: 'reasoning-delta', text: 'private reasoning must never be treated as image evidence ' + challenge }
+          yield { type: 'finish', reason: { kind: 'max-tokens' } }
+          return
+        }
+        yield { type: 'text-delta', text: JSON.stringify({ _vr_code: challenge, visual_kind: 'dashboard', overview: 'status' }) }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+    callDirect: () => { throw Error('must not retry through another provider') },
+  })
+  const request = { backend, fixture, exactBackend: true, allowFallback: false }
+  assert.deepEqual(JSON.parse((await invoke(request)).output), { visual_kind: 'dashboard', overview: 'status' })
+  await assert.rejects(invoke(request), error => {
+    assert.equal(error.code, 'CAPABILITY_BENCHMARK_VISUAL_PROOF_FAILED')
+    assert.match(error.message, /responseEmpty=1/)
+    assert.match(error.message, /reasoningSeen=1 textSeen=0 finish=max-tokens/)
+    assert.ok(!error.message.includes(challenge))
+    return true
+  })
+  assert.equal(calls, 2)
+  assert.equal(capabilityBenchmarkAdapterPolicy('deepseek-official', 'deepseek-flash'), undefined)
+  assert.equal(capabilityBenchmarkAdapterPolicy('deepseek-account', 'deepseek-pro'), undefined)
 })

@@ -76,6 +76,15 @@ function sanitizeFingerprintValue(
   return String(value)
 }
 
+// The exact account Flash route uses DSH's native Messages adapter. Its
+// default high thinking can exhaust a short benchmark budget before text.
+// This policy is intentionally limited to the proven provider/model identity.
+export function capabilityBenchmarkAdapterPolicy(provider: unknown, model: unknown) {
+  return String(provider ?? '').trim() === 'deepseek-account' && String(model ?? '').trim() === 'deepseek-flash'
+    ? { reasoningEffort: 'off' as const, maxTokens: 1024 }
+    : undefined
+}
+
 export function capabilityBenchmarkFingerprint({
   provider,
   model,
@@ -90,6 +99,7 @@ export function capabilityBenchmarkFingerprint({
     provider: String(provider ?? '').trim(),
     model: String(model ?? '').trim(),
     endpoint: normalizeEndpoint(endpoint),
+    ...(capabilityBenchmarkAdapterPolicy(provider, model) ? { adapterPolicy: capabilityBenchmarkAdapterPolicy(provider, model) } : {}),
     config: sanitizeFingerprintValue(
       config && typeof config === 'object' ? config : null,
     ),
