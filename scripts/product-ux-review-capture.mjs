@@ -547,7 +547,7 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
 }
 
 // Independent renderer regression gate; no model mutation or provider calls.
-export async function captureSettingsScroll(page,prefix,palette,openVisionSettings,cleanHome=async()=>{}) {
+export async function captureSettingsScroll(page,prefix,palette,openVisionSettings,cleanHome=async()=>{}, options={}) {
   const dialog=page.getByRole('dialog',{name:/^(Settings|设置)$/})
   const root=page.locator('[data-vr-settings-ia="1"]')
     // Scroll the real Settings container, not a standalone fixture. Track
@@ -593,6 +593,13 @@ export async function captureSettingsScroll(page,prefix,palette,openVisionSettin
     const advanced=root.locator('[data-vr-settings-card="advanced"] button.vr-ia-plugin-card-header');
     const wasOpen=await advanced.getAttribute('aria-expanded')==='true';
     if(!wasOpen)await advanced.click();
+    if(options.dirty){
+      const toggle=root.locator('[data-vr-free-model] input[role="switch"]')
+      await toggle.waitFor({state:'visible'})
+      await toggle.click()
+      await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='1')
+      await root.locator('[data-vr-settings-save-dock]').waitFor({state:'visible'})
+    }
     const scrollBox=await root.evaluate(el=>{
       let scroller=el;while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+8&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
       if(!scroller)return null;const r=scroller.getBoundingClientRect();
@@ -693,11 +700,15 @@ export async function captureSettingsScroll(page,prefix,palette,openVisionSettin
     assert.deepEqual(missingShellFrames,[],'compositor must not reveal the underlying chat by dropping the Settings shell');
     assert.deepEqual(blankFrames,[],'settings surface must not collapse into a blank white compositor frame');
     console.log('Product UX compositor frame evidence',JSON.stringify({palette,count:frames.length,captureError}));
+    if(options.dirty){
+      await root.locator('[data-vr-save-page="general"] .vr-ia-discard').click()
+      await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia]')?.getAttribute('data-vr-dirty')==='0')
+    }
     if(!wasOpen)await advanced.click();
     // A native-only control in the identical macOS renderer, profile, palette
     // and Settings shell. This is diagnostic, not a substitute for physical
     // display evidence on the maintainer's machine.
-    if(process.platform==='darwin'){
+    if(process.platform==='darwin'&&!options.dirty){
       const nativeManifest={palette,qualified:false,section:null,count:0,missingShellFrames:[]}
       let nativeCdp
       try{

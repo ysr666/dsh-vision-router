@@ -2887,7 +2887,15 @@ window.__ModuleLoader__.load({
       ctx.effect(() => installOnboarding(t), 'vision-router: first-run onboarding')
       const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)
       const catalogOwner = installLiveCatalogOwner(ctx, settingsModule)
-      const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }
+      const hostModelsLabel = () => {
+        try {
+          const entries = Array.from(ctx.slots.entries('settings.section')).filter(entry => entry.options?.id === 'models')
+          if (entries.length !== 1) return undefined
+          const label = entries[0].options.label
+          return typeof label === 'function' ? label() : label
+        } catch { return undefined }
+      }
+      const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner, hostModelsLabel }
       const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })
       const VisionRouterSettingsIcon = ({ size }) =>
         React.createElement('img', {

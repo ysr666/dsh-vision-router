@@ -1406,8 +1406,9 @@ function createSettingsComponent(React, helpers) {
           if(cardDirty||saving)return;
           var dialog=event&&event.currentTarget&&event.currentTarget.closest('dialog');
           var shell=dialog&&dialog.parentElement&&dialog.parentElement.closest('[role="dialog"][aria-modal="true"]');
-          var buttons=shell?Array.from(shell.querySelectorAll(':scope > nav button')).filter(function(button){
-            return !button.disabled&&button.getClientRects().length>0&&/^(Models|模型)$/.test(String(button.textContent||'').trim());
+          var label=typeof props.hostModelsLabel==='function'?props.hostModelsLabel():tx('模型','Models');
+          var buttons=shell&&typeof label==='string'&&label.trim()?Array.from(shell.querySelectorAll(':scope > nav button')).filter(function(button){
+            return !button.disabled&&button.getClientRects().length>0&&String(button.textContent||'').trim()===label.trim();
           }):[];
           if(buttons.length!==1){setModelNavigationHint(true);return;}
           // Release native top-layer inertness before activating Host navigation.
