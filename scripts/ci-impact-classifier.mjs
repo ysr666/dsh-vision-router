@@ -66,6 +66,96 @@ export function classifyContractPlan(paths) {
   return { mode: 'scoped', contracts: [...wanted].sort(), reason: 'reviewed paths and transitive contract dependencies' }
 }
 
+
+/** Active stage-5 scheduling only permits narrowly reviewed exemptions.
+ * Unknown paths never remove an existing applicable verification lane. */
+export const STAGE5_POLICY_VERSION = 1
+const PRIOR_OCR_AUDIT_PATHS = Object.freeze([
+  "quality/native-ocr-clean-conversion.py",
+  "quality/native-ocr-release-stage.mjs",
+  "quality/native-ocr-npm-package.mjs",
+  "quality/native-ocr-npm-handoff.mjs",
+  "quality/test-native-ocr-npm-handoff.mjs",
+  "src/lib/native-ocr-archive.js",
+  "quality/native-ocr-canonical-labels.py",
+  "quality/test-native-ocr-canonical-labels.py",
+  "quality/native-ocr-staged-acceptance.mjs",
+  "src/lib/optional-ocr-engines.js",
+  "src/lib/native-ocr-canary.js",
+  "src/lib/native-ocr-download.js",
+  "tests/native-ocr-provenance.test.js",
+  "tests/optional-local-ocr.test.js",
+  "quality/native-ocr-desktop-acceptance.mjs",
+  "quality/native-ocr-desktop-tool-evidence.mjs",
+  "quality/test-native-ocr-desktop-acceptance.mjs",
+  "scripts/dsh-desktop-renderer-e2e.mjs",
+  ".github/actions/native-ocr-desktop-acceptance/action.yml",
+  "scripts/dsh-current-host-pin.mjs",
+  "config/dsh-current-host-pin.json",
+  "quality/native-ocr-delivery-preflight.py",
+  "quality/test-native-ocr-delivery-preflight.py",
+  "quality/test-native-ocr-staged-acceptance.mjs",
+  "quality/test-native-ocr-release-stage.mjs",
+  "quality/native-ocr-windows-reproduce-crt.py",
+  "quality/native-ocr-final-link-audit.py",
+  "quality/test-native-ocr-final-link-audit.py",
+  "quality/test-native-ocr-clean-download.py",
+  "quality/native-ocr-compiler-header-notices.py",
+  "quality/test-native-ocr-compiler-header-notices.py",
+  "quality/native-ocr-crt-reconstruct-LAB.py",
+  "quality/native-ocr-crt-cross-relink-LAB.py",
+  "quality/native-ocr-crt-relink-LAB.py",
+  "quality/native-ocr-crt-ci-reconstruction-evidence.json",
+  "quality/test-native-ocr-crt-reconstruction.py",
+  "quality/native-ocr-mingw-source-evidence.json",
+  "quality/native-ocr-candidate-*.py",
+  "quality/native-ocr-candidate-models.json",
+  "quality/native-ocr-candidate-*.ps1",
+  "quality/native-ocr-*-build-LAB.*",
+  ".github/workflows/native-ocr-clean-audit.yml",
+  ".github/workflows/native-ocr-runtime-contracts.yml",
+  "quality/native-ocr-provenance-LAB.json",
+  ".gitattributes",
+  "scripts/package-native-ocr.mjs",
+  "scripts/install-native-ocr.mjs",
+  "src/lib/native-ocr-tar-reader.js",
+  "tests/native-ocr-tar-reader.test.js",
+  "src/lib/native-ocr-bundle-metadata.js"
+])
+const OCR_TEST_ONLY = new Set(['tests/optional-local-ocr.test.js', 'tests/native-ocr-tar-reader.test.js'])
+const PREVIEW_EXEMPT = new Set(['src/lib/native-ocr-download.js', ...OCR_TEST_ONLY])
+const matchesPriorOcr = path => PRIOR_OCR_AUDIT_PATHS.some(pattern => {
+  const regex = [...pattern].map(char => char === '*' ? '[^/]*' : /[A-Za-z0-9_/-]/.test(char) ? char : '\\' + char).join('')
+  return new RegExp('^' + regex + '$').test(path)
+})
+export function classifyActiveSchedule(paths) {
+  const full = reason => ({ version: STAGE5_POLICY_VERSION, preview: true, ocr: 'full', reason })
+  if (!Array.isArray(paths) || !paths.length || paths.length > 100) return full('unknown or oversized input')
+  let bytes = 0
+  for (const path of paths) {
+    if (typeof path !== 'string') return full('invalid path')
+    bytes += Buffer.byteLength(path, 'utf8') + 1
+    if (bytes > MAX_CI_IMPACT_INPUT_BYTES || !path || /[\u0000-\u001f\u007f\\]/.test(path) ||
+        path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..'))
+      return full('invalid path')
+  }
+  const changed = paths.filter(path => !SAFE_DOC.test(path))
+  if (!changed.length) return { version: STAGE5_POLICY_VERSION, preview: false, ocr: 'none', reason: 'non-runtime documentation' }
+  if (changed.some(path => path.startsWith('.github/') || path.startsWith('config/') ||
+      ['package.json', 'pnpm-lock.yaml', 'cordis.patch.yml', '.gitattributes'].includes(path) ||
+      path.startsWith('scripts/ci-') || path.startsWith('scripts/build-')))
+    return full('control-plane or dependency input changed')
+  const ocrTestOnly = changed.every(path => OCR_TEST_ONLY.has(path))
+  const preview = !changed.every(path => PREVIEW_EXEMPT.has(path))
+  const ocrRelevant = changed.some(path => matchesPriorOcr(path) ||
+    /^(?:src\/lib\/(?:native-ocr-|optional-ocr-)|quality\/(?:test-)?native-ocr-|scripts\/[^/]*native-ocr)/.test(path))
+  // Production OCR changes retain native reconstruction and real Desktop.
+  const ocr = ocrTestOnly ? 'runtime' : ocrRelevant ? 'full' : 'none'
+  return { version: STAGE5_POLICY_VERSION, preview, ocr,
+    reason: ocrTestOnly ? 'OCR tests only; unchanged production worker and installation source' :
+      preview ? 'preserve applicable legacy lanes' : 'isolated download boundary; full OCR Desktop acceptance retained' }
+}
+
 const matches = (path, patterns) => patterns.some((pattern) => (
   typeof pattern === 'string' ? path === pattern || path.startsWith(`${pattern}/`) : pattern.test(path)
 ))
@@ -108,7 +198,7 @@ const ROUTING_META = [
 ]
 
 const failClosedImpact = (reason) => ({
-  files: [], docsOnly: false, core: true, browser: true, host: true, windows: true, resource: true, native: true, full: true, reasons: [reason], contractPlan: allPlan(reason),
+  files: [], docsOnly: false, core: true, browser: true, host: true, windows: true, resource: true, native: true, full: true, reasons: [reason], contractPlan: allPlan(reason), activeSchedule: classifyActiveSchedule([]),
 })
 
 function classifyLegacyImpact(paths) {
@@ -152,7 +242,7 @@ function classifyLegacyImpact(paths) {
 
 export function classifyCiImpact(paths) {
   const legacy = classifyLegacyImpact(paths)
-  return { ...legacy, contractPlan: classifyContractPlan(paths) }
+  return { ...legacy, contractPlan: classifyContractPlan(paths), activeSchedule: classifyActiveSchedule(paths) }
 }
 
 export function classifyCiImpactJsonLines(input) {
