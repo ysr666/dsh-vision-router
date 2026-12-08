@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 const MAX_FILES = 4096
 const MAX_BYTES = 64 * 1024 * 1024
 const ROOT_FILES = ['entry.js', 'index.js']
+// The canonical builder also emits a native browser chunk without a tracked
+// src counterpart. Keep this explicit, not a wildcard over generated files.
+const GENERATED_FILES = ['lib/client.activation.js']
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 const isSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
 const isRun = value => typeof value === 'string' && /^[1-9][0-9]*$/.test(value)
@@ -36,7 +39,7 @@ async function files(root, prefix = '') {
 
 async function expectedPaths(repoRoot) {
   const source = await files(join(repoRoot, 'src'))
-  const paths = source.map(path => path.endsWith('.d.ts') ? path : path.endsWith('.ts') ? path.slice(0, -3) + '.js' : path).sort()
+  const paths = [...source.map(path => path.endsWith('.d.ts') ? path : path.endsWith('.ts') ? path.slice(0, -3) + '.js' : path), ...GENERATED_FILES].sort()
   if (paths.length !== new Set(paths).size || !ROOT_FILES.every(path => paths.includes(path)) ||
       paths.some(path => !safePath(path))) throw Error('Unsupported CI runtime artifact source surface')
   return paths
