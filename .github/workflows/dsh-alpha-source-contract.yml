@@ -62,7 +62,7 @@ jobs:
           version: 11.28.5
 
       - name: Install Node 24.9 DSH 3.2 floor
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.9.0
 
