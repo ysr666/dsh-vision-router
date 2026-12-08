@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import { createVisionDescribeSingleFlight } from '../lib/vision-describe-singleflight.js'
 
 const deferred = () => {
@@ -105,4 +106,49 @@ test('#865 absent Agent never authorizes single-flight sharing', async () => {
   assert.equal(calls,2)
   gate.resolve(true)
   await Promise.all([first,second])
+})
+
+test('property #865: single-flight is the exact Session × Agent × cancellation × content partition', async () => {
+  const request = fc.record({
+    session: fc.integer({ min: 0, max: 2 }),
+    agent: fc.integer({ min: 0, max: 2 }),
+    signal: fc.integer({ min: 0, max: 2 }),
+    key: fc.integer({ min: 0, max: 2 }),
+  })
+  await fc.assert(fc.asyncProperty(fc.array(request, { minLength: 1, maxLength: 80 }), async requests => {
+    const run = createVisionDescribeSingleFlight()
+    const sessions = [{}, {}, {}]
+    const agents = [{}, {}, {}]
+    const signals = Array.from({ length: 3 }, () => new AbortController().signal)
+    const signature = item => JSON.stringify([item.session, item.agent, item.signal, item.key])
+    const expected = new Set(requests.map(signature))
+    for (let wave = 0; wave < 2; wave++) {
+      const gate = deferred()
+      const producers = new Map()
+      const promises = new Map()
+      const pending = requests.map(item => {
+        const id = signature(item)
+        const result = run(sessions[item.session], agents[item.agent], signals[item.signal], String(item.key), async () => {
+          producers.set(id, (producers.get(id) ?? 0) + 1)
+          await gate.promise
+          if (item.key === 1) throw Error(id)
+          return id
+        })
+        if (promises.has(id)) assert.equal(result, promises.get(id))
+        else promises.set(id, result)
+        return result
+      })
+      assert.equal(new Set(promises.values()).size, expected.size)
+      gate.resolve()
+      const results = await Promise.allSettled(pending)
+      assert.deepEqual(new Set(producers.keys()), expected)
+      for (const count of producers.values()) assert.equal(count, 1)
+      for (let i = 0; i < requests.length; i++) {
+        if (requests[i].key === 1) {
+          assert.equal(results[i].status, 'rejected')
+          assert.equal(results[i].reason.message, signature(requests[i]))
+        } else assert.deepEqual(results[i], { status: 'fulfilled', value: signature(requests[i]) })
+      }
+    }
+  }), { numRuns: 150, seed: 8653 })
 })

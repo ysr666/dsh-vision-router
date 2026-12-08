@@ -114,6 +114,7 @@ function stableRuntimeConfigSignature(value) {
 function createRuntimeState(initialConfig = {}, visionSubcallAudit) {
   const cache = new LiveDescribeCache()
   const shareDescribe = createVisionDescribeSingleFlight()
+  const uploadScopes = new WeakMap()
   const endpoints = new HttpEndpointRevisionTracker()
   const transparentReasoning = new Map()
   const fallbackConfig = {
@@ -225,6 +226,13 @@ function createRuntimeState(initialConfig = {}, visionSubcallAudit) {
   return {
     cache,
     shareDescribe,
+    uploadScope(session, agent) {
+      let agents = uploadScopes.get(session)
+      if (!agents) uploadScopes.set(session, agents = new WeakMap())
+      let token = agents.get(agent)
+      if (!token) agents.set(agent, token = randomUUID())
+      return token
+    },
     visionSubcallAudit,
     endpoints,
     noteConfig,
@@ -665,11 +673,45 @@ function wrapLlm(llm, runtimeState) {
   return wrapped
 }
 
+/**
+ * Cache access for the core's already-authorized, canonical upload path.
+ * The caller must resolve and read every source through Session authority and
+ * finish image publication before get(). No raw attachment ID is sufficient.
+ * Reuse the existing byte/entry/TTL-bounded answer cache, not a second pool.
+ */
+export function authorizedDescribeCacheFor(exec, taskSignal) {
+  const state = toolRuntime.getStore()
+  const session = exec?.agent?.session
+  const agent = exec?.agent
+  if (state?.name !== 'vision_describe' || !state.describeRuntime ||
+      state.session !== session || state.describeAgent !== agent ||
+      !session || typeof session !== 'object' || !agent || typeof agent !== 'object') return undefined
+  const runtime = state.describeRuntime
+  const revision = state.describeRevision
+  const valid = () => runtime.config().cache !== false &&
+    runtime.revision() === revision && !state.finished && !state.signal?.aborted && !taskSignal?.aborted
+  if (!valid()) return undefined
+  const token = runtime.uploadScope(session, agent)
+  const keyOf = key => 'authorized-upload:' + createHash('sha256')
+    .update(JSON.stringify([token, revision, key])).digest('hex')
+  return {
+    get(key) { return valid() ? runtime.cache.get(keyOf(key)) : undefined },
+    set(key, value) {
+      if (valid() && cacheableVisionDescribeResult(value)) runtime.cache.set(keyOf(key), value)
+    },
+  }
+}
+
 async function executeVisionTool(def, args, exec, execute, wrappedCtx, runtimeState) {
   const liveConfig = runtimeState.config()
   if (liveConfig?.tool === false) throw toolDisabledError(def.name)
 
   const state = stateFor(def.name, exec, liveConfig)
+  if (def.name === 'vision_describe') {
+    state.describeRuntime = runtimeState
+    state.describeRevision = runtimeState.revision()
+    state.describeAgent = exec?.agent
+  }
   const releaseArtifactRun = retainArtifactRun(state.artifactRunId)
   try {
     return await toolRuntime.run(state, () => withMergedTurnSignal(state, () =>
@@ -720,6 +762,7 @@ async function executeVisionTool(def, args, exec, execute, wrappedCtx, runtimeSt
       }),
     ))
   } finally {
+    state.finished = true
     releaseArtifactRun()
   }
 }

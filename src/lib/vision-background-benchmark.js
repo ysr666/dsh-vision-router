@@ -264,28 +264,50 @@ async function restorePersistentStops(backoff, candidates, backgroundStopStore, 
   }
 }
 
-function candidateBlockedByFailure(backoff, candidate, at) {
-  if (!candidate?.endpointFingerprint) return false
-  const transportScope = backgroundTransportScope(candidate)
-  for (const entry of backoff.values()) {
-    const until = Number(entry?.until)
-    if (Number.isFinite(until) && until <= at) continue
-
-    if (
-      entry?.retryable === false &&
-      entry?.key === candidate.key &&
-      entry?.fingerprint === candidate.endpointFingerprint &&
-      MODEL_WIDE_NON_RETRYABLE_BACKGROUND_FAILURES.has(entry.errorClass)
-    ) return true
-
-    if (
-      transportScope &&
-      entry?.transportScope === transportScope &&
-      TRANSPORT_WIDE_BACKGROUND_FAILURES.has(entry.errorClass) &&
-      (entry.retryable === false || (Number.isFinite(until) && until > at))
-    ) return true
+// Internal Map owner: entries are replaced/deleted, never mutated in place.
+// Index by model identity and transport scope, for one observation time.
+// Mutations (including credentials/manual retests interleaved with awaits)
+// invalidate the index before the next lookup. Axis-level decisions still use
+// the original Map and preserve insertion order for diagnostics.
+export class BackgroundBackoff extends Map {
+  #index
+  set(key, entry) {
+    this.#index = undefined
+    return super.set(key, entry)
   }
-  return false
+  delete(key) {
+    const removed = super.delete(key)
+    if (removed) this.#index = undefined
+    return removed
+  }
+  clear() {
+    this.#index = undefined
+    return super.clear()
+  }
+  blocked(candidate, at) {
+    if (!candidate?.endpointFingerprint) return false
+    let index = this.#index
+    if (!index || index.at !== at) {
+      index = { at, models: new Map(), transports: new Set() }
+      for (const entry of this.values()) {
+        const until = Number(entry?.until)
+        if (Number.isFinite(until) && until <= at) continue
+        if (entry?.retryable === false && MODEL_WIDE_NON_RETRYABLE_BACKGROUND_FAILURES.has(entry.errorClass)) {
+          let fingerprints = index.models.get(entry.key)
+          if (!fingerprints) index.models.set(entry.key, fingerprints = new Set())
+          fingerprints.add(entry.fingerprint)
+        }
+        if (entry?.transportScope && TRANSPORT_WIDE_BACKGROUND_FAILURES.has(entry.errorClass) &&
+            (entry.retryable === false || (Number.isFinite(until) && until > at))) {
+          index.transports.add(entry.transportScope)
+        }
+      }
+      this.#index = index
+    }
+    if (index.models.get(candidate.key)?.has(candidate.endpointFingerprint)) return true
+    const scope = backgroundTransportScope(candidate)
+    return !!scope && index.transports.has(scope)
+  }
 }
 
 async function currentHostImageDelivery(ctx, provider, model) {
@@ -316,7 +338,7 @@ async function chooseNextWork({ ctx, config, core, store, now, backoff, excluded
       excluded.set(candidate.key, { key: candidate.key, reason: 'measured-text-only' })
       continue
     }
-    if (candidateBlockedByFailure(backoff, candidate, now)) continue
+    if (backoff.blocked(candidate, now)) continue
     const eligibility = unattendedEligibility(ctx, candidate, authority.backgroundMeasurement, core)
     if (eligibility.eligible) {
       candidates.push(candidate)
@@ -474,7 +496,7 @@ function exactAdapterCandidate(ctx, core, provider, model) {
   }
 }
 
-export async function runExactVisionCheck({ ctx, config, core, store, provider, model, signal, invokerOptions = {} }) {
+export async function runExactVisionCheck({ ctx, config, core, store, provider, model, signal, invokerOptions = {}, onCandidate }) {
   const wantedProvider = typeof provider === 'string' ? provider.trim() : ''
   const wantedModel = typeof model === 'string' ? model.trim() : ''
   if (!wantedProvider || !wantedModel) throw Object.assign(new Error('provider and model are required'), { code: 'VISION_CHECK_BACKEND_REQUIRED' })
@@ -491,6 +513,26 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
     ?? exactAdapterCandidate(ctx, core, wantedProvider, wantedModel)
   if (!candidate) {
     throw Object.assign(new Error('selected model is not currently callable for an exact image check'), { code: 'VISION_CHECK_BACKEND_STALE' })
+  }
+  // Keep the observed deployment, not just its display name, as the evidence owner.
+  onCandidate?.(candidate)
+  const assertCurrent = async () => {
+    const declaredNow = await currentHostImageDelivery(ctx, wantedProvider, wantedModel)
+    const live = activeSettings(ctx, config)
+    const liveCandidates = await collectVisionRoutingCandidates(ctx, live, core, store)
+    const currentCandidate = liveCandidates.find((entry) => entry?.provider === wantedProvider && entry?.model === wantedModel)
+      ?? exactAdapterCandidate(ctx, core, wantedProvider, wantedModel)
+    if (declaredBefore !== declaredNow
+      || !currentCandidate
+      || currentCandidate.key !== candidate.key
+      || currentCandidate.endpointFingerprint !== candidate.endpointFingerprint
+      || currentCandidate.endpointCredentialRef !== candidate.endpointCredentialRef
+      || !localOnlyVisionCallAllowed(core, live, wantedProvider, wantedModel)) {
+      const error = new Error('Model deployment or input settings changed during the test; retest the model')
+      error.code = 'VISION_CHECK_STALE_CONFIG'
+      error.benchmarkClass = 'host-configuration'
+      throw error
+    }
   }
   const fixture = exactImageCheckFixture()
   const backend = {
@@ -517,26 +559,32 @@ export async function runExactVisionCheck({ ctx, config, core, store, provider, 
     remaining(),
     'exact image check preparation timed out',
   )
-  const result = await withHardDeadline(
-    invoke({
-      backend,
-      fixture,
-      exactBackend: true,
-      allowFallback: false,
-      signal,
-    }),
-    remaining(),
-    'exact image check timed out',
-  )
-  if (declaredBefore !== await currentHostImageDelivery(ctx, wantedProvider, wantedModel)) {
-    const error = new Error('Host image-input declaration changed during the test; retest the model')
-    error.code = 'VISION_CHECK_STALE_CONFIG'
-    error.benchmarkClass = 'host-configuration'
+  await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
+  let result
+  try {
+    result = await withHardDeadline(
+      invoke({
+        backend,
+        fixture,
+        exactBackend: true,
+        allowFallback: false,
+        signal,
+      }),
+      remaining(),
+      'exact image check timed out',
+    )
+  } catch (error) {
+    // A rejection from an old endpoint must not mark its replacement text-only.
+    if ((error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)) === 'unsupported-image') {
+      await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
+    }
     throw error
   }
+  await withHardDeadline(assertCurrent(), remaining(), 'exact image check identity validation timed out')
   return {
     ok: true,
     key: candidate.key,
+    ...(candidate.endpointFingerprint ? { fingerprint: candidate.endpointFingerprint } : {}),
     verified: true,
     ...(typeof result?.transport === 'string' ? { transport: result.transport } : {}),
     ...(Number.isFinite(Number(result?.latencyMs)) ? { latencyMs: Number(result.latencyMs) } : {}),
@@ -576,7 +624,7 @@ export function createBackgroundCapabilityProfiler({
   let tickTask
   let topologyDirty = false
   let lastAuthority = resolveVisionRoutingAuthority(activeSettings(ctx, config))
-  const backoff = new Map()
+  const backoff = new BackgroundBackoff()
   const excluded = new Map()
 
   const schedule = (delay = idleMs) => {
@@ -640,10 +688,13 @@ export function createBackgroundCapabilityProfiler({
     }
   }
 
-  const recordImageUnsupported = async (provider, model) => {
+  const recordImageUnsupported = async (provider, model, expectedCandidate) => {
     try {
       const candidate = await candidateForSelection(provider, model)
       if (!candidate) return false
+      if (expectedCandidate && (!expectedCandidate.endpointFingerprint
+        || candidate.endpointFingerprint !== expectedCandidate.endpointFingerprint
+        || candidate.endpointCredentialRef !== expectedCandidate.endpointCredentialRef)) return false
       await markCandidateUnsupported(candidate)
       schedule(0)
       return true
@@ -652,10 +703,13 @@ export function createBackgroundCapabilityProfiler({
     }
   }
 
-  const recordImageSupported = async (provider, model) => {
+  const recordImageSupported = async (provider, model, expectedCandidate) => {
     try {
       const candidate = await candidateForSelection(provider, model)
       if (!candidate) return false
+      if (expectedCandidate && (!expectedCandidate.endpointFingerprint
+        || candidate.endpointFingerprint !== expectedCandidate.endpointFingerprint
+        || candidate.endpointCredentialRef !== expectedCandidate.endpointCredentialRef)) return false
       excluded.delete(candidate.key)
       clearDeferredForCandidate(candidate)
       await clearPersistentStopsForCandidate(candidate)
@@ -1143,7 +1197,7 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
             return
           }
           profiler.manualStart()
-          let body = {}
+          let body = {}, observedCandidate
           try {
             body = await readJsonBody(req)
             const result = await runExactVisionCheck({
@@ -1155,17 +1209,27 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
               model: body.model,
               signal: AbortSignal.timeout(VISION_CHECK_TIMEOUT_MS),
               invokerOptions,
+              onCandidate: (candidate) => { observedCandidate = candidate },
             })
-            await profiler.recordImageSupported(body.provider, body.model)
+            if (observedCandidate?.endpointFingerprint) {
+              if (!await profiler.recordImageSupported(body.provider, body.model, observedCandidate)) {
+                throw Object.assign(new Error('Model deployment changed before verification publication; retest the model'), {
+                  code: 'VISION_CHECK_STALE_CONFIG', benchmarkClass: 'host-configuration',
+                })
+              }
+            }
             sendJson(res, 200, result)
           } catch (error) {
             const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError' || /timed out|timeout|deadline/i.test(String(error?.message ?? ''))
             const failureClass = error?.benchmarkClass ?? classifyCapabilityBenchmarkFailure(error)
-            const unsupportedImage = !timedOut && failureClass === 'unsupported-image'
-            if (unsupportedImage && await currentHostImageDelivery(ctx, body.provider, body.model) === 'native-image') {
-              await profiler.recordImageUnsupported(body.provider, body.model)
+            let unsupportedImage = !timedOut && failureClass === 'unsupported-image'
+            let stalePublication = false
+            if (unsupportedImage && observedCandidate?.endpointFingerprint
+              && await currentHostImageDelivery(ctx, body.provider, body.model) === 'native-image') {
+              stalePublication = !await profiler.recordImageUnsupported(body.provider, body.model, observedCandidate)
+              if (stalePublication) unsupportedImage = false
             }
-            const code = timedOut
+            const code = stalePublication ? 'VISION_CHECK_STALE_CONFIG' : timedOut
               ? 'VISION_CHECK_TIMEOUT'
               : unsupportedImage
                 ? 'VISION_CHECK_UNSUPPORTED_IMAGE'
@@ -1180,8 +1244,9 @@ export function installBackgroundCapabilityProfiling(ctx, config, core, store, o
             sendJson(res, unsupportedImage ? 422 : clientError ? 400 : 502, {
               ok: false,
               code,
-              errorClass: timedOut ? 'timeout' : failureClass,
-              error: bounded(error?.message ?? error),
+              errorClass: stalePublication ? 'host-configuration' : timedOut ? 'timeout' : failureClass,
+              ...(observedCandidate?.endpointFingerprint ? { fingerprint: observedCandidate.endpointFingerprint } : {}),
+              error: stalePublication ? 'Model deployment changed before verification publication; retest the model' : bounded(error?.message ?? error),
             })
           } finally {
             profiler.manualEnd()

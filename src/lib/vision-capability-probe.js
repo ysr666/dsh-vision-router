@@ -237,7 +237,11 @@ function mergeCapabilityProfiles(existing, incoming) {
 
   for (const [axis, score] of Object.entries(incoming.scores ?? {})) {
     const nextAt = capabilityProfileAxisMeasuredAt(incoming, axis)
-    const previousAt = capabilityProfileAxisMeasuredAt(existing, axis)
+    // The record-level timestamp describes the newest *observed* axis. It
+    // must not turn a never-measured axis into a newer phantom observation.
+    const previousAt = Object.hasOwn(existing.scores, axis)
+      ? capabilityProfileAxisMeasuredAt(existing, axis)
+      : undefined
     if (!Number.isFinite(nextAt) || (Number.isFinite(previousAt) && nextAt < previousAt)) continue
     scores[axis] = score
     measuredAtByAxis[axis] = nextAt

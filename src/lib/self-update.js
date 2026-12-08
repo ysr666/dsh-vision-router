@@ -8,7 +8,7 @@ import { classifyProfilePnpmFailure } from './profile-pnpm-diagnostics.js'
 import { CURRENT_VERSION, PACKAGE_NAME, compareSemver, parseSemver } from './update-check.js'
 
 const DSH_PACKAGE_NAME = '@deepseek-ai/dsh'
-const PROFILE_RE = /^[A-Za-z0-9._-]+$/
+const PROFILE_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
 const UNKNOWN_PROFILE = '<profile>'
 
 // Specifiers pnpm resolves outside the npm registry: git/hosted repos, local

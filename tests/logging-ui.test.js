@@ -11,12 +11,11 @@ import {
 
 test('settings card exposes a one-click logs-folder action', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  const actions = readFileSync(new URL('../lib/client-maintenance-actions.js', import.meta.url), 'utf8')
   assert.equal(source.includes("openLogFolder: '打开日志文件夹'"), true)
   assert.equal(source.includes("openLogFolder: 'Open logs folder'"), true)
-  assert.equal(source.includes('onClick: openLogFolder'), true)
-  assert.equal(actions.includes("fetchImpl('/_dsh/vision-router/logs'"), true)
-  assert.equal(actions.includes("method: 'POST'"), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/onClick:function\(\)\{void openLogs\(\);\}/)
+  assert.match(active,/fetch\('\/_dsh\/vision-router\/logs',\{method:'POST'/)
 })
 
 test('settings UX keeps beginner guidance while using user-facing labels', () => {
@@ -43,38 +42,21 @@ test('settings UX keeps engineering controls behind advanced groups', () => {
   assert.equal(source.includes("proxyLabel: '视觉专用代理覆盖'"), true)
   assert.equal(source.includes("proxyLabel: 'Vision-only proxy override'"), true)
   assert.equal(source.includes("groupDeveloper: '开发者设置'"), true)
-  assert.equal(source.includes("className: 'vr-savebar'"), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.ok(active.includes('vr-ia-save'))
+  for(const key of ['downscale','cache','reverseRouting','rewriteImages','stealth']) assert.ok(active.includes("toggle('"+key+"'"),key)
+  assert.ok(active.includes("setValue('freeFallback',event.target.checked)"))
   assert.equal(source.includes('width:max-content;max-width:100%'), true)
   assert.equal(source.includes('margin:0 -8px'), false)
   assert.equal(source.includes('backdrop-filter:blur(10px)'), false)
-  assert.equal(source.includes("const TOGGLE_KEYS = ['autoWrapProviders', 'tool', 'structuredVisionBootstrap', 'routing']"), true)
-  assert.equal(source.includes("const PERFORMANCE_TOGGLE_KEYS = ['downscale', 'cache']"), true)
-  assert.equal(source.includes("const COMPATIBILITY_TOGGLE_KEYS = ['reverseRouting', 'rewriteImages', 'freeFallback']"), true)
-  assert.equal(source.includes("const DEVELOPER_TOGGLE_KEYS = ['stealth']"), true)
 })
 
 test('settings UX puts model setup before advanced and diagnostics', () => {
-  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  const renderStart = source.indexOf("return h('li', { className: 'vr-card'")
-  assert.notEqual(renderStart, -1)
-  const render = source.slice(renderStart)
-  const quickStart = render.indexOf("t('quickStartTitle')")
-  const primaryToggles = render.indexOf('TOGGLE_KEYS.map((key) => toggleField(key))')
-  const visionChain = render.indexOf('chainEditor()')
-  const testConnection = render.indexOf("t('testConnection')")
-  const advanced = render.indexOf("t('advanced')")
-  const developerControls = render.indexOf('DEVELOPER_TOGGLE_KEYS.map((key) => toggleField(key))')
-  const diagnostics = render.indexOf("t('groupDiagnostics')")
-  assert.equal(
-    [quickStart, primaryToggles, visionChain, testConnection, advanced, developerControls, diagnostics].every((index) => index >= 0),
-    true,
-  )
-  assert.equal(quickStart < primaryToggles, true)
-  assert.equal(primaryToggles < visionChain, true)
-  assert.equal(visionChain < testConnection, true)
-  assert.equal(testConnection < advanced, true)
-  assert.equal(advanced < developerControls, true)
-  assert.equal(developerControls < diagnostics, true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  const pages=active.slice(active.indexOf('var pages=['),active.indexOf('function closeLocalEditor'))
+  const indexes=['strategy','general','local','advanced','diagnostics'].map(key=>pages.indexOf("['"+key+"'"))
+  assert.ok(indexes.every((index,i)=>index>=0&&(i===0||index>indexes[i-1])))
+  assert.match(active,/function diagnosticsPage\(/)
 })
 
 test('log-folder failures include a machine-readable error code', () => {
@@ -85,7 +67,8 @@ test('log-folder failures include a machine-readable error code', () => {
 test('settings save failures are forwarded to the bounded server diagnostic route', () => {
   const clientSource = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   const serverSource = readFileSync(new URL('../lib/file-logger.js', import.meta.url), 'utf8')
-  assert.equal(clientSource.includes("fetch('/_dsh/vision-router/settings-save-diagnostics'"), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.equal(active.includes("fetch('/_dsh/vision-router/settings-save-diagnostics'"), true)
   assert.equal(serverSource.includes("const SETTINGS_SAVE_DIAGNOSTICS_PATH = '/_dsh/vision-router/settings-save-diagnostics'"), true)
   assert.equal(serverSource.includes("'vision-router: settings save failed field=%s operation=%s reason=%s detail=%s'"), true)
 })

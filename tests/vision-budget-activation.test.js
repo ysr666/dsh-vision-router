@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import { installStructuredFlowHardening } from '../lib/structured-flow-hardening.js'
 
 function boot(config = {}) {
@@ -115,4 +116,35 @@ test('an explicit structured vision budget starts on the first actual visual too
   } finally {
     Date.now = originalNow
   }
+})
+
+test('property #295/#307: whole-turn deadline is opt-in, starts on visual work, and resets on a new turn', async () => {
+  const originalNow = Date.now
+  let now = 1000000
+  Date.now = () => now
+  try {
+    await fc.assert(fc.asyncProperty(
+      fc.constantFrom(undefined, 0, 10000, 120000, 600000),
+      fc.integer({ min: 0, max: 3600000 }),
+      fc.constantFrom(-1, 0, 1, 3600000),
+      async (limit, textDelay, offset) => {
+        now = 1000000
+        const harness = boot(limit === undefined ? {} : { visionTurnBudgetMs: limit })
+        const session = {}
+        let executions = 0
+        harness.wrapped.tools.register({ name: 'vision_describe', async execute() { executions++; return 'visible evidence' } })
+        const stop = decision => decision.messages.some(message => String(message.id).includes('structured-guard-stop'))
+        await preStep(harness, session, 1)
+        now += textDelay
+        assert.equal(stop(await preStep(harness, session, 1)), false)
+        assert.equal(await harness.defs.get('vision_describe').execute({}, { agent: { session } }), 'visible evidence')
+        const elapsed = Math.max(0, (limit ?? 0) + offset)
+        now += elapsed
+        const expected = limit > 0 && elapsed >= limit
+        assert.equal(stop(await preStep(harness, session, 1)), expected)
+        assert.equal(stop(await preStep(harness, session, 2)), false)
+        assert.equal(await harness.defs.get('vision_describe').execute({}, { agent: { session } }), 'visible evidence')
+        assert.equal(executions, 2)
+      }), { numRuns: 150, seed: 2951 })
+  } finally { Date.now = originalNow }
 })

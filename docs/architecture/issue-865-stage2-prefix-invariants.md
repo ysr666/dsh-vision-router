@@ -133,3 +133,24 @@ changes can still invalidate a cache.
 
 Source candidate only. Do not merge the Draft, publish, bump formal version,
 create tag/release, or upload native binaries without distinct authorization.
+
+## Property-oriented preservation obligations (first pass)
+
+The planner's recent image index maps the exact JSON tuple (origin message ID,
+attachment ID) to one occurrence. Enumerating its values in reverse insertion
+order therefore yields the same unique ordered tuples as first reconstructing
+synthetic image messages and re-indexing them. The direct enumeration removes
+that redundant allocation and traversal; the public helper still admits and
+deduplicates general message input. The original serialized evidence ID is
+unchanged. If N is comparison-only newline/edge-whitespace normalization and
+N(s) = s, then H(origin, attachment, N(s)) = H(origin, attachment, s) by
+substitution into the same deterministic SHA-256 input. Reusing the first hash
+in that case does not assume collision resistance or change the wire format.
+
+The state-machine property explores plan / commit / cold restore sequences with
+repeated revisions and alternate line endings. The oracle is a set of committed
+normalized revisions for a single observed image. The order/serialization
+property compares bounded direct enumeration with the public projection helper.
+This is a finite randomized implementation check, not a proof of the full Host
+lifecycle or a cryptographic uniqueness theorem. No end-to-end speedup is
+claimed without a measured before/after benchmark.

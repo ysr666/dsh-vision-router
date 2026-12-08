@@ -1,84 +1,121 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  VISION_ROUTING_SETTINGS_PRELUDE,
-  injectVisionRoutingSettingsPrelude,
-} from '../lib/vision-routing-settings-prelude.js'
+import test from 'node:test'
+import vm from 'node:vm'
+import fc from 'fast-check'
+import { readFileSync, existsSync } from 'node:fs'
 
-test('routing settings prelude injects once and survives the rc.8 loader swap', () => {
-  const html = '<!doctype html><html><head><title>DSH</title></head><body></body></html>'
-  const once = injectVisionRoutingSettingsPrelude(html)
-  assert.match(once, /data-vision-router-routing-settings/)
-  assert.equal(injectVisionRoutingSettingsPrelude(once), once)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /spec\.id === MODULE_ID/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /loader\.load/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /loader\.create/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /MODULE_ID = 'dsh-vision-router'/)
+const SETTINGS_CHUNK = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+
+function render(saved, drafts={}, saveState={status:'idle'}) {
+  let captured, index=0
+  const updates=[],commits=[]
+  const states=[{general:true},drafts,undefined,undefined,undefined,saveState,
+    {status:'ready',groups:[{id:'demo',models:[{id:'vision'}]}],failures:[]},
+    {ollama:false,lmstudio:false,developer:false},
+    {status:'ready',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2}]
+  const React={
+    Fragment:Symbol('Fragment'),
+    createElement(type,props,...children){return {type,props:props??{},children}},
+    useMemo(fn){return fn()},useSyncExternalStore(_sub,get){return get()},
+    useState(initial){const i=index++;return [i in states?states[i]:initial,next=>updates.push([i,next])]},
+    useEffect(){},useRef(initial){return {current:initial}}
+  }
+  vm.runInNewContext(SETTINGS_CHUNK,{
+    window:{__ModuleLoader__:{load(spec){captured=spec}},location:{hostname:'127.0.0.1'}},
+    document:{documentElement:{lang:'zh-CN'}},navigator:{},
+    Object,Array,String,Number,Map,Set,WeakMap,Reflect,Proxy,Symbol,Math,JSON,Error,TypeError,Promise,
+    console,setTimeout(){return 1},clearTimeout(){}
+  })
+  const component=captured.factory().createSettingsComponent(React,{
+    async commitSettingsPlan(_scope,items){
+      commits.push(items.map(item=>({key:item.key,run:item.run})))
+      return {landed:true,failed:false,landedFields:items.map(item=>item.key),failures:[]}
+    }
+  })
+  const value={providers:[{provider:'demo',model:'vision',fallbacks:[]}],freeFallback:true,localOllama:{},localLmStudio:{},guidanceOverrides:[],wrappedProviders:[],...saved}
+  const scope={subscribe(){return ()=>{}},getSnapshot(){return {status:'ready',writable:true,value,user:{},base:{}}},async set(){throw Error('bypassed transaction')},async load(){}}
+  const tree=component({scope})
+  return {tree,updates,commits,value}
+}
+function collect(tree,predicate,out=[]){
+  if(Array.isArray(tree)){for(const child of tree)collect(child,predicate,out);return out}
+  if(!tree||typeof tree!=='object')return out
+  if(predicate(tree))out.push(tree)
+  for(const child of tree.children??[])collect(child,predicate,out)
+  return out
+}
+function one(tree,predicate){
+  const matches=collect(tree,predicate)
+  assert.equal(matches.length,1)
+  return matches[0]
+}
+function panelOf(tree){return one(tree,n=>n.props?.['data-vr-routing-settings-panel']==='1')}
+const modes=fc.constantFrom(undefined,'auto','ordered')
+const backgrounds=fc.constantFrom(undefined,'off','local-free','all')
+const prefs=fc.constantFrom(undefined,'balanced','quality','speed','local')
+
+test('property: native routing separates unsaved choices, saved background authority and manual measurement',()=>{
+  fc.assert(fc.property(modes,backgrounds,prefs,modes,backgrounds,prefs,(savedMode,savedBackground,savedPreference,draftMode,draftBackground,draftPreference)=>{
+    const saved={routingMode:savedMode,backgroundBenchmarking:savedBackground,routingPreference:savedPreference}
+    const drafts={}
+    if(draftMode!==undefined)drafts.routingMode=draftMode
+    if(draftBackground!==undefined)drafts.backgroundBenchmarking=draftBackground
+    if(draftPreference!==undefined)drafts.routingPreference=draftPreference
+    const h=render(saved,drafts),panel=panelOf(h.tree)
+    const mode=draftMode??savedMode??'auto',background=draftBackground??savedBackground??'off',preference=draftPreference??savedPreference??'balanced'
+    const buttons=collect(panel,n=>n.props?.className==='vr-routing-choice')
+    assert.deepEqual(buttons.map(n=>n.props['data-value']),['balanced','quality','speed','local','off','local-free','all'])
+    for(const button of buttons){
+      assert.equal(button.props.disabled,mode!=='auto')
+      assert.equal(button.props['aria-pressed'],[background,preference].includes(button.props['data-value']))
+    }
+    const active=(savedMode===undefined||savedMode==='auto')&&savedBackground!==undefined&&savedBackground!=='off'
+    const runtime=collect(panel,n=>typeof n.type==='function'&&n.type.name==='RoutingRuntime')
+    assert.equal(runtime.length,active?1:0)
+    if(active){
+      const status=runtime[0].type({store:{subscribe(){return()=>{}},getSnapshot(){return {body:{background:{running:{key:'demo/vision',axis:'ocr'}}}}}}})
+      assert.match(status.children.join(' '),/demo\/vision/)
+      assert.equal(status.props.role,'status')
+    }
+    // Manual measurement remains available even in explicit ordered mode.
+    const cells=one(h.tree,n=>typeof n.type==='function'&&n.type.name==='BenchmarkCells')
+    const measured=cells.type({...cells.props,store:{subscribe(){return()=>{}},getSnapshot(){return {body:{candidates:[],jobs:[]}}}}})
+    const manual=one(measured,n=>n.props?.['data-vr-capability-primary']==='1')
+    assert.equal(manual.props.disabled,false)
+    assert.equal(h.commits.length,0)
+  }),{numRuns:150,seed:9561})
 })
 
-test('product UI exposes ordered/auto and balanced/quality/speed/local choices', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /MODE_VALUES = \['ordered', 'auto'\]/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /PREFERENCE_VALUES = \['balanced', 'quality', 'speed', 'local'\]/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /按设置顺序/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /自动选择/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /综合/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /质量/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /速度/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /本地/)
+test('property: native routing choices stage exactly one field; save preserves the independent authorization',async()=>{
+  await fc.assert(fc.asyncProperty(fc.constantFrom('balanced','quality','speed','local','off','local-free','all'),fc.boolean(),async(choice,ordered)=>{
+    const saved={routingMode:ordered?'ordered':'auto',routingPreference:'balanced',backgroundBenchmarking:'off'}
+    const h=render(saved,{routingMode:'auto'})
+    const panel=panelOf(h.tree)
+    const button=one(panel,n=>n.props?.['data-value']===choice)
+    assert.equal(button.props.disabled,false)
+    button.props.onClick()
+    const update=h.updates.find(([i])=>i===1)
+    assert.ok(update)
+    const key=['off','local-free','all'].includes(choice)?'backgroundBenchmarking':'routingPreference'
+    const draft=update[1]({routingMode:'auto',freeFallback:false})
+    assert.deepEqual(JSON.parse(JSON.stringify(draft)),{routingMode:'auto',freeFallback:false,[key]:choice})
+    assert.equal(h.commits.length,0)
+    assert.equal(h.value.backgroundBenchmarking,'off')
+    const changed=render(saved,draft)
+    const save=one(changed.tree,n=>n.props?.className==='vr-btn vr-btn-save vr-ia-save')
+    assert.equal(save.props.disabled,false)
+    await save.props.onClick()
+    const plan=changed.commits[0]
+    assert.ok(plan)
+    const actual=Object.fromEntries(Array.from(plan,x=>[x.key,x.run.value]))
+    const expected={freeFallback:false}
+    if(ordered)expected.routingMode='auto'
+    if(choice!==saved[key])expected[key]=choice
+    assert.deepEqual(actual,expected)
+  }),{numRuns:100,seed:9562})
 })
 
-test('background profiling is a separate opt-in authority and UI defaults missing state to off', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /BACKGROUND_VALUES = \['off', 'local-free', 'all'\]/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /background: allowed\(source\.backgroundBenchmarking, BACKGROUND_VALUES, 'off'\)/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /后台补充能力数据/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /自动补测已关闭；未测模型仍按你的设置顺序执行/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /Auto开启时仅在空闲时补测本地或免费后端/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /Auto开启时会在空闲时补测所有已配置模型/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /默认只在空闲时测本地或免费后端/)
-})
-
-test('Auto copy makes measurement non-blocking and evidence-driven', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /Auto只使用已有实测数据；未测能力保持你的设置顺序/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /你可以手动测评，也可以选择在空闲时自动补充能力数据/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /自动选择会在后台渐进建立能力数据/)
-})
-
-test('routing choices reuse the stabilized SettingsScope and readback-safe save helper', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /ctx\.settingsScope\.bind\(\{ namespace: 'vision-router' \}\)/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /helpers\.shouldUseRemoteSettings/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /helpers\.createRemoteSettingsScope/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /helpers\.commitSettingsPlan/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /'routingMode'/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /'routingPreference'/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /settings\.mutate/)
-})
-
-test('remote routing controls await their private Settings scope during HMR cleanup', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /var dispose = async function\(\)/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /await scope\.dispose\(\)/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /void dispose\(\)\.catch\(function\(\)\{\}\)/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /void scope\.dispose\(\)/)
-})
-
-test('remote routing controls refresh on connection resets and settings document changes', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /ctx\.on\('connection\/reset', reloadRemote\)/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /ctx\.remote\.\$on\('settings\/document-updated'/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /namespace === 'vision-router'/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /state\.remoteDisposers/)
-})
-
-test('Auto settings surface shows product controls without a diagnostics or preview endpoint', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /Auto · 执行已启用/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /Auto · execution active/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /routing-preview|PREVIEW_ENDPOINT|refreshPreview|buildPreview/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /suite|fingerprint|barrier|runtime sample|transport|acceptance/i)
-})
-
-test('routing product panel stays scoped to the existing Vision Router chain UI without observer self-refresh', () => {
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /CHAIN_ROOT = '#vr-vision-backend-chain'/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /data-vr-routing-settings-panel/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /chain\.insertBefore\(panel, chain\.firstChild\)/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /MutationObserver/)
-  assert.match(VISION_ROUTING_SETTINGS_PRELUDE, /state\.panel\.isConnected === false/)
-  assert.doesNotMatch(VISION_ROUTING_SETTINGS_PRELUDE, /new MutationObserver\(schedule\)/)
+test('retired routing prelude has no source file; native Settings is the sole owner',()=>{
+  assert.equal(existsSync(new URL('../src/lib/vision-routing-settings-prelude.js',import.meta.url)),false)
+  assert.doesNotMatch(SETTINGS_CHUNK,/routing-preview|data-vision-router-routing-settings/)
 })

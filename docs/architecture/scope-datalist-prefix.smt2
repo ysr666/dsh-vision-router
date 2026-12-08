@@ -1,0 +1,13 @@
+; Ordered datalist prefix: count induction over eligible matching rows.
+(set-logic QF_LIA)
+(declare-const n Int)
+(declare-const c Int)
+(declare-const hit Bool)
+(assert (>= n 0))
+(assert (= c (ite (< n 60) n 60)))
+(define-fun n1 () Int (+ n (ite hit 1 0)))
+(define-fun c1 () Int (+ c (ite (and hit (< c 60)) 1 0)))
+(push)(assert (not (= c1 (ite (< n1 60) n1 60))))(check-sat)(pop)
+(push)(assert (not (= (and hit (< c 60)) (and hit (< n 60)))))(check-sat)(pop)
+(push)(assert (= c 60))(assert (not (= c1 60)))(check-sat)(pop)
+(push)(assert (= n 60))(assert (< (ite (< n 59) n 59) c))(check-sat)(pop)

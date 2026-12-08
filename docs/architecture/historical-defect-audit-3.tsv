@@ -1,0 +1,578 @@
+commit	date_utc	triage	issue_or_pr_mentions	commit_subject
+8cfad5965774fffbe47bba0db702bbed8617eb02	2026-08-20T18:13:39Z	review-candidate		fix(v2): avoid routing settings observer self-loop
+6e026e2f26aa9a72ff837eaf64babddc60172625	2026-08-20T18:11:08Z	other-review-required		test(v2): include routing settings UI in CI
+ea93d26e736bc9a2104794f620058ab0a67f3d48	2026-08-20T18:10:40Z	other-review-required		test(v2): lock routing settings product UI contract
+1a84358efacc4633423897adaf9b8b0eede17275	2026-08-20T18:10:20Z	other-review-required		test(v2): cover routing settings preview contract
+aa8591f2558b22bcee9db84cbe869fdebc2a9d75	2026-08-20T18:08:47Z	review-candidate		fix(v2): restore compatibility re-export source
+485e09412fe72b02b57330b22f7ebf06bb89e38c	2026-08-20T18:07:49Z	other-review-required		feat(v2): wire routing settings preview UI
+9c03dadd5265669897e032abb1a356f439dcb48e	2026-08-20T18:06:44Z	other-review-required		feat(v2): add routing mode settings prelude
+78f5db98828b0ad4a8ff84b24627c4a781c0c423	2026-08-20T18:05:26Z	other-review-required		feat(v2): add read-only routing preview service
+7a6b8934518ff5a1baaf5c4085764db44e3888e6	2026-08-20T18:05:00Z	review-candidate	262	fix: remove legacy plugin settings entry (#262)
+743a7bb7ca87e22deaf3f57c685a681c17f124a8	2026-08-20T17:57:45Z	other-review-required		chore: remove accidental temp file
+bd9946892301f74a1186c86bfa408df4169ff894	2026-08-20T17:57:09Z	other-review-required		tmp
+cd2753ee557ab13df00e976c623259bd57380068	2026-08-20T17:54:07Z	other-review-required		docs(v2): clarify auto freshness boundary
+626dc76499b509017d1d8e0e54eaecab2062b641	2026-08-20T17:53:31Z	other-review-required		docs(v2): align shadow guide with measured-only routing
+8bfc52d02e90d66a647e337f96dd6c55f7f74cf5	2026-08-20T17:52:59Z	other-review-required		docs(v2): replace evidence hierarchy with measurement contract
+ee8e65de31718ce78592b48c3d69ec4db8fc3cfa	2026-08-20T17:50:49Z	other-review-required		test(v2): include benchmark product contract in CI
+6a56475da65f0443b43b36ffc3bb72d3f640e457	2026-08-20T17:50:30Z	other-review-required		test(v2): lock benchmark coverage snapshot contract
+ee563b1926c040cf0cc6d5677bf1476e7366e6db	2026-08-20T17:50:00Z	other-review-required		test(v2): lock benchmark coverage UX contract
+b1e64e69aebd9e836a7231648c53ab7dd4866c25	2026-08-20T17:49:28Z	other-review-required		refactor(v2): present benchmark coverage and freshness
+733b612ef312095e6fee6eeb770da46701802670	2026-08-20T17:43:24Z	other-review-required		refactor(v2): expose benchmark coverage instead of confidence
+a68801e551b845835dfef694b10c0081996fa43c	2026-08-20T17:35:24Z	other-review-required		feat(v2): preserve user order in shadow routing
+a867182daf4f22546087589abc5d80f17b56db11	2026-08-20T17:27:42Z	other-review-required		refactor(v2): remove inferred capability priors
+a4a74270a290120c4dbf9b5b83f81270fb1af143	2026-08-20T13:47:17Z	other-review-required		test: include routing product contract in CI
+b1363a1863f00f1346a61e086cad878d5e081aa4	2026-08-20T13:45:48Z	other-review-required		test: align host settings contract revision
+31c22924edbfaa7049939a331eaf3a6f68f2bd70	2026-08-20T13:29:40Z	other-review-required		docs(v2): document live read-only breaker health
+50916863859318ba797e654b4ad5fdfe25011420	2026-08-20T13:28:28Z	other-review-required		merge main runtime reliability into v2 draft
+5d8fb9b8475f1bfa7102ab9acb3891f7d55bd8bc	2026-08-20T13:25:41Z	other-review-required		test(v2): verify scoped breaker health bridge
+5ba49830afd10d8bfa6d4181b7312718d652c7a9	2026-08-20T13:25:12Z	other-review-required		feat(v2): connect live breaker health to shadow runtime
+26a4eb47ccb357390e3f40bc001a531fd543a82b	2026-08-20T13:24:06Z	other-review-required		feat(v2): publish breaker to scoped observer
+e3e15ff8b1fba96905a9f13cdc6ddfcab5d75f50	2026-08-20T13:23:09Z	other-review-required		feat(v2): bridge breaker health into shadow scorer
+318a9efd567d356b993d164c178cde658b11f942	2026-08-20T13:22:52Z	other-review-required		feat(v2): add scoped breaker observer
+88bf42bea9b65ada8c21b9b827532feeb2cbc182	2026-08-20T13:21:56Z	review-candidate		test(v2): run shadow health regressions
+474e2c3bb5b981d394158d54424c1f4e503bf626	2026-08-20T13:21:29Z	other-review-required		test(v2): cover read-only shadow health scoring
+c1b0b705984e3c5297367602b8f3a02538282e2d	2026-08-20T13:21:05Z	other-review-required		feat(v2): feed read-only health into shadow scoring
+08d8b80c46d17f25ca4fc43363726e1fea73d1f7	2026-08-20T13:18:24Z	review-candidate		test(v2): run breaker peek regressions
+f7093c4842420fb8c2242a1ed571cf4a658d3123	2026-08-20T13:17:55Z	other-review-required		test(v2): lock breaker peek side effects
+2efc69a42c5e1d2d32beab749a6c2fb82ac3d5f2	2026-08-20T13:17:31Z	other-review-required		feat(v2): add side-effect-free breaker peek
+9ce9d7553dfeb9f78163a3c174c5cadc679c1a69	2026-08-20T11:57:02Z	review-candidate	261	fix: harden vision runtime reliability and long-run resource handling (#261)
+ee90574831f99ca88b2dea4b9f902dacdcbee097	2026-08-20T11:49:18Z	other-review-required		docs(v2): define routing mode and preference product model
+339bf019698c71616700d3dc6371172744432d6f	2026-08-20T11:48:18Z	other-review-required		test(v2): expose routing product fields on remote settings
+fc0ffa233e507ccd3e513b601424be1fe9505e14	2026-08-20T11:47:38Z	other-review-required		refactor(v2): allow routing product settings remotely
+166cacd50afbbbae78daeb2b4a6e402794529d06	2026-08-20T11:47:03Z	other-review-required		test(v2): make shadow use routing product contract
+6dbf75a566b072163e2e69afe1b66eae0b6db50e	2026-08-20T11:46:30Z	other-review-required		test(v2): lock routing contract defaults
+5817b4441761b2fea6bf1f19ccb5ecc40bc4dfa5	2026-08-20T11:46:18Z	other-review-required		test(v2): lock routing product semantics
+071d8b9aa7a245e16f3222a7566e07ef81e31af3	2026-08-20T11:45:48Z	other-review-required		refactor(v2): make shadow consume routing product semantics
+8f83849aa74b40e63f91eb13745f11e7301b4e11	2026-08-20T11:45:03Z	other-review-required		refactor(v2): register routing product contract
+52e9de60544f96a4320cab511f044ddff7e9fc14	2026-08-20T11:44:12Z	other-review-required		refactor(v2): normalize routing mode and preference
+5ac50e43f3325be33767fbb5a68228a0aef7503e	2026-08-20T11:43:58Z	other-review-required		refactor(v2): define user-facing routing product model
+8b59baa52c63a8f94e78a2987fc567f05984b371	2026-08-20T10:28:37Z	other-review-required		docs(v2): align shadow guide with compact benchmark UI
+21338c3a6913cfb9cc81361f9739ba4da93da37b	2026-08-20T10:28:01Z	other-review-required		docs(v2): describe compact benchmark UI and grounding repair
+639a0e7005626edd7d1afdd500086f2ec9e0dc8b	2026-08-20T10:26:21Z	review-candidate		test(v2): fix compact benchmark modal assertion
+40333f66fa1212e6d317aae38489e45cfcb7cbdc	2026-08-20T10:20:15Z	other-review-required		test(v2): lock compact benchmark modal UX
+d7addc74172e8b5071a43494966f88f453f2725f	2026-08-20T10:19:42Z	other-review-required		refactor(v2): simplify capability benchmark settings UI
+34396b6befe181797307f190c0ac416da3f52827	2026-08-20T10:12:18Z	other-review-required		test(v2): preserve full profile while repairing grounding score
+631b7a3edd71267038af35b924d66b93469fa727	2026-08-20T10:11:38Z	review-candidate		fix(v2): merge grounding diagnostic repairs into full profiles
+af68ec168522ef7df3ea0da39784333737f98c41	2026-08-20T09:55:49Z	other-review-required		test(v2): require one-shot grounding diagnostic UI
+330eef0e570c407e6038bea4bc514f6ba6e1e601	2026-08-20T09:55:25Z	other-review-required		test(v2): cover one-shot grounding diagnostic repair
+ccacffcb70c1c0f1c9a51bdf9da3017027c8bddc	2026-08-20T09:51:54Z	review-candidate		fix(v2): expose one-shot grounding diagnostics for legacy profiles
+c2b1a25c6792c72e84b135314f1443f2a642db98	2026-08-20T09:50:55Z	review-candidate		fix(v2): add one-shot grounding diagnostic repair
+1c7ee2ca5245a71a7c8a208332a244a23279f336	2026-08-20T09:31:42Z	review-candidate		fix: restore benchmark client installer
+142d4a01f6c0c172ae4c20ea067f4750ecf11f6c	2026-08-20T09:29:33Z	other-review-required		test: require persisted grounding details in client
+9a5025035ba7e023bdeb87efc6a25609c2d49e35	2026-08-20T09:28:56Z	review-candidate		fix: render persisted grounding diagnostics
+aa68c5e43d5610beff86e50b3de85676e89e090c	2026-08-20T08:46:59Z	other-review-required		test(v2): cover GLM native grounding wrappers
+02b55b9b993a029583bb83f20c894d6e6acb3305	2026-08-20T08:46:28Z	other-review-required		test(v2): pin persisted grounding diagnostics
+331aaa8dea56dcc0d87fc4b15ff9cc49476edf98	2026-08-20T08:44:42Z	review-candidate		fix(v2): accept native GLM grounding box formats
+2e1a2372861dc95bce762c2b84e4f18fc19ed3e3	2026-08-20T08:41:03Z	review-candidate		fix(v2): keep grounding diagnostics with persisted profiles
+69ac8d3b6894e637539e44aa4ade1e49386eda57	2026-08-20T08:39:30Z	review-candidate		fix(v2): persist safe grounding benchmark diagnostics
+40ae5b1198650c6adf36b91c1b413dc428c6297f	2026-08-20T08:13:58Z	other-review-required		test(v2): cover grounding diagnostics UI
+56001a03b35aa339a7230c7218781fa5eb199635	2026-08-20T08:13:39Z	other-review-required		test(v2): pin adapter-first exact benchmark semantics
+3dc7fddc30cec9b884723167f48e4f22d8437e9a	2026-08-20T08:12:40Z	review-candidate		fix(v2): benchmark DSH providers through runtime-faithful adapter path
+b2635ced9a53dff285f61f38921f10df5b919b46	2026-08-20T08:07:02Z	other-review-required		feat(v2): show grounding diagnostics in benchmark UI
+fe2eafb86d247a8927eb59a2f1c2e3fd11054c16	2026-08-20T08:05:49Z	other-review-required		feat(v2): expose grounding benchmark diagnostics
+755b1f11961fe2e8d8e6f59ee80fe1c3ab05e60c	2026-08-20T07:46:36Z	other-review-required		test(v2): cover native grounding response formats
+7137442b3479b208511f6830ff8c9f1d376d6443	2026-08-20T07:45:58Z	review-candidate		fix(v2): parse native grounding coordinate formats
+f441df70ee6d1fa54296dd61c9490ce83d4c6f8c	2026-08-20T07:32:26Z	other-review-required		docs(v2): update shadow validation for queued benchmarks
+cdabe2033ba2bc8ca467aab1e080cd17a170ecbd	2026-08-20T07:32:01Z	other-review-required		docs(v2): document queued quick/full capability benchmark contract
+066748f2b637a1cfb65d97bb41c10388c27cf997	2026-08-20T07:30:00Z	other-review-required		test(v2): prove fatal benchmark failures stop after one request
+4b283a27765ffd85ce50b97ecefa729549c7ec63	2026-08-20T07:27:49Z	other-review-required		perf(v2): fail fast on transport errors and bound benchmark queue
+f858689330aa7d0b9df03cdca0369139de51b6c6	2026-08-20T07:26:39Z	other-review-required		perf(v2): fail fast on fatal benchmark transport errors
+76e96f72c35a2079c289b2185cae031f1c14a259	2026-08-20T07:25:32Z	other-review-required		test(v2): prevent quick retests from degrading full profiles
+d8ae4341db828783e7a6cbf860ebd5a6cda6dddb	2026-08-20T07:25:05Z	review-candidate		fix(v2): preserve richer capability profiles and expire old evidence sooner
+4b38c47216bee7683143d450d84bc1777c4a72ac	2026-08-20T07:23:49Z	other-review-required		test(v2): align benchmark UX with three-request quick mode
+d4acddf8875b817d122bf733abe2c69fc58f79b9	2026-08-20T07:22:49Z	other-review-required		perf(v2): align capability test UI with three-request quick mode
+8efa7a24a4d28db19b111409c9d8eeb0b82b45f9	2026-08-20T07:22:01Z	other-review-required		perf(v2): reduce quick capability benchmark to three requests
+60a61e7c63a25ce271aad444418e0bf3b8ce42cb	2026-08-20T07:20:42Z	other-review-required		test(v2): expire stale measured evidence before shadow ranking
+61be558b8d7e1dea5b67ee3ee3415ea9fc11e3e9	2026-08-20T07:19:46Z	other-review-required		test(v2): normalize grounding coordinate conventions
+4c19b005ad16c7d6cb63fb1a954ca10afc8a52b9	2026-08-20T07:18:44Z	review-candidate		fix(v2): expire old measured evidence before shadow scoring
+307913322b1488242c7429ab22e69012326b3adb	2026-08-20T07:17:27Z	review-candidate		fix(v2): normalize grounding coordinate spaces before scoring
+da02fdc2f5e90bb1bcba6b62ba4e5eddc80b83ff	2026-08-20T07:13:23Z	other-review-required		test(v2): cover queued benchmark client UX
+ed02e4559232a577e2e545a0d34b51cca508f138	2026-08-20T07:13:10Z	other-review-required		test(v2): cover queued benchmark lifecycle and failure preservation
+3ca98c3c484e1557b1a94de64d044651739062b2	2026-08-20T07:11:29Z	other-review-required		refactor(v2): add queued benchmark UX and quick/full modes
+3b2cdfd7199e3f45446b028df5e4a372e8ddd23d	2026-08-20T07:10:33Z	other-review-required		refactor(v2): queue capability benchmarks with progress and cancellation
+9d4963b5213ee73199f0aa09a39ce7741f182847	2026-08-20T06:51:39Z	other-review-required		test(v2): retain private credential ref for endpoint-scoped benchmark
+9587f848871caf39f7b3e22b60bf55b490794694	2026-08-20T06:51:01Z	other-review-required		test(v2): pin exact provider endpoint benchmark path
+9ba218e0004adaef70d103fa32a7ef870c697cf3	2026-08-20T06:50:15Z	review-candidate		fix(v2): benchmark exact provider endpoints instead of adapter detours
+a064a40436c1a87775a5dc5f11a9aeaac96cc866	2026-08-20T06:49:36Z	review-candidate		fix(v2): preserve exact provider transport credentials for benchmark
+6b24a049db8eb03225f6624cf0e8c6299b3a7dec	2026-08-20T06:40:54Z	other-review-required		test(v2): keep benchmark terminal status visible
+6f6cdeec4bfaf908198605c8abdc35f940e267cc	2026-08-20T06:40:34Z	review-candidate		fix(v2): preserve capability benchmark terminal status
+0cff7718be2b425a0e1859890a4d982da28e925f	2026-08-20T06:35:28Z	other-review-required		test(v2): pin global benchmark busy UX
+c3b7ac44029f28767019a540c3e56efe1d8d142e	2026-08-20T06:35:09Z	review-candidate		fix(v2): coordinate capability benchmark busy state
+3a8a8c9f3136d90aeffe954248c9831fcb1ecf1b	2026-08-20T06:29:45Z	other-review-required		test(v2): reproduce zero-score benchmark preflight failure
+a3cff0dabdb1d9b601fc7b6127327b56a53e688b	2026-08-20T06:28:55Z	review-candidate		fix(v2): render capability fixtures and reject all-failure evidence
+08923f54776f464894243275bfce361da2b5ef82	2026-08-20T06:15:02Z	review-candidate		test(v2): include adapter-route capability regression
+e2b940bf60f1af4890c42adb62efe7eca4cb6dd7	2026-08-20T06:14:29Z	other-review-required		test(v2): cover DeepSeek adapter-route benchmark identity
+2e0ae4faba0f64cf5c90c2ade9b85ee0a93eef7e	2026-08-20T06:12:48Z	other-review-required		test(v2): pin capability control scope and two-line layout
+c996c5d099275f107dbe24dbc7c3212037ff9a1b	2026-08-20T06:12:26Z	other-review-required		test(v2): cover registered adapter benchmark fingerprints
+0be0487fce953827cba2a01a577edf898b7c9f85	2026-08-20T06:10:58Z	review-candidate		fix(v2): expose benchmark evidence scope for adapter routes
+bb78c5b484d9e3b931a3d73fbf36b448a4e70fbe	2026-08-20T06:10:09Z	review-candidate		fix(v2): keep capability controls scoped and out of model row layout
+a46ece576984ba888ead62bc9f9fc655e5a526e4	2026-08-20T06:09:18Z	review-candidate		fix(v2): benchmark registered adapters with stable route fingerprints
+d3bde5a75d46dc15124f93129d5353464c58ba91	2026-08-20T06:06:41Z	other-review-required		test(v2): include capability suites on v1.7.3 baseline
+942c64ed019d411a3cad8c45f5bb0e080706a28d	2026-08-20T06:06:25Z	other-review-required		chore(v2): compose capability runtime with v1.7.3 entry boundary
+2bce11a4f7abae532caa8d91638b70cfe5f3a44a	2026-08-20T06:04:16Z	other-review-required		chore(v2): restore capability modules on v1.7.3 baseline
+26e82a7c2317f6292b8760c6ded665ba1b9ad4ae	2026-08-20T05:44:37Z	review-candidate		fix: preserve rc.8 client wrappers and release v1.7.3
+c4103988db195f58196591331f7d9eeba86e848d	2026-08-20T04:55:10Z	review-candidate		fix: repair rc.8 profile overlay and release v1.7.2
+278d26c7bfca0d001244a44494b0cc83b733808e	2026-08-19T18:55:52Z	review-candidate	257	fix: align Vision Router with DSH rc.8 contracts (#257)
+dac22f868df20b8fe5ab00e5484f6aaf8862e623	2026-08-19T16:02:21Z	other-review-required	256	docs: prepare v1.7.1 release (#256)
+d39ff0376fa06803c8a2d4c6365ab21a09506f79	2026-08-19T15:37:02Z	review-candidate	255	fix: allow risk-confirmed remote settings opt-in (#255)
+29b36eebefd87b1dc09c5ce1406100074d520880	2026-08-19T14:29:24Z	other-review-required	254	docs(release): restore v1.7.0 changelog (#254)
+d8874ec9a6fed2476596a35c9ba0bc7199a1845e	2026-08-19T14:21:39Z	other-review-required	253	release: 1.7.0 (#253)
+d8cece9a43e7efc72ab07be9991e6220d9f32624	2026-08-19T13:30:35Z	other-review-required		Add custom sponsorship link to FUNDING.yml
+3d9e6210cb9aea9efe4910a2d72dcd13fa3e057d	2026-08-19T13:28:01Z	other-review-required	251	chore: reset sponsor button setup (#251)
+4d8c50bfc1077302bfac5e013759c45763fa17f1	2026-08-19T13:15:51Z	review-candidate	250	Merge pull request #250 from ysr666/fix/ollama-cold-start
+1f5f32921159cf57f294e7c6684cf0884c3e3e98	2026-08-19T13:13:39Z	other-review-required	248	docs: add sponsor page and funding entry (#248)
+befc4692e141e084a0109c8c7d5b4007c71ee3c0	2026-08-19T13:13:22Z	review-candidate		fix: keep Ollama warmup timeout live and run loaded-state tests
+6990336a9e8517ce93bea31feb03a270db3a8b5c	2026-08-19T13:05:28Z	other-review-required		test: cover loaded-model fast path and residency renewal
+6fba1a81afbef454febef1ac03aacd7eab3b7a61	2026-08-19T13:04:50Z	review-candidate		fix: make Ollama warmup verify loaded state and consume preload response
+d3b92073ca9461e9883279a1a783c05623dd0e7d	2026-08-19T13:01:58Z	review-candidate		chore: merge latest main into Ollama cold-start fix
+b40a1300d6e941a71c304a9ca8cd00e1d01d2155	2026-08-19T13:01:30Z	other-review-required		chore: preserve latest main test registration
+9d64072f47967975a13fc63a9a997b13fc120539	2026-08-19T12:57:22Z	review-candidate		fix: install Ollama cold-start guard before local vision stabilization
+b8620bc65047aaba315a3cb39ebc44e0e78e58a3	2026-08-19T12:56:51Z	review-candidate	249	Merge pull request #249 from ysr666/agent/fix-structured-guard-idempotency
+4f7b716b386d88f2cf6c796fb5a3a2d0122b64d3	2026-08-19T12:55:56Z	review-candidate		test: run Ollama cold-start regressions
+badde460b934ee04d628c5a3c70bcb50a43f0e61	2026-08-19T12:55:21Z	other-review-required		test: cover Ollama cold-start prewarm contract
+adafe0ef8c51e77b3c42e6d6488f3400e9efba08	2026-08-19T12:54:53Z	review-candidate		test: run structured guard idempotency regression
+3f8000c8c11b6f8871ee6a455f571b90452b6253	2026-08-19T12:54:30Z	review-candidate		fix: prewarm local Ollama before vision budgets
+d3e2b02755a19a9b1db62dd04501389beae6452f	2026-08-19T12:54:27Z	other-review-required		test: cover repeated structured guard injection
+8ed52b8cb79b67a3f3e615577faaa378e73e8744	2026-08-19T12:54:02Z	review-candidate		fix: make structured guard injection idempotent
+63bd030748ba2e49202a12e19d09665c953d8144	2026-08-19T12:18:16Z	review-candidate	245	Merge pull request #245 from ysr666/fix/live-discovery-credential-resolution
+9bba0343dde70537150f53f7cbfb6bb68dcd9775	2026-08-19T12:16:27Z	review-candidate		test: run credential-resolution regression suite
+da6b4021d8fa97b1a2c3e1c3c16a557328bc2147	2026-08-19T12:16:00Z	other-review-required		test: cover live discovery credential startup race
+206a48b8a49504fb9fe6a9f4745fe271bb9abbf2	2026-08-19T12:15:29Z	review-candidate		fix: align live discovery credential resolution with DSH
+a3ed65f9b971ca1eac69ab79f7f845f2f1e6909a	2026-08-19T12:01:26Z	review-candidate	243	Merge pull request #243 from ysr666/fix/bridge-failure-diagnostics
+4573cdf4c631a0bcbd53ff0f7b3b4690ff2cf0d7	2026-08-19T11:59:54Z	other-review-required		test: keep bridge failures exact and attributable
+0035b323e6589107b8ab4a74cbf797ac6380f169	2026-08-19T11:59:25Z	review-candidate		fix: persist exact bridge failure diagnostics
+b4783ea27678221acdec449f43eb13f9320e4829	2026-08-19T11:56:24Z	review-candidate	242	Merge pull request #242 from ysr666/fix/provider-directory-fallback
+3d4cec29909164280b945586812fbdee8f511750	2026-08-19T11:55:10Z	other-review-required		test: normalize cross-realm model arrays
+b44cba2f8b88a955035955e12d818791f36d99dc	2026-08-19T11:52:55Z	other-review-required		test: include provider directory fallback coverage
+6f9d28a11031b4a9492b4290c3c2e302a7f3873e	2026-08-19T11:52:32Z	other-review-required		test: cover active providers without model catalogs
+04b7bc4aac6464643b559c07d559721997d2e94f	2026-08-19T11:51:01Z	review-candidate		fix: use active provider directory when model listing fails
+32b6a8c98c759ffde1fa6de6b3361aede136781d	2026-08-19T11:50:32Z	review-candidate	240	fix: restore Vision Router settings page stability (#240)
+e85c1ef6b1be9babeefb23ae297eb1d14270d36c	2026-08-19T11:42:21Z	review-candidate	238	Merge pull request #238 from ysr666/fix/vision-backend-diagnostics
+aa80e9ae3792d9fcb3b7a4a4210603a3fb8679a8	2026-08-19T11:41:02Z	other-review-required		test: render printf-style diagnostic messages
+f921bf3ed2ec2e9dd4d54e8f49ab17629be197de	2026-08-19T11:40:59Z	review-candidate	239	fix: keep allowRemoteSettings boolean on v1.6.4 (#239)
+0e67dfe33330a5fe866115d3243d9dd3c5e910ca	2026-08-19T11:38:56Z	other-review-required		test: trigger bridge diagnostics without duplicating transport assertions
+326bd00933389c9a0d764da8064976b40d5b5ffb	2026-08-19T11:31:38Z	other-review-required		chore: sync main into backend diagnostics branch
+bcd4a8804157ce86e12f19312e87585fc3616210	2026-08-19T11:30:45Z	review-candidate		fix: keep evidence source diagnostics non-authoritative
+0825e62da1919846da2d1c6e21d7b4bf7030697c	2026-08-19T11:30:10Z	other-review-required		chore: preserve rc6 settings tests in diagnostic branch
+ee3dd87317d5472c03ad3ff849c45b811d2c98c6	2026-08-19T11:27:20Z	other-review-required		test: run vision backend diagnostics coverage
+af37cf8dfd61ed6b5472a94f1c25ffa8f9d73879	2026-08-19T11:26:56Z	other-review-required		test: cover backend provenance diagnostics
+3905f50aa1da8176d3a8a161d4a42e76a51c355b	2026-08-19T11:26:07Z	other-review-required		feat: wire backend provenance into execution diagnostics
+31bd2e20a4980e949e421cabfdec88511d279980	2026-08-19T11:25:24Z	other-review-required		feat: log vision backend attempts and bridge outcomes
+1d6e7aaef7e1134cd9b17ed91c4369015d846ebb	2026-08-19T11:24:21Z	other-review-required		feat: expose model evidence source for diagnostics
+0358df3758d9511cea42a51ea664426f586f9b0a	2026-08-19T11:23:05Z	review-candidate	237	fix: persist allowRemoteSettings reliably on DSH rc6 (#237)
+35a50bb1d8770f2ed43b97b790c93072a6787f3a	2026-08-19T11:13:01Z	other-review-required	236	Merge pull request #236 from ysr666/test/pi-ai-native-process-resume
+c56712a7829b0741324bbe40cdbb584a84bd659d	2026-08-19T11:11:43Z	other-review-required		ci: allow released pi-ai build dependencies
+5759397b27c15d5d9e244ed18f2502551a2865b4	2026-08-19T11:10:33Z	other-review-required		ci: exercise released pi-ai native multimodal resume
+94f1bd715f43313053560c5c8a0e4a10dc7a5c68	2026-08-19T11:10:07Z	other-review-required		test: exercise real pi-ai native vision across process restart
+bfd0db395e6796e56dee701c9543f6e790ed9a82	2026-08-19T11:09:24Z	review-candidate	235	Merge pull request #235 from ysr666/fix/trusted-hint-runtime-bridge
+c6222449ccd194938427f60fe952876a4cc6c1d9	2026-08-19T11:07:48Z	other-review-required		test: cover thrown pre-wire bridge admissions
+288972cd53384cefe212cec6f0067bc966188769	2026-08-19T11:07:14Z	other-review-required	234	Merge pull request #234 from ysr666/test/native-direct-process-restart
+3a04def313699087ce1517ca4144210f05085f3b	2026-08-19T11:07:02Z	review-candidate		fix: preserve bridge evidence for thrown local admissions
+272d8048d5435c8e3bdde66ee8fa418a1138ffd2	2026-08-19T11:05:34Z	other-review-required		test: do not require a direct-route reminder message
+81a6151b25987fd8d206bf45a6895ede98c55218	2026-08-19T11:03:00Z	other-review-required		ci: exercise native direct route across process restart
+6c3b31e231e47fbf714a3a5d637adc153f151935	2026-08-19T11:02:34Z	other-review-required		test: cover native provider across a real process restart
+844dfd1128f9e205a4fca830323d7a049df4f7ce	2026-08-19T10:59:22Z	review-candidate	233	Merge pull request #233 from ysr666/fix/rc7-replay-envelope-delegation
+53f537ffe4a0df23a47bf4cdc8c650e2e0402705	2026-08-19T10:57:30Z	other-review-required		test: require rc7 replay envelope fidelity across cold resume
+a14f916de9904636e35ab0407cbc357d60373c15	2026-08-19T10:56:45Z	review-candidate		fix: preserve rc7 replay identity across vision twins
+abe768f0bee02cb85a7478b4d76207687e9d3475	2026-08-19T10:56:10Z	review-candidate		fix: recognize DSH replay envelope v2 delegation identity
+b5821fafd4c3396c9862e02312b0d234f535c5e3	2026-08-19T10:50:49Z	other-review-required	232	Merge pull request #232 from ysr666/test/native-multimodal-cold-resume
+b6d5df690b4bd54de243961f9a12b2577c446b87	2026-08-19T10:49:26Z	other-review-required		ci: use pnpm 11 allowBuilds for koffi
+feba471542e9a97704fa2e8940a543c13fa498cc	2026-08-19T10:47:54Z	other-review-required		ci: allow released DSH native dependency build
+3cccd78305c9cf7061be24b764ccab9f4f112f04	2026-08-19T10:46:30Z	other-review-required		ci: exercise native multimodal cold resume on DSH rc7
+58866dbb9210cced106edfede24f467498d48de6	2026-08-19T10:45:48Z	other-review-required		test: add real native multimodal cold-resume contract
+2ab84071a4f5590a987c42a2b706c78c359b4f06	2026-08-19T10:23:02Z	review-candidate	231	Merge pull request #231 from ysr666/fix/legacy-session-repair
+eff3cbcd5bc203df98e1e9927c5427c56eb8c821	2026-08-19T10:20:57Z	other-review-required		docs: document legacy session recovery command
+48d7ff7b366da18f7aea863f80030bb29b5671a2	2026-08-19T10:20:01Z	review-candidate		test: fix backup assertion in repair-sessions CLI test
+ba07037b1adcfd8195e41f4d2c69236dfa4bbf38	2026-08-19T10:19:45Z	other-review-required		test: exercise repair-sessions CLI
+3ee4ee2ab9d38da42eee425452761ac450c3299c	2026-08-19T10:18:29Z	other-review-required		test: include legacy session repair suite
+db5a1ed1ec08ca0fc8fb990d45b4e2c2e07dd156	2026-08-19T10:18:06Z	other-review-required		test: cover raw and zstd legacy session recovery
+d1b777e7a70987d99327812b7088029037209873	2026-08-19T10:17:35Z	review-candidate		fix: expose legacy session repair from doctor CLI
+c607b916cdfab8aa7e63c431379d8581951c7ce4	2026-08-19T10:16:53Z	review-candidate		fix: add safe repair for legacy corrupted session logs
+74ad6dd1f7353ed17e3b42eb474e0c6c20a6e971	2026-08-19T10:12:02Z	review-candidate	230	Merge pull request #230 from ysr666/fix/vision-discovery-evidence
+e1c3d696522aeab0dfd8d674afc208312f12b470	2026-08-19T10:10:18Z	review-candidate		test: run live picker and Node 24 regressions in CI
+fc288e3fd5538ba1842958a19db243abc72b9933	2026-08-19T10:09:50Z	other-review-required		test: cover trusted visual hints and fail-closed endpoints
+664079e95235af90a89cae303b309c42d0ffa093	2026-08-19T10:09:14Z	other-review-required		test: require revalidation before live model evidence
+a2349386214f244b60c3bdfb0682477419f3608f	2026-08-19T10:08:36Z	other-review-required		feat: merge trusted visual hints into the private registry
+ab238a7c2dd3b8b0709d9362eaddb9ad21823547	2026-08-19T10:08:03Z	other-review-required		feat: add endpoint-scoped visual model hints
+b043ee359fcf4f314c7e6c766d5181e17c8e2e24	2026-08-19T10:07:49Z	review-candidate		fix: make live model evidence route-bound
+39f8fcd6e8d4138a141972a520214780b5608cf2	2026-08-19T10:03:18Z	review-candidate		fix: preserve Node 24 boot and stable live picker refresh
+3ced326d88d6bbe35b9022754ce91c2b0cf185d5	2026-08-19T09:35:49Z	review-candidate	229	fix: give remote-settings Host contract a fresh v1.6.4 identity (#229)
+86a35ed8e8429ea67bdec32010e0100981b164bd	2026-08-19T09:11:27Z	other-review-required	221	feat: add custom vision-depth cap and stable settings placement (#221)
+680a58e8f1545c56b78bc73de0faffec47f99e9b	2026-08-19T09:03:47Z	other-review-required	227	Merge pull request #227 from ysr666/agent/model-registry-ux-compat
+9607fb46e525f91b19511d1ead2ea27ae14f57cb	2026-08-19T09:02:14Z	other-review-required		test: mirror fail-loud DSH registration semantics
+52f882fc9f5e38213c29551d06e8385e857fa5c8	2026-08-19T09:01:49Z	review-candidate		fix: align active provider detection with DSH registry
+07a7582d4042f8cb130491e324c087fc4e34912c	2026-08-19T09:00:20Z	other-review-required		test: include model registry coverage
+61debda0be657328ca57c18dbd36e3c107f7ef71	2026-08-19T08:59:59Z	other-review-required		test: cover private model registry sources
+a160923d5ab39afcf3e043ebf652c5e1198828c8	2026-08-19T08:59:28Z	other-review-required		feat: layer saved models into private registry
+43a8eca0cfb196ac5262a1ef92d34891d92b82f0	2026-08-19T08:58:47Z	other-review-required		feat: consolidate vision model registry sources
+40987ed15015ac7ea7380d43fbf65d4b2619c9ca	2026-08-19T08:51:09Z	other-review-required	225	Merge pull request #225 from ysr666/agent/live-vision-model-discovery
+2973dab32d92e96b70fc1aab9d31f64a28f313d7	2026-08-19T08:48:25Z	other-review-required		test: include live model discovery suite
+b2ba1ab60d7a8d6c06fdd5987b4b9e0868503ef7	2026-08-19T08:47:58Z	other-review-required		test: require live evidence for UNKNOWN_MODEL bridge
+32972d17090c8a68ca744bd32557cdeae71fc5ea	2026-08-19T08:47:27Z	other-review-required		test: cover live provider model discovery
+2ec40054a2b4dc2d2b247f760dd4a4d56b10fe9e	2026-08-19T08:45:26Z	other-review-required		chore: drop superseded ESM client entry
+b845f886169d7822e32fb582cf6d24afa562eb6f	2026-08-19T08:45:22Z	other-review-required		chore: drop superseded ESM client wrapper
+bf0ef0802133c659f7c3499829dd8f98930a2964	2026-08-19T08:45:05Z	other-review-required		feat: install live model client prelude
+d95ad76c2b0eea2043dd850761124a5a804be223	2026-08-19T08:44:15Z	other-review-required		feat: inject live model catalog into Vision Router client
+466fdfeae06b9bf59e673cdad0fcde091d1d9e4c	2026-08-19T08:33:35Z	other-review-required		feat: wire live model discovery into execution policy
+2700d6a367d66f6f8124fcc54065b32da7da9738	2026-08-19T08:32:58Z	other-review-required		feat: authorize discovered live-only models safely
+83a4372babb7bffe5d147159b24a2e9dfb3426c0	2026-08-19T08:32:08Z	other-review-required		feat: wrap Vision Router client with live catalog
+3c374e2d5b0267c9f6fc0e8104c9da0a6483ef2e	2026-08-19T08:31:57Z	other-review-required		feat: merge live provider models into Vision Router catalog
+d5a79d0eae478d1b6e985d52c8a4ec5ab06095bd	2026-08-19T08:30:59Z	other-review-required		feat: add host live model discovery manager
+bce6fbb8e978653b239ea50c1955f08a8ba0cd0d	2026-08-19T08:26:27Z	review-candidate	223	Merge pull request #223 from ysr666/agent/fix-vision-execution-admission-bridge
+0345c9ee40e54ddf94ad175b2f1f98f5f89f668e	2026-08-19T08:20:14Z	other-review-required		test: include vision execution policy suite
+97e0b61c1db75f3c8790b971ff8c6402d429929e	2026-08-19T08:18:31Z	review-candidate		fix: enforce strict vision bridge execution policy
+b53e7ff5713fb5a736839220d54f239649ba42ea	2026-08-19T08:17:55Z	other-review-required		test: cover strict vision bridge provenance
+bb88bd4ba13b0a297c8d462edf4c3dbb64df1354	2026-08-19T08:17:27Z	review-candidate		fix: gate direct vision bridge by failure provenance
+ad38b49b5b495532d71d9961c0c9c8efc6d9da70	2026-08-19T06:35:26Z	review-candidate	220	Merge pull request #220 from ysr666/agent/fix-lazy-vision-budget
+fe9eac15300b54dd4b014ca4adce5356308163ad	2026-08-19T06:33:53Z	other-review-required		test: align timeout clamp with lazy vision budget
+1464a48dd73cdc5838bb3975d405fe04b21c3543	2026-08-19T06:32:57Z	review-candidate		test: include vision budget activation regression
+aeddf5e51be950fdfffccdfd805ae6e96c832373	2026-08-19T06:32:39Z	other-review-required		test: cover lazy vision budget activation
+ad01e71d488bf8112598b5f73a907321647b4a60	2026-08-19T06:32:23Z	review-candidate		fix: start vision budget only on visual work
+4b8f0dc35de372f446d35f877f2903a359562a1a	2026-08-19T06:25:34Z	review-candidate	219	Merge pull request #219 from ysr666/agent/fix-settings-contract-drift
+ce4279c5255f206fef2d4f60aa13bf0774599fcc	2026-08-19T06:24:09Z	other-review-required		test: pin post-release package identity
+6c0457cbc6d337eebdf6241c4665085277d594eb	2026-08-19T06:23:29Z	other-review-required		test: cover rc7 remote settings schema registration
+39ff0bb3e04e7834b24eac95c39ef3c628ef62ab	2026-08-19T06:22:46Z	other-review-required		test: pin host settings permission contract
+273c45ad5c4f679682c09819141ad1cc6dabf5bb	2026-08-19T06:22:10Z	other-review-required		chore: advance version after 1.6.2 release
+8e27f6002a32a648c6b5a30ace1bcedb74f4aee9	2026-08-19T06:21:51Z	review-candidate		fix: pin remote settings field at entry contract
+3eeb9ca5a7bd955d056b51e09987136cd148ecc0	2026-08-19T04:53:23Z	other-review-required		Close remaining adversarial context/runtime findings
+63f85cb2729e65db9ae68c95eacde9813b93f088	2026-08-18T20:00:24Z	other-review-required		Harden third-batch resource boundaries
+5047e59e66016b7af009c323e408a8f161f5702d	2026-08-18T19:44:47Z	other-review-required	213	Merge pull request #213 from ysr666/feat/settings-main-section
+9c8962943639051b38833d4853afd20210750f3e	2026-08-18T19:36:40Z	other-review-required		feat: harden first-class Vision Router settings
+50390ddbc28a2d4bd6028e62dee75909aaaf9833	2026-08-18T19:13:28Z	other-review-required		Harden second-batch adversarial boundaries
+be814b53cfad7e87a9f27350f746bcb85aa32b47	2026-08-18T18:30:36Z	review-candidate		fix: harden first-batch adversarial runtime boundaries
+d07f78f948653d4e73d53c5116e6872cc936ed62	2026-08-18T17:38:42Z	other-review-required	214	chore(release): 1.6.2 (#214)
+5dd55e7f5146ea6aa646af2e8c56afcf13b3a16b	2026-08-18T16:58:04Z	review-candidate	211	fix: bound session vision state and large-image resources (#211)
+f5d22f127e61d4ba168416986b99360d0321668b	2026-08-18T16:54:44Z	other-review-required	210	refactor: make Guide lifecycle state-driven (#210)
+c701add960f500455de0e58aaa6cdc1af1cfb34b	2026-08-18T15:58:54Z	review-candidate	209	fix: converge twin sync and repair Tesseract process input (#209)
+0d2f44a716864ad118004cb8b25b7e54db69c2b6	2026-08-18T15:51:57Z	review-candidate	206	fix: harden structured 1+x flow against loops and runaway depth (#206)
+30d890e7b964fea0b9ab9cd94b5b5d33a2ea5468	2026-08-18T14:40:14Z	other-review-required	204	chore(release): 1.6.1 (#204)
+ef60cbb8df0649dfed1db00d0a86d5331b9e86ca	2026-08-18T14:36:54Z	review-candidate	203	fix: move depth tier and custom guidance into the main settings with user-friendly copy (#203)
+45ee732ce191702e7e5a922cad9851033867a089	2026-08-18T14:18:59Z	review-candidate	201	fix: restore widened attachment limits (valid on both rc6 and rc7) (#201)
+fc6a7f6167806e61d4341bf55a57c02210a7925f	2026-08-18T14:13:16Z	other-review-required	178	Merge pull request #178 from shaoqiuyuavailable/feat/mixed-router
+3a9b65b78ff7277d96349626600e5bf10ee80095	2026-08-18T13:43:27Z	review-candidate		fix: address maintainer review round 2 (general mixed branch, behavioral quota test)
+41ca76a2ef5d64060658fbf555331a139b8d7d8b	2026-08-18T11:54:16Z	review-candidate		fix: resolve maintainer review blockings on mixed x depth interplay
+0eefeb51feb97d785137fcd8724784eb7b359d2b	2026-08-18T02:29:50Z	other-review-required	178	docs: detailed handover document for #178 (mixed branching, depth tier, convergent classification, configurable copy)
+a2f1c0808955b74c90b1c41c45597ac196020e11	2026-08-18T00:56:56Z	other-review-required		feat: guidanceOverrides - user-configurable guidance copy
+c6f31172a06eee1b9c8158926bec42c5808cd048	2026-08-18T00:47:37Z	other-review-required		refactor: mixed_of in bootstrap schema - replace entities heuristic with convergent classification
+78b7426b1a6779cd9b6d56f5fd0b5a6d3e7ee28a	2026-08-18T00:35:04Z	other-review-required		feat: content_kind in bootstrap schema - convergent subject classification
+b159867d5f1240dbd8ffcc74fd9b79f7f56e72b5	2026-08-18T00:11:26Z	other-review-required		feat: visionDepth tier - cap deep-dive rounds per dsh-vision PRECISION
+0cc2332820881f60d191cf9e0e3154e7d650069d	2026-08-17T22:52:28Z	other-review-required		feat: mixed branch routing - subdivide visual_kind=mixed for precision
+31c42ff1a8252e92c6aa20733e2ae6f58bbac491	2026-08-18T13:55:16Z	other-review-required	198	Merge pull request #198 from ysr666/agent/rc7-conformance
+2ba1d3e97efbc774b892b6205ccaedff3bfd747b	2026-08-18T13:51:01Z	other-review-required		ci: smoke released DSH rc6 and rc7 contracts
+7a284b524ea65b3f924e745783f2c9cc9869ae4b	2026-08-18T13:48:28Z	other-review-required		test: pin actual rc6 and rc7 contract differences
+2bba08a635df0f2dbd1d9523967237c996ad5b1e	2026-08-18T13:47:57Z	review-candidate		fix: detect rc7 by released attachment contract
+7d9fbaf32e4e9941fa30b4a7f3ddd54092ef4dc0	2026-08-18T13:34:27Z	other-review-required		test: exercise common settings seam across rc6 and rc7
+8ec9a0692b05c0dac53eb572d38a847a95fb3637	2026-08-18T13:33:55Z	review-candidate		fix: keep package graph identical across rc6 and rc7
+5b07bed40d7948b93b5d655c83b0e835922eca63	2026-08-18T13:33:34Z	review-candidate		fix: avoid rc7-only package resolution in shared entry
+1e6d7f3d98b73243fcefe56c1ce78c915e77ad2f	2026-08-18T13:33:05Z	other-review-required		refactor: use common public settings service for dual runtime support
+89898c5ddda2e9ab2539056870f7906f5dc7ac80	2026-08-18T13:29:50Z	other-review-required		test: cover rc6 and rc7 contract routing
+b68a29f34745eccfb783fae546a5902b717d6c2f	2026-08-18T13:29:28Z	review-candidate		fix: keep bundle patch host-neutral across rc6 and rc7
+1d25ecd534ae85126b1a8640228f2570f1b8e787	2026-08-18T13:29:16Z	other-review-required		chore: declare dual rc6/rc7 host compatibility
+4296bb407e1a43bc873c05a4c78ef085a4cf9077	2026-08-18T13:28:53Z	other-review-required		feat: isolate DSH rc6 and rc7 compatibility seams
+0ed8e9b59c63a8191c278e07e6068085a4a62b36	2026-08-18T13:28:31Z	review-candidate		fix: add rc6/rc7 contract bridge at plugin entry
+54a3d7c44c695a28ad200bd9969b30d747959cc9	2026-08-18T13:14:02Z	review-candidate	200	fix: refresh vision catalog and surface partial provider failures (#200)
+c5b5589c07406857d9225d1bb21c3f9e0c16312d	2026-08-18T12:57:44Z	other-review-required		chore: remove temporary rc7 PR sync workflow
+14e4abc858eae420ee3122516e90bbb5d776e56b	2026-08-18T12:55:05Z	other-review-required		chore: make rc7 sync explicitly triggerable
+ce3f178f913cd1bbb114be44b93dfa8b68595888	2026-08-18T12:53:52Z	other-review-required		chore: add temporary rc7 PR sync workflow
+3505314924ecef1f6f79a687b055495f54f4ca94	2026-08-18T12:53:09Z	other-review-required		chore: remove temporary rc7 sync workflow
+967bf94d36a9b37ffd5e4be981c5bb4d6e4e76eb	2026-08-18T12:51:33Z	other-review-required		chore: add temporary rc7 sync workflow
+a469caa6e784e4a57c23d0c5b138b0a9d1bad31d	2026-08-18T12:49:54Z	other-review-required		chore: add temporary rc7 sync workflow
+382cdff81325633008984e06dc2aa0e229526ab5	2026-08-18T12:42:53Z	other-review-required	177	Merge pull request #177 from shaoqiuyuavailable/feat/free-cloud-first
+91fd3d495eac08aa5b2e23d268159efd9b959709	2026-08-18T11:48:51Z	other-review-required		chore: restore upstream package.json (version 1.6.0, peerDependenciesMeta) on rebase
+61bb2efc73e658e2c0f7995eafea39bd794ff088	2026-08-18T11:45:11Z	review-candidate		fix: keep built-in keyless OVH free tier complete under keyed rows (maintainer review)
+b4c0c7e4aa5cbed2e9ae763226c47d31f6dc364c	2026-08-17T22:39:54Z	review-candidate		fix: steer the 1+x flow away from OCR unless verbatim fidelity is required
+3e4b415f183e8e22181153904c28f50eebcf2e9d	2026-08-17T22:01:52Z	other-review-required		feat: freeCloudFirst - built-in free cloud models first, paid only as fallback
+191db28ac842b93fd335343497b74b504d2854dc	2026-08-18T11:40:20Z	other-review-required		chore: remove temporary rc7 patch workflow
+2bcd6039dd84d560e626af7d0a56aa2716843ec5	2026-08-18T11:33:34Z	other-review-required		chore: update rc7 client assertion during patch
+a0fcf6e2666f8abbaef3ef20d46bd5da07f35593	2026-08-18T11:30:38Z	other-review-required		chore: capture rc7 test failures
+73a7f8367f84b0e8b62ca0d07bca4deff66d4484	2026-08-18T11:22:52Z	other-review-required		chore: execute rc7 patch directly
+538bed69ac386185a34c8f67981dc08a6c21773c	2026-08-18T11:20:04Z	review-candidate		chore: fix rc7 patch extractor
+6ff2cdac6ef1a1403d66e3dba6ed1bec41cda74f	2026-08-18T11:18:39Z	other-review-required		chore: run rc7 patch on PR sync
+d9d88068a05c2b377c1f01397ddc380838b1b4ed	2026-08-18T11:17:30Z	other-review-required		chore: run rc7 conformance patch
+920df9a44c4e209720daffe90e9500e1315abadd	2026-08-18T09:44:40Z	other-review-required	195,196	docs(release): add #195 self-update profile binding to 1.6.0 notes (#196)
+4ea12f58f20d7a0be8ba83148e572ee2801e5f6d	2026-08-18T09:29:01Z	review-candidate	195	fix: bind self-update to the active DSH profile (#195)
+1bd915fa795117670fbf20e02582c787056933eb	2026-08-18T09:23:59Z	other-review-required	194	Merge pull request #194 from ysr666/release/1.6.0
+231d1f1c87a5b8951826c32e8784bcf75a7d7b28	2026-08-18T09:15:56Z	other-review-required		chore(release): 1.6.0 changelog and README announcements
+fe20f2de6cf5a279e5566a0d6319d920d9774763	2026-08-18T09:15:56Z	review-candidate		fix: mark host-provided peers optional to silence install-time pnpm warnings
+fa255e087b4f72920c53cee7e27389307c58c799	2026-08-18T09:03:25Z	review-candidate	193	fix(android): tolerate Termux attachment fsync permission boundary (#193)
+a1319919ae4a9df8850ea4c020897b15c425a2fd	2026-08-18T08:53:43Z	review-candidate	192	fix: restore composite vision picker rows and Models-directory alias lifecycle (#192)
+0b1e6e4ba0c4663a98c8e3a5ca75e372dd1a2007	2026-08-18T08:36:53Z	review-candidate	191	fix: require explicit authorization for vision backends (#191)
+bf3cfe61e00727ec90f73714b53ffe6ad3115cdb	2026-08-18T08:31:36Z	review-candidate	190	fix: cap the per-session reasoning-effort memory (#190)
+d7c8f6dc932fc7f952a0a34b39aed9c1d726a2cf	2026-08-18T08:31:22Z	review-candidate	189	fix: dispose the Models-directory alias with the plugin fiber (#189)
+90312c4c51c3a85ee2a6e2c1acb27aba6566e014	2026-08-18T08:29:19Z	review-candidate	188	fix: attribute profile pnpm failures only to declared plugins (#188)
+1271bb0d970a49490a2ab021b4634953da60d407	2026-08-18T08:27:39Z	review-candidate	187	fix: restore full-page scroll wake and macOS-safe containment in hardened screenshots (#187)
+810e2e107db869f66f266019493ef6b2d3d5a936	2026-08-18T07:42:02Z	review-candidate	186	fix: diagnose unrelated profile plugin install blockers (#186)
+66a49df144a766cbd0af328fa34a2228df6964c5	2026-08-18T07:14:54Z	review-candidate	185	fix: restore auto-vision model row on DSH rc.7 (#185)
+81733f9151d8880bdfb1fa89eac4c6fbfd1efcfd	2026-08-18T07:06:04Z	review-candidate	184	fix: harden adversarial runtime boundaries (#184)
+eda2971ce1261a6ff62c93af68ac0cd9c8ddb697	2026-08-18T06:50:13Z	other-review-required		chore: remove accidental placeholder
+0d0a7b7710ba11985c3f3744a4d0b41edcd43a30	2026-08-18T06:50:04Z	other-review-required		noop
+d8e78611a968056aa749d5449a54c18cf6b0a5ec	2026-08-18T06:23:25Z	review-candidate	181	fix: keep auto-vision wrapper synced with relay text provider (#181)
+be7a63c62550e8636b608fc2d3b696f42520e9cc	2026-08-18T06:17:32Z	other-review-required		chore: remove one-shot wrapper patch workflow
+8028c11265e6216a12b91bd38474b053a682fcd2	2026-08-18T06:16:38Z	other-review-required		chore: run one-shot dynamic wrapper patch
+34d850cb554c813fbaf41e2f3842ecae80bb2dbb	2026-08-18T04:06:52Z	other-review-required		docs: add DSHPlugin listing and install compatibility warning
+b5f23d53a28d9f080bbdb32e0ce9dddd85976298	2026-08-18T04:05:11Z	other-review-required		docs: add DSHPlugin listing and install compatibility warning
+49fe9f6f1a573a9f51052ba9851ff685920a48f1	2026-08-17T16:19:35Z	review-candidate	174	fix: stop per-frame DOM re-resolution in the settings guide while scrolling (#174)
+51e0da31c650994f59f1c71b0f360893c162ba5f	2026-08-17T15:54:52Z	other-review-required	173	chore: prepare v1.5.3 release (#173)
+56ea5f7241642e3ee70b9f1a5ad4f540ec74fbcb	2026-08-17T15:34:57Z	review-candidate	170	fix: gate guide sync layout work behind the active phase and coalesce scroll syncs via rAF (#170)
+7e1da521092c6799062fb0f5ca1e8aa8652473bf	2026-08-17T15:30:50Z	other-review-required	172	feat: log per-backend vision call diagnostics (#172)
+b3ae71276d82e6bd43431d3955cd36717e85f0dc	2026-08-17T15:26:31Z	review-candidate	171	fix: treat repetition-loop vision output as a backend failure (#171)
+ef41e40f6ddee8121f1f7d39ccca7a81737fc552	2026-08-17T15:25:39Z	review-candidate	169	fix: reword image reminders to lead with capability, not limitation (#169)
+761fc9dcaa408dd1bc5dcb1902c5f7b523878617	2026-08-17T14:51:22Z	review-candidate	168	fix: canonicalize vision providers before save/readback (#168)
+f6bb7e28e9808f9a0775f81dbc3ef94b172c8491	2026-08-17T14:15:15Z	review-candidate	166	fix: preserve host routes on DSH rc.6 (#166)
+d5952018a4252ced356173103bcb7ee4fad62d68	2026-08-17T13:40:59Z	other-review-required		chore: prepare v1.5.2 hotfix release
+1abd0f67d3cf0671e76f9ecbc3e3b385b133f170	2026-08-17T13:34:42Z	review-candidate		fix: key the Settings plugin slot
+d12ff269ac4808a3d43acbf20e4c58bbb1dc0613	2026-08-17T12:25:35Z	other-review-required	159	chore: prepare v1.5.1 release (#159)
+89cd51a4b2e6f9ce917148fdc1ffca1a7446a7d6	2026-08-17T12:14:20Z	review-candidate	158	fix: require exact version for update recovery (#158)
+37ce41726aa4fcbdd4321623b9abb5b41458f214	2026-08-17T11:59:02Z	other-review-required		chore: remove merged-branch cleanup workflow
+213e08e778fde06cac959e52e52984ede07e0f1e	2026-08-17T11:58:34Z	review-candidate		chore: clean merged fix branches
+96ad9f211a428befc2c4f13efa012e8f833d5e6d	2026-08-17T11:58:08Z	review-candidate	157	fix: materialize attachments for offline fallback (#157)
+da17f6d08e542cccc58d31d52a66591af51c5ee1	2026-08-17T11:56:44Z	review-candidate	156	fix: stop hidden settings mutate loops (#156)
+d4cbc16bfb00f5589085d40aeb5da7b22de07133	2026-08-17T11:39:51Z	other-review-required		chore: remove one-shot wiki bootstrap workflow
+57f922652c8bcd0b3669c0845ef42dc16ca852d5	2026-08-17T11:39:30Z	review-candidate		docs: fix wiki bootstrap workflow
+d53d52fd5c517715f286d452212e98a3e60835a5	2026-08-17T11:37:05Z	other-review-required		docs: bootstrap project wiki
+bd2aa993e9b763f99dc1d1dcad7fb9eee56b538c	2026-08-17T11:12:20Z	other-review-required		chore: remove one-shot branch cleanup workflow
+7395749056dc9f75be93decfe94e48e0c2dd079b	2026-08-17T11:11:52Z	other-review-required		chore: delete obsolete collapse-ollama branch
+b32bda3a9240d60dee464dc42fb5dd0e51a6ca54	2026-08-17T11:08:04Z	other-review-required		chore: remove one-shot repository cleanup workflow
+1f9913d5baae74cf97ec7b691b6f9cab3cc3b8b1	2026-08-17T11:06:22Z	other-review-required		chore: run one-shot repository cleanup
+ef925c8e65d3617d629658876c3ddf1f41e8f9a9	2026-08-17T10:59:49Z	review-candidate	151	fix: keep manual update recovery version-targeted (#151)
+7c057a79ae6e733de1c0e8e147084907c882007e	2026-08-17T10:09:10Z	other-review-required		chore: prepare v1.5.0 release
+14fad16a34f358c0788af02d2445b5cc68a12f6a	2026-08-17T10:01:51Z	review-candidate	149	fix: preserve host HTTPS proxy when vision router loads (#149)
+86b256411b0cd0799272308e9a80f72efbc8dd89	2026-08-17T09:40:24Z	review-candidate	148	fix: harden plugin lifecycle recovery (#148)
+9fe01ef5131aa68ad80d455a74ab48acba7fa564	2026-08-17T09:24:36Z	review-candidate	147	fix: register settings card on cold start (#147)
+06ec217751727d485747ea9d386ec6b457380870	2026-08-17T09:14:23Z	review-candidate	146	fix: unify first-pass settings and request screenshot permission (#146)
+6927d2099012557c1c7a097532155fb9035a6c65	2026-08-17T08:55:05Z	review-candidate		fix: clarify local vision settings copy
+3eb5b9b6bd874ea03ae60e9b8448c0051e8e6f81	2026-08-17T08:45:30Z	review-candidate	144	fix: make local vision visible and restore settings performance (#144)
+1108190aa7b234baeb920723a8b823537db20de4	2026-08-17T08:42:09Z	other-review-required		chore: remove accidental placeholder
+9eeb0dd6a4ce6c6232b9d9a36ea22726fac930be	2026-08-17T08:41:50Z	other-review-required		noop
+b81af6c100fe2b530411ed3544373f7c337ba5e8	2026-08-17T08:15:24Z	review-candidate	143	fix: stabilize local vision integration (#143)
+a2a22fdc62269721face9fd5a93e067f5b4567ab	2026-08-17T07:49:48Z	other-review-required		ci: switch npm publishing to trusted OIDC
+6405fc22207c8a889818b701ecf62127ed9e512d	2026-08-17T07:40:03Z	other-review-required		ci: remove duplicate npm publish workflow
+0bf92172d64e256fff659da72adabba627b0d94d	2026-08-17T07:39:57Z	other-review-required		ci: harden npm release supply chain
+0dd51bfbc838a52a4c362014adfbb350aa9ed51d	2026-08-17T07:35:10Z	other-review-required	98,141	feat: integrate #98 local vision features on current main (#141)
+511aacce61c737f443a8bc8786c71e3cc8607750	2026-08-17T06:58:42Z	other-review-required		chore: release v1.4.5
+43be1cf1af2f463c8f8dd5a2134a9fd2a40970d9	2026-08-17T06:48:03Z	other-review-required	139	refactor: simplify settings UX (#139)
+ff27c809e87bd899377b5a745df496e2213f2ee3	2026-08-17T06:19:27Z	other-review-required		feat: add opt-in structured vision bootstrap (1+x)
+cd93c9e6e9c50732c80de6bba8b3315fb38b1503	2026-08-17T05:31:57Z	review-candidate	112	fix: handle Windows Explorer relay exit codes (#112)
+4e39e47e1ec096fa49c3bb672eb6d1f4abf2a258	2026-08-17T05:29:40Z	other-review-required		docs: add dsh-web-ui compatibility note (zh)
+4237febdcc4395524123f6822a163d2e7dfccb96	2026-08-17T05:28:25Z	other-review-required		docs: add dsh-web-ui compatibility note
+c60d82c01c05db41e4580b2d8b1721cdf133cc70	2026-08-17T05:02:59Z	other-review-required		docs: sync Chinese design lineage attribution
+331b3bbaa65e80ed98a6c0543e18d7f8ce280f03	2026-08-17T04:39:22Z	other-review-required		docs: clarify design lineage and attribution
+7c0ac17a252a9b56a3d363a0a26f33709e277309	2026-08-16T19:40:25Z	other-review-required	135	Merge pull request #135 from ysr666/chore/remove-v144-publish-workflow
+2d763fbf1f03c15662d66ee94d072779325cc385	2026-08-16T19:40:00Z	other-review-required		chore: remove one-shot v1.4.4 publish workflow
+7b92de0eeecb838d8e6b6f5663d7071c787734da	2026-08-16T19:38:49Z	review-candidate	134	Merge pull request #134 from ysr666/fix/rc6-settings-card-v144-main-sync
+b4f177c0e561625e8637342d0394b5c5b90ef173	2026-08-16T19:38:05Z	other-review-required		chore: publish v1.4.4 after hotfix merge
+d5de7f0dbe72a5133e84436ddada661f7e0765a3	2026-08-16T19:35:59Z	review-candidate		fix: restore plugin settings card on DSH rc.6 and release v1.4.4
+674a2b69f975453976a12aebb61dc1d3804cadba	2026-08-16T19:35:22Z	other-review-required		chore: launch v1.4.4 settings-card hotfix
+9fdec2e4842a3b9ec3bcf7e44cff1c40118ef5d6	2026-08-16T18:49:30Z	other-review-required		docs: complete v1.4.3 release notes
+7761018cb4dfa2544b9b288216e455544f4ee055	2026-08-16T18:45:02Z	other-review-required		chore: remove v1.4.3 publish workflow
+9739e140af8810d752c3f56724d6e6999a5f02b4	2026-08-16T18:44:08Z	other-review-required		chore: publish v1.4.3 from exact tag
+1ac897dbeeb1fb3fc7960c4af2b6905fc318070a	2026-08-16T18:43:41Z	other-review-required		chore: remove v1.4.3 tagger workflow
+774073bfd24c890707017c8d22403371bec98561	2026-08-16T18:42:47Z	other-review-required		chore: tag v1.4.3 release commit
+298acd53a89eb8cc709274975d0afe5718fbd86a	2026-08-16T18:42:34Z	other-review-required	132	chore: prepare v1.4.3 (#132)
+318433d2319bf83fc67fc9cf4da40558d74f78f9	2026-08-16T18:39:40Z	review-candidate	131	fix: avoid duplicate punctuation in vision failure reasons (#131)
+403c49cdee28139454e53ff16f69f847c5862f3c	2026-08-16T18:35:24Z	review-candidate	130	fix: make vision capability metadata advisory (#130)
+c159298302eb35002cbd18e9aae85f17389c1a18	2026-08-16T16:36:40Z	other-review-required	127	Merge pull request #127 from ysr666/docs/free-vision-key-channels
+9fa30135ba293d08995bef77a467f3d29f216a64	2026-08-16T16:33:20Z	other-review-required		docs: move free vision key channels right after Quick start; drop the settings.yaml example
+82b7a34d1e2c4c94040a6acf2f1c65ebebca7288	2026-08-16T16:25:53Z	other-review-required		docs: recommend free vision key channels to lift the 2 req/min anonymous cap
+c44bdbadd50d4f3dce660762d95178e2fda934f1	2026-08-16T16:05:57Z	other-review-required	126	Merge pull request #126 from ysr666/release/v1.4.2
+222415ba50ce7798fb0afd454be741934127cff5	2026-08-16T16:03:49Z	other-review-required		release: prepare v1.4.2
+a72e0b4565ae95fcc4262d0cf894463bbaf091b1	2026-08-16T16:00:41Z	review-candidate	124	Merge pull request #124 from ysr666/fix/keep-alive-takeover-race
+595673d36b42a7faad926be9eee0f5651b071ad9	2026-08-16T15:43:37Z	review-candidate	125	Merge pull request #125 from ysr666/fix/opencode-go-qwen-protocol
+095132e96b602ab1591be5f8723011886f89b423	2026-08-16T15:35:07Z	other-review-required		docs: correct the new-test count in the changelog
+beb0bb0949a0f6c57b04bb016aadbe3f1e6f9be3	2026-08-16T15:34:34Z	review-candidate		fix: answer opencode-go qwen3.6-plus vision calls over the Anthropic endpoint
+1f355670212720d465e05cd150bc86cbf8b0b6cb	2026-08-16T15:36:18Z	other-review-required		docs: add Oh-DSH Desktop install section (EN/ZH)
+51ba7026c7dc41012d6377c3a7cd58c074d53a6b	2026-08-16T15:34:31Z	review-candidate	123	Merge pull request #123 from ysr666/fix/readme-comparison-wording
+4e6d639ba1d85bc741d6017340f83f07226fc68d	2026-08-16T15:32:33Z	other-review-required		docs: fact-check comparison table against the six plugins' current READMEs
+d8054da422f2793cfb3a820496634b36e566fe9b	2026-08-16T15:24:58Z	review-candidate	122	Merge pull request #122 from ysr666/fix/restore-readme-comparison-acks
+fc54b62e0dd6ccea2f6767436d363e49821d057a	2026-08-16T15:21:48Z	other-review-required		docs: restore multi-plugin comparison and acknowledgements to both READMEs
+e5311d811a12310988389f8c7977945869076cf5	2026-08-16T15:19:26Z	review-candidate		fix: defer the deepseek-official takeover past the boot settle window
+3e888ad9944b676f7d02ff90ef084ed4495ed11a	2026-08-16T15:10:26Z	review-candidate	121	Merge pull request #121 from ysr666/fix/issue-103-twin-reasoning-effort
+da28e539433ddc6a7a64ba4afacb95ccdd2bf214	2026-08-16T14:51:48Z	review-candidate	103	fix: scope the effort memory per provider+model (#103)
+10f16c6f78a0a366f18570e4f3daf4d79e61c8fa	2026-08-16T14:44:53Z	review-candidate	103	fix: reasoning level stays a picker concern — drop the config knob (#103)
+437190b6ed30d8af63be31bf7d45d00a06725639	2026-08-16T13:58:26Z	review-candidate		fix: reconcile legacy routing mounts with the settings document
+d48b82f5419f629bb11bc714bec0b2c58f4917b9	2026-08-16T13:30:03Z	other-review-required	103	test: strict-upstream audit for fabricated capability hints (#103)
+60eb206ae20e64718e75ec83273386417ac68b2f	2026-08-16T11:18:56Z	review-candidate	103	fix: ignore unsupported reasoning levels and tighten wrapper UI copy (#103)
+9ad5de413319c24ae1f954ad32f28aafcac36a78	2026-08-16T10:36:31Z	review-candidate	103	fix: reasoning default for + Auto Vision twins (issue #103)
+b9fdd2d02b3c879c680de2722742c20f77685244	2026-08-16T15:07:49Z	review-candidate	120	fix: finish the vision walkthrough on save, model pick, or settings close (#120)
+5a87a620c254c98d3e7a89d50426efbdea638a32	2026-08-16T14:14:56Z	other-review-required	119	docs: complete the v1.4.1 changelog with all changes since v1.4.0 (#119)
+0e022a9f804e9c77976714895a1de3718d9d2098	2026-08-16T14:00:48Z	other-review-required	118	Merge pull request #118 from ysr666/release/v1.4.1
+829872a8347a2e7a430b5746185d1d40ab551114	2026-08-16T13:58:44Z	other-review-required		release: prepare v1.4.1
+f7627d7d3ed928c9d53e59b3635d809df3192684	2026-08-16T13:50:19Z	review-candidate	117	fix: stop vision failure chains from stalling text turns (#117)
+5a74f4ff35b3bbc12666065667905eb4e401be31	2026-08-16T13:09:27Z	other-review-required	116	style: clean up manual update command panel (#116)
+9e39fa67296829c8437ae4676aed4672c193f3a1	2026-08-16T13:06:50Z	other-review-required		chore: remove temporary manual update UI workflow
+66e08ca576a5c54634c1e37c52c0ff58d5c9ba27	2026-08-16T13:05:10Z	other-review-required		chore: register temporary manual update UI workflow
+3d9cee183a0ac037e4f0ae08388638815c418994	2026-08-16T13:04:15Z	other-review-required		chore: remove temporary UI patch workflow
+d7d3bef2ef0051e991f79dbf9021a520ee8d3948	2026-08-16T13:02:54Z	other-review-required		chore: simplify temporary manual update UI workflow
+f190f32a7ebbf1e75c7047d24b565fb56ca0cc07	2026-08-16T13:01:31Z	other-review-required		chore: register temporary manual update UI patch workflow
+55b3e32b8758fadf8171ef19c36a6642c8783a6b	2026-08-16T13:00:24Z	other-review-required		chore: keep UI patch helper off main
+f56b069817c2a422d9e9fb493297f81dc55c6bad	2026-08-16T13:00:05Z	other-review-required		chore: stage manual update UI cleanup
+6cc6dfc8a8539bdadf165cf7eba86895392cc17f	2026-08-16T12:59:07Z	review-candidate	115	Merge pull request #115 from ysr666/fix/update-release-age-gate
+845edd7d5a00a994e4c4bf1403d3b2aec9095f6c	2026-08-16T12:51:27Z	review-candidate		fix: verify one-click update result and install the confirmed version explicitly
+772d263719195d2cab17c1b2ab2f3978abbc6d9c	2026-08-16T12:56:55Z	review-candidate	114	fix: stop settings save failures from trapping the vision guide (#114)
+6f3bd5392417800f9d1a1b00967fa7b49ec2b7f8	2026-08-16T11:13:19Z	other-review-required	111	feat(vision_html_screenshot): fullPage full-page capture + pageHeight result (#111)
+79d670a1495346df0513611057feec8b9d11bddc	2026-08-16T10:23:40Z	review-candidate		fix: preserve reasoning replay across Auto Vision wrapper delegation
+c4217b882852420b13117265e4cb531e1eb72107	2026-08-16T10:09:05Z	other-review-required	108	Merge pull request #108 from ysr666/release/v1.4.0
+24eef93d40e4be9b22a7ae69e82f0ac0f163867e	2026-08-16T10:07:01Z	other-review-required		release: prepare v1.4.0
+5ad9556e8630555944e1f47106e0ee97cba1ffc1	2026-08-16T10:00:49Z	other-review-required	107	Merge pull request #107 from ysr666/feat/onboarding-visual-guide
+6b917fb641f7c1240cd2db644284c9b905e0e3cd	2026-08-16T09:55:01Z	review-candidate		fix: anchor prompt clear of the target and point arrows at it
+bc10ff5d36002fecc09f9efaf8764fdea4cceab8	2026-08-16T09:45:34Z	other-review-required		feat: next-button auto-advance for walkthrough step 2
+fa6f52375854f992a3593bef347228926945d415	2026-08-16T09:37:51Z	other-review-required		feat: spotlight highlights for every onboarding walkthrough step
+748ae673763ac1494aa3e22d1425eccb95f3384d	2026-08-16T09:44:13Z	review-candidate	106	fix: harden vision backend compatibility (#106)
+e7cb46a0259c89b56bc8b4a207eb692331089ae0	2026-08-16T09:39:06Z	review-candidate	105	fix(doctor): mark the bin entry executable for git-hosted installs (#105)
+ecf87686b1d7a05db9c8a24c5f0cdd05a98fc0c2	2026-08-16T09:35:04Z	review-candidate	104	fix(doctor): run the CLI when invoked through a symlinked bin (npx shim) (#104)
+041117d3260d588ed883a5487adf7440cdb3d75e	2026-08-16T09:34:38Z	review-candidate	102	fix: verify settings writes before clearing drafts (#102)
+d23a01319ae16cea4f289b706b8ab48b2734164a	2026-08-16T09:23:24Z	other-review-required	101	feat(doctor): detect and repair stale version-pinned release-age exemptions (#101)
+875d07001b5f9ccaaf8e503803201e937d33822e	2026-08-16T08:54:26Z	other-review-required	99	feat: recognize undeclared vision models and bridge them through their own channel (Zhipu official channel feedback) (#99)
+5cbd1f3920bc99944d166e835cbc3e5719a0d32e	2026-08-16T08:02:18Z	other-review-required	97	docs: note dshpm 0.4.2 compatibility (#97)
+d805a71a3de75b624c733babc422df7d0eac6403	2026-08-16T07:17:17Z	other-review-required		docs: shorten v1.3.0 announcement
+06633cde525e23985a2d7114fa745dc67d4ebd5b	2026-08-16T07:16:44Z	other-review-required		chore: remove one-off announcement workflow
+b337f172a7c5db15f096717cf5f34031dff38de9	2026-08-16T07:16:27Z	other-review-required		chore: run one-off announcement cleanup
+6259eab7f916ab11943081da77ba99accf18cef1	2026-08-16T07:13:52Z	other-review-required	95	Merge pull request #95 from ysr666/docs/readme-one-command-toc
+71bf2c98158d8b069da6e923b7f8d70448f379f4	2026-08-16T07:13:14Z	other-review-required		chore: remove one-off README cleanup workflow
+77e6b9efb419a6fd397ceebe9f973a8496ad7924	2026-08-16T07:13:01Z	other-review-required		docs: make install one-command and add TOC
+562577d6602dbe281561a4b911ff08223c2d24b3	2026-08-16T07:12:52Z	other-review-required		chore: run one-off README cleanup on docs branch
+f7e0778a117824e7971aad7a6f074975d47b9747	2026-08-16T07:12:27Z	other-review-required		chore: remove one-off README cleanup workflow
+30b176f6be56ccbcefd1d0f8ed34bb924899d107	2026-08-16T07:11:53Z	other-review-required		chore: add one-off README cleanup workflow
+94bace1b2aeab34c3a4f9988e4d31a96a99d105a	2026-08-16T06:56:59Z	other-review-required	94	chore: remove one-shot v1.3.0 release workflows (#94)
+13fbc862bc9d7b4a7d1d8039a7280443c148064a	2026-08-16T06:54:16Z	other-review-required		chore: stage one-shot v1.3.0 publish
+721b1668e46283fb73f91c100185bdacbbf54e04	2026-08-16T06:53:06Z	other-review-required		chore: stage v1.3.0 tag push
+1913a0b8a0a399ad62eaeda0f668330f7ae5ba5c	2026-08-16T06:51:16Z	other-review-required	93	release: prepare v1.3.0 (#93)
+80e2b93ff824721408af546cd5d46e104667105c	2026-08-16T06:49:34Z	other-review-required		chore: stage v1.3.0 release generator
+ac24828e1a51bf9cb7674c487dc993305709f3f2	2026-08-16T06:45:50Z	review-candidate	92	fix: avoid toolview slot collisions with other vision plugins (#92)
+d464131179beaa18ca5021c9e6a2f4104dab745a	2026-08-16T06:44:07Z	review-candidate	91	fix: preserve Vision Router toolview priority in #91 patch
+d32a84454da695c314a3a9bfb4954e7a1e51d5a9	2026-08-16T06:42:56Z	review-candidate	91	fix: send #91 patch through protected-branch PR
+fc027ecf18de3a3755763839af766a5b908338af	2026-08-16T06:42:22Z	review-candidate	91	fix: repair #91 patch workflow
+87563c89a8c4eea1585840cd3a58cbe6158ee0d6	2026-08-16T06:41:39Z	review-candidate	91	chore: stage #91 toolview coexistence fix
+24db625fad8c172485a93eed3160067ab721bbd6	2026-08-16T05:59:16Z	review-candidate	89	fix: explain empty vision provider dropdown (#89)
+dd9500a97b214a2f5a874606209c23dcf6f32b2d	2026-08-16T05:57:03Z	review-candidate	90	fix: use host-provided DSH packages as peers (#90)
+8e8a496ac7543100028a9bbd664d6d9b1c336880	2026-08-16T05:43:42Z	other-review-required	88	feat: persist Vision Router diagnostics and open logs from settings (#88)
+8836211bc0f29bcfd109c75b7e7bb0b4d9132465	2026-08-16T05:29:41Z	review-candidate	86	fix: keep vision tool schema stable by default (#86)
+ddfa6baf3f70ff9ddb2b5e7ff3a09d5840398d1f	2026-08-16T02:01:03Z	review-candidate	78,79	fix: persist onboarding and guide markers in the settings section so DSH Desktop stops re-showing the dialog (#78) (#79)
+86268695b1fb537794b33d0fb5267ce64ddbb8ce	2026-08-15T19:12:53Z	review-candidate	72,74,75,77	fix: event-log attachment ids, surface-sanitized tool-result images, stale-sharp detection (#72, #74, #75) (#77)
+8c79939763176d7b8970a45b3ab22c5e2f3db385	2026-08-15T18:42:41Z	other-review-required	76	docs: 统一像素工具数量口径为 11（含双语工具图） (#76)
+1b7470b52ea5f4e5cbf7d4c75eccb467221ac4fe	2026-08-15T16:22:14Z	other-review-required	71	release: prepare v1.2.1 (#71)
+a89e994765d55a2d81395ffc39f687678ea62d9b	2026-08-15T16:18:24Z	review-candidate	70	fix: attachment-id pixel tools, collision-free artifacts, replayable guide, smooth settings scroll (#70)
+bb83e706ea58fff58f451060d8ab861bbf7dff0a	2026-08-15T14:44:43Z	other-review-required	69	docs: 挂载 dsh-recommend 认证与分数徽章 (#69)
+b132b6251d7a0119c8492ef2615a98f93a456b11	2026-08-15T14:17:54Z	review-candidate	68	fix: load sharp lazily so a missing/broken sharp cannot crash dsh web (#68)
+493df3cd8c203e90ee5b5bc50b76aa9b42d07799	2026-08-15T13:20:55Z	other-review-required	67	assets: 替换损坏的 Pixel loop in practice 配图（en/zh 实测横幅） (#67)
+0ca68bc984047ee97c1815d935b54e6eb590026d	2026-08-15T11:25:39Z	review-candidate	66	docs: fix duplicated demo and pixel-loop rendering (#66)
+7c3be9e835418ade1a6917f21377b436bb5bca11	2026-08-15T11:15:11Z	other-review-required	65	docs: add QQ user community group (#65)
+acf5d680c3711f1227974f3ec757499e774be891	2026-08-15T10:32:37Z	other-review-required	64	release: prepare v1.2.0 (#64)
+de1d3c3925503f5d7ae65876c0cb9dd5d7976156	2026-08-15T09:57:34Z	review-candidate	63	fix: restore ready onboarding title (#63)
+2d58c67b490f121dad126c7619b512c7f083a384	2026-08-15T09:33:24Z	review-candidate	62	fix: hide internal Vision HTTP and clarify OVH fallback UX (#62)
+71a66b722d247dde091b15c38d3a36ef2a579033	2026-08-15T09:19:34Z	other-review-required	61	feat: guide users to vision model settings (#61)
+55696af0d82a06038b366cd981d951e5e9d81145	2026-08-15T08:50:34Z	other-review-required	59	docs: prefer doctor repair for BOM startup failures (#59)
+26a7318d7a6edc3d76205ee1a94913e4fb3f4457	2026-08-15T08:45:43Z	other-review-required		feat: add standalone doctor and BOM repair CLI
+91ff3395af25bdb87322edb6d75c1aef2d1ae18f	2026-08-15T08:40:39Z	other-review-required		feat: add safe update checks and one-click updates
+dadfc388d8b2f5d0ed8f8d9546fe13d6fe5b6761	2026-08-15T08:35:45Z	other-review-required		docs: add troubleshooting for UTF-8 BOM startup failure
+b352907d469e298d65aef45dd41632c0c94303de	2026-08-15T08:05:17Z	review-candidate	54	fix: harden OpenAI-compatible vision providers (#54)
+ba505dac4411fbd658c0886aa5a27b3551280aa6	2026-08-15T07:45:09Z	review-candidate		fix: harden generated-image delivery and screenshot portability
+3c37c57be1584ded3316e6b7cbdf75d396c1c4f1	2026-08-15T07:16:55Z	other-review-required		feat: native-first vision fallback + multi-model OVH rotation
+a1dcdeabaaacd7a7cb095342837f070a968d3739	2026-08-15T06:44:17Z	review-candidate	51	fix: filter vision backends by image capability (#51)
+55270150e48a41c6c3f10583892916dda8a5522c	2026-08-15T06:24:49Z	other-review-required	50	feat: add auto-vision onboarding and clearer model guidance (#50)
+12e1073a6c0cfa53cc42554ef67b07bee1e13add	2026-08-15T05:46:32Z	review-candidate	47	fix: unify auto-vision model display names (#47)
+eccc9398d2090dc904d839bf88492376fb3b81f5	2026-08-15T05:31:20Z	review-candidate		fix: skip Star History workflow in forks
+cbb3d2c3bd3f5a55df8b9486d19431f24aeaadff	2026-08-15T05:17:04Z	other-review-required	46	docs: correct v1.1.1 verified test count (#46)
+64d376214412c2a2aeb9f28a9c518a9510c48f79	2026-08-15T05:10:17Z	other-review-required	44	release: v1.1.1 — auto-wrap existing models + shared sharp (#44)
+2c874fcfe5297b49d922eb82bc1d45ebec6eede8	2026-08-15T04:58:31Z	other-review-required	43	docs: 升级指引 — 旧版手动 insert 与 bundle 补丁重复挂载（duplicate loader entry id: vision-router） (#43)
+bc815bd078e824e32090a9e8c7503c83e440ad08	2026-08-14T19:05:41Z	other-review-required	39	feat(⑤): 额外识图包装/测试连接/产物预览卡 + 隐身与路由修复，版本 1.1.0 (#39)
+5d186dd6523b6bd0eec781cf728af6d43faa028c	2026-08-14T19:00:23Z	other-review-required	38	feat: vision_long_screenshot_ocr — overlapping-chunk transcription of long screenshots (#38)
+0a0e313a8ccc9f96aea9354a162a811eb0da7557	2026-08-14T17:28:54Z	other-review-required	37	ci: idempotent release workflow — skip published versions, sync GitHub Releases (#37)
+d8a90c5d012850406665703de69500caa2bdeed9	2026-08-14T17:17:23Z	review-candidate	36	chore: ignore debug directories and logs (#36)
+ce57514d2894581d8b930fd8ebc4f55a8aad61b1	2026-08-14T17:03:52Z	review-candidate	34,35	fix: bundle 补丁纯增量 + 隐身模式显式 opt-in + v1.0.1（issue #34） (#35)
+020516193a9aa5d964295c324c9bf6c9794b28be	2026-08-14T16:42:18Z	other-review-required	33	docs: broaden the comparison section across competitors and drop self-deprecating rows (#33)
+40d1764bde823c5ff2a2b5798fb841f7f8f229bc	2026-08-14T16:27:48Z	review-candidate		fix: re-encode corrupted Pixel Loop PNGs
+94a656712a991e4c8166b1a5da215a9f2243e72a	2026-08-14T16:27:23Z	other-review-required		design: emphasize paste-and-use in Chinese hero banner
+2971b2722826ab9c735c1a5be431cea3dff703a8	2026-08-14T16:26:44Z	other-review-required		design: emphasize paste-and-use in hero banner
+e4798478242b226954746c5be6a24b7670b5f44e	2026-08-14T16:23:48Z	other-review-required	32	ci: upgrade actions to current majors (checkout v7, setup-node v7, pnpm/action-setup v6) (#32)
+6cf5176c29cc2a72b2e8f8a6e03a89461b0cce95	2026-08-14T16:16:22Z	other-review-required	31	ci: skip the publish step via a job output instead of exit 0 (#31)
+337825387f02d99b9219c0aee68e9f3b9089e85a	2026-08-14T16:09:29Z	other-review-required	29	ci: publish to npm automatically when a release is published (#29)
+d8449a24e564460805ed04072688763a0566575b	2026-08-14T15:51:29Z	other-review-required	28	docs: use the npm short name for install commands (#28)
+3a0cb6f895b00cc41044e6d932597c2ce195e01c	2026-08-14T15:32:02Z	other-review-required	27	chore: MIT license, npm-ready metadata, and README polish (#27)
+14f0ace0e25c3faddf77d77d2e86effda0ccd62e	2026-08-14T15:07:57Z	other-review-required	26	chore: remove tracked .DS_Store and ignore it (#26)
+4e3319201e179d1cadb9f9bea01c607fc0ec99fe	2026-08-14T14:59:10Z	other-review-required		docs: add verified pixel-loop showcase
+41ecdfdefc71568c2b016c1cd7c5789ad3d9a256	2026-08-14T14:46:51Z	review-candidate	24	test: regression guard for the legacy routing fallback (#24)
+f43bb258c27c16a438610f1269dd02f6f5f1c069	2026-08-14T14:38:47Z	other-review-required		chore: remove one-time branch cleanup
+5feaf7cafd1df66a853a9e4122590105c744c671	2026-08-14T14:38:05Z	other-review-required		chore: remove temporary star history docs branch
+aad315349000053e74ada2ccbbfe500b5c25ef00	2026-08-14T14:30:34Z	review-candidate	23	fix: correct the legacy routing fallback and small vision-tool cleanups (#23)
+acd34dc6b8e794bdf87054f95fee3fe5c095d2ea	2026-08-14T13:35:40Z	review-candidate	22	fix: vision_html_screenshot resolves fs targets to real paths before existsSync (#22)
+ee9362d9b41410a351abafc7f86004042324269e	2026-08-14T13:06:39Z	review-candidate	21	fix: bind the locale face methods before useSyncExternalStore (card disappeared in English) (#21)
+d118c9fdc9befa18d6b7973f5d31611333bd25c7	2026-08-14T12:57:47Z	other-review-required	19	feat: color-preserving vision_trace — per-color paths instead of grayscale layers (#19)
+3282668b62e3f259d9486e8fefe5d6700dad599d	2026-08-14T12:57:33Z	review-candidate	20	fix: restore the unwrapModelsResult export and expect locale in the client tests (#20)
+b84006d0d6495488bcae57487de7de9e55207181	2026-08-14T12:54:37Z	other-review-required	18	feat: settings card i18n — follows the app language (zh/en) (#18)
+c4b10ead7b9c4dc83ddd2cb9f3f57d60a433015e	2026-08-14T12:32:37Z	other-review-required	17	feat: vision_detect (numbered element inventory) + structured-evidence vision_describe (#17)
+e0187cef6d1913193930351b3b3ad1925685a281	2026-08-14T12:29:18Z	review-candidate	16	fix: vision_trace froze the whole dsh — potrace runs in a worker with a hard timeout (#16)
+4b69971ddf76ef95d85e66a66f064621188d281c	2026-08-14T11:06:39Z	review-candidate	13	Merge pull request #13 from LeonisK/fix/nested-tool-result-images
+538a27fb917669c74a0bf6e4eae0dc3fbf52fdff	2026-08-14T11:01:27Z	review-candidate	15	fix: unwrap the llm.models RPC envelope — settings card now shows the model catalog dropdowns (#15)
+ae5461887436b906979cb2762f75493e0600e151	2026-08-14T10:59:33Z	review-candidate		Merge branch 'main' into fix/nested-tool-result-images
+4eec3396ed9066839e5c4afde2fa0506ec63ed1a	2026-08-14T10:59:19Z	other-review-required		chore: simplify star history updater
+4d1c9c557a2f3caadeddf61cfb48819bd9271811	2026-08-14T10:59:01Z	other-review-required		docs: add self-updating Star History chart
+21cfc1beb8980c2a3ce778e78440152cf5694675	2026-08-14T10:57:38Z	other-review-required		chore: bootstrap star history README section
+043a7f5fbaa185e533e1f371ee693ec21ec9506c	2026-08-14T10:55:25Z	other-review-required		chore: auto-update star history branch
+ad297cfe4ad6badf8af32f49ad04720eb728cf66	2026-08-14T10:53:49Z	review-candidate		fix: allow star history data access
+fac7793642705da47b686ba6c81e6005e21f5935	2026-08-14T10:52:54Z	review-candidate		fix: build star history artifact workflow
+a7ef2101c2acf443e9b0dedb3d38d876cd29ae0b	2026-08-14T10:52:40Z	other-review-required		chore: prepare star history artifact
+0e246eeba527e5e37775cdbe68bb0e020665bde4	2026-08-14T10:51:32Z	other-review-required		chore: keep star history in both READMEs
+3631b42476d6d90b45ea75e7cac080f8fe43c9b4	2026-08-14T10:50:58Z	other-review-required		chore: add self-updating star history chart
+7702cf8b988ac16856def006c82ca5250d8b96f7	2026-08-14T10:50:41Z	review-candidate		fix: center Chinese vision tool numbers
+376a74bca7c076c246cf00e3fbe2641ca9e65416	2026-08-14T10:50:00Z	review-candidate		fix: center vision tool numbers
+31dc4f02b253583552643d605fb86015a07d3ae9	2026-08-14T10:49:15Z	review-candidate		fix: align Chinese README hero badge
+ef91be9915a8c0f669b6c5e640ff7034fe093b62	2026-08-14T10:48:42Z	review-candidate		fix: align README hero badge
+c0cfc5fb008c32654df9f0e6c4ff9051cb15a01f	2026-08-14T10:33:34Z	review-candidate		Merge remote-tracking branch 'origin/main' into fix/nested-tool-result-images
+b4d6f7755d542ef5c46d6f724ea82d0fa5ce9579	2026-08-14T10:03:21Z	other-review-required		docs: refresh Chinese README visuals and layout
+d82df3a60d52d5a99669e1343863f7e147602bfb	2026-08-14T10:02:42Z	other-review-required		docs: refresh README visuals and layout
+9c1adc21eaea86b797eb48ef5735705514367920	2026-08-14T10:01:35Z	other-review-required		docs: add Chinese vision tools showcase
+29dcf62c6117d6b3ed2bd027bfffaab2493f9996	2026-08-14T10:00:51Z	other-review-required		docs: add vision tools showcase
+592d4d9758abdec15e9331c21baf5303fffa089c	2026-08-14T10:00:02Z	other-review-required		docs: add Chinese architecture visual
+e69da76cb47a04be4a9631ca9db6df529d7fb77c	2026-08-14T09:59:31Z	other-review-required		docs: add architecture visual
+1290a38d6294f3cd53aa4a117d3c09045c965648	2026-08-14T09:58:42Z	other-review-required		docs: add Chinese README hero
+e562c0cc946923d59c07c12e58663b88dc4b1274	2026-08-14T09:58:20Z	other-review-required		docs: add README hero
+1928d527a5939f855ee752aa92febe7a0ee8abeb	2026-08-14T09:50:32Z	review-candidate		fix: rewrite nested tool-result images so text-only turns never crash
+dff63d2ad8009532cc178e276cae174d05f4d9f0	2026-08-14T09:45:09Z	other-review-required		docs: add awesome DSH plugin badge
+6481651dfad424426956b46b25198be74da2cd80	2026-08-14T09:43:58Z	other-review-required		docs: add awesome DSH plugin badge
+994924907e5cabcfd6a447cd335a2a64f1d824a7	2026-08-14T09:39:35Z	other-review-required	8	feat: settings panel v2 — 目录下拉选模型 + 代理等设置补齐 (#8)
+c8a987c21d8a269bc38e84f3fd5f47e133af40c1	2026-08-14T08:43:20Z	other-review-required	11	docs: sync README.zh.md with the English README (same sections, tables, screenshots and one-command install) (#11)
+128aabdf0b15c681afaa7fe987e679347853a7ac	2026-08-14T08:37:25Z	other-review-required	10	docs: english README with real screenshots (image Q&A turns + settings card) (#10)
+e1297462e7d599dbd8b107c76f72ffa191d240ce	2026-08-14T08:34:16Z	review-candidate	9	fix: register the vision-tools skill with source/content fields (#9)
+5bddc902cb95e5760214ff05c8befe0f85b1afa0	2026-08-14T07:26:43Z	review-candidate	7	fix: user report 2026-08-14 — magic-byte format sniffing, clearer exhaust, provider dedupe, v0.2.0 (#7)
+55d87df801cb2e607f1c6db6465ff9480ce173a1	2026-08-14T07:07:44Z	other-review-required	5	feat: 一条命令安装（bundle patch 自带组合接线） (#5)
+5bd4b88be5eed75c928e4cceecc667fa9df77576	2026-08-14T07:07:40Z	review-candidate	6	fix: downscale oversized uploads on the vision path (tool-call latency) (#6)
+f8ea2e380a4c0bd1e1022e06e43d86e74642c1de	2026-08-14T06:17:02Z	review-candidate	2	fix: keep uploaded images in the session log; rewrite only the model's input (#2)
+0dcd711004dca342b34c3f70c2c5bd3ea1403ba7	2026-08-14T06:01:08Z	review-candidate		fix: vision-http stream must emit the indexed block chunk protocol
+7570510bb3f1fd0463dac020bf2775aaf914a495	2026-08-14T05:58:15Z	other-review-required		feat: honor Retry-After once on 429 from free vision endpoints
+8495c2e85648708f24917612ec2a14b680edb140	2026-08-14T05:53:32Z	review-candidate		fix: drop string reasoning efforts from vision-http resolveModel
+4e3c75559c41a5bb1cc04ec9f0524f090277c210	2026-08-14T05:50:14Z	review-candidate		fix: vision-http resolveModel must return id equal to the requested model
+3b23e211a0675ec2a03ff9a3583efc85e63f70e2	2026-08-14T05:43:28Z	other-review-required		feat: tools-first image turns (default) + default-styled settings card
+e5d53030f9addcab95b061684440b5e4c1e3a5e1	2026-08-14T05:38:19Z	review-candidate		fix(ci): restore the closing brace of the wrapper-fallback test
+315be46e63416a80cc023d047e4675e18d54dfcd	2026-08-14T05:29:51Z	other-review-required		Merge remote-tracking branch 'origin/main' into integration
+bb182a19abbc577e4dc199ad2fe88a540a505bd7	2026-08-14T05:29:37Z	review-candidate		fix: injected auto-mount reminder lacked a message id, corrupting session logs (validation: 'lacks an identified message'); add a stable id
+45675463a4e9ca95872299267c7b166492e5f623	2026-08-14T05:24:53Z	review-candidate		fix: vision-http route must use the raw provider list (dedupe contradiction)
+0b2d47cb3ca61ab5b41bbe5bb1977c4159c6051f	2026-08-14T05:18:26Z	review-candidate		fix: working settings card + free vision chain by default
+539dfc41c2272f7ff1acb37f4fdd3917b74cb2e2	2026-08-14T04:32:23Z	other-review-required		merge: integrate s2-deep-tools into main (stealth + settings panel + full pixel toolkit + free default); resolve index/tests/README conflicts; front-load advantages & comparison in docs
+e0071e2a6848252f2b77587c82b157abe1cfebd5	2026-08-14T04:21:29Z	other-review-required		feat: free model by default (vision-http route over the OVHcloud anonymous endpoint), dedupe http fallbacks; docs: full feature README (zh/en)
+e2ed6cd364aab261fc0b683ce2806e63fdf91b0b	2026-08-14T04:19:36Z	other-review-required		feat: expose stealth mode in the Web settings panel (toggle + restart hint); document the panel in README
+47b6c5edf434234deec04edf6efce69561c1b8a8	2026-08-14T04:15:59Z	other-review-required		docs: document stealth mode - default installs are safe, opt-in activation, recovery steps (zh + en)
+e7163e5f93d805e1f7db9e29079b947b682d04c4	2026-08-14T04:13:39Z	other-review-required		feat: complete the lightweight pixel toolkit - vision_ocr (tesseract+vision fallback), vision_trace (potrace SVG), vision_extract_foreground (border flood fill), vision_html_screenshot (system Chrome via puppeteer-core); auto-mount deep tools on image turns with a one-time guidance note
+13b3eaae03703955c96bf5051009f87351963120	2026-08-14T04:12:18Z	review-candidate		fix: export ./package.json so the client-modules scanner can read dsh.client
+ed1f608b038e9b0ade2497a5238027244a172f82	2026-08-14T04:08:53Z	other-review-required		feat: stealth takeover of the deepseek-official route - stock picker, image-capable entries
+79a5e8e187ba76476251eaaff5af0ff8d8070f51	2026-08-14T03:21:14Z	other-review-required		feat: settings panel - live settings seam on the host ('vision-router' namespace) plus a Web 插件配置 card (client bundle) for chains, routes and switches
+50158cbd18ff02bf4504ba6021fc679bb3d9e2e0	2026-08-14T03:12:09Z	other-review-required		feat: lightweight pixel loop - vision_ground/crop/pixel_diff/colors on sharp, progressive schema exposure via vision_activate + vision-tools skill, workspace artifacts
+69765e4d715103cb66eec0f450d23c45b786042f	2026-08-14T02:57:19Z	other-review-required		feat: intent-driven vision - inject the user's question into the describe call, always re-look at current-turn images, mark image text as untrusted evidence
+3083baf74e6e648936f699767c99bb425d7f8172	2026-08-14T02:51:35Z	other-review-required		feat: image memory - cache vision-turn descriptions and substitute them for stripped image blocks on text turns
+cedcdc6e7c01c48f3256bba267040234d7d1be96	2026-08-14T02:44:15Z	review-candidate		fix: trim used estimateTokens on the whole array (always 0), never triggering; use estimateMessages sum
+039af521fe7128c7773eba8a0ee0f3ea8f4609c3	2026-08-14T02:39:57Z	review-candidate		fix: conservative token estimator (string content, /2.5 divisor) and larger context reserve
+aa121a5fad9bcde7e2c506a581dbf37b1c65f31c	2026-08-14T02:35:39Z	other-review-required		feat: trim conversation history to the vision model's context window in the chain adapter; default model -> deepseek-vision wrapper
+84e517b2febeebd7d8140c630e5b5ce0d89985ef	2026-08-14T02:28:22Z	review-candidate		fix: image fallback via chain adapter (llm-retry overrode plugin retry); wrapper strips image blocks so text turns work after images; drop proxy from default
+39543f6c92546947429c87d7024889f3d62a973c	2026-08-14T02:14:30Z	review-candidate	1	fix: drop reasoningEffort on route switch (issue #1); add deepseek-vision wrapper route for admission + primary-model display
+ebbaf7bc1b845e349c2ac3a21e286af60ecaa401	2026-08-14T02:09:57Z	review-candidate		fix: host admission rejects image sends under text-only models — add reverseRouting to textProvider with a vision entry model; document the admission constraint
+cf4eb6b35fe1005dcf9fd46f840a6688ef60372e	2026-08-13T19:47:00Z	review-candidate		fix(round1-2): adapter availability gating, session-id attachment index, cache key covers http chains, freeFallback flag, hoist pre-step rewrite out of routing guard, rename zai preset to zhipu
+1f7ea8a3eec7002d87841870cd7427f3a0dfbf86	2026-08-13T19:41:40Z	other-review-required		docs: state OVHcloud no-account/no-key and 2 req/min quota up front in the advantages section
+eb7f6588eba2fa006c9ab624ad48107268966b36	2026-08-13T19:39:38Z	other-review-required		docs: state OVHcloud anonymous quota explicitly (no account/key, 2 req/min per IP per model)
+6a8040394420784a818f17acbd22e2b9f9ab2395	2026-08-13T19:36:50Z	other-review-required		docs: qualify free-model wording as fallback
+16e29d07b943d2b2e1dfb615683ab07f24cc96af	2026-08-13T19:35:08Z	other-review-required		docs: plain-language value pitch, fresh free-model data, presets/ and survey doc; default model -> qwen3-vl
+aa108fb845b6be24384f60cb9ca7d8cbaf9a7718	2026-08-13T19:31:11Z	other-review-required		feat: built-in keyless free vision endpoint (OVHcloud anonymous) via httpProviders; docs: free model, ecosystem comparison, acknowledgements
+2ebca73a6bf6ab2e7fc1f20f4237fdb4e6acc036	2026-08-13T19:05:28Z	other-review-required		docs: markdown-image badges for reliable GitHub rendering
+920264ba1d31b732e9c0d1d941af7d69bfee231f	2026-08-13T19:01:32Z	other-review-required		docs: drop stale zh section from en README, github install path, node>=22; ci: drop node 20 leg
+8a47238061d94dc4118a63c1016fce12580e66e6	2026-08-13T18:59:09Z	other-review-required		ci: declare packageManager for pnpm action
+29cdcf982bf16f4d7d2c0c66ddcb364b7ac61bb1	2026-08-13T18:57:47Z	other-review-required		docs: full Chinese README as default with English switch, badges, LGPL-3.0
+24ee75e6388f976353a40576dbeb63c1512c9404	2026-08-13T18:54:35Z	other-review-required		dsh-vision-router: turn-level vision routing plugin for DeepSeek Harness

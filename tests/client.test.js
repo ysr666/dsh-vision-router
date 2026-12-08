@@ -1,86 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { createClientMaintenanceActions } from '../lib/client-maintenance-actions.js'
-import { renderedClientMaintenanceActions, renderedClientActivation } from '../scripts/sync-client-embedded-modules.mjs'
+import { harness as nativeHarness, baseSettings as nativeBase, findAll as nativeFindAll, card as nativeCard, textOf as nativeText } from './helpers/native-settings-harness.js'
+import { renderedClientActivation } from '../scripts/sync-client-embedded-modules.mjs'
 
-test('generated client maintenance actions stay synchronized with their source module', () => {
+test('retired maintenance action owner is absent from the shipped primary client', () => {
   const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(client.includes(renderedClientMaintenanceActions()), true)
-})
-
-test('client maintenance action module owns product HTTP actions without React or Settings authority', async () => {
-  let testState = { status: 'idle' }
-  let updateState = { status: 'idle', result: undefined }
-  let selfUpdateState = { status: 'idle', result: undefined }
-  const calls = []
-  const alerts = []
-  const confirms = []
-  const response = (body, status = 200) => ({
-    ok: status >= 200 && status < 300,
-    status,
-    async json() { return body },
-  })
-  const fetchImpl = async (url, init = {}) => {
-    calls.push({ url, init })
-    if (url === '/_dsh/vision-router/test-connection') return response({ ok: true, provider: 'test' })
-    if (url === '/_dsh/vision-router/request-screenshot-permission') return response({ ok: true })
-    if (url === '/_dsh/vision-router/update-check?force=1') {
-      return response({
-        ok: true,
-        currentVersion: '2.3.0',
-        latestVersion: '2.4.0',
-        updateAvailable: true,
-        autoUpdate: { supported: true, token: 'example-update-token' },
-      })
-    }
-    if (url === '/_dsh/vision-router/self-update') return response({ ok: true, updated: true })
-    if (url === '/_dsh/vision-router/logs') return response({ ok: true })
-    throw new Error(`unexpected request ${url}`)
-  }
-  const actions = createClientMaintenanceActions({
-    fetchImpl,
-    t: (key) => key,
-    getTestState: () => testState,
-    setTestState: (value) => { testState = value },
-    getUpdateState: () => updateState,
-    setUpdateState: (value) => { updateState = value },
-    getSelfUpdateState: () => selfUpdateState,
-    setSelfUpdateState: (value) => { selfUpdateState = value },
-    confirmImpl(message) { confirms.push(message); return true },
-    alertImpl(message) { alerts.push(message) },
-  })
-
-  assert.equal(actions.diagnosticError('  registry unavailable  ', 'fallback'), 'registry unavailable')
-  assert.equal(actions.diagnosticError({ message: 'denied' }, 'fallback'), 'denied')
-  assert.equal(actions.diagnosticError(undefined, 'fallback'), 'fallback')
-
-  await actions.runTestConnection()
-  assert.deepEqual(testState, { status: 'done', result: { ok: true, provider: 'test' } })
-
-  actions.requestDesktopScreenshotPermission()
-  await Promise.resolve()
-
-  await actions.runUpdateCheck(true)
-  assert.equal(updateState.status, 'done')
-  assert.equal(updateState.result.autoUpdate.token, 'example-update-token')
-
-  await actions.runSelfUpdate()
-  assert.deepEqual(confirms, ['updateConfirm'])
-  assert.deepEqual(selfUpdateState, { status: 'done', result: { ok: true, updated: true } })
-  const selfUpdateCall = calls.find((call) => call.url === '/_dsh/vision-router/self-update')
-  assert.equal(selfUpdateCall.init.headers['x-dsh-vision-router-update-token'], 'example-update-token')
-
-  assert.deepEqual(await actions.openLogFolder(), { ok: true })
-  assert.deepEqual(alerts, [])
-  assert.deepEqual(calls.map((call) => call.url), [
-    '/_dsh/vision-router/test-connection',
-    '/_dsh/vision-router/request-screenshot-permission',
-    '/_dsh/vision-router/update-check?force=1',
-    '/_dsh/vision-router/self-update',
-    '/_dsh/vision-router/logs',
-  ])
+  assert.doesNotMatch(client,/createClientMaintenanceActions|generated:client-maintenance-actions/)
+  assert.equal(existsSync(new URL('../lib/client-maintenance-actions.js',import.meta.url)),false)
 })
 
 function loadClientBundle() {
@@ -165,7 +93,10 @@ test('text-only backend warnings explain Host projection, model editor and provi
 
 test('DeepSeek ownership notice exposes only supported Host-owned provider behavior', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.match(source, /state\.reason !== 'host-owned-official-unavailable'/)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/state\.reason!=='host-owned-official-unavailable'/)
+  const ui=nativeHarness({page:'diagnostics',lang:'en-US',extraStates:{9:{status:'done',result:{ok:true,stealth:{reason:'host-owned-official-unavailable'}}}}})
+  assert.match(nativeText(nativeCard(ui.tree(),'diagnostics')),/Vision Router will not recreate it/)
   assert.match(source, /stealthOfficialHostOwnedHint/)
   assert.match(source, /will not recreate it/)
   assert.match(source, /不会自行重建它/)
@@ -401,16 +332,15 @@ test('settings save failure copy says unwritten drafts were kept', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes('保存失败：部分配置未写入。未写入的修改已保留，请重试。'), true)
   assert.equal(source.includes('Save failed: some changes were not written. Unwritten changes were kept; please retry.'), true)
-  assert.equal(source.includes("className: 'vr-failed', role: 'alert'"), true)
-  assert.equal(source.includes("failedFields.join('、')"), true)
   // One-click field resets share the same verified write path, and all
   // editors are frozen during the round-trip so a successful save cannot
   // discard a newer in-flight edit.
-  assert.equal(source.includes('const resetField = async (key) => {'), true)
-  assert.equal(source.includes("commitSettingsPlan(scope, [{ key, run: { clear: true } }], drafts)"), true)
-  assert.equal(source.includes('const editBlocked = !writable || saving'), true)
-  assert.equal(source.includes('if (outcome.landedFields.length > 0) setDrafts(outcome.nextDrafts)'), true)
-  assert.equal(source.includes("if (outcome.landedFields.includes('extraVisionModels'))"), true)
+  const active = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+  assert.match(active,/clearLanded\(outcome\.landedFields\|\|\[\]\)/)
+  assert.match(active,/if\(outcome\.failed\)\{\s*reportFailures\(outcome\.failures\)/)
+  assert.match(active,/The edit was kept/)
+  assert.match(active,/if\(cardDirty\|\|!scope\|\|typeof scope\.unset/)
+  assert.match(active,/if\(set\.has\('extraVisionModels'\)\)void loadCapabilities\(true\)/)
 })
 
 
@@ -427,22 +357,22 @@ test('model-selection guide separates session and vision models and targets the 
   assert.equal(source.includes("VISION_MODEL: 'vision-model'"), true)
   assert.match(source,/startVisionSettingsGuide\(t,service,undefined,true\)/)
   assert.match(source,/page===1 \|\| page===4/)
-  assert.equal(source.includes("id: 'vr-vision-backend-chain'"), true)
-  assert.equal(source.includes("'data-vr-guide-target': 'vision-backend'"), true)
-  assert.equal(source.includes("target.scrollIntoView({ behavior: 'smooth', block: 'center' })"), true)
-  assert.equal(source.includes("const guideTargetsVisionSettings = guideStep === 'step2'"), true)
+  const active = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+  assert.ok(active.includes("id:'vr-vision-backend-chain'"))
+  assert.ok(active.includes("'data-vr-guide-target':'vision-backend'"))
+  assert.ok(active.includes("helpers.readVisionGuideStep()==='step2'"))
 })
 
 test('re-viewing the guide is explicit and first-run display waits for a real settings decision', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes('guideHostUi.closeSettings()'), true)
-  assert.equal(source.includes("showOnboarding(t, { auto: false, focus: true })"), true)
   assert.equal(source.includes('function readOnboardingDisposition()'), true)
   assert.equal(source.includes("if (!snapshot || snapshot.status !== 'ready') return 'unknown'"), true)
   assert.equal(source.includes('onboardingAutoPresented'), true)
   assert.equal(source.includes('}, 650)'), false)
   assert.match(source,/await persistence\?\.commitOnboardingMode\(initialMode,desired\)/)
   assert.match(source,/if \(!confirmed\).*return/)
+  assert.ok(source.includes("exports.showVisionOnboarding = () =>"))
 })
 
 test('walkthrough completion and Settings-close semantics are explicit state transitions', () => {
@@ -462,8 +392,10 @@ test('walkthrough completion and Settings-close semantics are explicit state tra
   assert.equal(source.includes('scheduleGuidePanelCloseCheck'), true)
   assert.equal(source.includes('}, 400)'), false)
   assert.equal(source.includes('window.setInterval(() => syncVisionGuidePrompt'), false)
-  assert.equal(source.includes('if (guideTargetsVisionSettings && outcome.landed) finishGuide()'), true)
   assert.equal(source.includes('if (row.provider && event.target.value) finishGuide()'), false)
+  const active = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+  assert.ok(active.includes("helpers.readVisionGuideStep()==='step2'"))
+  assert.ok(active.includes('if(!offeredNewModels&&!guiding'))
 })
 
 test('only onboarding disposition is durable; legacy guide progress is cleaned and ignored (#78/#207)', () => {
@@ -521,22 +453,19 @@ test('the walkthrough is an explicit state machine with visual fallbacks for all
 
 test('manual update help uses a dedicated vertical command card and never falls back to bare update', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("className: 'vr-update-manual'"), true)
-  assert.equal(source.includes("className: 'vr-update-command'"), true)
-  assert.equal(source.includes("className: 'vr-update-code'"), true)
-  assert.equal(source.includes("className: 'vr-update-note'"), true)
-  assert.equal(source.includes("className: 'vr-update-actions'"), true)
   assert.equal(source.includes("const commandStyle = {"), false)
   assert.equal(source.includes(": 'update dsh-vision-router'"), false)
-  assert.equal(source.includes("const manualAction = 'add ' + manualPackageSpec"), true)
   assert.equal(source.includes("'dsh-vision-router@latest'"), false)
-  assert.equal(source.includes("'<version>'"), true)
-  assert.equal(source.includes('const manualTargetKnown = manualVersion !=='), true)
   assert.equal(source.includes('updateManualUnknownTarget'), true)
   assert.equal(source.includes("updateNoDiagnostic: '更新检查接口未返回可诊断的错误详情'"), true)
   assert.equal(source.includes("updateInvalidResponse: '更新检查接口返回了无效响应'"), true)
-  assert.equal(source.includes("typeof result.ok !== 'boolean'"), true)
-  assert.equal(source.includes("result.releaseFallback === true"), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.ok(active.includes("typeof body.ok!=='boolean'"))
+  const ui=nativeHarness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:{ok:true,currentVersion:'3.1.4',latestVersion:'3.2.0',updateAvailable:true,autoUpdate:{supported:false,profile:'web',reason:'source-cli-needs-loader'}}}}})
+  const tree=ui.tree()
+  const commands=nativeFindAll(tree,node=>node.type==='code'&&node.props.className==='vr-ia-code').map(nativeText)
+  assert.deepEqual(commands,['pnpm dsh plugin --profile web add dsh-vision-router@3.2.0','npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router@3.2.0'])
+  assert.equal(nativeFindAll(tree,node=>node.type==='button'&&nativeText(node).trim()==='Update now').length,0)
 })
 
 test('the settings card skips offscreen paint and reuses bounded model-option caches', () => {
@@ -549,24 +478,19 @@ test('the settings card skips offscreen paint and reuses bounded model-option ca
   // Option vnode lists and expensive catalog derivations are memoized.
   // visionGroups itself must stay stable: an always-new array defeats
   // visionGroupOptions' memo and brings back large-catalog scroll stutter.
-  assert.equal(source.includes('const groupOptions = useMemo('), true)
-  assert.equal(source.includes('const visionGroupOptions = useMemo('), true)
-  assert.equal(source.includes('const wrapGroupOptions = useMemo('), true)
-  assert.equal(source.includes('const visionGroups = useMemo('), true)
-  assert.equal(source.includes('() => filterVisionBackendGroups(catalog.groups, visionCaps.capabilities)'), true)
-  assert.equal(source.includes('[catalog.groups, visionCaps.capabilities]'), true)
-  assert.equal(source.includes('[catalog.groups, chainRouteValue, wrapperRouteValue]'), true)
   assert.equal(source.includes("const visionGroups = filterVisionBackendGroups("), false)
-  assert.equal(source.includes('modelOptionCache = React.useRef(new Map())'), true)
-  assert.equal(source.includes('modelOptionsOf(modelsOf('), true)
   // The card is memoized with a stable props object so app re-renders of the
   // settings panel skip it.
-  assert.equal(source.includes('React.memo(VisionRouterCard)'), true)
   assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }'), true)
   assert.equal(source.includes("const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })"), true)
   assert.equal(source.includes('const legacyEntryInject = Object.freeze({ t })'), false)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
   assert.equal(source.includes("ctx.slots.inject('settings.plugin.item'"), false)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/var baseGroups=React\.useMemo\(/)
+  assert.match(active,/var searchIndex=React\.useMemo\(function\(\)\{\s*if\(!cardsOpen\.picker\)return \[\]/)
+  assert.match(active,/\[groups,!!cardsOpen\.picker\]/)
+  assert.match(source,/React\.memo\(OwnedSettings\)/)
 })
 
 test('guide sync never queries the DOM or forces layout when no walkthrough is active', () => {
@@ -649,9 +573,6 @@ test('local provider drafts preserve protocol and optional sampling fields', () 
 
 test('local vision settings expose backends only and keep 1+x as the sole first-pass switch', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.equal(source.includes("const [showLocalVision, setShowLocalVision] = useState(false)"), true)
-  assert.equal(source.includes("'aria-controls': 'vr-local-vision-body'"), true)
-  assert.equal(source.includes("id: 'vr-local-vision-body'"), true)
   assert.equal(source.includes("groupLocalOllama: '本地视觉 · Ollama / LM Studio'"), true)
   assert.equal(source.includes("groupLocalOllama: 'Local vision · Ollama / LM Studio'"), true)
   assert.equal(source.includes('自动首遍识别统一由上方「结构化预识别（1+x）」控制'), true)
@@ -659,20 +580,21 @@ test('local vision settings expose backends only and keep 1+x as the sole first-
   assert.equal(source.includes("toggleField('instantDescribe')"), false)
   assert.equal(source.includes('const describeStyleEditor ='), false)
   assert.equal(source.includes('.vr-local-style{'), false)
-  assert.equal(source.includes("localOllamaEditor()"), true)
-  assert.equal(source.includes("localLmStudioEditor()"), true)
-  assert.equal(source.includes("className: 'vr-group vr-local-group' + (showLocalVision ? ' vr-local-group-open' : '')"), true)
   assert.equal(source.includes('.vr-local-group-open{margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid'), true)
   assert.equal(source.includes("toggleDesktopScreenshot: '桌面截图识图'"), true)
   assert.equal(source.includes("toggleDesktopScreenshot: 'Desktop screenshot vision'"), true)
-  assert.equal(source.includes('/_dsh/vision-router/request-screenshot-permission'), true)
-  assert.equal(source.includes("outcome.landedFields.includes('desktopScreenshot')"), true)
-  assert.equal(source.includes("toggleField('desktopScreenshot')"), true)
-  assert.equal(source.includes("placeholder: t('localTemperaturePlaceholder')"), true)
-  assert.equal(source.includes("placeholder: t('localTopPPlaceholder')"), true)
-  assert.equal(source.includes("placeholder: t('localLmStudioModelPlaceholder')"), true)
+  assert.ok(readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8').includes('/_dsh/vision-router/request-screenshot-permission'))
   assert.equal(source.includes('.vr-local-row{display:grid'), true)
   assert.equal(source.includes("'vision_screenshot',"), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/setValue\('structuredVisionBootstrap',choice\)/)
+  assert.doesNotMatch(active,/toggle\('instantDescribe'/)
+  assert.match(active,/toggle\('desktopScreenshot'/)
+  assert.match(active,/if\(set\.has\('desktopScreenshot'\)\)/)
+  const local=nativeCard(nativeHarness({page:'local',lang:'en-US'}).tree(),'local')
+  assert.match(nativeText(local),/Allow the agent to capture the desktop/)
+  assert.match(nativeText(local),/Default OCR engine/)
+  assert.doesNotMatch(nativeText(local),/Deep vision \(1\+x\)/)
 })
 
 test('advisory capability diagnostics keep undeclared models selectable and support re-detection', () => {
@@ -731,10 +653,11 @@ test('advisory capability diagnostics keep undeclared models selectable and supp
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes('The current DSH Web form does not write this field.'), false)
   assert.equal(source.includes("visionCapsRetry: '重新检测模型'"), true)
-  assert.equal(source.includes('loadCatalog(true)'), true)
-  assert.equal(source.includes('loadVisionCapabilities(true)'), true)
   assert.equal(source.includes('Model capability labels do not restrict selection; a Host text-only label may block image delivery.'), true)
   assert.equal(source.includes('emptyVisionModelsPanel(),'), false)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/function invalidateCatalog\(\)\{void loadCatalog\(\);void loadCapabilities\(false\);\}/)
+  assert.match(active,/Image support is unverified/)
 })
 
 
@@ -747,58 +670,50 @@ test('toolview cards use a non-default priority so other vision plugins can coex
   assert.equal(source.includes("key, priority: -10, inject"), true)
 })
 
-test('the vision-backend override editor mirrors the chain rows with two selects', () => {
+test('the vision capability override editor preserves staged string-array settings', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   // The extraVisionModels setting is rendered as the same two-select row
   // shape as the vision backend chain: a provider select (providers with
   // excluded models) and a model select (that provider's excluded models).
   assert.equal(source.includes("extraVisionModels: 'extraVisionModelsLabel'"), true)
   assert.equal(source.includes("extraVisionModels: 'extraVisionModelsHint'"), true)
-  assert.equal(source.includes('const extraVisionModelsEditor = () => {'), true)
   // Option sets are derived by unconditional top-level hooks; the editor
   // itself is plain render code and must stay hook-free (a changing hook
   // count across renders crashes React and blanks the whole settings card).
-  assert.equal(source.includes('const hiddenVisionProviders = useMemo('), true)
-  assert.equal(source.includes('hiddenVisionBackends.map((entry) => entry.provider)'), true)
-  assert.equal(source.includes('const hiddenVisionModelsOf = useMemo(() => {'), true)
-  assert.equal(source.includes('hiddenModelsOf.get(row.provider) ?? []'), true)
-  assert.equal(source.includes("t('pickProviderFirst')"), true)
   // Rows are drafted as { provider, model } objects so a half-picked row
   // (provider selected, model pending) stays visible instead of collapsing.
-  assert.equal(source.includes("setDraft('extraVisionModels', [...rows, { provider: '', model: '' }])"), true)
-  assert.equal(source.includes('const hasHalfRow = rows.some('), true)
   // An empty configuration still renders one blank row, like the chain above.
-  assert.equal(source.includes("raw.length > 0 ? raw : [{ provider: '', model: '' }]"), true)
   // The current empty value is never merged into the option list (no
   // duplicate blank option under the placeholder).
-  assert.equal(source.includes("current !== '' && !hiddenProviders.includes(current)"), true)
   // parse accepts both the object-row drafts and the legacy string shapes.
-  assert.equal(source.includes('row && typeof row === \'object\''), true)
-  const editorBlock = source.slice(source.indexOf('const extraVisionModelsEditor = () => {'), source.indexOf('const builtinFallbackPanel = () => {'))
-  assert.equal(editorBlock.includes('useMemo('), false)
-  assert.equal(editorBlock.includes('useState('), false)
   // The editor drafts an array; the free-text fallback stays for when no
   // hidden models / no catalog is available.
-  assert.equal(source.includes("textField('extraVisionModels', t('extraVisionModelsLabel'), t('extraVisionModelsHint'), true)"), true)
-  assert.equal(source.includes('Array.isArray(text)'), true)
   // Saving the override refreshes the capability map silently (no loading
   // flash / apparent page refresh).
-  assert.equal(source.includes("outcome.landedFields.includes('extraVisionModels')"), true)
-  assert.equal(source.includes('loadVisionCapabilities(true, true)'), true)
   // The override is now only a capability label; it no longer unlocks admission.
   assert.equal(source.includes('This setting no longer unlocks the picker or admission'), true)
   // Transport-specific HTTP bridging stays behind an explicit http(s) guard.
   assert.equal(source.includes('Verified HTTP Chat Completions can bridge; other explicit text-only routes fail safely.'), true)
   // The hidden-models list is memoized so per-render catalog walks cannot
   // regress the settings card's scroll smoothness.
-  assert.equal(source.includes('collectFilteredVisionBackends(catalog.groups, visionCaps.capabilities)'), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/textareaArray\('extraVisionModels'/)
+  assert.match(active,/key==='proxyHosts'\|\|key==='extraVisionModels'/)
+  assert.match(active,/if\(set\.has\('extraVisionModels'\)\)void loadCapabilities\(true\)/)
+  const ui=nativeHarness({page:'advanced',lang:'en-US',value:nativeBase({extraVisionModels:['demo/old']})})
+  const editor=nativeFindAll(ui.tree(),node=>node.type==='textarea'&&node.props.value==='demo/old')
+  assert.equal(editor.length,1)
+  editor[0].props.onChange({target:{value:'demo/new\nother/vision'}})
+  const draft=ui.stateWrites.find(write=>write.slot===1&&typeof write.next==='function')
+  assert.deepEqual(JSON.parse(JSON.stringify(draft.next({}).extraVisionModels)),['demo/new','other/vision'])
+  assert.equal(ui.calls.length,0)
 })
 
 
 test('auto-discovered inferred vision models retain bridge capability state', () => {
   const source = [readFileSync(new URL('../index.js', import.meta.url), 'utf8'), readFileSync(new URL('../lib/core-primitives.js', import.meta.url), 'utf8')].join('\n')
   assert.equal(source.includes('const pairKey = `${pair.provider}/${pair.model}`'), true)
-  assert.equal(source.includes('pairCapabilities.set(pairKey, pairCapability)'), true)
+  assert.match(source, /const pairCapability = await resolveVisionBackendCapability\(pair.provider, pair.model\)[\s\S]*?callVisionPairWithOptionalBridge\([\s\S]*?capability: pairCapability/)
   assert.equal(source.includes('resolvedPiAiProfileOf'), true)
   assert.equal(source.includes("transport.api !== 'openai-completions'"), true)
 })
@@ -978,7 +893,8 @@ test('partial model-catalog failures stay visible beside successful providers', 
 
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("catalogPartialFailure: '部分已配置供应商的模型目录加载失败"), true)
-  assert.equal(source.includes("t('catalogPartialFailure', { detail: catalogFailureDetail(catalog.failures) })"), true)
+  const ui=nativeHarness({page:'diagnostics',catalog:{status:'ready',groups,failures},lang:'en-US'})
+  assert.match(nativeText(ui.tree()),/catalog offline/)
 })
 
 test('vision catalog invalidates on provider, settings, credential and connection changes', () => {
@@ -1007,9 +923,9 @@ test('vision catalog invalidates on provider, settings, credential and connectio
 
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("const subscribeConnectionReset = (listener) => ctx.on('connection/reset', listener)"), true)
-  assert.equal(source.includes('catalogGeneration.current += 1'), true)
-  assert.equal(source.includes('generation !== catalogGeneration.current'), true)
-  assert.equal(source.includes('generation !== visionCapsGeneration.current'), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/generation!==catalogGen\.current/)
+  assert.match(active,/generation!==capsGen\.current/)
 })
 
 
@@ -1018,15 +934,16 @@ test('Vision Router owns exactly one primary Settings section', () => {
   assert.equal(source.includes("ctx.slots.inject('settings.section'"), true)
   assert.equal(source.includes("name: 'settings.section'"), true)
   assert.equal(source.includes("id: 'vision-router'"), true)
-  assert.equal(source.includes("order: settingsModule ? settingsModule.settingsSectionOrder(ctx.slots, 'vision-router') : 12"), true)
   assert.equal(source.includes("label: () => t('settingsNav')"), true)
   assert.equal(source.includes("ctx.slots.inject('settings.plugin.item'"), false)
   assert.equal(source.includes('VisionRouterSettingsSection'), true)
-  assert.equal(source.includes("const [open, setOpen] = useState(props.surface === 'section')"), true)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
   assert.equal(source.includes('legacyMovedTitle'), false)
   assert.equal(source.includes('legacyMovedBody'), false)
   assert.equal(source.includes('legacyOpen'), false)
+  assert.ok(source.includes("order: settingsModule.settingsSectionOrder(ctx.slots, 'vision-router')"))
+  assert.ok(source.includes('settingsModule.createSettingsComponent(React, exports)'))
+  assert.doesNotMatch(source,/function VisionRouterCard\(/)
 })
 
 test('beginner guide teaches only the first-class Vision Router settings path', () => {
@@ -1051,11 +968,14 @@ test('remote settings UI delegates authorization to DSH', () => {
   assert.equal(source.includes("const useRemoteSettings = shouldUseRemoteSettings(getConnection)"), true)
   assert.equal(source.includes('function shouldUseRemoteSettings(getConnection, locationLike)'), true)
   assert.equal(source.includes("toggleField('allowRemoteSettings')"), false)
-  assert.equal(source.includes("!remoteMode ? h('div', { className: 'vr-group' }"), true)
   assert.equal(source.includes("scope: primaryScope, surface: 'section'"), true)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)
   assert.equal(source.includes("remoteSettingsDisabledTitle: '远程设置未启用'"), true)
   assert.equal(source.includes("fetch('/_dsh/vision-router/settings'"), false)
+  const ui=nativeHarness({page:'diagnostics',local:false,mode:'remote',lang:'en-US'})
+  const text=nativeText(ui.tree())
+  assert.doesNotMatch(text,/Open logs folder|Check for updates|Test connection/)
+  assert.match(text,/Host-authorized/)
 })
 
 test('remote settings scope reads and writes through the narrow Connection RPC channel', async () => {
@@ -1233,11 +1153,14 @@ test('removed legacy plugin entry stays absent, remote configuration is complete
   assert.equal(source.includes('legacyMovedTitle'), false)
   assert.equal(source.includes('legacyMovedBody'), false)
   assert.equal(source.includes('legacyOpen'), false)
-  assert.equal(source.includes("toggleField('desktopScreenshot')"), true)
-  assert.equal(source.includes("DEVELOPER_TOGGLE_KEYS.map((key) => toggleField(key))"), true)
-  assert.equal(source.includes("TEXT_KEYS.map((key) => textField(key"), true)
   assert.equal(source.includes("remoteSafeScopeHint"), true)
   assert.equal(source.includes("ctx.remote.$on('settings/document-updated'"), true)
+  const active=readFileSync(new URL('../lib/client.settings.js',import.meta.url),'utf8')
+  assert.match(active,/toggle\('desktopScreenshot'/)
+  assert.match(active,/toggle\('stealth'/)
+  assert.match(active,/textField\('wrapperRoute'/)
+  assert.match(active,/textField\('chainRoute'/)
+  assert.match(active,/function openLogs\(\)\{if\(!localPage\(\)/)
 })
 
 test('reverse-proxy route failures are classified with an actionable UI path', async () => {
@@ -1542,16 +1465,17 @@ test('a presented image card brings itself into view instead of waiting to be sc
 
 test('built-in OVH fallback UI uses actual model count and per-model RPM', () => {
   const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  assert.ok(client.includes('totalRpm: count * perModelRpm'))
-  assert.ok(client.includes('count, primary, perModelRpm, totalRpm'))
-  assert.ok(client.includes('list.length > 0 ? list.length : 4'))
   assert.equal(client.includes('five independent model buckets'), false)
   assert.equal(client.includes('5 个模型独立限额'), false)
+  const ui=nativeHarness({page:'diagnostics',lang:'en-US',caps:{status:'ready',capabilities:{},builtinFallback:[{id:'a'},{id:'b'},{id:'c'}],anonymousRpmPerModel:2}})
+  assert.match(nativeText(ui.tree()),/3 × 2 = 6 RPM/)
 })
 
 test('native activation chunk is generated from canonical owners', () => {
   const chunk = readFileSync(new URL('../lib/client.activation.js', import.meta.url), 'utf8')
   assert.equal(chunk, renderedClientActivation())
+  assert.equal(existsSync(new URL('../src/lib/client.activation.js', import.meta.url)), false,
+    'generated browser chunk must not be checked into the source tree')
 })
 
 test('bare client factory does not require removed attachment exports or settingsScope', () => {
@@ -1633,12 +1557,12 @@ test('native presentation mounts the real toggle through its fiber without a glo
 // The real alpha.3 renderer caught this ReferenceError inside the Settings slot
 // after the automatic update-check failed. Keep the formatter in the card's
 // lexical scope, rather than relying on a global or a helper's private locals.
-test('Settings maintenance failure rendering binds its diagnostic formatter from the action owner', () => {
-  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  const card = source.slice(source.indexOf('function VisionRouterCard(props)'), source.indexOf('const VisionRouterCardMemoized'))
-  assert.match(card, /const \{\s*diagnosticError,\s*runTestConnection,[\s\S]*?\}\s*=\s*createClientMaintenanceActions\(/)
-  assert.match(card, /diagnosticError\(result && result\.error,/)
-  assert.match(card, /diagnosticError\(selfUpdateState\.result && selfUpdateState\.result\.error,/)
+test('active Settings maintenance failure renders an error instead of reporting a completed update', () => {
+  const ui=nativeHarness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:{ok:false,error:'registry unavailable'}},11:{status:'done',error:'update refused'}}})
+  const text=nativeText(ui.tree())
+  assert.match(text,/registry unavailable/)
+  assert.match(text,/update refused/)
+  assert.doesNotMatch(text,/Update complete/)
 })
 
 test('guide menu identifies the accessible Settings label without shortcut or decorative text', () => {
@@ -1680,4 +1604,13 @@ test('guide copy reflects the actual action and verified session toggle state',(
     [{'aria-pressed':'true'},false,'unavailable']
   ])assert.equal(copy(tr,'step3','try-image',target(attrs,disabled)).state,want)
   assert.equal(copy(tr,'step3','try-image').state,'unavailable')
+})
+
+
+test('unsupported no-async loader cannot mount a second Settings owner', () => {
+  const plugin=loadClientBundle()
+  let binds=0,effects=0
+  assert.throws(()=>plugin.apply({settingsScope:{bind(){binds++;return {__visionRouterWritePlan(){}}}},effect(){effects++}}),/package-local async client loader/)
+  assert.equal(binds,0)
+  assert.equal(effects,0)
 })

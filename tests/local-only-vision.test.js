@@ -97,12 +97,12 @@ test('local-only privacy control remains an effective runtime restriction but ca
 })
 
 test('Settings UI exposes the productized local-only control and disables OVH while active', async () => {
-  const source = await readFile(new URL('../lib/settings-ia-client-prelude.js', import.meta.url), 'utf8')
+  const source = await readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
   assert.match(source, /localOnlyVision/)
   assert.match(source, /Local-only vision/)
-  assert.match(source, /runtime-blocked while Local-only vision is enabled/)
-  assert.match(source, /Remote changes also affect the Host image-data flow/)
-  assert.match(source, /Result text may still go to a cloud chat model/)
+  assert.match(source, /Paused by local-only policy/)
+  assert.match(source, /Native image input and result text may still leave the device/)
+  assert.match(source, /A cloud chat model may still receive result text/)
   assert.match(source, /Results may still go to a cloud chat model/)
   assert.match(source, /Vision result destination/)
 })

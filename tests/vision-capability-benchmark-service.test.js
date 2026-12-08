@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fc from 'fast-check'
 import {
   CAPABILITY_BENCHMARK_MODE_REQUESTS,
+  attachPersistedGroundingDiagnostics,
   classifyCapabilityBenchmarkFailure,
   createCapabilityBenchmarkManager as createCapabilityBenchmarkManagerRaw,
   createExactCapabilityInvoker,
@@ -688,4 +690,151 @@ test('quick image check accepts the exact visible code from one adapter call and
   assert.equal(renders, 1)
   assert.equal(result.transport, 'adapter')
   assert.equal(result.output, '')
+})
+
+test('manual full benchmark does not publish a stale deployment result or rejection', async () => {
+  for (const rejectImage of [false, true]) {
+    const core = fakeCore()
+    const store = memoryStore()
+    const recorded = []
+    const manager = createCapabilityBenchmarkManager(fakeCtx({ providers: [] }), { providers: [] }, core, {
+      store,
+      backgroundProfiler: {
+        recordImageSupported(...args) { recorded.push(args) },
+        recordImageUnsupported(...args) { recorded.push(args) },
+      },
+      runBenchmark: async ({ backend }) => {
+        core.local.baseURL = 'http://127.0.0.1:22434/v1'
+        if (rejectImage) throw Object.assign(new Error('image input is not supported'), { benchmarkClass: 'unsupported-image' })
+        return successfulResult(backend)
+      },
+    })
+    await assert.rejects(manager.run('vision-http/local-ollama/qwen2.5vl', ['ocr']),
+      error => error?.code === 'CAPABILITY_BENCHMARK_BACKEND_STALE')
+    assert.equal(store.writes, 0)
+    assert.deepEqual(recorded, [])
+  }
+})
+
+test('property: persisted grounding profiles retain their own deployment identity and never rewrite jobs', () => {
+  const key = fc.constantFrom('p/a', 'p/b', 'p/c', 'q/a', 'q/b')
+  const fingerprint = fc.constantFrom('deployment-a','deployment-b','deployment-c')
+  const diagnostic = fc.record({score:fc.integer({min:0,max:100}),iou:fc.integer({min:0,max:100})})
+  const job = fc.record({key,fingerprint,state:fc.constantFrom('running','queued','completed','failed','cancelled'),groundingDiagnostic:fc.option(diagnostic,{nil:undefined})})
+  const candidate = fc.record({key,fingerprint,measured:fc.option(fc.record({groundingDiagnostic:fc.option(diagnostic,{nil:undefined}),measuredAt:fc.integer({min:1,max:100000}),fixtureCount:fc.integer({min:1,max:6})}),{nil:undefined})})
+  fc.assert(fc.property(fc.array(job,{maxLength:30}),fc.array(candidate,{maxLength:40}),(jobs,generatedCandidates)=>{
+    const candidates=structuredClone(generatedCandidates)
+    const original=structuredClone(jobs.map((j,i)=>({...j,id:'job'+i})))
+    const expected=structuredClone(original)
+    for(const c of candidates){
+      const d=c.measured?.groundingDiagnostic
+      if(!d||expected.some(j=>j.key===c.key&&j.fingerprint===c.fingerprint&&j.groundingDiagnostic))continue
+      const n=c.measured.fixtureCount,at=c.measured.measuredAt
+      expected.push({id:'profile-'+c.fingerprint,key:c.key,fingerprint:c.fingerprint,mode:'full',state:'completed',position:0,completed:n,total:n,enqueuedAt:at,startedAt:at,finishedAt:at,elapsedMs:0,groundingDiagnostic:d,profileDiagnostic:true})
+    }
+    const actual=structuredClone(original),before=structuredClone(candidates)
+    attachPersistedGroundingDiagnostics(actual,candidates)
+    assert.deepEqual(actual,expected)
+    assert.deepEqual(candidates,before)
+    assert.deepEqual(actual.slice(0,original.length),original)
+    const added=actual.slice(original.length)
+    assert.equal(new Set(added.map(j=>JSON.stringify([j.key,j.fingerprint]))).size,added.length)
+    const once=structuredClone(actual)
+    attachPersistedGroundingDiagnostics(actual,candidates)
+    assert.deepEqual(actual,once)
+  }),{numRuns:350,seed:9551})
+})
+
+test('a replacement deployment profile cannot rewrite an old failed or cancelled job', () => {
+  const jobs=[{id:'old',key:'p/m',fingerprint:'A',state:'failed',error:'old deployment'},
+    {id:'same-deployment-failure',key:'p/m',fingerprint:'B',state:'cancelled'}]
+  const original=structuredClone(jobs)
+  attachPersistedGroundingDiagnostics(jobs,[{key:'p/m',fingerprint:'B',measured:{groundingDiagnostic:{score:0.9},fixtureCount:6,measuredAt:100}}])
+  assert.deepEqual(jobs.slice(0,2),original)
+  assert.equal(jobs.length,3)
+  assert.equal(jobs[2].fingerprint,'B')
+  assert.equal(jobs[2].profileDiagnostic,true)
+  assert.equal(jobs[2].groundingDiagnostic.score,0.9)
+})
+
+test('property: concurrent queue admission is bounded, unique and lease-balanced', async () => {
+  await fc.assert(fc.asyncProperty(fc.array(fc.integer({min:0,max:39}),{minLength:1,maxLength:70}),async requests=>{
+    const core=fakeCore(),config={providers:[]}
+    const providers=Array.from({length:40},(_,i)=>({...core.local,model:'model-'+i}))
+    core.localProvidersOf=()=>providers
+    let release
+    const gate=new Promise(resolve=>{release=resolve})
+    let starts=0,ends=0
+    const manager=createCapabilityBenchmarkManager(fakeCtx(config),config,core,{
+      store:memoryStore(),renderFixture:async()=>Buffer.from('png'),
+      backgroundProfiler:{manualStart(){starts++},manualEnd(){ends++}},
+      runBenchmark:async({backend})=>{await gate;return successfulResult(backend)}
+    })
+    try{
+      const keys=requests.map(i=>'vision-http/local-ollama/model-'+i)
+      const settled=await Promise.allSettled(keys.map(key=>manager.enqueue(key,'quick')))
+      const snapshot=await manager.snapshot()
+      const active=snapshot.jobs.filter(j=>j.state==='queued'||j.state==='running')
+      assert.equal(active.length,Math.min(new Set(keys).size,snapshot.maxActiveJobs))
+      assert.equal(new Set(active.map(j=>j.key)).size,active.length)
+      assert.equal(active.filter(j=>j.state==='running').length,1)
+      assert.equal(starts,active.length)
+      for(const [i,r] of settled.entries()){
+        if(r.status==='fulfilled')assert.equal(r.value.job.key,keys[i])
+        else assert.equal(r.reason.code,'CAPABILITY_BENCHMARK_QUEUE_FULL')
+      }
+      for(const job of active.filter(j=>j.state==='queued'))await manager.cancel(job.id)
+    }finally{release();await manager.waitForIdle()}
+    assert.equal(starts,ends)
+  }),{numRuns:30,seed:9581})
+})
+
+test('parallel admission never exceeds capacity for a burst of 40 distinct backends',async()=>{
+  const core=fakeCore(),config={providers:[]}
+  core.localProvidersOf=()=>Array.from({length:40},(_,i)=>({...core.local,model:'model-'+i}))
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  const manager=createCapabilityBenchmarkManager(fakeCtx(config),config,core,{
+    store:memoryStore(),renderFixture:async()=>Buffer.from('png'),
+    runBenchmark:async({backend})=>{await gate;return successfulResult(backend)}
+  })
+  try{
+    const results=await Promise.allSettled(Array.from({length:40},(_,i)=>manager.enqueue('vision-http/local-ollama/model-'+i)))
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,32)
+    assert.equal(results.filter(r=>r.status==='rejected'&&r.reason.code==='CAPABILITY_BENCHMARK_QUEUE_FULL').length,8)
+    const snapshot=await manager.snapshot()
+    for(const job of snapshot.jobs.filter(j=>j.state==='queued'))await manager.cancel(job.id)
+  }finally{release();await manager.waitForIdle()}
+})
+
+test('duplicate admission revalidates confirmation and credential identity',async()=>{
+  const core=fakeCore(),config={providers:[]},authority=grantManualMeasurementFromUserAction('local-ui')
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  const manager=createCapabilityBenchmarkManagerRaw(fakeCtx(config),config,core,{
+    store:memoryStore(),renderFixture:async()=>Buffer.from('png'),
+    runBenchmark:async({backend})=>{await gate;return successfulResult(backend)}
+  })
+  const key='vision-http/local-ollama/qwen2.5vl'
+  try{
+    const candidate=(await manager.snapshot()).candidates.find(c=>c.key===key)
+    const confirmation={fingerprint:candidate.fingerprint,cloudCostWarning:candidate.cloudCostWarning}
+    const first=await manager.enqueue(key,'quick',false,authority,confirmation)
+    const same=await manager.enqueue(key,'quick',false,authority,confirmation)
+    assert.equal(same.job.id,first.job.id)
+    await assert.rejects(manager.enqueue(key,'quick',false,authority,{...confirmation,fingerprint:'stale'}),e=>e.code==='CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
+    core.local.apiKeyEnv='CHANGED_CREDENTIAL_REF'
+    await assert.rejects(manager.enqueue(key,'quick',false,authority,confirmation),e=>e.code==='CAPABILITY_BENCHMARK_CONFIRMATION_STALE')
+  }finally{release();await manager.waitForIdle()}
+})
+
+test('persisted diagnostic cannot be attached to a previous deployment of the same model',()=>{
+  const historical={id:'old',key:'p/m',fingerprint:'A',state:'failed'}
+  const jobs=[historical]
+  const diagnostic={score:0.8,iou:0.8}
+  attachPersistedGroundingDiagnostics(jobs,[{key:'p/m',fingerprint:'B',measured:{groundingDiagnostic:diagnostic,measuredAt:100,fixtureCount:1}}])
+  assert.equal(historical.groundingDiagnostic,undefined)
+  assert.equal(jobs.length,2)
+  assert.equal(jobs[1].fingerprint,'B')
+  assert.deepEqual(jobs[1].groundingDiagnostic,diagnostic)
 })
