@@ -256,6 +256,7 @@ test('endpoint-scoped DSH provider uses its exact registered adapter before cons
   assert.equal(adapterCalls.length, 1)
   assert.equal(adapterCalls[0].provider, 'zhipu-glm')
   assert.equal(adapterCalls[0].model, 'glm-4.6v')
+  assert.equal(adapterCalls[0].maxTokens, 512, 'unrelated benchmark routes retain their existing budget')
   assert.equal(adapterCalls[0].sessionId, undefined)
   assert.equal(adapterAffinity, 'vision-benchmark-11111111-1111-4111-8111-111111111410')
   assert.equal(adapterProxyScope?.provider, 'zhipu-glm')
@@ -854,7 +855,7 @@ test('exact account Flash benchmark explicitly disables thinking; actual image p
       assert.equal(call.provider, backend.provider)
       assert.equal(call.model, backend.model)
       assert.equal(call.reasoningEffort, 'off')
-      assert.equal(call.maxTokens, 1024)
+      assert.equal(Object.hasOwn(call, 'maxTokens'), false, 'Host must own the output budget')
       assert.equal(call.sessionId, undefined)
       return (async function* () {
         if (calls === 2) {

@@ -81,7 +81,7 @@ function sanitizeFingerprintValue(
 // This policy is intentionally limited to the proven provider/model identity.
 export function capabilityBenchmarkAdapterPolicy(provider: unknown, model: unknown) {
   return String(provider ?? '').trim() === 'deepseek-account' && String(model ?? '').trim() === 'deepseek-flash'
-    ? { reasoningEffort: 'off' as const, maxTokens: 1024 }
+    ? { reasoningEffort: 'off' as const, outputBudget: 'host-default' as const }
     : undefined
 }
 
