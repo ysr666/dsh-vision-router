@@ -94,7 +94,7 @@ test('HTTP-direct Benchmark caps completion output at 512 tokens', async () => {
   assert.equal(calls[0].maxTokens, 512)
 })
 
-test('DSH-adapter Benchmark caps completion output at 512 tokens', async () => {
+test('DSH-adapter Benchmark inherits Host output budget across registered models', async () => {
   const calls = []
   const proof = visualProofHarness()
   const ctx = adapterCtx((options) => calls.push(options), proof.prove)
@@ -118,5 +118,5 @@ test('DSH-adapter Benchmark caps completion output at 512 tokens', async () => {
   })
 
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].maxTokens, 512)
+  assert.equal(Object.hasOwn(calls[0], 'maxTokens'), false)
 })

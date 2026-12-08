@@ -176,8 +176,8 @@ test('hidden invalid Advanced draft does not block a valid General save', () => 
   const root = findOne(tree, (node) => node.props?.['data-vr-settings-ia'] === '1')
   const general = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'general')
   const advanced = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'advanced')
-  const save = findOne(general, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
-  const advancedSave = findOne(advanced, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const save = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='general'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const advancedSave = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='advanced'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
 
   assert.equal(root.props['data-vr-dirty'], '1')
   assert.equal(root.props['data-vr-invalid'], '1')
@@ -194,8 +194,8 @@ test('saving General commits only General-owned fields', () => {
   const tree = harness.registeredComponent({ scope: harness.scope })
   const general = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'general')
   const advanced = findOne(tree, node => node.props?.['data-vr-settings-card'] === 'advanced')
-  const save = findOne(general, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
-  const advancedSave = findOne(advanced, node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const save = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='general'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const advancedSave = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='advanced'), node => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
 
   assert.equal(advancedSave.props.disabled, false)
   save.props.onClick()
@@ -448,7 +448,7 @@ test('OCR default engine is owned by Local and stays independently saveable', as
   const harness = createHarness(React)
   const tree = harness.registeredComponent({ scope: harness.scope })
   const card = findOne(tree, (node) => node.props?.['data-vr-settings-card'] === 'local')
-  const save = findOne(card, (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
+  const save = findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='local'), (node) => node.props?.className === 'vr-btn vr-btn-save vr-ia-save')
   assert.equal(save.props.disabled, false)
   save.props.onClick()
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -471,7 +471,7 @@ test('home local model connection uses the same explicit save transaction', asyn
   const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
   findOne(tree,node=>node.props?.['data-vr-local-model-editor']==='1');
   const card=findOne(tree,node=>node.props?.['data-vr-settings-card']==='general');
-  const save=findOne(card,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
+  const save=findOne(findOne(tree,node=>node.props?.['data-vr-save-page']==='general'),node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save');
   save.props.onClick();await new Promise(resolve=>setTimeout(resolve,0));assert.deepEqual([...harness.commits[0].map(item=>item.key)],['localOllama']);
 })
 
@@ -708,45 +708,27 @@ test('issue 307: rejected Host save retains draft and reports actual failure', a
   assert.match(failure[1].error, /Host 未接受或未持久化/)
 })
 
-test('property: native manual entry never stages the sentinel or writes Host settings before Save',()=>{
-  fc.assert(fc.property(fc.integer({min:1,max:10000}),fc.boolean(),(number,duplicate)=>{
-    const provider='demo',model='vendor/new-'+number,sentinel='__vision_router_manual_model__'
-    const state=stateValues({cardsOpen:{picker:true}})
-    state[6]={status:'ready',groups:[{id:provider,name:'Demo',models:[{id:sentinel}]}],failures:[]}
-    const value=baseSettings({providers:duplicate?[{provider,model,fallbacks:[]}]:[]})
-    const first=reactStub(state),a=createHarness(first,{value})
-    const tree=a.registeredComponent({scope:a.scope})
-    const pick=findOne(tree,n=>n.props?.['data-vr-picker-model']===sentinel)
-    pick.props.onClick()
-    const draft=first.updates.find(([index])=>index===17)?.[1]
-    assert.equal(draft.provider,provider)
-    assert.equal(draft.model,'')
-    assert.equal(first.updates.some(([index])=>index===2),false)
-    assert.equal(a.commits.length,0)
-    state[17]={provider,model}
-    const second=reactStub(state),b=createHarness(second,{value})
-    const form=findOne(b.registeredComponent({scope:b.scope}),n=>n.props?.['data-vr-manual-model-form']==='1')
-    const confirm=findOne(form,n=>n.type==='button')
-    assert.equal(confirm.props.disabled,duplicate)
-    if(!duplicate){
-      confirm.props.onClick()
-      assert.equal(second.updates.some(([index])=>index===2),false)
-      assert.equal(b.commits.length,0)
-      const picked=second.updates.find(([index,value])=>index===16&&value?.model===model)?.[1]
-      assert.ok(picked)
-      state[16]=picked
-      state[17]=undefined
-      const third=reactStub(state),c=createHarness(third,{value})
-      findOne(c.registeredComponent({scope:c.scope}),n=>n.props?.['data-vr-picker-stage']==='1').props.onClick()
-      const staged=third.updates.find(([index,value])=>index===2&&Array.isArray(value))?.[1]
-      assert.equal(c.commits.length,0)
-      assert.ok(staged)
-      assert.equal(staged[0].model,model)
-      assert.equal(staged[0].provider,provider)
-    }
-    assert.equal(b.commits.length,0)
-    assert.equal(state[6].groups[0].models[0].id,sentinel)
-  }),{numRuns:80,seed:9543})
+test('DSH picker excludes synthetic manual entries and delegates to the native Models navigation without writes',()=>{
+  const sentinel='__vision_router_manual_model__'
+  const state=stateValues({cardsOpen:{picker:true}})
+  state[6]={status:'ready',groups:[{id:'demo',name:'Demo',models:[{id:sentinel},{id:'real'}]}],failures:[]}
+  const React=reactStub(state),harness=createHarness(React)
+  const tree=harness.registeredComponent({scope:harness.scope})
+  const entries=[];walk(tree,n=>{if(n.props?.['data-vr-picker-model'])entries.push(n.props['data-vr-picker-model'])})
+  assert.deepEqual(entries,['real'])
+  const action=findOne(tree,n=>n.props?.['data-vr-picker-host-models']==='1')
+  let clicked=0,closed=0
+  const nav={textContent:'模型',disabled:false,getClientRects:()=>[{}],click(){clicked++}}
+  const dialog={open:true,close(){closed++;this.open=false},parentElement:{closest:()=>({querySelectorAll:()=>[nav]})}}
+  action.props.onClick({currentTarget:{closest:()=>dialog}})
+  assert.equal(clicked,1);assert.equal(closed,1);assert.equal(harness.commits.length,0)
+  assert.equal(React.updates.some(([index])=>index===2),false)
+  const absent=reactStub(state),fallback=createHarness(absent)
+  findOne(fallback.registeredComponent({scope:fallback.scope}),n=>n.props?.['data-vr-picker-host-models']==='1').props.onClick({currentTarget:{closest:()=>null}})
+  assert.equal(absent.updates.some(([index,value])=>index===17&&value===true),true)
+  assert.equal(fallback.commits.length,0)
+  const dirty=reactStub(stateValues({cardsOpen:{picker:true},drafts:{freeFallback:false}})),d=createHarness(dirty)
+  assert.equal(findOne(d.registeredComponent({scope:d.scope}),n=>n.props?.['data-vr-picker-host-models']==='1').props.disabled,true)
 })
 
 test('free vision retains effective status until Save and identifies the pending change',()=>{
@@ -772,7 +754,7 @@ test('supplementary model options precede independent privacy controls',()=>{
   walk(tree,n=>{
     if(n.props?.['data-vr-home-model-list'])order.push('models');
     if(n.props?.['data-vr-routing-settings-panel'])order.push('routing');
-    if(n.props?.className==='vr-ia-plugin-card-header vr-model-extra-disclosure')order.push('options');
+    if(n.props?.className==='vr-ia-plugin-card-header vr-model-extra-disclosure vr-settings-disclosure')order.push('options');
     if(n.props?.['data-vr-home-privacy'])order.push('privacy');
   });
   assert.deepEqual(order,['models','routing','options','privacy']);
@@ -801,4 +783,23 @@ test('property: scope and text fallback datalist preserve the ordered first 60 m
   // The suffix must not be read once the full visible prefix is collected.
   Object.defineProperty(large,60,{get(){throw Error('irrelevant suffix read')}})
   assert.equal(select(large,'').length,60)
+})
+
+
+test('dirty strategy and model settings share one save dock without changing save ownership', () => {
+  const React = reactStub(stateValues({ cardsOpen: { general: true }, drafts: { structuredVisionBootstrap: true, freeFallback: false } }))
+  const harness = createHarness(React)
+  const tree = harness.registeredComponent({ scope: harness.scope })
+  const dock = findOne(tree, node => node.props?.['data-vr-settings-save-dock'] === '1')
+  const footers=[]
+  walk(dock,node=>{if(node.props?.['data-vr-save-page'])footers.push(node.props['data-vr-save-page'])})
+  assert.deepEqual(footers.sort(),['general','strategy'])
+  for(const id of footers){
+    const card = findOne(tree,node=>node.props?.['data-vr-settings-card']===id)
+    let nested=0;walk(card,node=>{if(node.props?.['data-vr-save-page'])nested++})
+    assert.equal(nested,0)
+  }
+  const strategy = findOne(dock,node=>node.props?.['data-vr-save-page']==='strategy')
+  findOne(strategy,node=>node.props?.className==='vr-btn vr-btn-save vr-ia-save').props.onClick()
+  assert.deepEqual([...harness.commits[0].map(item=>item.key)],['structuredVisionBootstrap'])
 })

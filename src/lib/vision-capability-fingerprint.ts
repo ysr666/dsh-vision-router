@@ -76,6 +76,24 @@ function sanitizeFingerprintValue(
   return String(value)
 }
 
+// Registered Host adapters own their output budgets. A fixed DVR cap can
+// truncate any reasoning or structured-output model before visible proof.
+// Only the verified native account Flash route changes reasoning policy.
+// Direct vision-http routes retain their separate bounded HTTP contract.
+export function capabilityBenchmarkAdapterPolicy(provider: unknown, model: unknown): {
+  readonly outputBudget: 'host-default'
+  readonly reasoningEffort?: 'off'
+} | undefined {
+  const id = String(provider ?? '').trim()
+  if (!id || id === 'vision-http') return undefined
+  return {
+    outputBudget: 'host-default',
+    ...(id === 'deepseek-account' && String(model ?? '').trim() === 'deepseek-flash'
+      ? { reasoningEffort: 'off' as const }
+      : {}),
+  }
+}
+
 export function capabilityBenchmarkFingerprint({
   provider,
   model,
@@ -83,6 +101,7 @@ export function capabilityBenchmarkFingerprint({
   config,
   credentialFingerprint,
 }: CapabilityBenchmarkFingerprintInput = {}): string {
+  const adapterPolicy = capabilityBenchmarkAdapterPolicy(provider, model)
   const payload = JSON.stringify({
     schema: 'vision-capability-endpoint-v2',
     suiteRevision: CAPABILITY_BENCHMARK_SUITE_REVISION,
@@ -90,6 +109,7 @@ export function capabilityBenchmarkFingerprint({
     provider: String(provider ?? '').trim(),
     model: String(model ?? '').trim(),
     endpoint: normalizeEndpoint(endpoint),
+    ...(adapterPolicy ? { adapterPolicy } : {}),
     config: sanitizeFingerprintValue(
       config && typeof config === 'object' ? config : null,
     ),

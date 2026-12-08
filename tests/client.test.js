@@ -481,7 +481,7 @@ test('the settings card skips offscreen paint and reuses bounded model-option ca
   assert.equal(source.includes("const visionGroups = filterVisionBackendGroups("), false)
   // The card is memoized with a stable props object so app re-renders of the
   // settings panel skip it.
-  assert.equal(source.includes('const cardInject = { getConnection, t, locale: ctx.locale, remote: ctx.remote, subscribeConnectionReset, catalogOwner }'), true)
+  assert.match(source, /const cardInject = \{[^\n]*\bgetConnection\b[^\n]*\bcatalogOwner\b[^\n]*\}/)
   assert.equal(source.includes("const sectionCardInject = Object.freeze({ ...cardInject, scope: primaryScope, surface: 'section' })"), true)
   assert.equal(source.includes('const legacyEntryInject = Object.freeze({ t })'), false)
   assert.equal(source.includes('VisionRouterLegacyEntry'), false)

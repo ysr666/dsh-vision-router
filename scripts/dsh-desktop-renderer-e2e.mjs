@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { captureProductUxReview } from './product-ux-review-capture.mjs'
+import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -1397,7 +1397,7 @@ try {
   const originalChecked = await depthToggle.isChecked()
   await depthToggle.click()
   const expectedChecked = !originalChecked
-  const save = strategyCard.locator('.vr-ia-save')
+  const save = page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save')
   await save.click()
   await strategyCard.locator('.vr-ia-plugin-card-header').waitFor({ state: 'visible' })
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
@@ -1419,13 +1419,37 @@ try {
 
   // Restore the fixture's original value and require the same durable save path.
   await reopenedToggle.click()
-  await reopenedCard.locator('.vr-ia-save').click()
+  await page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save').click()
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
   // Re-open once more to verify the restoration survived the same save path.
   await exposeDepthCap(reopenedCard)
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  if (process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH) {
+    const reopenForScroll=async () => {
+      if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
+        await accountMenu.click()
+        await page.getByRole('menuitem', { name: /设置|Settings/i }).click()
+      }
+      await page.getByText('Vision Router', { exact: true }).last().click()
+      await page.locator('[data-vr-settings-ia="1"]').waitFor({ state: 'visible' })
+    }
+    await captureSettingsScroll(page, process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH, 'current-clean', reopenForScroll)
+    await captureSettingsScroll(page, process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH, 'current-dirty', reopenForScroll, async()=>{}, {dirty:true})
+    // The same actual Host shell is also the navigation integration test.
+    const root=page.locator('[data-vr-settings-ia="1"]')
+    await root.locator('[data-vr-home-add-model]').click()
+    await root.locator('[data-vr-home-add-dsh]').click()
+    await root.locator('[data-vr-picker-host-models]').click()
+    await root.waitFor({state:'hidden'})
+    const modelsNav=page.getByRole('dialog',{name:/^(Settings|设置)$/}).locator('nav').getByRole('button',{name:/^(Models|模型)$/})
+    await modelsNav.waitFor({state:'visible'})
+    if(await modelsNav.getAttribute('aria-current')!=='true')throw new Error('Host Models navigation must select the actual Models section')
+    await page.getByText('Vision Router',{exact:true}).last().click()
+    await root.waitFor({state:'visible'})
+    if(await root.getAttribute('data-vr-dirty')!=='0')throw new Error('Native Models navigation must not mutate DVR settings')
+  }
   if (process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH) {
     await captureProductUxReview(page, process.env.DVR_PRODUCT_UX_SCREENSHOT_PATH, async () => {
       if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
@@ -1446,7 +1470,7 @@ try {
   assert.equal(await structuredMode.isChecked(),true,'onboarding strategy must survive later settings mounts')
   const onDemandMode = modeRoot.locator('[data-vr-vision-mode-choice="on-demand"]')
   await onDemandMode.check()
-  await modeRoot.locator('[data-vr-settings-card="strategy"] .vr-ia-save').click()
+  await modeRoot.locator('[data-vr-save-page="strategy"] .vr-ia-save').click()
   await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty')==='0')
   assert.equal(await onDemandMode.isChecked(),true)
   reportPhase('onboarding-strategy-readback-and-tool-fixture-reset')

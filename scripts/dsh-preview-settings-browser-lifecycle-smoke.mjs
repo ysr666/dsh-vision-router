@@ -240,6 +240,22 @@ try {
   stage = 'settings-mount'
   let { dialog, root } = await openVisionRouterSettings(page)
 
+  stage = 'wallpaper-token-interop'
+  const glass = await root.evaluate(el => {
+    const oldBg=el.style.getPropertyValue('--dsw-alias-bg-layer-2'),oldBlur=el.style.getPropertyValue('--dsw-mask-blur');
+    el.style.setProperty('--dsw-alias-bg-layer-2','rgba(0,0,0,0.08)');
+    el.style.setProperty('--dsw-mask-blur','blur(16px)');
+    const dialog=document.createElement('dialog');dialog.className='vr-ia-model-picker vr-owned-benchmark-dialog';el.appendChild(dialog);
+    try{dialog.showModal();const surface=getComputedStyle(dialog),mask=getComputedStyle(dialog,'::backdrop');return {background:surface.backgroundColor,mask:mask.backgroundColor,blur:mask.backdropFilter||mask.webkitBackdropFilter};}
+    finally{dialog.close();dialog.remove();if(oldBg)el.style.setProperty('--dsw-alias-bg-layer-2',oldBg);else el.style.removeProperty('--dsw-alias-bg-layer-2');if(oldBlur)el.style.setProperty('--dsw-mask-blur',oldBlur);else el.style.removeProperty('--dsw-mask-blur');}
+  });
+  assert.ok(glass.background.startsWith('rgb('),'dialog must stay opaque when Host background becomes translucent')
+  assert.ok(glass.blur.includes('blur('),'modal backdrop must retain blur')
+  assert.notEqual(glass.mask,'rgba(0, 0, 0, 0)','modal backdrop must dim the page')
+  const disclosures=await root.locator('.vr-settings-disclosure').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node),arrow=getComputedStyle(node,'::before');return [s.fontSize,s.lineHeight,s.fontWeight,s.minHeight,s.gap,arrow.width,arrow.height]}))
+  assert.ok(disclosures.length>=4,'home plus data-flow disclosure must use the common style')
+  for(const disclosure of disclosures)assert.deepEqual(disclosure,disclosures[0])
+
   stage = 'settings-edit'
   let strategy = await openStrategyCard(root)
   let controls = await strategyControls(strategy)
@@ -251,7 +267,9 @@ try {
   assert.equal(await root.getAttribute('data-vr-dirty'), '1', 'editing Settings must mark the IA dirty')
 
   stage = 'settings-save'
-  const save = strategy.locator('button.vr-ia-save')
+  const save = root.locator('[data-vr-save-page="strategy"] button.vr-ia-save')
+  assert.equal(await root.locator('[data-vr-settings-save-dock]').count(),1,'only one save dock is mounted')
+  assert.equal(await root.locator('[data-vr-settings-save-dock]').evaluate(el=>getComputedStyle(el).position),'sticky')
   await save.waitFor({ state: 'visible', timeout: 10_000 })
   assert.equal(await save.isEnabled(), true, 'strategy save must be enabled for a valid dirty edit')
   await save.click()
@@ -298,7 +316,7 @@ try {
   assert.equal(await general.checkbox.isChecked(), false, 'default Vision must be opt-in')
   await general.checkbox.check()
   assert.equal(await root.getAttribute('data-vr-dirty'), '1')
-  let generalSave = general.card.locator('button.vr-ia-save')
+  let generalSave = root.locator('[data-vr-save-page="general"] button.vr-ia-save')
   assert.equal(await generalSave.isEnabled(), true, 'General Save must own visionOnByDefault')
   await generalSave.click()
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0', undefined, { timeout: 15_000 })
@@ -311,7 +329,7 @@ try {
   general = await defaultVisionControls(root)
   assert.equal(await general.checkbox.isChecked(), true, 'saved default Vision must survive browser reload')
   await general.checkbox.uncheck()
-  generalSave = general.card.locator('button.vr-ia-save')
+  generalSave = root.locator('[data-vr-save-page="general"] button.vr-ia-save')
   assert.equal(await generalSave.isEnabled(), true)
   await generalSave.click()
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0', undefined, { timeout: 15_000 })

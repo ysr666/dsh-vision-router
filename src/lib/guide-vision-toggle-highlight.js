@@ -35,6 +35,8 @@ export const GUIDE_VISION_TOGGLE_HIGHLIGHT_PRELUDE = String.raw`(function(){
   var spotObserver;
   var observedHole;
   var observedRing;
+  var activePrompt;
+  var viewportListening = false;
 
   function usable(el) {
     if (!el || typeof el.getBoundingClientRect !== 'function') return false;
@@ -100,8 +102,8 @@ export const GUIDE_VISION_TOGGLE_HIGHLIGHT_PRELUDE = String.raw`(function(){
 
   function sync() {
     frame = undefined;
-    if (!document.querySelector(STEP1_PROMPT)) {
-      disconnectSpotObserver();
+    if (!activePrompt || !activePrompt.isConnected || !activePrompt.matches(STEP1_PROMPT)) {
+      deactivate();
       return;
     }
     var toggle = document.querySelector(VISION_TOGGLE);
@@ -119,11 +121,55 @@ export const GUIDE_VISION_TOGGLE_HIGHLIGHT_PRELUDE = String.raw`(function(){
   }
 
   function schedule() {
-    if (frame !== undefined) return;
+    if (!activePrompt || frame !== undefined) return;
     if (typeof window.requestAnimationFrame === 'function') {
       frame = window.requestAnimationFrame(sync);
     } else {
       frame = window.setTimeout(sync, 0);
+    }
+  }
+
+  function deactivate() {
+    activePrompt = undefined;
+    disconnectSpotObserver();
+    if (viewportListening) {
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
+      viewportListening = false;
+    }
+    if (frame !== undefined) {
+      if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frame);
+      else if (typeof window.clearTimeout === 'function') window.clearTimeout(frame);
+      frame = undefined;
+    }
+  }
+
+  function activate(prompt) {
+    if (!prompt || !prompt.isConnected) return;
+    activePrompt = prompt;
+    if (!viewportListening) {
+      window.addEventListener('resize', schedule, { passive: true });
+      window.addEventListener('scroll', schedule, { passive: true, capture: true });
+      viewportListening = true;
+    }
+    schedule();
+  }
+
+  function onTreeChange(records) {
+    if (activePrompt && activePrompt.isConnected && activePrompt.matches(STEP1_PROMPT)) {
+      schedule();
+      return;
+    }
+    if (activePrompt) deactivate();
+    // Idle: inspect only added subtrees for a new step-1 prompt. Ordinary
+    // Settings scroll and unrelated DOM changes never schedule a frame.
+    for (var i = 0; i < records.length; i++) {
+      var added = records[i].addedNodes || [];
+      for (var j = 0; j < added.length; j++) {
+        var node = added[j];
+        var prompt = node.matches?.(STEP1_PROMPT) ? node : node.querySelector?.(STEP1_PROMPT);
+        if (prompt && prompt.isConnected) { activate(prompt); return; }
+      }
     }
   }
 
@@ -135,15 +181,12 @@ export const GUIDE_VISION_TOGGLE_HIGHLIGHT_PRELUDE = String.raw`(function(){
     }
     installed = true;
     if (typeof MutationObserver === 'function') {
-      var bodyObserver = new MutationObserver(schedule);
-      // Only child-list changes are needed here. Once step 1 is active, a
-      // narrowly scoped observer on the two spotlight nodes follows the guide's
-      // own geometry writes without reviving the old body/class observer jank.
+      var bodyObserver = new MutationObserver(onTreeChange);
+      // Observe mount/unmount only. The viewport listeners belong to the
+      // active step-1 prompt and are removed immediately when it leaves.
       bodyObserver.observe(document.body, { childList: true, subtree: true });
     }
-    window.addEventListener('resize', schedule, { passive: true });
-    window.addEventListener('scroll', schedule, { passive: true, capture: true });
-    schedule();
+    activate(document.querySelector(STEP1_PROMPT));
   }
 
   try { install(); } catch (_) {}

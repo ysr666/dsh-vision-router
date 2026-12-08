@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { Config, SETTINGS_CONTRACT_REVISION } from '../entry.js'
 import { Config as CoreConfig } from '../index.js'
@@ -1014,4 +1015,34 @@ test('protected CI owns active preview and OCR routing without export authorizat
       assert.ok(current.includes('tests/' + file + '.test.js'), name + ': ' + file)
     }
   }
+})
+
+test('legacy guide toggle highlighter owns viewport work only during an actual step-1 prompt', () => {
+  const listeners = new Map(), frames = new Map()
+  let nextFrame = 0, queries = 0, observer
+  const prompt = { isConnected:true, matches:selector=>selector.includes('step1') }
+  const window = {
+    addEventListener(name,fn){listeners.set(name,fn)},
+    removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name)},
+    requestAnimationFrame(fn){frames.set(++nextFrame,fn);return nextFrame},
+    cancelAnimationFrame(id){frames.delete(id)},
+  }
+  const document = {body:{},querySelector(){queries++;return null}}
+  class MutationObserver {constructor(fn){observer=fn} observe(){} disconnect(){}}
+  vm.runInNewContext(GUIDE_VISION_TOGGLE_HIGHLIGHT_PRELUDE,{window,document,MutationObserver})
+  assert.equal(queries,1)
+  assert.equal(listeners.size,0)
+  for(let i=0;i<200;i++)observer([{addedNodes:[{matches:()=>false,querySelector:()=>null}]}])
+  assert.equal(frames.size,0,'unrelated Settings DOM churn must not request a guide frame')
+  assert.equal(queries,1,'idle path must not scan the document')
+  observer([{addedNodes:[prompt]}])
+  assert.equal(listeners.has('scroll'),true)
+  assert.equal(listeners.has('resize'),true)
+  assert.equal(frames.size,1)
+  listeners.get('scroll')()
+  assert.equal(frames.size,1,'active viewport work is frame-coalesced')
+  prompt.isConnected=false
+  observer([{removedNodes:[prompt],addedNodes:[]}])
+  assert.equal(listeners.size,0)
+  assert.equal(frames.size,0,'leaving the guide cancels queued work')
 })
