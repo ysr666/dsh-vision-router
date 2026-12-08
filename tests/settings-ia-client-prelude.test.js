@@ -137,3 +137,17 @@ test('native OCR removal requires affirmative confirmation for both managed engi
     }
   }
 })
+
+
+test('all Settings dialogs refuse silent non-modal fallback',()=>{
+  const start=SETTINGS_CHUNK.indexOf('  function openSettingsModal(node){')
+  const end=SETTINGS_CHUNK.indexOf('  function patchSettingsCopy',start)
+  assert.ok(start>=0&&end>start)
+  const open=new Function(SETTINGS_CHUNK.slice(start,end)+';return openSettingsModal')()
+  assert.equal(open(null),false)
+  assert.equal(open({open:false}),false)
+  assert.equal(open({open:false,showModal(){throw Error('not supported')}}),false)
+  assert.equal(open({open:true,showModal(){},matches(){return false}}),false)
+  assert.equal(open({open:false,showModal(){this.open=true},matches(selector){return selector===':modal'}}),true)
+  assert.equal(open({open:true,showModal(){},matches(){return true}}),true)
+})

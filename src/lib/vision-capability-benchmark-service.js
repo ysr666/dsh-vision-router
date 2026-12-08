@@ -387,8 +387,7 @@ export function createExactCapabilityInvoker(ctx, core, candidate, config, optio
                 provider: candidate.provider,
                 model: candidate.model,
                 messages: assets.messages,
-                // Leave the exact Flash output budget to the registered Host model.
-                ...(adapterPolicy?.outputBudget === 'host-default' ? {} : { maxTokens: DEFAULT_BENCHMARK_MAX_TOKENS }),
+                // Registered Host models own the output budget; do not override it.
                 reasoningEffort: adapterPolicy?.reasoningEffort,
                 signal: callSignal,
               })),

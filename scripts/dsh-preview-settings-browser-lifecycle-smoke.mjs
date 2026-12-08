@@ -253,8 +253,8 @@ try {
   assert.match(glass.blur,/blur\\(/,'modal backdrop must retain blur')
   assert.notEqual(glass.mask,'rgba(0, 0, 0, 0)','modal backdrop must dim the page')
   const disclosures=await root.locator('.vr-settings-disclosure').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node),arrow=getComputedStyle(node,'::before');return [s.fontSize,s.lineHeight,s.fontWeight,s.minHeight,s.gap,arrow.width,arrow.height]}))
-  assert.equal(disclosures.length,3)
-  assert.deepEqual(disclosures[1],disclosures[0]);assert.deepEqual(disclosures[2],disclosures[0])
+  assert.ok(disclosures.length>=4,'home plus data-flow disclosure must use the common style')
+  for(const disclosure of disclosures)assert.deepEqual(disclosure,disclosures[0])
 
   stage = 'settings-edit'
   let strategy = await openStrategyCard(root)

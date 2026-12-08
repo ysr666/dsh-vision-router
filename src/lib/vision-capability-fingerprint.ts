@@ -76,13 +76,22 @@ function sanitizeFingerprintValue(
   return String(value)
 }
 
-// The exact account Flash route uses DSH's native Messages adapter. Its
-// default high thinking can exhaust a short benchmark budget before text.
-// This policy is intentionally limited to the proven provider/model identity.
-export function capabilityBenchmarkAdapterPolicy(provider: unknown, model: unknown) {
-  return String(provider ?? '').trim() === 'deepseek-account' && String(model ?? '').trim() === 'deepseek-flash'
-    ? { reasoningEffort: 'off' as const, outputBudget: 'host-default' as const }
-    : undefined
+// Registered Host adapters own their output budgets. A fixed DVR cap can
+// truncate any reasoning or structured-output model before visible proof.
+// Only the verified native account Flash route changes reasoning policy.
+// Direct vision-http routes retain their separate bounded HTTP contract.
+export function capabilityBenchmarkAdapterPolicy(provider: unknown, model: unknown): {
+  readonly outputBudget: 'host-default'
+  readonly reasoningEffort?: 'off'
+} | undefined {
+  const id = String(provider ?? '').trim()
+  if (!id || id === 'vision-http') return undefined
+  return {
+    outputBudget: 'host-default',
+    ...(id === 'deepseek-account' && String(model ?? '').trim() === 'deepseek-flash'
+      ? { reasoningEffort: 'off' as const }
+      : {}),
+  }
 }
 
 export function capabilityBenchmarkFingerprint({
