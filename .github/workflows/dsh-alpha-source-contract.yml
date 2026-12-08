@@ -42,6 +42,7 @@ on:
       - 'tests/client-presentation-boundary.test.js'
       - 'scripts/build-source-artifacts.mjs'
       - '.github/workflows/dsh-alpha-source-contract.yml'
+      - '.github/actions/dsh-host-prepare/**'
   push:
     branches: [main]
     paths:
@@ -84,6 +85,7 @@ on:
       - 'tests/client-presentation-boundary.test.js'
       - 'scripts/build-source-artifacts.mjs'
       - '.github/workflows/dsh-alpha-source-contract.yml'
+      - '.github/actions/dsh-host-prepare/**'
   workflow_dispatch:
 
 permissions:
@@ -149,17 +151,15 @@ jobs:
           node-version: 24.9.0
 
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
       - name: Install exact Host workspace dependencies
-        working-directory: dsh-exact
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-exact
+          kind: host
 
       - name: Verify exact DSH 0.2.1-rc.5 source
         if: matrix.dsh == '0.2.1-rc.5'

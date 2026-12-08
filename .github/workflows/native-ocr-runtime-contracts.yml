@@ -1,0 +1,46 @@
+name: Native OCR runtime contracts
+# Read-only: independent from model/worker reconstruction and export authority.
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact DVR commit (defaults to the selected ref)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  windows-uninstall-probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.source_sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.21.0
+      - name: Exercise genuine Windows owner-bound uninstall and retry safety
+        shell: pwsh
+        run: |
+          node --test tests/optional-local-ocr.test.js tests/native-ocr-tar-reader.test.js quality/test-native-ocr-npm-handoff.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'WINDOWS_NATIVE_UNINSTALL_PROBE_FAILED' }
+      - name: Preflight Desktop scripts without native build or network
+        shell: pwsh
+        run: |
+          node scripts/dsh-current-host-pin.mjs read
+          if ($LASTEXITCODE -ne 0) { throw 'CURRENT_HOST_PIN_UNAVAILABLE' }
+          node --check scripts/dsh-desktop-renderer-e2e.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'DESKTOP_SYNTAX_INVALID' }
+          node --check quality/native-ocr-desktop-acceptance.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'DESKTOP_FIXTURE_SYNTAX_INVALID' }
+          node --test quality/test-native-ocr-desktop-acceptance.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'DESKTOP_EVIDENCE_TEST_FAILED' }
+          node --test tests/native-ocr-tar-reader.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'NATIVE_TAR_READER_TEST_FAILED' }

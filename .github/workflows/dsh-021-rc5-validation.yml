@@ -89,17 +89,16 @@ jobs:
         with:
           node-version: 24.9.0
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Install exact Host workspace dependencies
-        working-directory: dsh-021-rc5
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-021-rc5
+          kind: host
       - name: Run exact source contract
         working-directory: dsh-021-rc5
         env:
@@ -200,11 +199,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: dsh-021-rc5/pnpm-lock.yaml
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Compute exact DSH web build cache key
         id: dsh-build-key
         working-directory: dsh-021-rc5
@@ -218,11 +217,10 @@ jobs:
           printf 'key=%s\n' "$KEY" >> "$GITHUB_OUTPUT"
 
       - name: Install DSH workspace dependencies
-        working-directory: dsh-021-rc5
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-021-rc5
+          kind: host
       - name: Restore trusted DSH build cache
         id: dsh-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -391,11 +389,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: dsh-021-rc5/pnpm-lock.yaml
       - name: Materialize Vision Router package artifacts
-        working-directory: dvr
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build
-          pnpm build:check
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dvr
+          kind: dvr
+          reuse-dvr: ${{ github.workflow == 'CI' }}
       - name: Compute exact DSH build cache key
         id: dsh-build-key
         working-directory: dsh-021-rc5
@@ -411,11 +409,10 @@ jobs:
           printf 'key=%s\n' "$KEY" >> "$GITHUB_OUTPUT"
 
       - name: Install DSH workspace dependencies
-        working-directory: dsh-021-rc5
-        env:
-          CI: 'true'
-          LEFTHOOK: '0'
-        run: pnpm install --frozen-lockfile
+        uses: ./dvr/.github/actions/dsh-host-prepare
+        with:
+          root: dsh-021-rc5
+          kind: host
       - name: Restore trusted DSH build cache
         id: dsh-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

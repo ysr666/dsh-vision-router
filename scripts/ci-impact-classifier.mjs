@@ -4,6 +4,68 @@ import { pathToFileURL } from 'node:url'
 export const MAX_CI_IMPACT_INPUT_BYTES = 1024 * 1024
 export const MAX_CI_IMPACT_PATHS = 5000
 
+
+/** Reviewable scheduling inventory; shadow only. A group is a semantic
+ * obligation, not a particular historical Issue or upstream release. */
+export const CI_CONTRACTS = Object.freeze({
+  core: { always: true, requires: [], gates: ['CI/test', 'CI/contract', 'Architecture Closure', 'HOL plugin security', 'Dependency Review'] },
+  host: { requires: ['core'], gates: ['CI/floor_qualification', 'CI/recommended_qualification', 'CI/host_qualification', 'DVR 3.2 exact DSH Host floor sources'] },
+  settings: { requires: ['core', 'host'], gates: ['Browser P1 acceptance', 'Latest DSH Alpha Settings Host Gate'] },
+  vision: { requires: ['core', 'host', 'transport', 'session'], gates: ['P1 Routing Parity', 'P3 Compatibility Convergence'] },
+  session: { requires: ['core', 'host', 'transport'], gates: ['P2 Data Boundary', 'Alpha provider / PTC / subagent contracts'] },
+  transport: { requires: ['core'], gates: ['Fetch wrapper composition', 'Adversarial Fuzz'] },
+  resources: { requires: ['core', 'host'], gates: ['DVR 3.2 capture and adversarial image regressions', 'Alpha workspace contract', 'Large image resource stress'] },
+  ocrRuntime: { requires: ['core', 'transport', 'settings', 'resources'], gates: ['optional-local-ocr', 'native OCR download/install/recognition'] },
+  ocrProvenance: { requires: ['core', 'ocrRuntime', 'package'], gates: ['Native OCR clean candidate audit', 'worker/model provenance and reconstruction'] },
+  package: { requires: ['core', 'host'], gates: ['CI/packed public API', 'CI/host sharp'] },
+})
+
+const ALL_CONTRACTS = Object.keys(CI_CONTRACTS).sort()
+const SCOPED_CONTRACT_PATHS = Object.freeze({
+  'src/lib/native-ocr-download.js': ['ocrRuntime'],
+  'src/lib/optional-ocr-routes.js': ['ocrRuntime'],
+  'src/lib/optional-ocr-engines.js': ['ocrRuntime'],
+  'tests/optional-local-ocr.test.js': ['ocrRuntime'],
+  'src/lib/native-ocr-tar-reader.js': ['ocrRuntime', 'ocrProvenance'],
+  'src/lib/native-ocr-canary.js': ['ocrRuntime', 'ocrProvenance'],
+  'src/lib/native-ocr-integrity.js': ['ocrRuntime', 'ocrProvenance'],
+  'src/lib/native-ocr-archive.js': ['ocrRuntime', 'ocrProvenance'],
+  'src/lib/native-ocr-bundle-metadata.js': ['ocrRuntime', 'ocrProvenance'],
+  'src/lib/fetch-wrapper-lifecycle.js': ['transport', 'vision'],
+  'src/lib/http-compat.js': ['transport', 'vision'],
+  'src/lib/session-turn-resolver.js': ['session', 'vision'],
+  'src/lib/client-host-compat-prelude.js': ['settings', 'vision'],
+  'src/lib/settings-ia-client-prelude.js': ['settings', 'vision'],
+  'src/lib/windows-desktop-capture.js': ['resources', 'ocrRuntime'],
+})
+const SAFE_DOC = /^(?:README(?:\.zh)?\.md|CHANGELOG\.md|SECURITY\.md|docs\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.md)$/
+const allPlan = reason => ({ mode: 'full', contracts: [...ALL_CONTRACTS], reason })
+
+export function classifyContractPlan(paths) {
+  if (!Array.isArray(paths) || !paths.length || paths.length > MAX_CI_IMPACT_PATHS)
+    return allPlan('missing or oversized change set')
+  let bytes = 0
+  const wanted = new Set(['core'])
+  for (const path of paths) {
+    if (typeof path !== 'string') return allPlan('non-string path')
+    bytes += Buffer.byteLength(path, 'utf8') + 1
+    if (bytes > MAX_CI_IMPACT_INPUT_BYTES || !path || /[\u0000-\u001f\u007f\\]/.test(path) ||
+        path.startsWith('/') || path.split('/').some(part => part === '.' || part === '..' || !part))
+      return allPlan('invalid or oversized path')
+    if (SAFE_DOC.test(path)) continue
+    // Exact reviewed allowlist; broad src/** guesses are not permission to skip.
+    if (!Object.hasOwn(SCOPED_CONTRACT_PATHS, path)) return allPlan('unclassified or control-plane change')
+    for (const name of SCOPED_CONTRACT_PATHS[path]) wanted.add(name)
+  }
+  const pending = [...wanted]
+  while (pending.length) {
+    for (const name of CI_CONTRACTS[pending.pop()].requires) {
+      if (!wanted.has(name)) { wanted.add(name); pending.push(name) }
+    }
+  }
+  return { mode: 'scoped', contracts: [...wanted].sort(), reason: 'reviewed paths and transitive contract dependencies' }
+}
+
 const matches = (path, patterns) => patterns.some((pattern) => (
   typeof pattern === 'string' ? path === pattern || path.startsWith(`${pattern}/`) : pattern.test(path)
 ))
@@ -46,10 +108,10 @@ const ROUTING_META = [
 ]
 
 const failClosedImpact = (reason) => ({
-  files: [], docsOnly: false, core: true, browser: true, host: true, windows: true, resource: true, native: true, full: true, reasons: [reason],
+  files: [], docsOnly: false, core: true, browser: true, host: true, windows: true, resource: true, native: true, full: true, reasons: [reason], contractPlan: allPlan(reason),
 })
 
-export function classifyCiImpact(paths) {
+function classifyLegacyImpact(paths) {
   const normalized = paths.map((value) => String(value))
   const inputBytes = normalized.reduce((total, value) => total + Buffer.byteLength(value, 'utf8') + 1, 0)
   if (normalized.length > MAX_CI_IMPACT_PATHS || inputBytes > MAX_CI_IMPACT_INPUT_BYTES) {
@@ -86,6 +148,11 @@ export function classifyCiImpact(paths) {
   if (unknown.length) result.reasons.push(`unclassified paths fail closed: ${unknown.join(', ')}`)
   result.full = result.reasons.length > 0
   return result
+}
+
+export function classifyCiImpact(paths) {
+  const legacy = classifyLegacyImpact(paths)
+  return { ...legacy, contractPlan: classifyContractPlan(paths) }
 }
 
 export function classifyCiImpactJsonLines(input) {
@@ -132,9 +199,9 @@ async function main() {
   const summary = process.env.GITHUB_STEP_SUMMARY
   if (summary) {
     const fs = await import('node:fs/promises')
-    const flags = ['core', 'browser', 'host', 'windows', 'resource', 'native', 'full']
-      .map((key) => `| ${key} | ${result[key] ? 'run' : 'skip candidate'} |`).join('\n')
-    await fs.appendFile(summary, `## CI impact classifier (shadow mode)\n\nNo jobs are skipped from this result yet.\n\n| Gate | Shadow decision |\n| --- | --- |\n${flags}\n\nReasons: ${result.reasons.join('; ') || 'known scoped change'}\n`)
+    const plan = result.contractPlan ?? allPlan('missing plan')
+    const flags = ALL_CONTRACTS.map(key => `| ${key} | ${plan.contracts.includes(key) ? 'run' : 'skip candidate'} |`).join('\n')
+    await fs.appendFile(summary, `## CI impact classifier (shadow mode)\n\nNo jobs are skipped from this result yet.\n\n| Gate | Shadow decision |\n| --- | --- |\n${flags}\n\nLegacy broad decision: ${result.full ? 'full' : 'scoped'}; proposed mode: ${plan.mode}.\n\nReason: ${plan.reason}\n`)
   }
 }
 

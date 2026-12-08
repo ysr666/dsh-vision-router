@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   classify:
-    if: ${{ !github.event.pull_request.draft }}
     name: trusted impact shadow
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -58,9 +57,33 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::invalid PR number"; exit 1; }
-          gh api --paginate \
-            "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
-            --jq '.[].filename | @json' \
+          API="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          EXPECTED_HEAD="$(jq -r '.pull_request | .head.sha' "$GITHUB_EVENT_PATH")"
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          gh api "$API" > "$RUNNER_TEMP/dvr-pr-before.json"
+          jq -e --arg base "$BASE_SHA" --arg head "$EXPECTED_HEAD" \
+            '.base.sha == $base and .head.sha == $head and (.changed_files | type == "number" and . >= 1)' \
+            "$RUNNER_TEMP/dvr-pr-before.json" >/dev/null
+          COUNT="$(jq -r '.changed_files' "$RUNNER_TEMP/dvr-pr-before.json")"
+          # The trusted required classifier remains the actual scheduling authority.
+          # A rename, oversized or inconsistent list must never suggest a skip.
+          if (( COUNT > 100 )); then
+            printf 'null\n' > "$RUNNER_TEMP/dvr-ci-impact-files.jsonl"
+            exit 0
+          fi
+          gh api "$API/files?per_page=100" > "$RUNNER_TEMP/dvr-pr-files.json"
+          gh api "$API" > "$RUNNER_TEMP/dvr-pr-after.json"
+          if ! jq -e --arg base "$BASE_SHA" --arg head "$EXPECTED_HEAD" --argjson count "$COUNT" \
+            '.base.sha == $base and .head.sha == $head and .changed_files == $count' \
+            "$RUNNER_TEMP/dvr-pr-after.json" >/dev/null ||
+            ! jq -e --argjson count "$COUNT" \
+              'length == $count and all(.[]; (.filename | type == "string") and
+                (.status == "added" or .status == "modified" or .status == "removed" or .status == "changed"))' \
+              "$RUNNER_TEMP/dvr-pr-files.json" >/dev/null; then
+            printf 'null\n' > "$RUNNER_TEMP/dvr-ci-impact-files.jsonl"
+            exit 0
+          fi
+          jq -r '.[] | .filename | @json' "$RUNNER_TEMP/dvr-pr-files.json" \
             > "$RUNNER_TEMP/dvr-ci-impact-files.jsonl"
           test -s "$RUNNER_TEMP/dvr-ci-impact-files.jsonl"
 
