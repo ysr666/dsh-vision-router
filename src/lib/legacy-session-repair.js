@@ -553,7 +553,7 @@ export function inspectDshDowngradeSafety({
       counts[result.decision]++
     } catch {
       // NEVER copy original Session IDs, private paths or exception bodies
-      // into a shareable doctor report; unreadable is a hard blocker.
+      // into recovery output; unreadable is a hard blocker.
       counts.unreadable++
     }
   }

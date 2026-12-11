@@ -8,6 +8,8 @@ on:
       - '.github/workflows/dsh-alpha-canary.yml'
       - 'scripts/dsh-preview-native-lifecycle-contract.mjs'
       - 'scripts/dsh-host-contract-smoke.mjs'
+      - 'scripts/dsh-host-capabilities.mjs'
+      - 'package.json'
       - 'tests/opencode-session-wire-contract.mjs'
   schedule:
     - cron: '37 4 * * *'

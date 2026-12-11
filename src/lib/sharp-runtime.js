@@ -75,8 +75,7 @@ import { captureWindowsDesktop } from './windows-desktop-capture.js'
 let sharpPromise
 // Module-level warning sink installed by apply(): the plugin routes runtime
 // diagnostics through ctx.logger instead of console.warn. Kept as a plain
-// function slot so loadSharp() stays usable outside a Cordis context (tests,
-// the doctor CLI).
+// function slot so loadSharp() stays usable outside a Cordis context (tests).
 let sharpWarningHook
 export function registerSharpWarningHook(hook) {
   sharpWarningHook = typeof hook === 'function' ? hook : undefined
@@ -207,7 +206,7 @@ function loadSharp() {
         sharpPromise = undefined // allow a retry after the environment is repaired
         const error = new Error(
           'dsh-vision-router: the sharp image library is unavailable, so the pixel-level ' +
-            'vision tools are disabled. Reinstall the plugin dependencies (or run the doctor) to restore them.',
+            'vision tools are disabled. Reinstall the plugin dependencies and restart DSH to restore them.',
         )
         error.cause = cause
         throw error

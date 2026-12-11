@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  formatDshHostCapability,
-  inspectDshHostCapabilities,
-  normalizeDshHostCapabilities,
-} from '../lib/dsh-host-capabilities.js'
-import { installDshHostCapabilityDiagnostics } from '../lib/dsh-contract-compat.js'
+import { readFile } from 'node:fs/promises'
+import { inspectDshHostCapabilities } from '../scripts/dsh-host-capabilities.mjs'
+import { webRouteRemoteCapability, WEB_ROUTE_REMOTE_CAPABILITY } from '../lib/web-capability-boundary.js'
 
 test('Host capability snapshot reads seams without invoking registrations', () => {
   let registrations = 0
@@ -40,7 +37,7 @@ test('Host capability snapshot reads seams without invoking registrations', () =
   assert.equal(result.prepareCall, true)
   assert.equal(result.toolRegistration, true)
   assert.equal(result.toolExecution, true)
-  assert.equal(registrations, 0, 'Doctor probe must not mutate Host topology')
+  assert.equal(registrations, 0, 'Host probe must not mutate Host topology')
 })
 
 test('SettingsForms plus ConfigEditor satisfy the live namespace capability without writes', () => {
@@ -59,7 +56,7 @@ test('SettingsForms plus ConfigEditor satisfy the live namespace capability with
     },
   })
   assert.equal(result.settingsLiveNamespace, true)
-  assert.equal(calls, 0, 'Doctor probe must not read forms or mutate profile configuration')
+  assert.equal(calls, 0, 'Host probe must not read forms or mutate profile configuration')
 })
 
 test('registration replace stays unknown when only registerAdapter is observable', () => {
@@ -72,68 +69,21 @@ test('registration replace stays unknown when only registerAdapter is observable
   assert.equal(result.registrationReplace, 'unknown')
 })
 
-test('unknown capability values remain explicit instead of becoming version guesses', () => {
-  const result = normalizeDshHostCapabilities({ batchAttachments: true, prepareCall: false })
-  assert.equal(result.batchAttachments, true)
-  assert.equal(result.prepareCall, false)
-  assert.equal(result.registrationReplace, 'unknown')
+test('unavailable capability evidence does not become a version-derived assertion', () => {
+  const result = inspectDshHostCapabilities({ get() { throw new Error('not mounted') } })
+  assert.equal(result.batchAttachments, false)
+  assert.equal(result.registrationReplace, false)
+  assert.equal(result.surfaceReplacement, 'unknown')
   assert.equal(result.settingsWebExposure, 'unknown')
-  assert.equal(formatDshHostCapability(true), 'yes')
-  assert.equal(formatDshHostCapability(false), 'no')
-  assert.equal(formatDshHostCapability('unknown'), 'unknown')
 })
 
-test('Host capability endpoint is GET-only and diagnostics failures stay contained', async () => {
-  let route
-  const webCtx = {
-    get(name) {
-      if (name === 'attachments') return { saveImages() {}, imageLimits: { maxImageDimension: 10_000 } }
-      if (name === 'llm') return { registerAdapter() {}, prepareCall() {} }
-      if (name === 'settings') return { register() {} }
-      return undefined
-    },
-    webServer: {
-      register(candidate) {
-        route = candidate
-        return () => {}
-      },
-    },
-    effect(factory) {
-      return factory()
-    },
-  }
-  const ctx = {
-    inject(dependencies, callback) {
-      assert.deepEqual(dependencies, ['webServer'])
-      callback(webCtx)
-    },
-  }
-
-  assert.equal(installDshHostCapabilityDiagnostics(ctx), true)
-  assert.equal(route.path, '/_dsh/vision-router/host-capabilities')
-
-  const response = () => {
-    const state = { headers: {}, status: undefined, body: undefined }
-    return {
-      state,
-      writeHead(status, headers) { state.status = status; state.headers = headers },
-      setHeader(name, value) { state.headers[name] = value },
-      end(body) { state.body = body },
-    }
-  }
-
-  const getRes = response()
-  await route.handler({ method: 'GET' }, getRes)
-  assert.equal(getRes.state.status, 200)
-  const body = JSON.parse(getRes.state.body)
-  assert.equal(body.ok, true)
-  assert.equal(body.capabilities.batchAttachments, true)
-  assert.equal(body.capabilities.prepareCall, true)
-  assert.equal(body.capabilities.settingsLiveNamespace, true)
-
-  const postRes = response()
-  await route.handler({ method: 'POST' }, postRes)
-  assert.equal(postRes.state.status, 405)
-
-  assert.equal(installDshHostCapabilityDiagnostics({ inject() { throw new Error('host unavailable') } }), false)
+test('retired Doctor HTTP endpoint has no production registrar or remote exception', async () => {
+  const [composition, compat] = await Promise.all([
+    readFile(new URL('../lib/runtime-composition.js', import.meta.url), 'utf8'),
+    readFile(new URL('../lib/dsh-contract-compat.js', import.meta.url), 'utf8'),
+  ])
+  assert.doesNotMatch(composition, /installDshHostCapabilityDiagnostics/)
+  assert.doesNotMatch(compat, /host-capabilities|installDshHostCapabilityDiagnostics/)
+  assert.equal(webRouteRemoteCapability('/_dsh/vision-router/host-capabilities', 'GET'),
+    WEB_ROUTE_REMOTE_CAPABILITY.LOCAL_ONLY)
 })

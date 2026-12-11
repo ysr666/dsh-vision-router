@@ -1,6 +1,6 @@
 # Vision Router recovery and preflight
 
-The legacy general-purpose `doctor` command, its runtime probes, JSON health report and issue-template output are retired. Invoking it fails with a usage error and performs no repair. The package binary remains for explicit offline recovery and narrowly scoped read-only checks.
+The legacy general-purpose `doctor` command, its runtime probes, JSON health report, issue-template output and private `host-capabilities` HTTP endpoint are retired. CI observes actual Host seams independently; the production plugin does not expose that former diagnostic endpoint. Invoking it fails with a usage error and performs no repair. The package binary remains for explicit offline recovery and narrowly scoped read-only checks.
 
 | Command | Behavior |
 | --- | --- |

@@ -687,7 +687,7 @@ test('local mutation boundary never leaves webServer.register patched for foreig
     assert.notEqual(scope.webServer.register, originalRegister, 'DVR registrations are guarded inside the callback')
     scope.webServer.register({
       kind: 'exact',
-      path: '/_dsh/vision-router/host-capabilities',
+      path: '/_dsh/vision-router/model-capabilities',
       handler(_req, res) { res.end('ok') },
     })
   })
@@ -751,7 +751,7 @@ test('local mutation boundary does not mutate a traceable WebServer raw descript
   installLocalMutationRouteBoundary(ctx).inject(['webServer'], (scope) => {
     scope.webServer.register({
       kind: 'exact',
-      path: '/_dsh/vision-router/host-capabilities',
+      path: '/_dsh/vision-router/model-capabilities',
       handler() {},
     })
   })

@@ -62,7 +62,6 @@ import {
 } from './structured-flow-hardening.js'
 import { installVisionLimitDiagnostics } from './vision-limit-diagnostics.js'
 import {
-  installDshHostCapabilityDiagnostics,
   createSessionEventReader,
   createSessionEventTailReader,
   createSessionLogReader,
@@ -183,11 +182,6 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport) 
         Config: core.Config,
       })
     : ownershipCtx
-  // DVR 2.3 supports DSH from the 0.1.5 train, whose attachment
-  // contract already owns batch persistence. The old no-batch Android wrapper
-  // is therefore unreachable; keep capability diagnostics as an explicit
-  // composition responsibility instead of hiding that side effect in a shim.
-  installDshHostCapabilityDiagnostics(settingsCtx)
   const attachmentCompatCtx = settingsCtx
 
   return {

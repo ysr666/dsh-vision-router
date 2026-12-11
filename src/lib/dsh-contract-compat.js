@@ -1,5 +1,3 @@
-import { inspectDshHostCapabilities } from './dsh-host-capabilities.js'
-
 /**
  * Compatibility inventory
  * Reason: preserve the remaining Settings/session/provider ownership and durable
@@ -31,8 +29,6 @@ const DSH_ALPHA_DEFAULT_NORMALIZED_BYTES = 4 * 1024 * 1024
 const VISION_ROUTER_NORMALIZED_PIXELS = LEGACY_VISION_ATTACHMENT_PIXELS
 const VISION_ROUTER_NORMALIZED_DIMENSION = VISION_ROUTER_IMAGE_DIMENSION
 const VISION_ROUTER_NORMALIZED_BYTES = LEGACY_VISION_ATTACHMENT_BYTES
-const HOST_CAPABILITIES_PATH = '/_dsh/vision-router/host-capabilities'
-const capabilityRouteInstalls = new WeakSet()
 
 export {
   createSessionEventReader,
@@ -50,61 +46,6 @@ function attachmentStoreOf(ctx) {
     return store && typeof store === 'object' ? store : undefined
   } catch {
     return undefined
-  }
-}
-
-function sendCapabilityJson(res, status, body) {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-  })
-  res.end(JSON.stringify(body))
-}
-
-/**
- * Expose the same side-effect-free Host capability snapshot Doctor consumes.
- * The endpoint is GET-only and contains no settings values, credentials,
- * provider ids or version-derived guesses. Failing to install it is advisory.
- */
-export function installDshHostCapabilityDiagnostics(ctx) {
-  if (!ctx || (typeof ctx !== 'object' && typeof ctx !== 'function')) return false
-  if (capabilityRouteInstalls.has(ctx)) return true
-  capabilityRouteInstalls.add(ctx)
-  try {
-    if (typeof ctx.inject !== 'function') return false
-    ctx.inject(['webServer'], (webCtx) => {
-      try {
-        webCtx.effect(
-          () => webCtx.webServer.register({
-            kind: 'exact',
-            path: HOST_CAPABILITIES_PATH,
-            handler: async (req, res) => {
-              if (req.method !== 'GET') {
-                res.setHeader('Allow', 'GET')
-                sendCapabilityJson(res, 405, { ok: false, error: 'method not allowed' })
-                return
-              }
-              let capabilities
-              try {
-                capabilities = inspectDshHostCapabilities(webCtx)
-              } catch {
-                capabilities = undefined
-              }
-              sendCapabilityJson(res, 200, {
-                ok: true,
-                capabilities: capabilities ?? {},
-              })
-            },
-          }),
-          'vision-router: host capability diagnostics route',
-        )
-      } catch {
-        // Diagnostics must never veto webServer injection or plugin startup.
-      }
-    })
-    return true
-  } catch {
-    return false
   }
 }
 

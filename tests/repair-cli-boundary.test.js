@@ -95,7 +95,7 @@ test('upgrade preflight keeps a healthy profile read-only and does not use retir
     assert.equal(result.upgradePreflight.fullReleaseApproval, false)
     assert.equal(readFileSync(f.manifest, 'utf8'), f.json)
   } finally { globalThis.fetch = previous }
-  for (const retired of ['doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js', 'doctor.js']) {
+  for (const retired of ['doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js', 'doctor.js', 'dsh-host-capabilities.js']) {
     assert.equal(existsSync(new URL('../src/lib/' + retired, import.meta.url)), false, retired)
   }
 })
