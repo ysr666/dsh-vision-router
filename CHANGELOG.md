@@ -5,6 +5,20 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+## v3.6.1
+
+### Compatibility and correctness / 兼容性与正确性
+
+- **#985 / #986 — DSH 0.3.0 release train:** Declare `>=0.2.1-rc.5 <0.3.1-0` with the existing legacy optional peer guard. All 0.3.0 prereleases (including Alpha, Beta and RC) and final 0.3.0 are admitted by the supported Host evaluator; 0.3.1 prereleases and later remain excluded. DSH 0.3.0-alpha.1 has actual qualification evidence; future versions are not pre-certified. / 准入覆盖 DSH 0.3.0 全部预发布及正式版，不包含 0.3.1 及后续版本；保留旧 Host 拒绝保护。已实测 0.3.0-alpha.1，不预先认证未来版本。
+- **#984 (fixes #983) — explicit Twin routes:** Preserve explicitly configured twin registration through source startup and reload, refresh live metadata atomically, and report missing source adapters without fallback dispatch. Auto-only twins remain tied to live topology. / 修复显式 Twin 路由在源启动、重载时的注册及元数据刷新；源适配器缺失时明确报错，不越权回退。自动 Twin 仍跟随实际拓扑。
+- **#986 — offline recovery:** Finish retirement of legacy Doctor internals and its unused private `/_dsh/vision-router/host-capabilities` HTTP endpoint. Keep explicit profile/Session recovery and read-only preflight; scope scan-all writes to DVR-relevant profiles, and stop using shared historical Settings logs as a repair verdict. / 完成 Doctor 内部及旧私有 HTTP 端点退役；保留显式恢复与只读预检，批量修复不再修改无关 Profile，历史日志不再决定恢复结果。
+
+### Qualification and boundaries / 验收及边界
+
+- Reviewed PR #986 head `2ba33e3f8fb3284b9b5fc1cea24ac4918acaab98`: 16/16 workflows passed, main CI 38 passed and one policy skip, exact Alpha Host 6/6 and published-channel Canary 5/5. [Main CI](https://github.com/ysr666/dsh-vision-router/actions/runs/48821082022), [exact Alpha](https://github.com/ysr666/dsh-vision-router/actions/runs/48821081803), [channel Canary](https://github.com/ysr666/dsh-vision-router/actions/runs/48821081805), [Alpha Canary](https://github.com/ysr666/dsh-vision-router/actions/runs/48821081859). / #986 候选源码的 16 项工作流通过，主 CI 38 通过、1 按策略跳过，Alpha 专项 6/6，发布渠道 5/5。上述证据对应具体候选，不等于新版本包已发布。
+- Minimum DVR Node remains 24.9.0; DSH 0.3.0-alpha.1 itself requires `^24.22.3 || >=26.13.1`. Host minimum and recommendation remain 0.2.1-rc.5 and 0.2.2-rc.1 respectively. Chat Mode and account import were not separately end-to-end qualified; reporter-specific Windows/ModelScope retest for #983 remains outstanding. / DVR Node 下限、Host 最低及推荐版本不变；上游自身 Node 要求独立。聊天模式、账号历史导入未单独端到端验收；#983 报告者实际 Windows/ModelScope 环境仍未复测。
+- Existing privacy boundaries, explicit update confirmation and optional native OCR resource versions remain unchanged. Default cloud vision can transmit images; use strict local-only settings for sensitive material. Back up before upgrading; verify the target reader before downgrading. No native OCR resource release. / 保留隐私边界、显式更新确认和可选原生 OCR 资源版本；默认云端识图可能传图，敏感场景使用严格纯本地配置；升级前备份、降级前核对会话读取能力。不重新发布原生 OCR 资源。
+
 ## v3.6.0
 
 ### User-facing improvements / 用户可感知改进
