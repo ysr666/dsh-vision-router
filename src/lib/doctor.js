@@ -576,10 +576,10 @@ export function classifyProfileInstallation(profile, { requested = false } = {})
     warnings.push('cordis.patch.yml statically disables llm-deepseek; legacy stealth patches can make the official model disappear when Vision Router is disabled')
   }
   if (profile?.patch?.connectionOverrideRows > 0) {
-    warnings.push('Profile-owned Connection override detected: DSH 0.2.1+ owns this Host row. Review/remove the obsolete override manually after backing up your profile; Doctor does not modify authentication or trustedHosts.')
+    warnings.push('Profile-owned Connection override detected: DSH 0.2.1+ owns this Host row. Review/remove the obsolete override manually after backing up your profile; Recovery does not modify authentication or trustedHosts.')
   }
   if (profile?.patch?.retiredReadyBridgeRows > 0 || profile?.patch?.retiredReadyInjectionRows > 0) {
-    warnings.push('Profile still references retired visionRouterWebConnectionReady bridge: verify and migrate this custom overlay manually. Current DVR no longer provides that service; Doctor changes no profile data.')
+    warnings.push('Profile still references retired visionRouterWebConnectionReady bridge: verify and migrate this custom overlay manually. Current DVR no longer provides that service; Recovery does not rewrite this overlay.')
   }
   for (const item of profile?.hostCore?.advisories ?? []) {
     if (item.kind === 'profile-local-host-core') {

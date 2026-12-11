@@ -3,7 +3,7 @@
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { doctorProfiles, resolveDshHome } from './doctor.js'
-import { inspectPlatform } from './doctor-runtime.js'
+import semver from 'semver'
 import { repairLegacySessionLogs, inspectDshDowngradeSafety } from './legacy-session-repair.js'
 
 const USAGE = `dsh-vision-router repair [--profile <name>] [--check]
@@ -203,9 +203,9 @@ export async function run(argv = process.argv.slice(2), io = console, env = proc
     const isUpgrade = options.command === 'upgrade-preflight'
     const report = doctorProfiles({ dshHome, profile: options.profile, fix: !isUpgrade && !options.check })
     if (isUpgrade) {
-      const platform = inspectPlatform({
-        profileDirs: report.profiles.filter(p => p.installation?.applicable && p.profileDir).map(p => p.profileDir), env,
-      })
+      // Only this CLI's Node floor is relevant; do not launch browsers or OCR
+      // binaries, enumerate Host packages, or infer a separately running Host.
+      const platform = { nodeSupported: semver.satisfies(process.versions.node, '>=24.9.0') }
       const preflight = assessUpgradeProfileRisk(report, platform)
       if (options.json) io.log(JSON.stringify({ ok: preflight.pass, upgradePreflight: preflight }, null, 2))
       else {

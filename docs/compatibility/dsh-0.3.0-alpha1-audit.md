@@ -1,6 +1,6 @@
 # DSH 0.3.0-alpha.1 qualification candidate
 
-**Draft; not certified; do not merge or publish until exact-head acceptance.** Published DVR 3.6.0 and its recommended Host are unchanged. This candidate permits exactly 0.3.0-alpha.1 to exercise normal Host admission; it does not admit alpha.2, RCs or stable 0.3, or add the candidate to Doctor's verified list. Retain the old Host floor and negative admission checks.
+**Historical #985 candidate record.** Final head `11b1c9619dedb874d49995850d1522f05e078a7d` passed all 16 workflows (main CI 38 success, 1 policy skip; Alpha exact gate 6/6) and was squash-merged as `10c6f93146ecbc20b0ca1f3fa43a0ecd50ae0b62`. No npm publication followed. The text below records the original candidate scope; the live admission policy is in [Host support window](../architecture/dsh-support-window.md). Published DVR 3.6.0 and its recommended Host are unchanged. This candidate permits exactly 0.3.0-alpha.1 to exercise normal Host admission; it does not admit alpha.2, RCs or stable 0.3, or add the candidate to Doctor's verified list. Retain the old Host floor and negative admission checks.
 
 - Release: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-alpha.1 (2026-12-11 13:42:33 UTC).
 - Exact upstream: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90; previous alpha pin da0d9842537f4ce472691d53ad9467eaa5a0b0a8 (0.2.3-alpha.4).
@@ -13,7 +13,7 @@
 2. SessionProjectionRegistry still exposes stateOf(session, key) in this exact release but marks it deprecated, delegates registration to SessionData, and recommends awaited registration handles or domain services. The four DVR readers (session-turn-resolver, native-vision-control-state, session-vision-mode-authority, agent-prestep-model-routing) need behavioral qualification; do not eagerly replace a working fallback with private state or mutate the Host-owned projection. Do not claim migration complete.
 3. Update all three locked source checkouts, their equality guards and pin-contract tests together. Keep stable/RC source pins unchanged.
 
-## Required qualification (not yet executed)
+## Original required qualification plan
 
 - Exact source and Host-owned Sharp, engine admission including negative controls, egress/sandbox authorization, existing minimum/recommended/current RC real-Host matrices.
 - Real Chromium cold Vision and reload; mixed attachments; Settings mount/save/readback and home patch reload; native Windows/macOS renderer; multi-plugin recompose and independent RPC.

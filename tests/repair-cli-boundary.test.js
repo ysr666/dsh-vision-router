@@ -79,3 +79,23 @@ test('read-only session check distinguishes incomplete tail from committed corru
   assert.equal(await run(['repair-sessions','--check'],c2.io,f.env),1)
   assert.equal(readFileSync(file,'utf8'),corrupt)
 })
+
+test('upgrade preflight keeps a healthy profile read-only and does not use retired diagnostics', async t => {
+  const f = fixture(t)
+  writeFileSync(f.manifest, f.json)
+  const previous = globalThis.fetch
+  globalThis.fetch = () => { throw new Error('network forbidden') }
+  try {
+    const c = capture()
+    assert.equal(await run(['upgrade-preflight', '--profile', 'web', '--json'], c.io, f.env), 0, c.stderr.join('\n'))
+    const result = JSON.parse(c.stdout.join('\n'))
+    assert.equal(result.ok, true)
+    assert.equal(result.upgradePreflight.actualDesktopHostVersionVerified, false)
+    assert.equal(result.upgradePreflight.runtimeAndHistoricalDataVerified, false)
+    assert.equal(result.upgradePreflight.fullReleaseApproval, false)
+    assert.equal(readFileSync(f.manifest, 'utf8'), f.json)
+  } finally { globalThis.fetch = previous }
+  for (const retired of ['doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js']) {
+    assert.equal(existsSync(new URL('../src/lib/' + retired, import.meta.url)), false, retired)
+  }
+})

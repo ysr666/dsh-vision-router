@@ -86,10 +86,10 @@ try {
   if (manifest.bin?.['dsh-vision-router'] !== './lib/repair-cli.js') {
     throw new Error('packed recovery binary drifted')
   }
-  for (const retired of ['doctor-cli.js', 'doctor-cli-p0.js']) {
+  for (const retired of ['doctor-cli.js', 'doctor-cli-p0.js', 'doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js']) {
     try {
       await access(path.join(packageRoot, 'lib', retired))
-      throw new Error('retired CLI shipped: ' + retired)
+      throw new Error('retired diagnostic implementation shipped: ' + retired)
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error
     }

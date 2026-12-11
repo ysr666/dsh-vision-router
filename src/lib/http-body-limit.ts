@@ -3,7 +3,6 @@ const DEFAULT_FALLBACK_MAX_BYTES = 4 * 1024 * 1024
 export const MODEL_RESPONSE_MAX_BYTES = 4 * 1024 * 1024
 export const METADATA_RESPONSE_MAX_BYTES = 512 * 1024
 export const ERROR_RESPONSE_MAX_BYTES = 64 * 1024
-export const DOCTOR_RESPONSE_MAX_BYTES = 16 * 1024
 
 export interface BoundedResponseReadOptions {
   readonly label?: string

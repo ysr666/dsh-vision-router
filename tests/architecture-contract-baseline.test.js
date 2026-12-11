@@ -23,7 +23,7 @@ test('package root and runtime support contract stay stable during architecture 
   assert.equal(pkg.exports?.['./package.json'], './package.json')
   assert.equal(pkg.exports?.['./cordis.patch.yml'], './cordis.patch.yml')
   assert.equal(pkg.engines?.node, '>=24.9.0')
-  assert.equal(pkg.engines?.dsh, '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1')
+  assert.equal(pkg.engines?.dsh, '>=0.2.1-rc.5 <0.3.1-0')
 })
 
 test('public entry remains schema/export only and delegates runtime composition once', async () => {

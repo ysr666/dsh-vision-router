@@ -16,10 +16,6 @@ import {
   installVisionLimitDiagnostics,
   resolveVisionLimitDiagnostics,
 } from '../lib/vision-limit-diagnostics.js'
-import {
-  formatDoctorVisionLimits,
-  parseVisionLimitLog,
-} from '../lib/doctor-vision-limits.js'
 
 test('issue 307: vision task timeout default is coherent across public, legacy, and local fallback layers', () => {
   const publicConfig = requireSource('../lib/public-config.js')
@@ -111,26 +107,6 @@ test('issue 307: runtime diagnostics preserve budget semantics while exposing li
   await preStep({ agent: { session }, turn: 8 }, undefined)
   await registeredTool.execute({}, { agent: { session } })
   assert.equal(warnings.length, 2, 'the next pre-step turn owns a fresh exhaustion diagnostic')
-})
-
-test('issue 307: doctor parses the effective limit line and warns only for explicit positive turn caps', () => {
-  const limits = parseVisionLimitLog([
-    '[INFO] vision-router: effective vision limits taskTimeoutMs=120000 taskSource=default turnBudgetMs=180000 turnSource=user',
-    '[WARN] vision-router: vision turn deadline exhausted turn=9 budgetMs=180000 elapsedMs=180143',
-  ].join('\n'))
-  assert.equal(limits.taskTimeoutMs, 120000)
-  assert.equal(limits.turnBudgetMs, 180000)
-  assert.equal(limits.turnSource, 'user')
-  assert.equal(limits.explicitTurnLimit, true)
-  assert.deepEqual(limits.latestExhaustion, { turn: '9', budgetMs: 180000, elapsedMs: 180143 })
-  const lines = formatDoctorVisionLimits(limits)
-  assert.equal(lines.some((line) => line === 'Vision task timeout: 120s (default)'), true)
-  assert.equal(lines.some((line) => line === 'Vision turn deadline: 180s (user)'), true)
-  assert.equal(lines.some((line) => line.startsWith('WARN:')), true)
-
-  const unlimited = parseVisionLimitLog('[INFO] vision-router: effective vision limits taskTimeoutMs=120000 taskSource=default turnBudgetMs=0 turnSource=default')
-  assert.equal(unlimited.explicitTurnLimit, false)
-  assert.equal(formatDoctorVisionLimits(unlimited).some((line) => line.startsWith('WARN:')), false)
 })
 
 test('issue 307: numeric validation belongs to native Settings, not a legacy injected decorator', () => {
