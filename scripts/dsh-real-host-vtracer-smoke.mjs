@@ -83,7 +83,7 @@ async function mount(home) {
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(JsonlPersistence, { root: path.join(home, 'sessions') })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   const adapter = new OfflineVision(ctx.attachments)
   ctx.llm.registerAdapter(['rc1-offline-mm'], adapter)
   await plugin.apply(ctx, plugin.Config({

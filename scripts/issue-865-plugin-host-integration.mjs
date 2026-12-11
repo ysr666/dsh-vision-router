@@ -52,7 +52,7 @@ await ctx.plugin(SystemPrompt)
 await ctx.plugin(ToolRuntime)
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(JsonlPersistence, { root: '/tmp/dvr-issue-865-fake-sessions' })
-await ctx.plugin(AgentLoop, { agents: [] })
+await ctx.plugin(AgentLoop, {})
 
 const received = []
 class SyntheticSource extends LlmAdapter {

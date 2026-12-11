@@ -76,7 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
+          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -182,7 +182,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
+          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -191,7 +191,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -315,7 +315,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
+          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -324,7 +324,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

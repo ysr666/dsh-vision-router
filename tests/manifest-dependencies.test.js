@@ -89,7 +89,7 @@ test('canonical repository source never tracks generated runtime artifacts', () 
 
 test('3.2 Host engine and sole legacy peer gate retire conflicting transitive peers', async () => {
   const pkg = await manifest()
-  const hostRange = '>=0.2.1-rc.5 <0.3.0-0'
+  const hostRange = '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1'
   assert.equal(pkg.engines?.dsh, hostRange)
   for (const name of [
     '@deepseek-ai/dsh-anonymous-user-id',
@@ -381,7 +381,7 @@ test('floating Alpha Host CI cannot restore or seed a shared build cache', async
   const gate = await readFile(new URL('../.github/workflows/dsh-alpha-settings-host-gate.yml', import.meta.url), 'utf8')
   assert.match(gate, /schedule:/)
   assert.match(gate, /workflow_dispatch:/)
-  assert.match(gate, /ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8/)
+  assert.match(gate, /ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90/)
   assert.doesNotMatch(gate, /ref: \$\{\{ steps\.pin\.outputs\.sha \}\}/)
   assert.equal(gate.split('Reject an Alpha pin change without a reviewed immutable checkout update').length - 1, 3)
   assert.doesNotMatch(gate, /actions\/cache\/(?:restore|save)@|dsh-build-cache|dsh-cache-key/)

@@ -73,7 +73,7 @@ try {
   await ctx.plugin(StorageJson, { root: join(rootDir, 'storage') })
   await ctx.plugin(StorageDomain, { backend: 'json' })
   await ctx.plugin(Jsonl, { root: join(rootDir, 'sessions'), compression: 'zstd' })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await ctx.plugin(TestSessionQuery)
   await ctx.plugin(Subagents, {})
   await ctx.plugin(Spawn, { providerName: 'spawn' })
@@ -87,7 +87,7 @@ try {
       freeFallback: false, downscale: false, cache: false,
     }))
   } })
-  const parent = await ctx.agentLoop.create('dvr-alpha3-parent', { provider: 'dvr-child-proof', model: 'initial' })
+  const parent = (await ctx.agents.create({ sessionId: 'dvr-alpha3-parent', agentOptions: { provider: 'dvr-child-proof', model: 'initial' } })).agent
   ctx.on('agent/pre-step', async ({ agent }, next) => agent === parent ? { kind: 'reject' } : next(), { global: true })
   const namespace = 'dvrNativeVision'
   const owner = { id: 'dvr-owner', ctx, principal: { kind: 'owner' }, interactions: 'answer', signal, dispose: async () => {} }

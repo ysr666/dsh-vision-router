@@ -15,7 +15,7 @@ test('DVR 3.2 declares a new DSH/Node floor without confusing rc and stable', ()
     dvrTrain: JSON.parse(readDvrManifest(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').slice(0, 2).join('.') + '.x', minimum: '0.2.1-rc.5',
     currentRecommended: '0.2.2-rc.1', nodeMinimum: '24.9.0',
   })
-  assert.equal(DSH_SUPPORTED_RANGE, '>=0.2.1-rc.5 <0.3.0-0')
+  assert.equal(DSH_SUPPORTED_RANGE, '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1')
   assert.deepEqual(DSH_VERIFICATION_EVIDENCE, {
     exactFloor: '0.2.1-rc.5', exactRecommended: '0.2.2-rc.1',
     exactVerified: ['0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4'],
@@ -40,7 +40,7 @@ test('Doctor refuses Node 22, 24.8 and unverified Node versions', () => {
 })
 
 test('Doctor excludes retired DSH releases even if attachment capabilities are present', () => {
-  for (const hostVersion of ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-rc.4', '0.3.0-alpha.1']) {
+  for (const hostVersion of ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-rc.4', '0.3.0-alpha.2', '0.3.0-rc.1', '0.3.0']) {
     const r = supportWindowUpgradeAdvice(fullCapabilities, { ...verified, hostVersion })
     assert.equal(r.code, 'HOST_BELOW_CURRENT_FLOOR_VERSION', hostVersion)
     assert.equal(r.level, 'required')
@@ -52,7 +52,7 @@ test('Doctor excludes retired DSH releases even if attachment capabilities are p
 })
 
 test('admitted future or preview releases are unknown until exact Host/Node gates run', () => {
-  for (const hostVersion of ['0.2.1', '0.2.2-alpha.1', '0.2.2-alpha.3', '0.2.2-rc.5', '0.2.3-rc.1', '0.2.99']) {
+  for (const hostVersion of ['0.2.1', '0.2.2-alpha.1', '0.2.2-alpha.3', '0.2.2-rc.5', '0.2.3-rc.1', '0.2.99', '0.3.0-alpha.1']) {
     const value = supportWindowUpgradeAdvice(fullCapabilities, { ...verified, hostVersion })
     assert.equal(value.level, 'unknown', hostVersion)
     assert.equal(value.code, 'HOST_FORWARD_RELEASE_UNVERIFIED', hostVersion)

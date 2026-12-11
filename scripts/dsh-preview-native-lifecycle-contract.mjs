@@ -203,7 +203,7 @@ async function mount(label) {
   // drain before the backend closes.
   await ctx.plugin(JsonlSessionPersistence, { root: sessionsRoot })
   if (SessionDataProvider) await ctx.plugin(SessionDataProvider)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
 
   const adapter = new NativePreviewAdapter(label)
   ctx.llm.registerAdapter(['native-mm'], adapter)

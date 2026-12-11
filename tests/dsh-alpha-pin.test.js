@@ -91,7 +91,7 @@ test('the host gate loads reviewed pin in all three job families, and the bot st
   const updater = readFileSync(path.join(root, '.github/workflows/dsh-alpha-pin-refresh.yml'), 'utf8')
   const count = (source, needle) => source.split(needle).length - 1
   assert.equal(count(gate, 'run: node dvr/scripts/dsh-alpha-pin.mjs read'), 3)
-  const locked = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8'
+  const locked = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90'
   assert.equal(count(gate, 'ref: ' + locked), 3)
   assert.equal(count(gate, 'ref: ' + '$' + '{{ steps.pin.outputs.sha }}'), 0)
   assert.equal(count(gate, 'Reject an Alpha pin change without a reviewed immutable checkout update'), 3)

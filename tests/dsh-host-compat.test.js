@@ -465,7 +465,7 @@ test('settings compatibility keeps the first-class section without requiring a l
 
 test('manifest publishes DVR 3.2 modern Host floor and retires Node 22', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  const hostRange = '>=0.2.1-rc.5 <0.3.0-0'
+  const hostRange = '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1'
   assert.equal(pkg.engines.node, '>=24.9.0')
   assert.equal(pkg.engines.dsh, hostRange)
   assert.doesNotMatch(hostRange, /0\.1\.0|0\.1\.1|0\.1\.3|0\.1\.7/)

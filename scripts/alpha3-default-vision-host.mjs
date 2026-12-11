@@ -61,7 +61,7 @@ try {
   await ctx.plugin(StorageJson, { root: join(rootDir, 'storage') })
   await ctx.plugin(StorageDomain, { backend: 'json' })
   await ctx.plugin(Jsonl, { root: join(rootDir, 'sessions'), compression: 'zstd' })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await ctx.plugin(Commands.default)
   await ctx.plugin(Gateway)
   const provider = 'dvr-default-proof'

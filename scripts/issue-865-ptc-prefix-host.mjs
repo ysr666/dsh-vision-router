@@ -141,7 +141,7 @@ if (typeof ctx.tools.setRoot === 'function') {
 }
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(JsonlPersistence, { root: join(fixtureRoot, 'sessions'), compression: 'zstd' })
-await ctx.plugin(AgentLoop, { agents: [] })
+await ctx.plugin(AgentLoop, {})
 await ctx.plugin(Commands)
 await ctx.plugin(Gateway)
 const adapter = ctx.llm.registerAdapter(['native-proof'], new NativeImageModel())

@@ -30,7 +30,7 @@ export const DSH_VERIFICATION_EVIDENCE = Object.freeze({
   previewCanaryDistTag: 'alpha',
 })
 
-export const DSH_SUPPORTED_RANGE = '>=0.2.1-rc.5 <0.3.0-0'
+export const DSH_SUPPORTED_RANGE = '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1'
 
 /** Version evidence does not replace a required-capability check. */
 export function supportWindowUpgradeAdvice(capabilities = {}, {
@@ -83,7 +83,7 @@ export function supportWindowUpgradeAdvice(capabilities = {}, {
       message: 'DSH version is supported, but required runtime attachment capabilities are not proven',
     })
   }
-  // Admission is an open 0.2.x train on purpose, not blanket evidence.
+  // Admission covers the 0.2.x train and one exact 0.3 alpha candidate, not blanket evidence.
   // A later Host or Node major is not automatically verified by the exact
   // pinned-release Node 24.9/24.21 matrix; Doctor reports unknown, not green.
   if (semver.major(node) !== 24) {
@@ -96,7 +96,7 @@ export function supportWindowUpgradeAdvice(capabilities = {}, {
   if (!DSH_VERIFICATION_EVIDENCE.exactVerified.includes(exactHost)) {
     return Object.freeze({
       level: 'unknown', code: 'HOST_FORWARD_RELEASE_UNVERIFIED',
-      message: `DSH ${hostVersion} meets the 0.2.x admission range but has no exact-release acceptance evidence`,
+      message: `DSH ${hostVersion} meets the declared admission range but has no exact-release acceptance evidence`,
     })
   }
   return Object.freeze({

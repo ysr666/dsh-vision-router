@@ -212,7 +212,7 @@ async function mount(memory) {
   })
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(FixtureFileSessionPersistence)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   const adapter = new TextAdapter()
   ctx.llm.registerAdapter(['synthetic-text'], adapter)
   const planner = createSessionImageEvidencePlanner()
