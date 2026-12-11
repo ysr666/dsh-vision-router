@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { resolveDshHome } from './doctor.js'
+import { resolveDshHome } from './dsh-home.js'
 import { classifyProfilePnpmFailure } from './profile-pnpm-diagnostics.js'
 import { CURRENT_VERSION, PACKAGE_NAME, compareSemver, parseSemver } from './update-check.js'
 

@@ -95,7 +95,23 @@ test('upgrade preflight keeps a healthy profile read-only and does not use retir
     assert.equal(result.upgradePreflight.fullReleaseApproval, false)
     assert.equal(readFileSync(f.manifest, 'utf8'), f.json)
   } finally { globalThis.fetch = previous }
-  for (const retired of ['doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js']) {
+  for (const retired of ['doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js', 'doctor.js']) {
     assert.equal(existsSync(new URL('../src/lib/' + retired, import.meta.url)), false, retired)
   }
+})
+
+test('profile repair and preflight do not depend on shared historical runtime logs', async t => {
+  const f = fixture(t)
+  const dir = path.join(f.home, 'logs', 'vision-router')
+  mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, 'vision-router.log')
+  const original = '[INFO] vision-router: diagnostics log enabled at /tmp/log\n[WARN] vision-router: settings save failed field=x operation=set reason=readback-mismatch\n'
+  writeFileSync(file, original)
+  const repair = capture()
+  assert.equal(await run(['repair', '--profile', 'web'], repair.io, f.env), 0)
+  assert.equal(readFileSync(f.manifest, 'utf8'), f.json)
+  const preflight = capture()
+  assert.equal(await run(['upgrade-preflight', '--profile', 'web', '--json'], preflight.io, f.env), 0)
+  assert.equal(JSON.parse(preflight.stdout.join('\n')).ok, true)
+  assert.equal(readFileSync(file, 'utf8'), original)
 })

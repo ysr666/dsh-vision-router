@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { format as formatArgs, promisify } from 'node:util'
 import { createRequire } from 'node:module'
 import { redactCredentialShapes } from './diagnostic-redaction.js'
-import { resolveDshHome } from './doctor.js'
+import { resolveDshHome } from './dsh-home.js'
 import { isLoopbackRequest } from './web-capability-boundary.js'
 
 export const LOG_FILE_NAME = 'vision-router.log'

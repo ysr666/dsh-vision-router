@@ -38,24 +38,6 @@ function installedVersion(profileDir, packageName) {
     : undefined
 }
 
-/**
- * Return advisory-only metadata for other vision plugins declared in the same
- * DSH profile. Coexistence is not treated as a conflict by itself: these rows
- * exist so doctor can explain a profile-level pnpm failure when the log names
- * one of the already-installed plugins instead of Vision Router.
- */
-export function inspectCoexistingVisionPlugins(profileDir) {
-  const dependencies = dependencyMap(profileDir)
-  return Object.entries(dependencies)
-    .filter(([name]) => looksLikeOtherVisionPackage(name))
-    .map(([name, spec]) => ({
-      name,
-      spec: typeof spec === 'string' ? spec : undefined,
-      installedVersion: installedVersion(profileDir, name),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name))
-}
-
 function errorText(error) {
   return [error?.stderr, error?.stdout, error?.message]
     .filter((value) => typeof value === 'string' && value.trim() !== '')

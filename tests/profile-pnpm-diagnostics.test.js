@@ -4,10 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { doctorProfiles } from '../lib/doctor.js'
 import {
   classifyProfilePnpmFailure,
-  inspectCoexistingVisionPlugins,
 } from '../lib/profile-pnpm-diagnostics.js'
 import { runDshPluginUpdate } from '../lib/self-update.js'
 
@@ -49,28 +47,6 @@ function dshHomeFixture({ dependencies = {}, installed = {} } = {}) {
   }
   return { dshHome, profileDir }
 }
-
-test('doctor advisory detects coexisting vision plugins without calling them conflicts', () => {
-  const profileDir = profileFixture({
-    dependencies: { 'dsh-vision-router': '1.5.3', 'dsh-vision-proxy': '^0.2.5', 'dsh-vision-sidecar': '0.1.0', unrelated: '1.0.0' },
-    installed: { 'dsh-vision-proxy': '0.2.5' },
-  })
-  assert.deepEqual(inspectCoexistingVisionPlugins(profileDir), [
-    { name: 'dsh-vision-proxy', spec: '^0.2.5', installedVersion: '0.2.5' },
-    { name: 'dsh-vision-sidecar', spec: '0.1.0', installedVersion: undefined },
-  ])
-})
-
-test('doctorProfiles exposes the advisory without marking an otherwise healthy profile unhealthy', () => {
-  const { dshHome } = dshHomeFixture({
-    dependencies: { 'dsh-vision-router': '1.5.3', 'dsh-vision-proxy': '0.2.5' },
-    installed: { 'dsh-vision-proxy': '0.2.5' },
-  })
-  const report = doctorProfiles({ dshHome, profile: 'web' })
-  assert.equal(report.ok, true)
-  assert.equal(report.profiles[0].coexistingVisionPlugins.length, 1)
-  assert.equal(report.profiles[0].coexistingVisionPlugins[0].name, 'dsh-vision-proxy')
-})
 
 test('classifies ignored build from an existing plugin as a profile-level blocker', () => {
   const profileDir = profileFixture({
@@ -150,11 +126,6 @@ test('does not blame a dependency named inside a registry URL on the same line',
   const error = new Error('exit 1')
   error.stderr = 'GET https://registry.npmjs.org/foo/-/foo-1.0.0.tgz ERR_PNPM_FETCH_500 registry unavailable'
   assert.equal(classifyProfilePnpmFailure(error, { profileDir, profile: 'web' }), undefined)
-})
-
-test('does not treat dsh-vision-routers or dsh-vision-router2 as coexisting vision plugins', () => {
-  const profileDir = profileFixture({ dependencies: { 'dsh-vision-router': '1.5.3', 'dsh-vision-routers': '9.9.9', 'dsh-vision-router2': '9.9.9' } })
-  assert.deepEqual(inspectCoexistingVisionPlugins(profileDir), [])
 })
 
 test('does not blame an existing dependency merely because pnpm progress output names it', () => {

@@ -2,7 +2,8 @@
 // The public binary is deliberately recovery-only. Doctor is retired.
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { doctorProfiles, resolveDshHome } from './doctor.js'
+import { recoverProfiles } from './profile-recovery.js'
+import { resolveDshHome } from './dsh-home.js'
 import semver from 'semver'
 import { repairLegacySessionLogs, inspectDshDowngradeSafety } from './legacy-session-repair.js'
 
@@ -53,12 +54,6 @@ function parseArgs(argv) {
   return { command, profile, target, check, json }
 }
 
-function visionPluginLabel(plugin) {
-  if (plugin.installedVersion) return `${plugin.name}@${plugin.installedVersion}`
-  if (plugin.spec) return `${plugin.name}@${plugin.spec}`
-  return plugin.name
-}
-
 function statusLine(profile) {
   if (!profile.installation?.applicable) return `– ${profile.name} — Vision Router not installed in this profile`
   const healthy = profile.exists
@@ -74,9 +69,6 @@ function statusLine(profile) {
     const mode = profile.installation?.mode ?? 'unknown'
     const version = profile.installedPlugin?.version ? `@${profile.installedPlugin.version}` : ''
     parts.push(`install ${mode}${version}`)
-    if (profile.coexistingVisionPlugins?.length > 0) {
-      parts.push(`other vision plugin(s): ${profile.coexistingVisionPlugins.slice(0, 4).map(visionPluginLabel).join(', ')}`)
-    }
   }
   const workspace = profile.workspace
   if (workspace?.exists && workspace.pinned.length > 0) {
@@ -201,7 +193,7 @@ export async function run(argv = process.argv.slice(2), io = console, env = proc
       return report.affected === 0 && report.errors.length === 0 ? 0 : 1
     }
     const isUpgrade = options.command === 'upgrade-preflight'
-    const report = doctorProfiles({ dshHome, profile: options.profile, fix: !isUpgrade && !options.check })
+    const report = recoverProfiles({ dshHome, profile: options.profile, fix: !isUpgrade && !options.check })
     if (isUpgrade) {
       // Only this CLI's Node floor is relevant; do not launch browsers or OCR
       // binaries, enumerate Host packages, or infer a separately running Host.
@@ -221,7 +213,6 @@ export async function run(argv = process.argv.slice(2), io = console, env = proc
     io.log('DSH home: ' + report.dshHome)
     for (const item of report.profiles) printProfileDetails(item, io)
     if (!report.applicableProfiles) io.error('Vision Router is not installed or mounted in any discovered profile.')
-    if (report.log?.settingsSaveFailures?.length) io.error('Current-run settings save failures: ' + report.log.settingsSaveFailures.length)
     if (report.profiles.some(p => p.installation?.applicable && !p.validJson)) {
       io.error('Repair only removes a leading UTF-8 BOM; it does not guess other JSON repairs.')
     }
