@@ -185,9 +185,15 @@ async function mount(label) {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
-  // 0.1.3 makes session projections a concrete AgentLoop dependency. Mount the
-  // same service topology used by the current upstream AgentLoop resume tests.
+  // Follow the official AgentLoop testkit topology: the projection registry
+  // and downstream prompt/tool services must activate after SessionData.
+  // The persisted provider acquires its backend at create/open, not mount.
+  if (SessionDataProvider) {
+    await ctx.plugin(SessionDataProvider)
+    assert.ok(ctx.get('sessionData'), 'Host SessionData service must be active')
+  }
   await ctx.plugin(SessionProjectionRegistry)
+  assert.ok(ctx.get('sessionProjections'), 'Host projection registry must be active')
   await ctx.plugin(LocalAttachmentStore, { dshHome })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -202,8 +208,9 @@ async function mount(label) {
   // Persistence must outlive AgentLoop teardown so owned write handles can
   // drain before the backend closes.
   await ctx.plugin(JsonlSessionPersistence, { root: sessionsRoot })
-  if (SessionDataProvider) await ctx.plugin(SessionDataProvider)
   await ctx.plugin(AgentLoop, {})
+  assert.ok(ctx.get('agentLoop'), 'current DSH AgentLoop service must activate')
+  assert.equal(typeof ctx.get('tools')?.register, 'function', 'Host tools must activate before the DVR entry')
 
   const adapter = new NativePreviewAdapter(label)
   ctx.llm.registerAdapter(['native-mm'], adapter)
@@ -217,7 +224,6 @@ async function mount(label) {
     wrappedProviders: [{ provider: 'native-mm', models: ['mm'] }],
   }))
 
-  assert.ok(ctx.agentLoop, 'current DSH AgentLoop service must activate')
   assert.ok(ctx.llm.listProviders().some((row) => row.id === 'native-mm-vision'))
   const twin = await ctx.llm.resolveModelInfo('native-mm-vision', 'mm')
   assert.ok(twin.inputModalities?.includes('image'))

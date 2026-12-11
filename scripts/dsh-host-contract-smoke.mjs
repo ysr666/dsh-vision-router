@@ -251,6 +251,14 @@ if (expectCurrent) {
     const projectionEntry = createRequire(systemPromptEntry).resolve('@deepseek-ai/dsh-session-projection')
     const projection = await import(pathToFileURL(projectionEntry).href)
     assert.equal(typeof projection.default, 'function', 'Host projection registry must be exported')
+    // The registry now delegates its state to SessionData. Mount its official
+    // declared provider before dependents; do not manufacture a state registry.
+    if (projection.default.inject?.includes('sessionData')) {
+      const dataProvider = await import(pathToFileURL(requireFromHost.resolve('@deepseek-ai/dsh-session-data-persisted')).href)
+      assert.equal(typeof dataProvider.default, 'function', 'Host SessionData provider must be exported')
+      await toolsCtx.plugin(dataProvider.default)
+      assert.ok(toolsCtx.get('sessionData'), 'Host SessionData service must be active')
+    }
     await toolsCtx.plugin(projection.default)
     assert.equal(typeof toolsCtx.get('sessionProjections')?.register, 'function', 'Host projection registry must be active')
   }

@@ -14,7 +14,7 @@ assert.ok(root, 'DSH_SOURCE_ROOT required')
 const host = p => import(pathToFileURL(join(resolve(root), p)).href)
 const requireHost = createRequire(join(resolve(root), 'packages/llm/llm/package.json'))
 const [
-  { Context }, llm, { default: Sessions }, { default: Projection },
+  { Context }, llm, sessionModule, { default: Projection },
   { default: SystemPrompt }, { default: Tools },
   { default: AgentRegistry }, { default: AgentLoop }, { default: Commands },
   { default: AttachmentLocal }, dvr,
@@ -114,13 +114,23 @@ const [{ default: Storage }, StorageJson, StorageDomain, JsonlPersistence] = awa
   host('packages/storage/storage-domain/src/index.ts'),
   host('packages/session/session-persistence-jsonl/src/index.ts'),
 ])
+// The session package is definitions-only on split SessionData Hosts.
+const Sessions = sessionModule.default ?? (await host('packages/core/session-store/src/index.ts')).default
+const SessionDataProvider = typeof sessionModule.default !== 'function'
+  ? (await host('packages/session/session-data-persisted/src/index.ts')).default
+  : undefined
 const ctx = new Context()
 provideWorkingDirectoryFixture(ctx)
 await ctx.plugin(TypertRegistry)
 await ctx.plugin(RemoteAccess)
 await ctx.plugin(llm.default)
 await ctx.plugin(Sessions)
+if (SessionDataProvider) {
+  await ctx.plugin(SessionDataProvider)
+  assert.ok(ctx.get('sessionData'), 'Host SessionData service must be active')
+}
 await ctx.plugin(Projection)
+assert.ok(ctx.get('sessionProjections'), 'Host projection registry must be active')
 await ctx.plugin(AttachmentLocal, { dshHome: fixtureRoot })
 await ctx.plugin(Storage)
 await ctx.plugin(StorageJson, { root: join(fixtureRoot, 'storage') })
@@ -142,6 +152,7 @@ if (typeof ctx.tools.setRoot === 'function') {
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(JsonlPersistence, { root: join(fixtureRoot, 'sessions'), compression: 'zstd' })
 await ctx.plugin(AgentLoop, {})
+assert.ok(ctx.get('agentLoop'), 'Host AgentLoop must activate before the DVR entry')
 await ctx.plugin(Commands)
 await ctx.plugin(Gateway)
 const adapter = ctx.llm.registerAdapter(['native-proof'], new NativeImageModel())

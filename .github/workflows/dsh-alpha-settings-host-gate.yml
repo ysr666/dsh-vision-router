@@ -146,23 +146,24 @@ jobs:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
         run: pnpm exec tsx ../dvr/scripts/alpha3-provider-authority-host.mjs
       - name: Build native Session lock for real Host behavior contracts
+        id: alpha-native-lock
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-alpha
         run: pnpm run build:native-system
       - name: Verify durable Vision initialization and cold resume
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
         working-directory: dsh-alpha
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
         run: pnpm exec tsx ../dvr/scripts/alpha3-default-vision-host.mjs
       - name: Verify real PTC requests and Session continuity
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
         working-directory: dsh-alpha
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
         run: pnpm exec tsx ../dvr/scripts/issue-865-ptc-prefix-host.mjs
       - name: Verify real child Gateway authorization and model/vision isolation
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
         working-directory: dsh-alpha
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
