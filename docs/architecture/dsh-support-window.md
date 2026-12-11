@@ -6,7 +6,7 @@
 |---|---|
 | Minimum DSH Host | 0.2.1-rc.5 |
 | Current recommended Host | 0.2.2-rc.1 (an RC, not a stable release) |
-| Published 0.2.x admission | >=0.2.1-rc.5 <0.3.0-0 |
+| Historical v3.6.0 admission | >=0.2.1-rc.5 <0.3.0-0 |
 | Current source admission | >=0.2.1-rc.5 <0.3.1-0 (all 0.3.0 prereleases and final; no 0.3.1) |
 | Minimum Node.js | 24.9.0 |
 | Retired | DSH 0.1.x, 0.2.0, 0.2.1-rc.4 or earlier; Node 22 |
@@ -19,7 +19,7 @@ The legacy Doctor command, runtime probes, support report, duplicate runtime sup
 
 The active compatibility CI is organized by responsibility: the **minimum Host**
 (`0.2.1-rc.5`), the **recommended Host** (`0.2.2-rc.1`) and the **latest
-RC candidate** (`0.2.2-rc.5`, qualification pending) retain normal automated gates. RC2, RC3 and RC4 exact gates, pins and regression evidence remain reproducible at [the historical DVR commit](https://github.com/ysr666/dsh-vision-router/tree/e278b7ca1f305d27b11cb987c004d0632bf43633), not as permanent duplicate workflow/test suites. Historical replay reconstructs the historical checkout, not qualification of the new candidate on those versions. The shared Agent order and Session batch integration remain in the current gate.
+RC candidate** (`0.2.2-rc.5`) retain normal automated gates. RC2, RC3 and RC4 exact gates, pins and regression evidence remain reproducible at [the historical DVR commit](https://github.com/ysr666/dsh-vision-router/tree/e278b7ca1f305d27b11cb987c004d0632bf43633), not as permanent duplicate workflow/test suites. Historical replay reconstructs the historical checkout, not qualification of the new candidate on those versions. The shared Agent order and Session batch integration remain in the current gate.
 All three Host gates now run as reusable workflows inside the branch-protected
 `CI` for **Host-impacting changes**: minimum 0.2.1-rc.5, recommended 0.2.2-rc.1, and the current RC candidate.
 Both mandatory `contract` checks wait for their aggregate results and explicitly
