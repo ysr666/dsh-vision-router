@@ -1370,9 +1370,9 @@ export function apply(ctx, config = {}, runtime = {}) {
   // rejected by the host admission once the session contains images, because
   // that route's catalog declares input:[text] and the admission runs before
   // any plugin can rewrite the turn. `wrappedProviders` declares a twin
-  // route "<provider>-vision" that is materialized while its source is live,
-  // mirrors the original models, and declares
-  // image input, so the user gets an image-capable entry for exactly the
+  // route "<provider>-vision" that remains registered while explicitly
+  // configured, mirrors only live source models, and declares image input
+  // for those models, so the user gets an image-capable entry for exactly the
   // routes they use. Text turns delegate byte-for-byte to the original
   // adapter; image blocks are handled by the shared wrapper body (cached
   // descriptions or compact tool-hint markers — the UI log keeps images).
@@ -1386,10 +1386,9 @@ export function apply(ctx, config = {}, runtime = {}) {
         (route) => route !== undefined && route !== null && route !== '',
       ),
     )
-  // Auto-discovery is registry-driven rather than settings-file-driven. A
-  // configured wrapper is intent only: materialize its twin only while the
-  // source route is live, so provider metadata is never snapshotted from the
-  // fallback route id before a settings-backed adapter has registered.
+  // Auto-discovery is registry-driven rather than settings-file-driven.
+  // Explicit wrapper intent also reserves a stable route during source
+  // startup/reload (#983). Its catalog stays empty until the source is live.
   const liveProviderDirectory = () => {
     if (typeof ctx.llm.listProviders !== 'function') return new Map()
     try {
@@ -1412,10 +1411,9 @@ export function apply(ctx, config = {}, runtime = {}) {
       return new Map()
     }
   }
-  // Twins still delegate lazily per call because a live source adapter may be
-  // replaced without changing its route. The registration itself, however,
-  // is reconciled against live topology so a dormant configured provider does
-  // not publish a ghost `*-vision` route.
+  // Twins delegate lazily per call because a live source adapter may be
+  // replaced without changing its route. Only auto-discovered twins are
+  // withdrawn when the source disappears; explicit intent survives.
   const twinHandles = new Map() // provider -> { registration, adapter, state, key }
   // Route ownership is validated AGAINST the live Host registry by the
   // waterfall seam. This keeps first-party generated twins transparent without
@@ -1426,7 +1424,11 @@ export function apply(ctx, config = {}, runtime = {}) {
     return held && route === `${provider}-vision` ? held.adapter : undefined
   })
   const twinModelsKey = (models) => models.slice().sort().join('\u0000')
-  const twinSpecKey = (models, sourceName) => JSON.stringify([twinModelsKey(models), sourceName])
+  const twinSpecKey = (models, sourceName, sourceLive) => JSON.stringify([twinModelsKey(models), sourceName, sourceLive])
+  const warnDormantTwin = (provider) => ctx.logger?.warn?.(
+    'vision-router: twin route %s retained, but source %s has no live adapter; check source provider registration',
+    `${provider}-vision`, provider,
+  )
   const makeTwinAdapter = (provider, state) => {
     const twinRoute = `${provider}-vision`
     const originalAdapter = () => {
@@ -1435,6 +1437,11 @@ export function apply(ctx, config = {}, runtime = {}) {
       } catch {
         return undefined
       }
+    }
+    const missingSource = () => {
+      const error = new Error(`vision-router: wrapped provider "${provider}" has no adapter registered yet (twin "${twinRoute}"); check source provider registration and retry`)
+      error.code = 'NO_ADAPTER'
+      return error
     }
     const sourceAcceptsImages = async (model) => {
       const original = originalAdapter()
@@ -1446,6 +1453,21 @@ export function apply(ctx, config = {}, runtime = {}) {
         return false
       }
     }
+    const streamBody = createWrapperStreamBody(ctx, {
+      imageMemory,
+      delegateProvider: provider,
+      stableImageHistory: stableImageHistoryEnabled,
+      ownedTwinProvider: twinRoute,
+      // A native multimodal source already knows how to consume the image.
+      // Keep that direct path intact and expose vision-router as optional
+      // precision tools instead of forcing an image -> text detour.
+      preserveImageInput: (options) => sourceAcceptsImages(options.model),
+      instantLocal: instantLocalProvider,
+      instantLocalStyle,
+      instantLocalTimeoutMs: timeoutMs,
+      instantLocalMaxPixels,
+      providerTransport,
+    })
     // issue #103: the twin mirrors the source metadata one-to-one, so any
     // reasoning.defaultEffort the source advertises is inherited as-is. The
     // reasoning LEVEL itself stays a per-session picker choice (bottom-right
@@ -1481,7 +1503,7 @@ export function apply(ctx, config = {}, runtime = {}) {
       async resolveModel(_provider, model) {
         const original = originalAdapter()
         if (original === undefined || typeof original.resolveModel !== 'function') {
-          throw new Error(`vision-router: wrapped provider "${provider}" has no adapter registered yet`)
+          throw missingSource()
         }
         const base = await original.resolveModel(provider, model)
         return { ...base, provider: twinRoute, inputModalities: ['text', 'image'] }
@@ -1501,21 +1523,11 @@ export function apply(ctx, config = {}, runtime = {}) {
           stream: (options) => this.stream(options),
         }
       },
-      ...createWrapperStreamBody(ctx, {
-        imageMemory,
-        delegateProvider: provider,
-        stableImageHistory: stableImageHistoryEnabled,
-        ownedTwinProvider: twinRoute,
-        // A native multimodal source already knows how to consume the image.
-        // Keep that direct path intact and expose vision-router as optional
-        // precision tools instead of forcing an image -> text detour.
-        preserveImageInput: (options) => sourceAcceptsImages(options.model),
-        instantLocal: instantLocalProvider,
-        instantLocalStyle,
-        instantLocalTimeoutMs: timeoutMs,
-        instantLocalMaxPixels,
-        providerTransport,
-      }),
+      async *stream(options) {
+        options.signal?.throwIfAborted()
+        if (originalAdapter() === undefined) throw missingSource()
+        yield* streamBody.stream(options)
+      },
     }
   }
   const reconcileTwins = () => {
@@ -1527,26 +1539,28 @@ export function apply(ctx, config = {}, runtime = {}) {
     if (current().autoWrapProviders === true) {
       for (const [provider, info] of liveProviders) {
         if (ownRoutes().has(provider) || provider.endsWith('-vision')) continue
-        wanted.set(provider, { models: [], sourceName: info.name })
+        wanted.set(provider, { models: [], sourceName: info.name, sourceLive: true })
       }
     }
-    // Explicit settings win for a provider and can narrow the twin to selected
-    // model ids. A dormant entry remains configuration intent only; the twin
-    // appears when the source route becomes live and `llm/adapters-updated`
-    // drives this reconciliation again.
+    // Explicit settings win, including during startup or source reload.
+    // Keep the route registered for persisted selections, but never invent
+    // model metadata or substitute another source. Refresh on adapters-updated.
     for (const entry of wrappedProviders()) {
       const provider = entry.provider
       if (ownRoutes().has(provider) || provider.endsWith('-vision')) continue
       const source = liveProviders.get(provider)
-      if (source === undefined) continue
       const models = Array.isArray(entry.models)
         ? entry.models.filter((model) => typeof model === 'string' && model !== '')
         : []
-      wanted.set(provider, { models, sourceName: source.name })
+      wanted.set(provider, {
+        models,
+        sourceName: source?.name ?? twinHandles.get(provider)?.state.sourceName ?? provider,
+        sourceLive: source !== undefined,
+      })
     }
 
-    // Withdraw twins whose source/intent disappeared. For a still-live twin,
-    // update presentation metadata/model filters through the Host's atomic
+    // Withdraw twins whose intent disappeared (or auto-only source vanished).
+    // Update retained twin metadata/model filters through the Host's atomic
     // registration replace seam: DSH re-reads providerInfo/retryPolicy before
     // publishing, so active sessions never observe a dispose/register gap.
     for (const [provider, held] of [...twinHandles.entries()]) {
@@ -1564,34 +1578,38 @@ export function apply(ctx, config = {}, runtime = {}) {
         }
         continue
       }
-      const nextKey = twinSpecKey(spec.models, spec.sourceName)
+      const nextKey = twinSpecKey(spec.models, spec.sourceName, spec.sourceLive)
       if (nextKey !== held.key) {
         const previousModels = held.state.models
         const previousSourceName = held.state.sourceName
+        const previousSourceLive = held.state.sourceLive
         held.state.models = spec.models
         held.state.sourceName = spec.sourceName
+        held.state.sourceLive = spec.sourceLive
         try {
           held.registration.replace([`${provider}-vision`])
           held.key = nextKey
         } catch (error) {
           held.state.models = previousModels
           held.state.sourceName = previousSourceName
+          held.state.sourceLive = previousSourceLive
           ctx.logger?.warn(
             'vision-router: twin route %s refresh failed: %s',
             `${provider}-vision`,
             error && error.message ? error.message : String(error),
           )
         }
+        if (previousSourceLive && !held.state.sourceLive) warnDormantTwin(provider)
       }
       wanted.delete(provider)
     }
 
-    // Register only twins whose source is live. Registration publishes the
-    // correct display name on the first snapshot, fixing #446 without weakening
-    // the client's fail-closed ownership/name checks.
+    // Register explicit intent even without a source (#983). The atomic
+    // metadata refresh above preserves #446's correct name/retry snapshot once
+    // the source appears, without weakening client ownership/name checks.
     for (const [provider, spec] of wanted) {
       const twinRoute = `${provider}-vision`
-      const state = { models: spec.models, sourceName: spec.sourceName }
+      const state = { models: spec.models, sourceName: spec.sourceName, sourceLive: spec.sourceLive }
       try {
         const adapter = identifyOwnedTwinStream(makeTwinAdapter(provider, state))
         const registration = ctx.llm.registerAdapter([twinRoute], adapter)
@@ -1599,8 +1617,9 @@ export function apply(ctx, config = {}, runtime = {}) {
           registration,
           adapter,
           state,
-          key: twinSpecKey(spec.models, spec.sourceName),
+          key: twinSpecKey(spec.models, spec.sourceName, spec.sourceLive),
         })
+        if (!spec.sourceLive) warnDormantTwin(provider)
       } catch (error) {
         ctx.logger?.warn(
           'vision-router: twin route %s registration failed: %s',
