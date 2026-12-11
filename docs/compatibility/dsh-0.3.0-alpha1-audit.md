@@ -9,7 +9,7 @@
 
 ## Confirmed source-level incompatibilities and first fixes
 
-1. New AgentLoop.Config rejects every explicit agents value (z.never). All twelve discovered empty-list real-Host fixtures omit it, which also selects the old floor/RC/alpha.4 default empty array. The continuable-subagent fixture uses ctx.agents.create(...).agent, available at the existing minimum Host. No production Agent creation behavior is changed.
+1. New AgentLoop.Config rejects every explicit agents value (z.never). All twelve discovered empty-list real-Host fixtures omit it, which also selects the old floor/RC/alpha.4 default empty array. The continuable-subagent fixture uses ctx.agents.create(...).agent, available at the existing minimum Host. The precise new source still has a forwarding agentLoop.create method; migration removes the unnecessary intermediary, not a proven missing method. No production Agent creation behavior is changed.
 2. SessionProjectionRegistry still exposes stateOf(session, key) in this exact release but marks it deprecated, delegates registration to SessionData, and recommends awaited registration handles or domain services. The four DVR readers (session-turn-resolver, native-vision-control-state, session-vision-mode-authority, agent-prestep-model-routing) need behavioral qualification; do not eagerly replace a working fallback with private state or mutate the Host-owned projection. Do not claim migration complete.
 3. Update all three locked source checkouts, their equality guards and pin-contract tests together. Keep stable/RC source pins unchanged.
 
@@ -20,3 +20,11 @@
 - Chat Mode and imported DeepSeek Sessions, model identity and twin registration, SessionData-backed selection/inbox/cold resume and continuable subagent authorization; no test-only bypass of Host policy.
 - Anthropic replay/signature, pi-ai image token handling and native text/image parity; Linux Desktop AppImage remains separate evidence.
 - Investigate every failure before landing. No release, tag, npm publication, broad 0.3 admission or verified evidence update as part of initial draft.
+
+
+## Adversarial review follow-up
+
+- Keep the previous published support policy and the source candidate separate. Read the diagnostic admission range from DVR's own manifest; missing or invalid manifest policy cannot produce a successful verdict. The legacy optional peer remains a refusal guard and is checked against the manifest. Do not add a version-specific runtime dispatch branch.
+- Do not infer the actual Desktop Host Node version from Doctor's process or installed profile packages. The upstream source gate already validates its real root engines.node. Document both runtime floors separately; no new hard-coded Host-version-to-Node matrix in production.
+- Run the existing provider authority, durable Vision/cold resume, PTC and child Gateway authorization contracts on the exact moving Alpha source as well as the old pinned preview. No new workflow or version-specific behavioral clone. The initial head's successful Linux/Windows source, Chromium and Windows Desktop jobs are historical evidence only; rerun on the follow-up head.
+- Preserve the existing Session Projection read paths until a concrete authority/behavior mismatch is found. A deprecated but working Host seam is preferable to a speculative replacement that reads released or errored state. Imported synthetic file cards and new chat-mode-specific behavior remain separate unverified paths.

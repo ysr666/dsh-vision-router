@@ -434,8 +434,9 @@ ollama pull qwen2.5vl
 ## Requirements
 
 - DeepSeek Harness Web or official Desktop. Desktop uses its in-app plugin manager; Web installs can use `npx @deepseek-ai/dsh ...`; source checkouts use `pnpm dsh ...`. A bare `dsh ...` command only works when the CLI is already on your shell `PATH`.
-- **DSH Host policy (DVR 3.2+ / 3.3.0 candidate):** Minimum DSH 0.2.1-rc.5; currently recommended DSH 0.2.2-rc.1. DSH 0.1.x, 0.2.0 and earlier 0.2.1 prereleases are retired. DSH owns native Connection authentication, routing and trustedHosts. Older sessions, attachments and Settings data remain readable. See [new Host support window](docs/architecture/dsh-support-window.md) and [retirement plan](docs/architecture/dvr32-host-retirement.md).
-- Node.js >=24.9.0 (Host side; Node 22 is retired).
+- **DSH Host policy (current source):** Minimum DSH 0.2.1-rc.5; currently recommended DSH 0.2.2-rc.1. DSH 0.1.x, 0.2.0 and earlier 0.2.1 prereleases are retired. DSH owns native Connection authentication, routing and trustedHosts. Older sessions, attachments and Settings data remain readable. See [new Host support window](docs/architecture/dsh-support-window.md) and [retirement plan](docs/architecture/dvr32-host-retirement.md).
+- The current source candidate additionally admits exactly DSH 0.3.0-alpha.1 for qualification; this is not a published or verified support claim. See [candidate evidence](docs/compatibility/dsh-0.3.0-alpha1-audit.md).
+- DVR requires Node.js >=24.9.0 (Node 22 is retired). Each DSH Host also has its own Node requirement; 0.3.0-alpha.1 requires ^24.22.3 or >=26.13.1.
 - No API key for the default free chain; a credential reference (`apiKeyEnv`) only for paid `httpProviders`.
 - Chrome / Chromium / Edge is needed only for `vision_html_screenshot`; every other tool works without a browser.
 - Desktop capture is opt-in. Windows and macOS use OS-provided capture facilities; Linux needs ImageMagick `import` or `scrot` and a capturable desktop session (Wayland support depends on the environment).

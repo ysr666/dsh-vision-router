@@ -18,7 +18,14 @@ on:
       - 'scripts/ci-prefer-ubuntu-archive.sh'
       - 'scripts/build-source-artifacts.mjs'
       - 'scripts/dsh-alpha-source-contract.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'scripts/alpha3-workspace-artifact-host.mjs'
+      - 'scripts/alpha3-provider-authority-host.mjs'
+      - 'scripts/alpha3-default-vision-host.mjs'
+      - 'scripts/alpha3-continuable-subagent-vision-host.mjs'
+      - 'scripts/issue-865-ptc-prefix-host.mjs'
+      - 'scripts/issue-865-final-wire-diff.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
       - 'cordis.patch.yml'
       - 'scripts/dsh-peer-admission-contract.mjs'
@@ -120,7 +127,7 @@ jobs:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
           DSH_CONNECTION_ORDERING_EXPECTED: minimal-connection-ordering
         run: pnpm exec tsx ../dvr/scripts/dsh-web-connection-overlay-contract.mjs
-      - name: Verify public 0.2 train peer admission
+      - name: Verify declared Host admission and legacy peer refusal
         working-directory: dsh-alpha
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
@@ -132,6 +139,34 @@ jobs:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
           DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
         run: pnpm exec tsx ../dvr/scripts/dsh-proxy-egress-contract.mjs
+      - name: Verify real pi-ai registration and dual HTTP endpoint authority
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-provider-authority-host.mjs
+      - name: Build native Session lock for real Host behavior contracts
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        run: pnpm run build:native-system
+      - name: Verify durable Vision initialization and cold resume
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-default-vision-host.mjs
+      - name: Verify real PTC requests and Session continuity
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/issue-865-ptc-prefix-host.mjs
+      - name: Verify real child Gateway authorization and model/vision isolation
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-continuable-subagent-vision-host.mjs
       - name: Verify real Host workspace byte publication and sandbox authority
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-alpha

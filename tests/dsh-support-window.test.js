@@ -15,6 +15,8 @@ test('DVR 3.2 declares a new DSH/Node floor without confusing rc and stable', ()
     dvrTrain: JSON.parse(readDvrManifest(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').slice(0, 2).join('.') + '.x', minimum: '0.2.1-rc.5',
     currentRecommended: '0.2.2-rc.1', nodeMinimum: '24.9.0',
   })
+  const pkg = JSON.parse(readDvrManifest(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(DSH_SUPPORTED_RANGE, pkg.engines.dsh, 'diagnostic admission must use the installed manifest')
   assert.equal(DSH_SUPPORTED_RANGE, '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1')
   assert.deepEqual(DSH_VERIFICATION_EVIDENCE, {
     exactFloor: '0.2.1-rc.5', exactRecommended: '0.2.2-rc.1',
@@ -64,6 +66,15 @@ test('admitted future or preview releases are unknown until exact Host/Node gate
   }
   assert.equal(supportWindowUpgradeAdvice(fullCapabilities,
     { ...verified, hostVersion: '0.2.2-rc.1' }).code, 'HOST_CURRENT_FLOOR_CAPABLE')
+})
+
+test('alpha admission does not certify unsupported or unverified Host runtimes', () => {
+  for (const nodeVersion of ['24.9.0', '24.21.0', '24.22.3', '25.0.0', '26.13.1']) {
+    assert.notEqual(supportWindowUpgradeAdvice(fullCapabilities,
+      { nodeVersion, hostVersion: '0.3.0-alpha.1' }).level, 'ok', nodeVersion)
+  }
+  assert.equal(supportWindowUpgradeAdvice({ batchAttachments: false, maxImageDimension: true },
+    { nodeVersion: '24.22.3', hostVersion: '0.3.0-alpha.1' }).level, 'required')
 })
 
 test('Doctor never treats capability evidence as proof of the Host version', () => {

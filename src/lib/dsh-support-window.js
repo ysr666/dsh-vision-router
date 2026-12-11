@@ -2,15 +2,20 @@ import semver from 'semver'
 import { readFileSync } from 'node:fs'
 
 // Source and packed lib layouts differ. Read only this plugin's own manifest.
-function currentDvrTrain() {
+function readOwnManifest() {
   for (const rel of ['../package.json', '../../package.json']) {
     try {
       const pkg = JSON.parse(readFileSync(new URL(rel, import.meta.url), 'utf8'))
-      const version = pkg.name === 'dsh-vision-router' && semver.parse(pkg.version)
-      if (version) return version.major + '.' + version.minor + '.x'
+      if (pkg.name === 'dsh-vision-router') return pkg
     } catch {}
   }
-  return 'unknown'
+  return undefined
+}
+
+const ownManifest = readOwnManifest()
+const ownVersion = semver.parse(ownManifest?.version ?? '')
+function currentDvrTrain() {
+  return ownVersion ? ownVersion.major + '.' + ownVersion.minor + '.x' : 'unknown'
 }
 
 export const DSH_SUPPORT_WINDOW = Object.freeze({
@@ -30,7 +35,11 @@ export const DSH_VERIFICATION_EVIDENCE = Object.freeze({
   previewCanaryDistTag: 'alpha',
 })
 
-export const DSH_SUPPORTED_RANGE = '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1'
+// The Host's admission authority is our own manifest, not a second version table.
+const declaredRange = ownManifest?.engines?.dsh
+export const DSH_SUPPORTED_RANGE =
+  typeof declaredRange === 'string' && declaredRange.trim() && semver.validRange(declaredRange)
+    ? declaredRange : undefined
 
 /** Version evidence does not replace a required-capability check. */
 export function supportWindowUpgradeAdvice(capabilities = {}, {
@@ -48,6 +57,12 @@ export function supportWindowUpgradeAdvice(capabilities = {}, {
     return Object.freeze({
       level: 'required', code: 'NODE_BELOW_CURRENT_FLOOR',
       message: `DVR ${DSH_SUPPORT_WINDOW.dvrTrain} requires Node.js >=${DSH_SUPPORT_WINDOW.nodeMinimum}; current Node is ${node}`,
+    })
+  }
+  if (!DSH_SUPPORTED_RANGE) {
+    return Object.freeze({
+      level: 'unknown', code: 'HOST_ADMISSION_POLICY_UNVERIFIED',
+      message: 'The installed DVR manifest does not establish a valid DSH admission range',
     })
   }
   if (hostVersion !== undefined && hostVersion !== null) {
@@ -113,7 +128,7 @@ export function formatDshSupportWindowLines(capabilities = {}, options = {}) {
     `  minimum supported Host: ${DSH_SUPPORT_WINDOW.minimum}`,
     `  current recommended Host: ${DSH_SUPPORT_WINDOW.currentRecommended}`,
     `  minimum supported Node.js: ${DSH_SUPPORT_WINDOW.nodeMinimum}`,
-    `  support floor: DSH ${DSH_SUPPORTED_RANGE}`,
+    `  admission range: DSH ${DSH_SUPPORTED_RANGE ?? 'unknown'}`,
     'DSH compatibility verification evidence:',
     `  exact supported Host floor: ${DSH_VERIFICATION_EVIDENCE.exactFloor}`,
     `  exact recommended Host: ${DSH_VERIFICATION_EVIDENCE.exactRecommended}`,
