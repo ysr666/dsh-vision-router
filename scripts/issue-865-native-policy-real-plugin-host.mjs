@@ -72,7 +72,7 @@ ctx.tools.setExecutor({
   async execute() { throw new Error('Synthetic transport never calls a tool') },
 })
 await ctx.plugin(AgentRegistry)
-await ctx.plugin(AgentLoop, { agents: [] })
+await ctx.plugin(AgentLoop, {})
 await ctx.plugin(Commands)
 await ctx.plugin(Gateway)
 const adapter = ctx.llm.registerAdapter(['native-proof'], new NativeImageModel())

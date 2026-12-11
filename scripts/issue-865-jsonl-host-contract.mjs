@@ -142,7 +142,7 @@ async function mount(memory) {
   })
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(JsonlPersistence, { root: path.join(home, 'sessions'), compression: 'zstd' })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   const adapter = new TextAdapter()
   ctx.llm.registerAdapter(['synthetic-text'], adapter)
   const wrapper = createWrapperStreamBody({

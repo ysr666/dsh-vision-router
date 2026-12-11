@@ -18,7 +18,14 @@ on:
       - 'scripts/ci-prefer-ubuntu-archive.sh'
       - 'scripts/build-source-artifacts.mjs'
       - 'scripts/dsh-alpha-source-contract.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'scripts/alpha3-workspace-artifact-host.mjs'
+      - 'scripts/alpha3-provider-authority-host.mjs'
+      - 'scripts/alpha3-default-vision-host.mjs'
+      - 'scripts/alpha3-continuable-subagent-vision-host.mjs'
+      - 'scripts/issue-865-ptc-prefix-host.mjs'
+      - 'scripts/issue-865-final-wire-diff.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
       - 'cordis.patch.yml'
       - 'scripts/dsh-peer-admission-contract.mjs'
@@ -76,7 +83,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
+          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -85,7 +92,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -120,7 +127,7 @@ jobs:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
           DSH_CONNECTION_ORDERING_EXPECTED: minimal-connection-ordering
         run: pnpm exec tsx ../dvr/scripts/dsh-web-connection-overlay-contract.mjs
-      - name: Verify public 0.2 train peer admission
+      - name: Verify declared Host admission and legacy peer refusal
         working-directory: dsh-alpha
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
@@ -132,6 +139,35 @@ jobs:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
           DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
         run: pnpm exec tsx ../dvr/scripts/dsh-proxy-egress-contract.mjs
+      - name: Verify real pi-ai registration and dual HTTP endpoint authority
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-provider-authority-host.mjs
+      - name: Build native Session lock for real Host behavior contracts
+        id: alpha-native-lock
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        run: pnpm run build:native-system
+      - name: Verify durable Vision initialization and cold resume
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-default-vision-host.mjs
+      - name: Verify real PTC requests and Session continuity
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/issue-865-ptc-prefix-host.mjs
+      - name: Verify real child Gateway authorization and model/vision isolation
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/alpha3-continuable-subagent-vision-host.mjs
       - name: Verify real Host workspace byte publication and sandbox authority
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-alpha
@@ -182,7 +218,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
+          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -191,7 +227,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -315,7 +351,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8' || {
+          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -324,7 +360,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

@@ -83,7 +83,7 @@ try {
   await ctx.plugin(JsonBackend, { root: join(dir, 'domain-json') })
   await ctx.plugin(StorageDomain, { backend: 'json' })
   await ctx.plugin(JsonlPersistence, { root: join(dir, 'sessions'), compression: 'zstd' })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await ctx.plugin(Commands)
   ctx.llm.registerAdapter(['private-account'], new OfflineModel())
   await ctx.plugin({ inject: dvr.inject, apply(scope) {

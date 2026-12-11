@@ -6,11 +6,14 @@
 |---|---|
 | Minimum DSH Host | 0.2.1-rc.5 |
 | Current recommended Host | 0.2.2-rc.1 (an RC, not a stable release) |
-| DSH range | >=0.2.1-rc.5 <0.3.0-0 |
+| Published 0.2.x admission | >=0.2.1-rc.5 <0.3.0-0 |
+| Current source candidate admission | >=0.2.1-rc.5 <0.3.0-0 or exactly 0.3.0-alpha.1 (qualification pending) |
 | Minimum Node.js | 24.9.0 |
 | Retired | DSH 0.1.x, 0.2.0, 0.2.1-rc.4 or earlier; Node 22 |
 
 The prior DVR 3.1.4 release retains its historic support contract. The new support floor is a breaking compatibility-policy change, never a silent patch update.
+
+The current source manifest is the single admission authority; diagnostic code reads its range rather than maintaining another hard-coded copy. The 0.3.0-alpha.1 candidate is not verified or recommended until its own acceptance is established. DVR's minimum Node runtime remains 24.9.0; this is not the Node requirement of every DSH executable. The exact upstream 0.3.0-alpha.1 root manifest requires `^24.22.3 || >=26.13.1`. The exact-source gate verifies the actual upstream manifest; a local Doctor process or profile package inventory alone cannot establish the runtime of a separately launched Desktop Host. Do not create version-specific runtime shims merely to diagnose an unobserved executable.
 
 The published `engines.dsh` train allows later 0.2.x releases, including
 prereleases, as a compatibility *admission policy*; it cannot guarantee their

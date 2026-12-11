@@ -148,7 +148,7 @@ jobs:
               '@deepseek-ai/dsh-anonymous-user-id': v,
               '@deepseek-ai/dsh-session': v,
               ...(process.env.DSH_SPLIT_SESSION_PUBLISHED === 'true'
-                ? { '@deepseek-ai/dsh-session-store': v, '@deepseek-ai/dsh-session-data': v }
+                ? { '@deepseek-ai/dsh-session-store': v, '@deepseek-ai/dsh-session-data': v, '@deepseek-ai/dsh-session-data-persisted': v }
                 : {}),
               '@deepseek-ai/dsh-settings': v,
               '@deepseek-ai/dsh-tools': v,

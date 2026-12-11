@@ -433,8 +433,9 @@ ollama pull qwen2.5vl
 ## 环境要求
 
 - DeepSeek Harness Web 或官方 Desktop。Desktop 使用应用内插件管理器；Web 普通安装可用 `npx @deepseek-ai/dsh ...`；从源码仓库运行时用 `pnpm dsh ...`。只有 CLI 已经进入系统 `PATH` 时才能直接写 `dsh ...`。
-- **DSH Host 支持策略（尚未发布的 DVR 3.2 候选）：** 最低 DSH 0.2.1-rc.5，当前建议 0.2.2-rc.1；DSH 0.1.x、0.2.0 和更早的 0.2.1 预发布版本退役。连接鉴权、路由与 trustedHosts 由 DSH 官方 Connection 管理，DVR 仅保留 webServer 注入顺序补丁；旧版会话、图片附件和设置的持久化数据继续兼容。详见 [新版支持策略](docs/architecture/dsh-support-window.md) 与 [退役实施方案](docs/architecture/dvr32-host-retirement.md)。
-- Node.js >=24.9.0（宿主侧；不再支持 Node 22）。
+- **DSH Host 支持策略（当前源码）：** 最低 DSH 0.2.1-rc.5，当前建议 0.2.2-rc.1；DSH 0.1.x、0.2.0 和更早的 0.2.1 预发布版本退役。连接鉴权、路由与 trustedHosts 由 DSH 官方 Connection 管理，DVR 仅保留 webServer 注入顺序补丁；旧版会话、图片附件和设置的持久化数据继续兼容。详见 [新版支持策略](docs/architecture/dsh-support-window.md) 与 [退役实施方案](docs/architecture/dvr32-host-retirement.md)。
+- 当前源码候选额外准入且仅准入 DSH 0.3.0-alpha.1 进行验收；这不代表已发布或已验证支持。详见[候选验收记录](docs/compatibility/dsh-0.3.0-alpha1-audit.md)。
+- DVR 要求 Node.js >=24.9.0（不再支持 Node 22）。DSH Host 自身还有独立的 Node 要求；0.3.0-alpha.1 要求 ^24.22.3 或 >=26.13.1。
 - 默认免费链路无需 API Key；付费 `httpProviders` 只需一个凭据引用（`apiKeyEnv`）。
 - 只有 `vision_html_screenshot` 需要 Chrome / Chromium / Edge；其余工具无浏览器也能用。
 - 桌面截屏必须显式开启。Windows/macOS 使用系统截屏能力；Linux 需安装 ImageMagick `import` 或 `scrot`，且必须处于可截取的桌面会话（Wayland 支持取决于环境）。
