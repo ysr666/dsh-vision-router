@@ -1,3 +1,4 @@
+// CI-only Host observation. This is not a shipped diagnostic or admission authority.
 const UNKNOWN = 'unknown'
 
 function serviceOf(ctx, name) {
@@ -18,10 +19,6 @@ function hasFunction(value, name) {
   } catch {
     return false
   }
-}
-
-function known(value) {
-  return value === true || value === false ? value : UNKNOWN
 }
 
 /**
@@ -62,7 +59,7 @@ export function inspectDshHostCapabilities(ctx) {
     maxImageDimension,
     adapterRegistration,
     // replace() lives on the handle returned by registerAdapter(). A read-only
-    // Doctor cannot prove the handle shape without mutating Host topology, so
+    // probe cannot prove the handle shape without mutating Host topology, so
     // an observable registration seam means "unknown", not "no".
     registrationReplace: adapterRegistration ? UNKNOWN : false,
     jobs: jobs === undefined ? false : true,
@@ -81,27 +78,4 @@ export function inspectDshHostCapabilities(ctx) {
     toolRegistration,
     toolExecution,
   })
-}
-
-export function normalizeDshHostCapabilities(value) {
-  const source = value && typeof value === 'object' ? value : {}
-  return Object.freeze({
-    batchAttachments: known(source.batchAttachments),
-    maxImageDimension: known(source.maxImageDimension),
-    adapterRegistration: known(source.adapterRegistration),
-    registrationReplace: known(source.registrationReplace),
-    jobs: known(source.jobs),
-    surfaceReplacement: known(source.surfaceReplacement),
-    settingsLiveNamespace: known(source.settingsLiveNamespace),
-    settingsWebExposure: known(source.settingsWebExposure),
-    prepareCall: known(source.prepareCall),
-    toolRegistration: known(source.toolRegistration),
-    toolExecution: known(source.toolExecution),
-  })
-}
-
-export function formatDshHostCapability(value) {
-  if (value === true) return 'yes'
-  if (value === false) return 'no'
-  return UNKNOWN
 }

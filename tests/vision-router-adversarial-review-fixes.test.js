@@ -247,37 +247,6 @@ test('K6-O4 (same class): an explicit null options bag means "no options", not a
   }
 })
 
-test('K11-O1: unproven host capabilities must not be reported as capable', async () => {
-  const { supportWindowUpgradeAdvice } = await import('../lib/dsh-support-window.js')
-
-  // Only an explicit `true` proves the support floor. Before the fix every shape
-  // below answered `ok`, so a diagnostic could claim a capable Host without data.
-  for (const [label, capabilities] of [
-    ['empty object', {}],
-    ['null', null],
-    ['no argument', undefined],
-    ['string', 'x'],
-    ['wrong-typed values', { batchAttachments: 0, maxImageDimension: '' }],
-    ['missing one side', { batchAttachments: true }],
-  ]) {
-    assert.equal(
-      supportWindowUpgradeAdvice(capabilities).level,
-      'unknown',
-      `${label} must be reported as unproven`,
-    )
-  }
-
-  // The three proven states keep their exact meaning.
-  assert.equal(supportWindowUpgradeAdvice({ batchAttachments: true, maxImageDimension: true }).level, 'unknown')
-  assert.equal(supportWindowUpgradeAdvice({ batchAttachments: true, maxImageDimension: true },
-    { nodeVersion: '24.21.0', hostVersion: '0.2.1-rc.5' }).level, 'ok')
-  assert.equal(supportWindowUpgradeAdvice({ batchAttachments: false, maxImageDimension: true }).level, 'required')
-  assert.equal(
-    supportWindowUpgradeAdvice({ batchAttachments: 'unknown', maxImageDimension: 'unknown' }).level,
-    'unknown',
-  )
-})
-
 test('K8-O1 (same class): a policy row with prototype-carried fields is malformed', async () => {
   const {
     parseSessionVisionPolicy,

@@ -5,7 +5,6 @@ import {
   MAX_RUNTIME_PROVIDER_ROWS,
   normalizeRuntimeVisionConfig,
 } from '../lib/runtime-config-normalizer.js'
-import { normalizeDshHostCapabilities } from '../lib/dsh-host-capabilities.js'
 import { redactDiagnosticText } from '../lib/diagnostic-redaction.js'
 import { resolveVisionRoutingAuthority } from '../lib/vision-routing-authority.js'
 import { isOfficialOpenCodeGoUrl, wireSessionAffinityId } from '../lib/session-affinity.js'
@@ -79,9 +78,6 @@ try {
       assert.ok(typeof row.model === 'string' && row.model.length <= MAX_RUNTIME_MODEL_ID_CHARS)
       assert.ok(Array.isArray(row.fallbacks) && row.fallbacks.length <= MAX_RUNTIME_FALLBACKS_PER_ROW)
     }
-
-    const caps = normalizeDshHostCapabilities(configValue())
-    for (const value of Object.values(caps)) assert.ok(value === true || value === false || value === 'unknown')
 
     const authority = resolveVisionRoutingAuthority(configValue())
     assert.ok(['ordered', 'auto'].includes(authority.execution))

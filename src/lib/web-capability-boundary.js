@@ -48,9 +48,6 @@ const ROUTE_CAPABILITY_POLICIES = new Map([
     ['GET', { remote: WEB_ROUTE_REMOTE_CAPABILITY.ALLOW_REMOTE }],
     ['POST', { remote: WEB_ROUTE_REMOTE_CAPABILITY.LOCAL_ONLY, legacyMutation: true }],
   ])],
-  ['/_dsh/vision-router/host-capabilities', new Map([
-    ['GET', { remote: WEB_ROUTE_REMOTE_CAPABILITY.ALLOW_REMOTE }],
-  ])],
   // Remote settings may consume already-discovered model ids, but a remote GET
   // must never gain the Host-side network refresh capability. The handler
   // independently suppresses scheduling unless the transport is local.
@@ -86,7 +83,7 @@ function routeCapabilityPolicy(path, method) {
   return methods?.get(String(method ?? '').toUpperCase()) ?? DEFAULT_ROUTE_POLICY
 }
 
-/** Public classification seam for tests/doctor without exposing policy maps. */
+/** Read-only classification seam without exposing policy maps. */
 export function webRouteRemoteCapability(path, method) {
   return routeCapabilityPolicy(path, method).remote
 }

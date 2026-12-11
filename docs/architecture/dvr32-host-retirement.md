@@ -1,6 +1,6 @@
 # DVR 3.2 Host retirement and rollback
 
-**Branch:** feat/dvr32-retire-legacy-host. **Not merged, not released.** Scope: DSH >=0.2.1-rc.5 <0.3.0-0; Node >=24.9.0.
+**Historical 3.2 retirement plan:** the original scope was DSH >=0.2.1-rc.5 <0.3.0-0; Node >=24.9.0. For current admission see [Host support window](dsh-support-window.md); for current CLI see [recovery and preflight](../doctor.md). Historical implementation details below are not current release claims.
 
 1. Retire the private web-connection-ready plugin and all Connection config/trustedHosts overrides. Retain precisely one Connection inject: [webStartup, webServer] patch because the native Connection provider's generic foreign RPC registrations otherwise return HTTP 405 in Windows multi-plugin tests. Do not change official Host authentication or add trusted authorities.
 2. Preserve modules/webServer ordering, the DVR disabled:false recompose guard and old user-data migrators until separately proven obsolete.
@@ -58,14 +58,14 @@ installation; do not test by rewriting someone else's live config.
    previous DSH and DVR package versions. Keep independent session, attachment,
    and settings data intact; do not auto-delete or auto-migrate those stores.
 3. From the **3.2 source checkout**, run the **read-only** preflight:
-   `node lib/doctor-cli-p0.js doctor --profile desktop --upgrade-preflight --no-runtime`
+   `node lib/repair-cli.js upgrade-preflight --profile desktop --json`
    (or substitute `web` for the actual profile). Never use `--fix` or `repair`
    as a preflight, and do not paste raw private reports into public issues.
-   The explicit `--upgrade-preflight` mode returns **nonzero** for known
+   The explicit `upgrade-preflight` command returns **nonzero** for known
    profile-owned Connection overrides, retired ready-bridge references, stale
    workspace version-pinned release-age exclusions, floating GitHub DVR
    package refs (default branch, main/master or other non-immutable branches),
-   or an unsupported Node version. Ordinary `doctor` still treats historical
+   or an unsupported Node version. Ordinary `repair --check` treats historical
    patch warnings as advisories. A zero exit means only that these known **local profile**
    hazards were not detected: it never proves the actual Desktop Host version,
    runtime image-tool functionality, browser trust, or session migration.
@@ -78,7 +78,7 @@ installation; do not test by rewriting someone else's live config.
    SHA is immutable. These version-specific refs are exempt from this
    floating-source warning. Freeze refs only in a **backed-up isolated profile copy**
    first; do not silently rewrite active development profiles.
-4. If Doctor finds a **profile-owned** `id: connection` row or any
+4. If the recovery/preflight check finds a **profile-owned** `id: connection` row or any
    `visionRouterWebConnectionReady` / `vision-router-web-connection-ready`
    reference, review the user's exact custom overlay **after backup** before
    enabling 3.2. Profile patches apply after bundled patches: a historic
@@ -87,7 +87,7 @@ installation; do not test by rewriting someone else's live config.
    rows, credentials, trusted hosts, or another plugin's configuration.**
 5. The 3.2 **bundle-owned** Connection row is intentional and should not be
    removed: its only override is `inject: [webStartup, webServer]`, preserving
-   the official Host's `config.trustedHosts` and auth semantics. Doctor's
+   the official Host's `config.trustedHosts` and auth semantics. Recovery's
    **profile-owned** override warnings refer to *separate, later user patches*,
    not to this bundled compatibility ordering shim.
 6. On a disposable upgraded profile, verify cold start, Settings save/reload,

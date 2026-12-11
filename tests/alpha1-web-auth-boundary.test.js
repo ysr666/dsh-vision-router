@@ -147,7 +147,7 @@ test('authenticated alpha.1 requests continue into the existing local-machine po
 test('pre-alpha Hosts preserve declared remote reads while undeclared DVR routes fail closed', () => {
   const mounted = registerThroughBoundary({
     connection: {},
-    path: '/_dsh/vision-router/host-capabilities',
+    path: '/_dsh/vision-router/model-capabilities',
   })
   try {
     const { response, state } = responseRecorder()

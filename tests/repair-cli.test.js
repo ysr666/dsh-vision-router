@@ -115,10 +115,10 @@ test('upgrade preflight detects legacy Connection rows without exposing secrets 
   const run = (argv) => spawnSync(process.execPath, [modulePath, ...argv], {
     encoding: 'utf8', env: { ...process.env, DSH_HOME: home },
   })
-  const doctor = run(['repair', '--check'])
-  assert.equal(doctor.status, 0, doctor.stderr)
-  assert.match(doctor.stdout, /Profile-owned Connection override detected/)
-  assert.match(doctor.stdout, /retired visionRouterWebConnectionReady bridge/)
+  const recovery = run(['repair', '--check'])
+  assert.equal(recovery.status, 0, recovery.stderr)
+  assert.match(recovery.stdout, /Profile-owned Connection override detected/)
+  assert.match(recovery.stdout, /retired visionRouterWebConnectionReady bridge/)
   assert.equal(readFileSync(patch, 'utf8'), original)
   const blocked = run(['upgrade-preflight'])
   assert.equal(blocked.status, 1, '3.2 upgrade gate must not treat dangerous Connection warnings as ready')

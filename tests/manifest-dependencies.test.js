@@ -89,7 +89,7 @@ test('canonical repository source never tracks generated runtime artifacts', () 
 
 test('3.2 Host engine and sole legacy peer gate retire conflicting transitive peers', async () => {
   const pkg = await manifest()
-  const hostRange = '>=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1'
+  const hostRange = '>=0.2.1-rc.5 <0.3.1-0'
   assert.equal(pkg.engines?.dsh, hostRange)
   for (const name of [
     '@deepseek-ai/dsh-anonymous-user-id',
@@ -118,11 +118,11 @@ test('a legacy peer-only Host still rejects the retired DSH generations', async 
   // Immutable official 0.2.0-rc.2 Host comparator only checks DSH peers,
   // using semver.satisfies(version, range, { includePrerelease: true }).
   const guard = peers[0][1]
-  for (const old of ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.0', '0.2.1-rc.4']) {
+  for (const old of ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.0', '0.2.1-rc.4', '0.3.1-0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-alpha.1']) {
     assert.equal(semver.satisfies(old, guard, { includePrerelease: true }), false,
       old + ' must be rejected even by the old peer-only Host')
   }
-  for (const supported of ['0.2.1-rc.5', '0.2.2-alpha.3', '0.2.2-rc.1']) {
+  for (const supported of ['0.2.1-rc.5', '0.2.2-alpha.3', '0.2.2-rc.1', '0.3.0-alpha.999', '0.3.0-rc.999', '0.3.0']) {
     assert.equal(semver.satisfies(supported, guard, { includePrerelease: true }), true,
       supported + ' must be admitted when the legacy peer remains')
   }
@@ -131,17 +131,11 @@ test('a legacy peer-only Host still rejects the retired DSH generations', async 
 test('client package graph does not revive the retired dsh-client-runtime row', async () => {
   const pkg = await manifest()
   const inject = Array.isArray(pkg.dsh?.client?.inject) ? pkg.dsh.client.inject : []
-  const doctorRuntime = await readFile(new URL('../lib/doctor-runtime.js', import.meta.url), 'utf8')
 
   assert.equal(
     inject.includes('@deepseek-ai/dsh-client-runtime'),
     false,
     'DSH 0.2 client graph has no dsh-client-runtime package row',
-  )
-  assert.doesNotMatch(
-    doctorRuntime,
-    /@deepseek-ai\/dsh-client-runtime/,
-    'Doctor must not diagnose a Host package that no longer exists',
   )
 })
 

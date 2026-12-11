@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { doctorProfiles, hasUtf8Bom, inspectProfileManifest, inspectProfilePatch, inspectProfileWorkspace, resolveDshHome } from '../lib/doctor.js'
+import { recoverProfiles, hasUtf8Bom, inspectProfileManifest, inspectProfilePatch, inspectProfileWorkspace } from '../lib/profile-recovery.js'
+import { resolveDshHome } from '../lib/dsh-home.js'
 
 function materializeVisionRouterIfDeclared(dir, manifestText) {
   let text = Buffer.isBuffer(manifestText) ? manifestText : Buffer.from(String(manifestText))
@@ -23,7 +24,7 @@ function materializeVisionRouterIfDeclared(dir, manifestText) {
 }
 
 function fixture(manifestText, { profile = 'web', workspace } = {}) {
-  const home = mkdtempSync(path.join(tmpdir(), 'dsh-doctor-'))
+  const home = mkdtempSync(path.join(tmpdir(), 'dsh-recovery-'))
   const dir = path.join(home, 'profiles', profile)
   mkdirSync(dir, { recursive: true })
   const manifestPath = path.join(dir, 'package.json')
@@ -58,13 +59,13 @@ test('inspectProfileManifest diagnoses BOM without mutating by default', () => {
   assert.deepEqual(readFileSync(manifestPath), original)
 })
 
-test('doctor reports an unresolved BOM as unhealthy and repair clears it', () => {
+test('recovery reports an unresolved BOM as unhealthy and repair clears it', () => {
   const { home } = fixture(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(validManifest)]))
-  const before = doctorProfiles({ dshHome: home, profile: 'web' })
+  const before = recoverProfiles({ dshHome: home, profile: 'web' })
   assert.equal(before.profiles[0].validJson, true)
   assert.equal(before.profiles[0].hasBom, true)
   assert.equal(before.ok, false)
-  const after = doctorProfiles({ dshHome: home, profile: 'web', fix: true })
+  const after = recoverProfiles({ dshHome: home, profile: 'web', fix: true })
   assert.equal(after.profiles[0].repaired, true)
   assert.equal(after.ok, true)
 })
@@ -87,21 +88,21 @@ test('repair does not paper over non-BOM JSON errors', () => {
   assert.equal(readFileSync(manifestPath, 'utf8'), broken)
 })
 
-test('doctorProfiles can scan all profiles or a requested profile', () => {
+test('recoverProfiles can scan all profiles or a requested profile', () => {
   const first = fixture(validManifest)
   const secondDir = path.join(first.home, 'profiles', 'headless')
   mkdirSync(secondDir, { recursive: true })
   writeFileSync(path.join(secondDir, 'package.json'), '{}\n')
   mkdirSync(path.join(first.home, 'profiles', 'node_modules'), { recursive: true })
-  const all = doctorProfiles({ dshHome: first.home })
+  const all = recoverProfiles({ dshHome: first.home })
   assert.deepEqual(all.profiles.map((item) => item.name), ['headless', 'web'])
   assert.equal(all.ok, true)
-  const one = doctorProfiles({ dshHome: first.home, profile: 'web' })
+  const one = recoverProfiles({ dshHome: first.home, profile: 'web' })
   assert.deepEqual(one.profiles.map((item) => item.name), ['web'])
 })
 
 test('resolveDshHome respects DSH_HOME and expands tilde', () => {
-  const fakeHome = path.join(tmpdir(), 'doctor-home')
+  const fakeHome = path.join(tmpdir(), 'recovery-home')
   assert.equal(resolveDshHome({}, fakeHome), path.resolve(fakeHome, '.dsh'))
   assert.equal(resolveDshHome({ DSH_HOME: '~/custom-dsh' }, fakeHome), path.resolve(fakeHome, 'custom-dsh'))
 })
@@ -137,26 +138,26 @@ test('inspectProfileWorkspace drops a pinned entry that duplicates an existing b
   assert.equal(readFileSync(workspacePath, 'utf8'), ['packages:', '  - .', '', 'minimumReleaseAgeExclude:', '  - dsh-vision-router', ''].join('\n'))
 })
 
-test('doctorProfiles treats a version-pinned exemption as unhealthy until repaired', () => {
+test('recoverProfiles treats a version-pinned exemption as unhealthy until repaired', () => {
   const { home } = fixture(validManifest, { workspace: pinnedWorkspace })
-  const before = doctorProfiles({ dshHome: home, profile: 'web' })
+  const before = recoverProfiles({ dshHome: home, profile: 'web' })
   assert.equal(before.ok, false)
   assert.deepEqual(before.profiles[0].workspace.pinned, ['@deepseek-ai/cosmokit@1.8.2', 'dsh-vision-router@1.2.0'])
-  const after = doctorProfiles({ dshHome: home, profile: 'web', fix: true })
+  const after = recoverProfiles({ dshHome: home, profile: 'web', fix: true })
   assert.equal(after.ok, true)
   assert.equal(after.profiles[0].workspace.rewritten, true)
 })
 
-test('doctorProfiles stays healthy with bare names or no workspace file', () => {
+test('recoverProfiles stays healthy with bare names or no workspace file', () => {
   const bare = fixture(validManifest, { workspace: ['packages:', '  - .', '', 'minimumReleaseAgeExclude:', "  - '@deepseek-ai/*'", '  - dsh-vision-router', ''].join('\n') })
-  assert.equal(doctorProfiles({ dshHome: bare.home, profile: 'web' }).ok, true)
+  assert.equal(recoverProfiles({ dshHome: bare.home, profile: 'web' }).ok, true)
   const none = fixture(validManifest)
-  assert.equal(doctorProfiles({ dshHome: none.home, profile: 'web' }).ok, true)
-  assert.equal(doctorProfiles({ dshHome: none.home, profile: 'web' }).profiles[0].workspace.exists, false)
+  assert.equal(recoverProfiles({ dshHome: none.home, profile: 'web' }).ok, true)
+  assert.equal(recoverProfiles({ dshHome: none.home, profile: 'web' }).profiles[0].workspace.exists, false)
 })
 
 
-test('DVR 3.2 Doctor warns about a profile-owned Connection override without changing it', () => {
+test('DVR 3.2 Profile recovery warns about a profile-owned Connection override without changing it', () => {
   const { home, dir } = fixture(validManifest)
   const patchPath = path.join(dir, 'cordis.patch.yml')
   const original = [
@@ -176,14 +177,14 @@ test('DVR 3.2 Doctor warns about a profile-owned Connection override without cha
   assert.equal(inspected.retiredReadyBridgeRows, 1)
   assert.equal(inspected.retiredReadyInjectionRows, 1)
   assert.equal(inspected.manualVisionRouter, false)
-  const report = doctorProfiles({ dshHome: home, profile: 'web', fix: true })
+  const report = recoverProfiles({ dshHome: home, profile: 'web', fix: true })
   assert.equal(report.ok, true, 'an advisory must not destructively reject a healthy profile')
   assert.equal(report.profiles[0].installation.warnings.some((text) => text.includes('Profile-owned Connection override')), true)
   assert.equal(report.profiles[0].installation.warnings.some((text) => text.includes('retired visionRouterWebConnectionReady')), true)
-  assert.equal(readFileSync(patchPath, 'utf8'), original, 'Doctor fix must not edit user trust or connection patches')
+  assert.equal(readFileSync(patchPath, 'utf8'), original, 'Profile recovery fix must not edit user trust or connection patches')
 })
 
-test('DVR 3.2 Doctor counts only structural override rows and supports multiline injection', () => {
+test('DVR 3.2 Profile recovery counts only structural override rows and supports multiline injection', () => {
   const { dir } = fixture(validManifest)
   const patchPath = path.join(dir, 'cordis.patch.yml')
   writeFileSync(patchPath, [
@@ -220,10 +221,27 @@ test('DVR 3.2 Doctor counts only structural override rows and supports multiline
   assert.equal(clean.retiredReadyInjectionRows, 0)
 })
 
-test('DVR 3.2 Doctor patch fields are defined when no profile patch exists', () => {
+test('DVR 3.2 Profile recovery patch fields are defined when no profile patch exists', () => {
   const { dir } = fixture(validManifest)
   const missing = inspectProfilePatch(path.join(dir, 'cordis.patch.yml'))
   assert.equal(missing.connectionOverrideRows, 0)
   assert.equal(missing.retiredReadyBridgeRows, 0)
   assert.equal(missing.retiredReadyInjectionRows, 0)
+})
+
+test('scan-all repair never changes unrelated profile BOM or workspace exclusions', () => {
+  const target = fixture(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(validManifest)]))
+  const unrelated = path.join(target.home, 'profiles', 'other')
+  mkdirSync(unrelated, { recursive: true })
+  const foreignManifest = path.join(unrelated, 'package.json')
+  const foreignWorkspace = path.join(unrelated, 'pnpm-workspace.yaml')
+  const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{}\n')])
+  writeFileSync(foreignManifest, bytes)
+  writeFileSync(foreignWorkspace, pinnedWorkspace)
+  const report = recoverProfiles({ dshHome: target.home, fix: true })
+  assert.equal(report.ok, true)
+  assert.equal(report.profiles.find(p => p.name === 'other').installation.applicable, false)
+  assert.deepEqual(readFileSync(foreignManifest), bytes)
+  assert.equal(readFileSync(foreignWorkspace, 'utf8'), pinnedWorkspace)
+  assert.equal(readFileSync(target.manifestPath, 'utf8'), validManifest)
 })

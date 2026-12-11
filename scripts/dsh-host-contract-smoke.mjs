@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
+import { inspectDshHostCapabilities } from './dsh-host-capabilities.mjs'
 import {
   CONFIG_EDITOR_SETTINGS_SEAM,
   NATIVE_SETTINGS_SEAM,
@@ -21,9 +22,6 @@ const expectSessionLogRead = process.env.EXPECT_SESSION_LOG_READ === 'true'
 
 const pluginEntry = requireFromHost.resolve('dsh-vision-router')
 const plugin = await import(pathToFileURL(pluginEntry).href)
-const { inspectDshHostCapabilities } = await import(
-  pathToFileURL(path.join(path.dirname(pluginEntry), 'dsh-host-capabilities.js')).href
-)
 assert.equal(typeof plugin.apply, 'function', 'packaged public entry must export apply()')
 assert.ok(plugin.Config, 'packaged public entry must export Config')
 
@@ -95,9 +93,9 @@ if (expectCurrent) {
   const ctx = new Context()
   await ctx.plugin(llm.default)
   const llmCapabilities = inspectDshHostCapabilities(ctx)
-  assert.equal(llmCapabilities.adapterRegistration, true, 'Doctor must recognize current DSH adapter registration')
-  assert.equal(llmCapabilities.registrationReplace, 'unknown', 'read-only Doctor must not manufacture a route to prove replace()')
-  assert.equal(llmCapabilities.prepareCall, true, 'Doctor must recognize current DSH prepareCall()')
+  assert.equal(llmCapabilities.adapterRegistration, true, 'Host probe must recognize current DSH adapter registration')
+  assert.equal(llmCapabilities.registrationReplace, 'unknown', 'read-only Host probe must not manufacture a route to prove replace()')
+  assert.equal(llmCapabilities.prepareCall, true, 'Host probe must recognize current DSH prepareCall()')
 
   const adapter = {
     providerInfo(provider) { return { id: provider, name: provider } },
@@ -200,7 +198,7 @@ if (expectCurrent) {
       assert.equal(
         nativeLiveNamespace,
         true,
-        'Doctor must recognize the native SettingsProvider register() live-namespace seam',
+        'Host probe must recognize the native SettingsProvider register() live-namespace seam',
       )
       const scope = settingsCtx.settings?.register?.('vision-router-p0-probe', plugin.Config, { base: {} })
       assert.ok(scope, 'settings registration must expose a live namespace handle')
@@ -233,7 +231,7 @@ if (expectCurrent) {
       assert.equal(
         settingsCapabilities.settingsLiveNamespace,
         true,
-        'Doctor must recognize the reviewed SettingsForms + ConfigEditor live-namespace replacement',
+        'Host probe must recognize the reviewed SettingsForms + ConfigEditor live-namespace replacement',
       )
   }
   }

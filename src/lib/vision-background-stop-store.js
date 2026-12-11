@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { resolveDshHome } from './doctor.js'
+import { resolveDshHome } from './dsh-home.js'
 import { createBackgroundBenchmarkStopStoreCore } from './vision-background-stop-store-core.js'
 
 export function backgroundBenchmarkStopCachePath(dshHome = resolveDshHome()) {

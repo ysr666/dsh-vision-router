@@ -79,3 +79,39 @@ test('read-only session check distinguishes incomplete tail from committed corru
   assert.equal(await run(['repair-sessions','--check'],c2.io,f.env),1)
   assert.equal(readFileSync(file,'utf8'),corrupt)
 })
+
+test('upgrade preflight keeps a healthy profile read-only and does not use retired diagnostics', async t => {
+  const f = fixture(t)
+  writeFileSync(f.manifest, f.json)
+  const previous = globalThis.fetch
+  globalThis.fetch = () => { throw new Error('network forbidden') }
+  try {
+    const c = capture()
+    assert.equal(await run(['upgrade-preflight', '--profile', 'web', '--json'], c.io, f.env), 0, c.stderr.join('\n'))
+    const result = JSON.parse(c.stdout.join('\n'))
+    assert.equal(result.ok, true)
+    assert.equal(result.upgradePreflight.actualDesktopHostVersionVerified, false)
+    assert.equal(result.upgradePreflight.runtimeAndHistoricalDataVerified, false)
+    assert.equal(result.upgradePreflight.fullReleaseApproval, false)
+    assert.equal(readFileSync(f.manifest, 'utf8'), f.json)
+  } finally { globalThis.fetch = previous }
+  for (const retired of ['doctor-runtime.js', 'doctor-vision-limits.js', 'dsh-support-window.js', 'doctor.js', 'dsh-host-capabilities.js']) {
+    assert.equal(existsSync(new URL('../src/lib/' + retired, import.meta.url)), false, retired)
+  }
+})
+
+test('profile repair and preflight do not depend on shared historical runtime logs', async t => {
+  const f = fixture(t)
+  const dir = path.join(f.home, 'logs', 'vision-router')
+  mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, 'vision-router.log')
+  const original = '[INFO] vision-router: diagnostics log enabled at /tmp/log\n[WARN] vision-router: settings save failed field=x operation=set reason=readback-mismatch\n'
+  writeFileSync(file, original)
+  const repair = capture()
+  assert.equal(await run(['repair', '--profile', 'web'], repair.io, f.env), 0)
+  assert.equal(readFileSync(f.manifest, 'utf8'), f.json)
+  const preflight = capture()
+  assert.equal(await run(['upgrade-preflight', '--profile', 'web', '--json'], preflight.io, f.env), 0)
+  assert.equal(JSON.parse(preflight.stdout.join('\n')).ok, true)
+  assert.equal(readFileSync(file, 'utf8'), original)
+})

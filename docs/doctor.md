@@ -1,6 +1,6 @@
 # Vision Router recovery and preflight
 
-The legacy general-purpose `doctor` command, its runtime probes, JSON health report and issue-template output are retired. Invoking it fails with a usage error and performs no repair. The package binary remains for explicit offline recovery and narrowly scoped read-only checks.
+The legacy general-purpose `doctor` command, its runtime probes, JSON health report, issue-template output and private `host-capabilities` HTTP endpoint are retired. CI observes actual Host seams independently; the production plugin does not expose that former diagnostic endpoint. Invoking it fails with a usage error and performs no repair. The package binary remains for explicit offline recovery and narrowly scoped read-only checks.
 
 | Command | Behavior |
 | --- | --- |
@@ -11,7 +11,7 @@ The legacy general-purpose `doctor` command, its runtime probes, JSON health rep
 | `npx dsh-vision-router upgrade-preflight --profile web --json` | Known profile migration blockers only |
 | `npx dsh-vision-router downgrade-preflight stable-v2 --json` | Read-only Session format compatibility with the explicitly supplied target reader capability |
 
-Use a target of `legacy-only`, `stable-v1` or `stable-v2` only when the target binary's actual reader capability is known. Unknown or incompatible history blocks downgrade. Neither preflight verifies the running Desktop Host or grants release approval. Back up Profiles, Settings, Sessions and attachments before changing versions. No command sends a report or probes the running DSH server. Historical release notes describe the commands available in their respective versions.
+Use a target of `legacy-only`, `stable-v1` or `stable-v2` only when the target binary's actual reader capability is known. Unknown or incompatible history blocks downgrade. Neither preflight verifies the running Desktop Host or grants release approval. Back up Profiles, Settings, Sessions and attachments before changing versions. No command sends a report or probes the running DSH server. Profile recovery checks the selected profile's known local installation, BOM, workspace and overlay conditions only; it does not scan shared Settings logs or inventory other plugins. Without `--profile`, writes are restricted to profiles with DVR installation or mount evidence. A successful recovery is not a runtime health verdict. Historical release notes describe the commands available in their respective versions.
 
 For support, provide a minimal reproduction, exact DVR/DSH versions and sanitized errors; never paste keys, raw prompts, private images or unredacted paths.
 
