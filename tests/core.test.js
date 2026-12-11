@@ -2437,16 +2437,24 @@ test('twin wrapper leaves the effort untouched when nothing was seen or configur
   assert.equal(calls[0].reasoningEffort, undefined)
 })
 
-test('issue #446 keeps explicit wrapper intent dormant until the source route is live', async () => {
-  // llm-pi-ai-style providers can be configured before their adapter route is
-  // registered. Publishing the twin early makes DSH snapshot the fallback
-  // route id as its display name and the browser then fails closed forever.
+test('issues #446/#983 explicit twin survives cold start and refreshes real source metadata', async () => {
+  // A saved default model may refer to the twin before the source registers.
+  // Do not fabricate models, but atomically refresh the name when it appears.
   const { ctx, adapters, captured } = mockHarnessCtx()
   apply(ctx, Config({
     autoWrapProviders: false,
     wrappedProviders: [{ provider: 'ctyun', models: [] }],
   }))
-  assert.equal(adapters.has('ctyun-vision'), false, 'dormant intent must not publish a ghost twin')
+  const dormant = ctx.llm.registration('ctyun-vision').adapter
+  assert.ok(dormant)
+  assert.deepEqual(await dormant.listModels('ctyun-vision'), [])
+  const missing = { code: 'NO_ADAPTER', message: /wrapped provider "ctyun".*twin "ctyun-vision"/ }
+  await assert.rejects(() => ctx.llm.resolveModelInfo('ctyun-vision', 'deepseek-v4-flash'), missing)
+  await assert.rejects(() => dormant.prepareCall('ctyun-vision', 'deepseek-v4-flash'), missing)
+  await assert.rejects(async () => {
+    for await (const _ of dormant.stream({ provider: 'ctyun-vision', model: 'deepseek-v4-flash', messages: [] })) {}
+  }, missing)
+  assert.equal(captured.streamCalls.length, 0, 'no fallback or delegate call while source is missing')
 
   const thirdParty = {
     providerInfo: (p) => ({ id: p, name: '天翼云' }),
@@ -2468,7 +2476,8 @@ test('issue #446 keeps explicit wrapper intent dormant until the source route is
   fire()
 
   const twin = adapters.get('ctyun-vision')
-  assert.ok(twin, 'expected the twin after the source adapter becomes live')
+  assert.strictEqual(twin, dormant, 'cold start must retain the same twin adapter')
+  assert.equal(ctx.llm.registration('ctyun-vision').retryPolicy, 'retry')
   assert.deepEqual(
     ctx.llm.listProviders().find((entry) => entry.id === 'ctyun-vision'),
     { id: 'ctyun-vision', name: '天翼云 + 自动识图' },
@@ -2478,6 +2487,10 @@ test('issue #446 keeps explicit wrapper intent dormant until the source route is
   for (const model of listed) assert.deepEqual(model.inputModalities, ['text', 'image'])
   const resolved = await twin.resolveModel('ctyun-vision', 'deepseek-v4-flash')
   assert.deepEqual(resolved.inputModalities, ['text', 'image'])
+  const prepared = await twin.prepareCall('ctyun-vision', 'deepseek-v4-flash')
+  for await (const _ of prepared.stream({ provider: 'ctyun-vision', model: 'deepseek-v4-flash', messages: [] })) {}
+  assert.equal(captured.streamCalls.at(-1).provider, 'ctyun')
+  assert.equal(captured.streamCalls.at(-1).model, 'deepseek-v4-flash')
 })
 
 test('issue #446 atomically refreshes twin presentation metadata without changing its adapter instance', () => {
@@ -2516,8 +2529,9 @@ test('issue #446 atomically refreshes twin presentation metadata without changin
   )
 })
 
-test('issue #446 withdraws a twin when its live source disappears and restores it when the source returns', () => {
-  const { ctx, adapters, captured } = mockHarnessCtx()
+test('issue #983 retains explicit twin during source reload and withdraws it when intent is removed', async () => {
+  const userDoc = { autoWrapProviders: false, wrappedProviders: [{ provider: 'ctyun', models: [] }] }
+  const { ctx, adapters, captured, settingsWatchers } = mockHarnessCtx({ config0: userDoc })
   const makeSource = (name) => ({
     providerInfo: (p) => ({ id: p, name }),
     providerRetryPolicy: () => 'retry',
@@ -2528,34 +2542,44 @@ test('issue #446 withdraws a twin when its live source disappears and restores i
     },
   })
   let sourceHandle = ctx.llm.registerAdapter(['ctyun'], makeSource('天翼云'))
-  apply(ctx, Config({
-    autoWrapProviders: false,
-    wrappedProviders: [{ provider: 'ctyun', models: [] }],
-  }))
+  apply(ctx, Config(userDoc))
   const fire = captured.on.get('llm/adapters-updated')
   assert.ok(fire)
-  assert.ok(adapters.has('ctyun-vision'))
+  const twin = adapters.get('ctyun-vision')
+  assert.ok(twin)
+  const prepared = await twin.prepareCall('ctyun-vision', 'm')
 
   sourceHandle()
   fire()
-  assert.equal(adapters.has('ctyun-vision'), false)
+  assert.strictEqual(adapters.get('ctyun-vision'), twin)
+  assert.equal(ctx.llm.registration('ctyun-vision').retryPolicy, undefined)
+  assert.deepEqual(await twin.listModels('ctyun-vision'), [])
+  await assert.rejects(() => twin.prepareCall('ctyun-vision', 'm'), { code: 'NO_ADAPTER' })
+  await assert.rejects(async () => {
+    for await (const _ of prepared.stream({ provider: 'ctyun-vision', model: 'm', messages: [] })) {}
+  }, { code: 'NO_ADAPTER' })
+  assert.equal(captured.streamCalls.length, 0)
 
   sourceHandle = ctx.llm.registerAdapter(['ctyun'], makeSource('天翼云重载'))
   fire()
-  assert.ok(adapters.has('ctyun-vision'))
+  assert.strictEqual(adapters.get('ctyun-vision'), twin)
+  assert.equal(ctx.llm.registration('ctyun-vision').retryPolicy, 'retry')
+  assert.equal((await twin.prepareCall('ctyun-vision', 'm')).model.id, 'm')
   assert.equal(
     ctx.llm.listProviders().find((entry) => entry.id === 'ctyun-vision')?.name,
     '天翼云重载 + 自动识图',
   )
   sourceHandle()
+  fire()
+  assert.strictEqual(adapters.get('ctyun-vision'), twin)
+  userDoc.wrappedProviders = []
+  for (const watch of settingsWatchers) watch()
+  assert.equal(adapters.has('ctyun-vision'), false)
 })
 
-test('issue #446 twin reconciliation converges under synchronous adapters-updated re-entry', () => {
+test('issue #446 auto-only twin reconciliation converges and withdraws on source removal', () => {
   const { ctx, adapters, captured } = mockHarnessCtx()
-  apply(ctx, Config({
-    autoWrapProviders: false,
-    wrappedProviders: [{ provider: 'ctyun', models: [] }],
-  }))
+  apply(ctx, Config({ autoWrapProviders: true, wrappedProviders: [] }))
   const fire = captured.on.get('llm/adapters-updated')
   assert.ok(fire)
 
