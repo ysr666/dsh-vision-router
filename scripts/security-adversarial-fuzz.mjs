@@ -131,6 +131,8 @@ try {
   for (const url of [
     'https://opencode.ai/zen/go',
     'https://opencode.ai/zen/go/v1',
+    'https://opencode.ai/inference/go/openai/v1',
+    'https://opencode.ai/inference/go/anthropic',
   ]) assert.equal(isOfficialOpenCodeGoUrl(url), true)
 
   fuzzCase = 'official-url-denylist'
@@ -139,6 +141,9 @@ try {
     'https://opencode.ai.evil.example/zen/go',
     'https://evil.example/?next=https://opencode.ai/zen/go',
     'https://opencode.ai/zen/gopher',
+    'https://opencode.ai/inference/gopher',
+    'https://opencode.ai:8443/inference/go/v1',
+    'https://user@opencode.ai/inference/go/v1',
     'not a url',
   ]) assert.equal(isOfficialOpenCodeGoUrl(url), false)
 } catch (error) {

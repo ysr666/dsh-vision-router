@@ -383,3 +383,31 @@ test('effect registration failure rolls back the process fetch wire wrapper', ()
     globalThis.fetch = saved
   }
 })
+
+test('current OpenCode Go inference gateway preserves scope and native header authority', async () => {
+  const original = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (_input, init) => {
+    calls.push(new Headers(init?.headers))
+    return new Response('{}')
+  }
+  const cleanup = installPiAiBridgeWireCompat(fakeCtx(new Map()))
+  try {
+    await runWithVisionSessionAffinity('session-inference', async () => {
+      for (const endpoint of ['openai/v1/chat/completions', 'openai/v1/responses', 'anthropic/v1/messages']) {
+        await globalThis.fetch('https://opencode.ai/inference/go/' + endpoint, { method: 'POST', body: '{}' })
+      }
+      await globalThis.fetch('https://opencode.ai/inference/go/openai/v1/responses', {
+        method: 'POST', headers: { 'x-opencode-session': 'native-wins' }, body: '{}',
+      })
+      await globalThis.fetch('https://opencode.ai/inference/go/openai/v1/embeddings', { method: 'POST', body: '{}' })
+      await globalThis.fetch('https://opencode.ai:8443/inference/go/openai/v1/responses', { method: 'POST', body: '{}' })
+    })
+    await globalThis.fetch('https://opencode.ai/inference/go/openai/v1/responses', { method: 'POST', body: '{}' })
+    assert.deepEqual(calls.map(headers => headers.get('x-opencode-session')),
+      ['session-inference', 'session-inference', 'session-inference', 'native-wins', null, null, null])
+  } finally {
+    cleanup()
+    globalThis.fetch = original
+  }
+})
