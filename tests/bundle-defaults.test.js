@@ -1046,3 +1046,20 @@ test('legacy guide toggle highlighter owns viewport work only during an actual s
   assert.equal(listeners.size,0)
   assert.equal(frames.size,0,'leaving the guide cancels queued work')
 })
+
+test('bounded regular-file reads validate the open handle and actual bytes', async () => {
+  const { readBoundedRegularFile } = await import('../scripts/read-bounded-regular-file.mjs')
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = await mkdtemp(join(tmpdir(), 'dvr-bounded-read-'))
+  try {
+    const path = join(root, 'input')
+    await writeFile(path, 'hello')
+    assert.equal((await readBoundedRegularFile(path, 5)).toString(), 'hello')
+    await assert.rejects(readBoundedRegularFile(path, 4), /bound/)
+    await assert.rejects(readBoundedRegularFile(root, 10))
+    await writeFile(path, '')
+    assert.equal((await readBoundedRegularFile(path, 0)).length, 0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

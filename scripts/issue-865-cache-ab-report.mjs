@@ -1,6 +1,6 @@
 // #865 opt-in, offline comparison of sanitized live provider usage + billing exports.
 // Does not send requests, touch credentials, log prompts, or infer billed cost.
-import { readFile } from 'node:fs/promises'
+import { readBoundedRegularFile } from './read-bounded-regular-file.mjs'
 import { fileURLToPath } from 'node:url'
 
 const SCHEMA = 'dvr-cache-ab-v1'
@@ -356,9 +356,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.exitCode = 2
   } else {
     try {
-      const { stat } = await import('node:fs/promises')
-      if ((await stat(args[1])).size > 2_000_000) fail('file too large')
-      const report = compareCacheAB(JSON.parse(await readFile(args[1], 'utf8')))
+      const report = compareCacheAB(JSON.parse((await readBoundedRegularFile(args[1], 2_000_000)).toString('utf8')))
       process.stdout.write(formatCacheAB(report) + '\n')
     } catch (error) {
       process.stderr.write('Cache A/B report rejected input: ' + String(error?.message || 'invalid input') + '\n')
