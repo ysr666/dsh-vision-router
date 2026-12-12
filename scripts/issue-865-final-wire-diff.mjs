@@ -3,7 +3,7 @@
 // of prompts/tool arguments/images. Ephemeral HMAC-SHA256 digests here identify local JSON
 // serialization differences; they are NOT DeepSeek cache-key proofs.
 import { createHmac, randomBytes } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { readBoundedRegularFile } from './read-bounded-regular-file.mjs'
 import { pathToFileURL } from 'node:url'
 
 const MAX_INPUT_BYTES = 32 * 1024 * 1024
@@ -149,11 +149,7 @@ export function compareFinalWireRequests(beforeRecord, afterRecord) {
 }
 
 async function readRecord(path) {
-  const info = await stat(path)
-  if (!info.isFile() || info.size > MAX_INPUT_BYTES) {
-    throw new TypeError('request fixture is not a regular file within bounded size')
-  }
-  return JSON.parse(await readFile(path, 'utf8'))
+  return JSON.parse((await readBoundedRegularFile(path, MAX_INPUT_BYTES)).toString('utf8'))
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2)
