@@ -29,9 +29,11 @@ runs:
         # This checkout has two different packageManager declarations. Read
         # the immutable RC4 Host manifest, not the DVR workspace root.
         package_json_file: dsh-ocr-host/package.json
+        cache: false
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
       with:
         node-version: 24.21.0
+        package-manager-cache: false
     - name: Verify renderer E2E syntax before expensive Host dependencies
       shell: bash
       run: |
