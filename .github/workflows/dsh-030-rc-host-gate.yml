@@ -45,6 +45,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Distinct from the called workflow group: do not cancel our own caller.
+concurrency:
+  group: dsh-030-rc-caller-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   qualify:
     uses: ./.github/workflows/dsh-alpha-settings-host-gate.yml
