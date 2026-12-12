@@ -81,7 +81,7 @@ test('Current Host Host Gate validates exactly pinned source across all supporte
   const scripts = new Set([...gate.matchAll(/(?:dvr\/|\.\.\/dvr\/)(scripts\/[a-zA-Z0-9-]+\.mjs)/g)].map((match) => match[1]))
   for (const script of scripts) assert.ok(readFileSync(path.join(root, script), 'utf8').length > 0, 'missing referenced script: ' + script)
   assert.doesNotMatch(gate,/node-version: 22\.19|dsh-alpha-pin\.mjs read|path: dsh-alpha|working-directory: dsh-alpha/)
-  assert.match(alpha, /dsh-alpha-pin\.mjs read/)
+  assert.match(alpha, /dsh-alpha-pin\.mjs \$\{\{ inputs\.release_candidate/)
   assert.doesNotMatch(alpha, /actions\/cache\/(?:restore|save)@/,
     'floating scheduled Alpha Host source must never touch a trusted shared Actions cache')
   assert.doesNotMatch(alpha, /^\s*cache:\s*pnpm/m,

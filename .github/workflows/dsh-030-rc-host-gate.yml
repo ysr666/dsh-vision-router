@@ -1,0 +1,56 @@
+name: DSH 0.3 Release Candidate Host Gate
+
+# Qualify the reviewed stable-channel candidate using the same real Host suite
+# as Alpha. Keep the Alpha pin updater independent and preserve literal source refs.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dsh-030-rc-host-gate.yml'
+      - 'config/dsh-030-rc-pin.json'
+      - '.github/workflows/dsh-alpha-settings-host-gate.yml'
+      - 'scripts/dsh-alpha-pin.mjs'
+      - 'scripts/ci-install-playwright-chromium.sh'
+      - 'scripts/ci-prefer-ubuntu-archive.sh'
+      - 'scripts/build-source-artifacts.mjs'
+      - 'scripts/dsh-alpha-source-contract.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'scripts/alpha3-workspace-artifact-host.mjs'
+      - 'scripts/alpha3-provider-authority-host.mjs'
+      - 'scripts/alpha3-default-vision-host.mjs'
+      - 'scripts/alpha3-continuable-subagent-vision-host.mjs'
+      - 'scripts/issue-865-ptc-prefix-host.mjs'
+      - 'scripts/issue-865-final-wire-diff.mjs'
+      - 'scripts/dsh-web-connection-overlay-contract.mjs'
+      - 'cordis.patch.yml'
+      - 'scripts/dsh-peer-admission-contract.mjs'
+      - 'scripts/dsh-proxy-egress-contract.mjs'
+      - 'scripts/dsh017-bundle-recompose-smoke.mjs'
+      - 'scripts/dsh017-desktop-host-injection-smoke.mjs'
+      - 'scripts/dsh017-desktop-multiplugin-smoke.mjs'
+      - 'scripts/dsh-desktop-renderer-e2e.mjs'
+      - 'scripts/dsh-desktop-e2e-watchdog.mjs'
+      - 'scripts/ci-electron-download-retry.mjs'
+      - 'scripts/dsh-preview-mixed-attachment-paste-smoke.mjs'
+      - 'scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs'
+      - 'scripts/alpha-browser-cold-toggle-smoke.mjs'
+      - 'src/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dsh-030-rc-host-gate.yml'
+      - '.github/workflows/dsh-alpha-settings-host-gate.yml'
+      - 'config/dsh-030-rc-pin.json'
+      - 'scripts/dsh-alpha-pin.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+# Distinct from the called workflow group: do not cancel our own caller.
+concurrency:
+  group: dsh-030-rc-caller-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  qualify:
+    uses: ./.github/workflows/dsh-alpha-settings-host-gate.yml
+    with:
+      release_candidate: true
