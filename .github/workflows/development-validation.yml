@@ -73,10 +73,15 @@ jobs:
       - name: Read exact reviewed Current Host pin
         id: host
         run: node dvr/scripts/dsh-current-host-pin.mjs read
+      - name: Reject an unreviewed Current Host pin
+        shell: bash
+        env:
+          REVIEWED_SHA: ${{ steps.host.outputs.sha }}
+        run: test "$REVIEWED_SHA" = '9c2670d3bce5275e0d1610272958121af87787bb'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: ${{ steps.host.outputs.sha }}
+          ref: 9c2670d3bce5275e0d1610272958121af87787bb
           persist-credentials: false
           path: dsh-current-host
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
