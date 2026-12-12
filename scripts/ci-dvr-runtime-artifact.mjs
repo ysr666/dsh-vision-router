@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { copyFile, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { readBoundedRegularFile } from './read-bounded-regular-file.mjs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -45,22 +46,20 @@ async function expectedPaths(repoRoot) {
   return paths
 }
 
-async function regularBytes(path) {
-  const stat = await lstat(path)
-  if (!stat.isFile() || stat.size > MAX_BYTES) throw Error('Unexpected CI runtime artifact file')
-  return readFile(path)
+async function regularBytes(path, maxBytes = MAX_BYTES) {
+  return readBoundedRegularFile(path, maxBytes, { rejectSymlink: true })
 }
 
-async function rowsFor(tree, paths) {
+async function snapshotFor(tree, paths) {
   let size = 0
-  const rows = []
+  const rows = [], contents = new Map()
   for (const path of paths) {
-    const bytes = await regularBytes(join(tree, path))
+    const bytes = await regularBytes(join(tree, path), MAX_BYTES - size)
     size += bytes.length
-    if (size > MAX_BYTES) throw Error('CI runtime artifact exceeds size bound')
     rows.push({ path, bytes: bytes.length, sha256: sha256(bytes) })
+    contents.set(path, bytes)
   }
-  return rows
+  return { rows, contents }
 }
 
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
@@ -68,13 +67,13 @@ function same(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
 export async function stageRuntimeArtifact({ repoRoot, artifactRoot, ...ids }) {
   const id = identity(ids)
   const paths = await expectedPaths(repoRoot)
-  const rows = await rowsFor(repoRoot, paths)
+  const { rows, contents } = await snapshotFor(repoRoot, paths)
   await mkdir(artifactRoot, { recursive: false })
   const tree = join(artifactRoot, 'tree')
   for (const { path } of rows) {
     const dest = join(tree, path)
     await mkdir(dirname(dest), { recursive: true })
-    await copyFile(join(repoRoot, path), dest)
+    await writeFile(dest, contents.get(path), { flag: 'wx' })
   }
   await writeFile(join(artifactRoot, 'manifest.json'), JSON.stringify({ schema: 1, ...id, files: rows }) + '\n', { flag: 'wx' })
   return rows.length
@@ -90,12 +89,13 @@ export async function restoreRuntimeArtifact({ repoRoot, artifactRoot, ...ids })
       !same(await files(tree), paths) || !same(manifest.files.map(row => row.path), paths))
     throw Error('CI runtime artifact identity or file surface mismatch')
   // Verify the entire artifact before touching the local generated tree.
-  if (!same(await rowsFor(tree, paths), manifest.files)) throw Error('CI runtime artifact integrity mismatch')
+  const { rows, contents } = await snapshotFor(tree, paths)
+  if (!same(rows, manifest.files)) throw Error('CI runtime artifact integrity mismatch')
   await Promise.all([...ROOT_FILES, 'lib'].map(path => rm(join(repoRoot, path), { recursive: path === 'lib', force: true })))
   for (const path of paths) {
     const dest = join(repoRoot, path)
     await mkdir(dirname(dest), { recursive: true })
-    await copyFile(join(tree, path), dest)
+    await writeFile(dest, contents.get(path), { flag: 'wx' })
   }
   return paths.length
 }

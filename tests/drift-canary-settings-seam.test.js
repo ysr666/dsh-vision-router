@@ -57,8 +57,8 @@ test('release channel canary installs the native executor by exact published ver
   assert.match(workflow, /process\.env\.DSH_NATIVE_EXECUTOR_PUBLISHED === 'true'/)
   assert.doesNotMatch(workflow, /process\.env\.DSH_CHANNEL === 'preview'/)
   assert.match(workflow, /node-version: \$\{\{ matrix\.node_version \}\}/)
-  assert.match(workflow, /channel: stable\n\s+dist_tag: latest\n\s+settings_mode: auto\n\s+node_version: '24\.21\.0'/)
-  assert.match(workflow, /channel: next\n\s+dist_tag: next\n\s+settings_mode: auto\n\s+node_version: '24\.21\.0'/)
+  assert.match(workflow, /channel: stable\n\s+dist_tag: latest\n\s+settings_mode: auto\n\s+node_version: '24\.22\.3'/)
+  assert.match(workflow, /channel: next\n\s+dist_tag: next\n\s+settings_mode: auto\n\s+node_version: '24\.22\.3'/)
   // Preview uses the reviewed alpha runtime; the floating release may raise
   // its Node requirement independently of the supported DVR floor.
   assert.match(workflow, /channel: preview\n\s+dist_tag: alpha\n\s+settings_mode: auto\n\s+node_version: '24\.\d+\.\d+'/)
@@ -227,4 +227,12 @@ test('end-to-end gates trigger on the whole product source tree', async () => {
   assert.match(ci, /needs: \[test, host_impact, floor_qualification, recommended_qualification, host_qualification, preview_qualification, ocr_runtime_qualification, ocr_full_qualification\]/)
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client.js'] }).heavy, true)
+})
+
+// Stable and next may promote the 0.3 Host without a DVR release. Their runner
+// must satisfy that Host's Node floor, not the historical 0.2 baseline.
+test('all floating channels satisfy the promoted 0.3 Host Node floor', async () => {
+  const workflow = await readWorkflow('dsh-latest-canary.yml')
+  const nodes = [...workflow.matchAll(/node_version: '([^']+)'/g)].map(m => m[1])
+  assert.deepEqual(nodes, ['24.22.3', '24.22.3', '24.22.3'])
 })

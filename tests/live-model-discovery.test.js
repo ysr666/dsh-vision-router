@@ -987,8 +987,8 @@ test('discovery shares one synchronous profile read, but deferred dispatch reads
     await waitForSettled(manager)
     assert.equal(reads, beforeDeferred + 1, 'a deferred dispatch reads fresh profiles')
     assert.equal(calls.length, 3)
-    assert.ok(calls.includes('https://updated.example/v1/models'))
-    assert.ok(!calls.includes('https://third.example/v1/models'))
+    assert.equal(calls.filter(url => url === 'https://updated.example/v1/models').length, 1)
+    assert.equal(calls.filter(url => url === 'https://third.example/v1/models').length, 0)
   } finally {
     release()
     await manager.dispose()
