@@ -4720,3 +4720,27 @@ test('foreground span fill: actual DVR icon and conversation screenshot match or
     console.log('DVR_FOREGROUND_REAL_FIXTURE',JSON.stringify({name,width,height,oldMs:median(oldTimes),newMs:median(newTimes),samePixels:true}))
   }
 })
+
+test('OpenCode Go current inference gateway receives only real scoped affinity', () => {
+  for (const baseURL of [
+    'https://opencode.ai/inference/go',
+    'https://opencode.ai/inference/go/v1',
+    'https://opencode.ai/inference/go/openai/v1',
+    'https://opencode.ai/inference/go/anthropic',
+  ]) {
+    assert.deepEqual(directSessionAffinityHeaders({ baseURL }, 'session-current'), {
+      'x-opencode-session': 'session-current',
+    })
+    assert.throws(() => directSessionAffinityHeaders({ baseURL }, undefined),
+      error => error?.code === 'OPENCODE_SESSION_REQUIRED')
+  }
+  for (const baseURL of [
+    'https://opencode.ai:8443/inference/go/v1',
+    'https://user@opencode.ai/inference/go/v1',
+    'https://opencode.ai/inference/gopher/v1',
+    'https://opencode.ai/inference/openai/v1',
+    'https://opencode.ai.evil.example/inference/go/v1',
+  ]) {
+    assert.deepEqual(directSessionAffinityHeaders({ baseURL }, 'must-not-leak'), {})
+  }
+})
