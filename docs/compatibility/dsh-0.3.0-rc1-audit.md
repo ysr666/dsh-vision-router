@@ -1,0 +1,9 @@
+# DSH 0.3.0-rc.1 qualification candidate
+
+Upstream release: [dsh-v0.3.0-rc.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.1), published 2026-12-12 12:06 UTC; immutable source `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`. Prior reviewed alpha: `741a7ae1a55f760398cf93ae3fd9dbd97cb07e90`. The Git trees (not a truncated compare-file response) show 693 changed blob paths, including version and dependency metadata, Cordis/vendor changes, session-panel/subagent UI, removed experimental rewind bundle and CUA work. No direct implementation change was found in the compared core Session/LLM/attachment/boot and selected settings/web source paths. This is not evidence of runtime compatibility.
+
+DVR v3.6.1 already admits the full 0.3.0 train with `>=0.2.1-rc.5 <0.3.1-0`, and upstream retains the `includePrerelease: true` evaluator. The RC requires Node `^24.22.3 || >=26.13.1` and pnpm 11.28.5. Floating stable/next Canaries previously used 24.21.0; align them with the current Host requirement without changing DVR's minimum.
+
+Reuse the existing reviewed Alpha Host qualification suite with a separate literal RC checkout and independent pin; no copied test bodies or production changes. Check exact Host across Linux, Windows, macOS, Chromium Settings/attachment/cold Vision, provider/wire/Session/PTC/subagent/workspace, Desktop and plugin lifecycle. Alpha refresh must not change RC pin. Keep historical minimum/recommended/current 0.2.x gates and unchanged support recommendation pending actual RC results. No version bump, package publication or native resource changes. Chat Mode/account import and user-specific physical-device environments are not individually certified by this suite.
+
+Status: candidate, CI evidence required. Do not infer a passing RC from Alpha or manifest admission.

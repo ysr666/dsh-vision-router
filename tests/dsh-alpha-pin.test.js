@@ -10,6 +10,7 @@ import {
   compareAlphaPin,
   DEFAULT_ALPHA_PIN_PATH,
   readAlphaPin,
+  readRcPin,
   updateAlphaPin,
   validateAlphaPin,
 } from '../scripts/dsh-alpha-pin.mjs'
@@ -90,12 +91,19 @@ test('the host gate loads reviewed pin in all three job families, and the bot st
   const gate = readFileSync(path.join(root, '.github/workflows/dsh-alpha-settings-host-gate.yml'), 'utf8')
   const updater = readFileSync(path.join(root, '.github/workflows/dsh-alpha-pin-refresh.yml'), 'utf8')
   const count = (source, needle) => source.split(needle).length - 1
-  assert.equal(count(gate, 'run: node dvr/scripts/dsh-alpha-pin.mjs read'), 3)
+  assert.equal(count(gate, "run: node dvr/scripts/dsh-alpha-pin.mjs $" + "{{ inputs.release_candidate && 'read-rc' || 'read' }}"), 3)
   const locked = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90'
-  assert.equal(count(gate, 'ref: ' + locked), 3)
+  const rc = 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87'
+  const lockedRef = '$' + "{{ inputs.release_candidate && '" + rc + "' || '" + locked + "' }}"
+  assert.equal(count(gate, 'ref: ' + lockedRef), 3)
+  assert.equal(count(gate, 'LOCKED_SHA: ' + lockedRef), 3)
+  assert.deepEqual(readRcPin(), { version: '0.3.0-rc.1', sha: rc })
+  const wrapper = readFileSync(path.join(root, '.github/workflows/dsh-030-rc-host-gate.yml'), 'utf8')
+  assert.match(wrapper, /uses: \.\/\.github\/workflows\/dsh-alpha-settings-host-gate\.yml/)
+  assert.match(wrapper, /release_candidate: true/)
   assert.equal(count(gate, 'ref: ' + '$' + '{{ steps.pin.outputs.sha }}'), 0)
-  assert.equal(count(gate, 'Reject an Alpha pin change without a reviewed immutable checkout update'), 3)
-  assert.equal(count(gate, 'test "$REVIEWED_SHA" = ' + "'" + locked + "'"), 3)
+  assert.equal(count(gate, 'Reject a Host pin change without a reviewed immutable checkout update'), 3)
+  assert.equal(count(gate, 'test "$REVIEWED_SHA" = "$LOCKED_SHA"'), 3)
   assert.equal(readAlphaPin().sha, locked, 'a pin bump must be accompanied by an explicit human-reviewed workflow source update')
   assert.equal(count(gate, 'DSH_EXPECTED_VERSION: ' + '$' + '{{ steps.pin.outputs.version }}'), 5)
   assert.equal(count(gate, 'DSH_EXPECTED_COMMIT: ' + '$' + '{{ steps.pin.outputs.sha }}'), 1)
@@ -109,4 +117,17 @@ test('the host gate loads reviewed pin in all three job families, and the bot st
   assert.match(updater, /git diff --cached --name-only/)
   assert.match(updater, /git push --force-with-lease=/)
   assert.match(updater, /cannot create a PR under the current repository policy/)
+})
+
+test('RC pin is independent of the Alpha refresh and rejects non-RC or mutable input', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dvr-rc-pin-'))
+  try {
+    const file = path.join(dir, 'pin.json')
+    for (const pin of [{version:'0.3.0-alpha.1',sha:oldSha},{version:'0.3.0-rc.1',sha:'main'},{version:'0.3.1-rc.1',sha:oldSha}]) {
+      writeFileSync(file, JSON.stringify(pin))
+      assert.throws(() => readRcPin(file))
+    }
+    writeFileSync(file, JSON.stringify({version:'0.3.0-rc.1',sha:oldSha}))
+    assert.deepEqual(readRcPin(file), {version:'0.3.0-rc.1',sha:oldSha})
+  } finally { rmSync(dir, {recursive:true,force:true}) }
 })

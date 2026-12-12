@@ -228,3 +228,11 @@ test('end-to-end gates trigger on the whole product source tree', async () => {
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client.js'] }).heavy, true)
 })
+
+// Stable and next may promote the 0.3 Host without a DVR release. Their runner
+// must satisfy that Host's Node floor, not the historical 0.2 baseline.
+test('all floating channels satisfy the promoted 0.3 Host Node floor', async () => {
+  const workflow = await readWorkflow('dsh-latest-canary.yml')
+  const nodes = [...workflow.matchAll(/node_version: '([^']+)'/g)].map(m => m[1])
+  assert.deepEqual(nodes, ['24.22.3', '24.22.3', '24.22.3'])
+})

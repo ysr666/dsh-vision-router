@@ -52,6 +52,12 @@ on:
       - 'config/dsh-alpha-settings-pin.json'
       - 'scripts/dsh-alpha-pin.mjs'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_candidate:
+        description: Use the separately reviewed 0.3 release-candidate pin
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -61,7 +67,7 @@ concurrency:
 
 jobs:
   alpha-exact-source:
-    name: exact alpha source / ${{ matrix.os }}
+    name: exact ${{ inputs.release_candidate && 'RC' || 'alpha' }} source / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -76,15 +82,16 @@ jobs:
           path: dvr
       - name: Resolve reviewed alpha pin
         id: pin
-        run: node dvr/scripts/dsh-alpha-pin.mjs read
-      - name: Reject an Alpha pin change without a reviewed immutable checkout update
+        run: node dvr/scripts/dsh-alpha-pin.mjs ${{ inputs.release_candidate && 'read-rc' || 'read' }}
+      - name: Reject a Host pin change without a reviewed immutable checkout update
         env:
           REVIEWED_SHA: ${{ steps.pin.outputs.sha }}
+          LOCKED_SHA: ${{ inputs.release_candidate && 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' || '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
-            echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
+          test "$REVIEWED_SHA" = "$LOCKED_SHA" || {
+            echo "::error::Host pin differs from locked workflow source. Review and update the immutable checkout refs alongside the pin PR."
             exit 1
           }
 
@@ -92,7 +99,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
+          ref: ${{ inputs.release_candidate && 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' || '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' }}
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -200,7 +207,7 @@ jobs:
           if-no-files-found: ignore
 
   alpha-settings-host:
-    name: real alpha Host + Chromium lifecycle
+    name: real ${{ inputs.release_candidate && 'RC' || 'alpha' }} Host + Chromium lifecycle
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -211,15 +218,16 @@ jobs:
           path: dvr
       - name: Resolve reviewed alpha pin
         id: pin
-        run: node dvr/scripts/dsh-alpha-pin.mjs read
-      - name: Reject an Alpha pin change without a reviewed immutable checkout update
+        run: node dvr/scripts/dsh-alpha-pin.mjs ${{ inputs.release_candidate && 'read-rc' || 'read' }}
+      - name: Reject a Host pin change without a reviewed immutable checkout update
         env:
           REVIEWED_SHA: ${{ steps.pin.outputs.sha }}
+          LOCKED_SHA: ${{ inputs.release_candidate && 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' || '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
-            echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
+          test "$REVIEWED_SHA" = "$LOCKED_SHA" || {
+            echo "::error::Host pin differs from locked workflow source. Review and update the immutable checkout refs alongside the pin PR."
             exit 1
           }
 
@@ -227,7 +235,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
+          ref: ${{ inputs.release_candidate && 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' || '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' }}
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -243,14 +251,18 @@ jobs:
       - name: Read the Host version under test
         id: resolve
         working-directory: dsh-alpha
+        env:
+          EXPECTED_VERSION: ${{ steps.pin.outputs.version }}
+          EXPECTED_SHA: ${{ steps.pin.outputs.sha }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
-          test -n "$VERSION"
+          test "$VERSION" = "$EXPECTED_VERSION"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "Testing @deepseek-ai/dsh $VERSION"
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
           {
-            echo '### Alpha settings host gate'
+            echo '### Reviewed Host settings gate'
             echo
             echo "- DSH version: \`$VERSION\`"
             echo "- source commit: \`$(git rev-parse HEAD)\`"
@@ -329,7 +341,7 @@ jobs:
           if-no-files-found: ignore
 
   alpha-windows-desktop:
-    name: Windows alpha Desktop / Node ${{ matrix.node }}
+    name: Windows ${{ inputs.release_candidate && 'RC' || 'alpha' }} Desktop / Node ${{ matrix.node }}
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -344,15 +356,16 @@ jobs:
           path: dvr
       - name: Resolve reviewed alpha pin
         id: pin
-        run: node dvr/scripts/dsh-alpha-pin.mjs read
-      - name: Reject an Alpha pin change without a reviewed immutable checkout update
+        run: node dvr/scripts/dsh-alpha-pin.mjs ${{ inputs.release_candidate && 'read-rc' || 'read' }}
+      - name: Reject a Host pin change without a reviewed immutable checkout update
         env:
           REVIEWED_SHA: ${{ steps.pin.outputs.sha }}
+          LOCKED_SHA: ${{ inputs.release_candidate && 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' || '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
-            echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
+          test "$REVIEWED_SHA" = "$LOCKED_SHA" || {
+            echo "::error::Host pin differs from locked workflow source. Review and update the immutable checkout refs alongside the pin PR."
             exit 1
           }
 
@@ -360,7 +373,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
+          ref: ${{ inputs.release_candidate && 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' || '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' }}
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

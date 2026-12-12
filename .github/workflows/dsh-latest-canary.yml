@@ -31,11 +31,11 @@ jobs:
           - channel: stable
             dist_tag: latest
             settings_mode: auto
-            node_version: '24.21.0'
+            node_version: '24.22.3'
           - channel: next
             dist_tag: next
             settings_mode: auto
-            node_version: '24.21.0'
+            node_version: '24.22.3'
           - channel: preview
             dist_tag: alpha
             settings_mode: auto
