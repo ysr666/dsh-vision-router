@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact DVR commit (defaults to the selected ref)
+        description: Optional assertion of the exact selected ref commit; no cross-ref checkout
         required: false
         type: string
 permissions:
@@ -19,13 +19,19 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
+      - name: Reject any cross-ref runtime replay
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ inputs.source_sha }}
+        run: |
+          if ($env:EXPECTED_SHA -and $env:EXPECTED_SHA -cne $env:GITHUB_SHA) { throw 'OCR_RUNTIME_SOURCE_REF_MISMATCH' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: ${{ inputs.source_sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.21.0
+          package-manager-cache: false
       - name: Exercise genuine Windows owner-bound uninstall and retry safety
         shell: pwsh
         run: |

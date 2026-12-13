@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 
@@ -168,6 +170,46 @@ test('trusted API classifier treats renames and incomplete path lists as heavy',
   assert.ok(impactJob.includes('.status == "removed"'))
   assert.ok(impactJob.includes('count > 100'))
   const rc5 = readFileSync(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8')
-  assert.match(rc5, /git diff --no-renames --name-only "\$BASE_SHA" "\$HEAD_SHA"/)
-  assert.doesNotMatch(rc5, /git diff --name-only "\$BASE_SHA" "\$HEAD_SHA"/)
+  assert.doesNotMatch(rc5, /git (?:diff|fetch)[^\n]*\$BASE_SHA|needs\.impact\.outputs/)
+  assert.match(workflow, /floor_qualification:[\s\S]*?if: needs\.host_impact\.outputs\.heavy == 'true'/)
+})
+
+test('actual OCR export guard confines evidence and authorization to the selected event SHA', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('Bash guard verified on Linux required CI')
+    return
+  }
+  const audit = readFileSync(new URL('../.github/workflows/native-ocr-clean-audit.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const begin = audit.indexOf('        run: |\n')
+  const end = audit.indexOf('\n  windows-uninstall-probe:', begin)
+  assert.ok(begin >= 0 && end > begin)
+  const script = audit.slice(begin + '        run: |\n'.length, end).split('\n').map(line => line.startsWith('          ') ? line.slice(10) : line).join('\n')
+  const sha = 'a'.repeat(40)
+  const root = mkdtempSync(join(tmpdir(), 'dvr-ocr-guard-'))
+  let seq = 0
+  try {
+    const invoke = (overrides) => {
+      const output = join(root, 'output-' + (++seq))
+      const result = spawnSync('bash', ['-c', script], {
+        encoding: 'utf8',
+        env: {...process.env, GITHUB_SHA: sha, GITHUB_EVENT_NAME: 'workflow_dispatch',
+          GITHUB_REPOSITORY: 'ysr666/dsh-vision-router', GITHUB_ACTOR: 'ysr666', GITHUB_TRIGGERING_ACTOR: 'ysr666',
+          GITHUB_REF: 'refs/heads/main', GITHUB_OUTPUT: output, VERIFY_ONLY: 'false',
+          SOURCE_SHA: sha, RESOURCE_VERSION: '1.0.1', CONFIRMATION: 'EXPORT BOTH NPM OCR PACKAGES', ...overrides},
+      })
+      assert.equal(result.error, undefined)
+      return { status: result.status, output: result.status === 0 ? readFileSync(output, 'utf8') : '' }
+    }
+    for (const event of ['pull_request', 'workflow_dispatch']) {
+      assert.deepEqual(invoke({GITHUB_EVENT_NAME: event, VERIFY_ONLY: 'true', GITHUB_ACTOR: 'external'}),
+        {status: 0, output: 'authorized=no\nresource_version=0.0.1\n'})
+    }
+    assert.deepEqual(invoke({}), {status: 0, output: 'authorized=yes\nresource_version=1.0.1\n'})
+    for (const overrides of [
+      {GITHUB_EVENT_NAME: 'pull_request'}, {GITHUB_ACTOR: 'external'},
+      {GITHUB_TRIGGERING_ACTOR: 'external'}, {GITHUB_REPOSITORY: 'fork/repo'},
+      {GITHUB_REF: 'refs/heads/unreviewed'}, {SOURCE_SHA: 'b'.repeat(40)},
+      {GITHUB_SHA: 'main'}, {CONFIRMATION: 'yes'}, {RESOURCE_VERSION: '0.0.0'},
+    ]) assert.notEqual(invoke(overrides).status, 0)
+  } finally { rmSync(root, {recursive: true, force: true}) }
 })
