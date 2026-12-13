@@ -302,18 +302,6 @@ test('PR workflows cancel superseded heads and Windows screenshot avoids pnpm se
   for (const name of names.filter((entry) => entry.endsWith('.yml') || entry.endsWith('.yaml'))) {
     const source = await readFile(new URL(name, workflowDir), 'utf8')
     if (!source.includes('\n  pull_request:')) continue
-    if (name === 'native-ocr-owner-export.yml') {
-      // This is a label-only delegation, not a PR-head verification workflow.
-      // The reusable workflow owns cancellation, with separate export/verify groups.
-      assert.match(source, /\n  pull_request:\n    types: \[labeled\]\n/)
-      assert.match(source, /^\s+uses: \.\/\.github\/workflows\/native-ocr-clean-audit\.yml\s*$/m)
-      const audit = await readFile(new URL('native-ocr-clean-audit.yml', workflowDir), 'utf8')
-      assert.match(audit, /^concurrency:/m)
-      assert.match(audit, /github\.event\.pull_request\.number\s*\|\|\s*github\.ref/)
-      assert.match(audit, /github\.event\.action == 'labeled' \|\| github\.event_name == 'workflow_dispatch'\) && 'export' \|\| 'verify'/)
-      assert.match(audit, /^\s+cancel-in-progress: true$/m)
-      continue
-    }
     assert.match(source, /^concurrency:/m, `${name}: PR workflow must define concurrency`)
     assert.match(source, /github\.event\.pull_request\.number\s*\|\|\s*github\.ref/, `${name}: concurrency must be PR-scoped`)
     assert.match(source, /cancel-in-progress:\s*(?:true|\$\{\{\s*github\.event_name\s*==\s*['\"]pull_request['\"]\s*\}\})/, `${name}: superseded PR heads must actually cancel`)
@@ -767,13 +755,13 @@ test('heavy Host classifier skips only version-only curated release metadata', a
   assert.equal(classifyHeavyHostImpact({ changedPaths: [], basePackage: base, headPackage: release }).heavy, true)
 })
 
-test('active rc5 Host gates fail closed on PR impact; rc1 uses isolated immutable source', async () => {
+test('active rc5 Host gates rely on protected caller impact; rc1 uses isolated immutable source', async () => {
   const rc5 = await readFile(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8')
   const rc1 = await readFile(new URL('../.github/workflows/dsh-022-rc1-host-gate.yml', import.meta.url), 'utf8')
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
-  assert.match(rc5, /classify heavy Host impact/)
-  assert.match(rc5, /trusted base classifier unavailable: fail closed/)
-  assert.match(rc5, /if: needs\.impact\.outputs\.heavy == 'true'/)
+  assert.doesNotMatch(rc5, /classify heavy Host impact|needs\.impact\.outputs|git fetch --no-tags origin "\$BASE_SHA"/)
+  for (const job of ['exact-source', 'real-host-browser', 'windows-desktop-host'])
+    assert.ok(rc5.includes('  ' + job + ':\n'))
   assert.match(rc5, /actions\/cache\/restore@/)
   assert.match(rc5, /actions\/cache\/save@/)
   assert.doesNotMatch(rc5, /restore-keys:/)
@@ -862,6 +850,11 @@ test('OCR runtime contracts are independently callable and native export authori
   assert.doesNotMatch(runtime, /EXPORT BOTH NPM OCR PACKAGES|npm publish|contents: write|id-token: write/)
   assert.match(audit, /windows-uninstall-probe:[\s\S]*uses: \.\/\.github\/workflows\/native-ocr-runtime-contracts\.yml/)
   assert.match(audit, /EXPORT BOTH NPM OCR PACKAGES/)
+  assert.doesNotMatch(audit, /github\.event\.pull_request\.head|ref: \$\{\{ needs\.export-authorization/)
+  assert.doesNotMatch(runtime, /ref: \$\{\{ inputs\.source_sha/)
+  assert.match(runtime, /OCR_RUNTIME_SOURCE_REF_MISMATCH/)
+  assert.match(audit, /cancel-in-progress: true/)
+  await assert.rejects(readFile(new URL('../.github/workflows/native-ocr-owner-export.yml', import.meta.url)), {code: 'ENOENT'})
   assert.match(audit, /conversion:[\s\S]*needs: \[export-authorization, windows-uninstall-probe\]/)
   assert.match(audit, /crt-reconstruction:[\s\S]*needs: \[export-authorization, windows-uninstall-probe\]/)
 })

@@ -17,51 +17,9 @@ env:
   DSH_SHA: b830ec950faba0a46dda564be3e2d854afed94f1
 
 jobs:
-  impact:
-    name: classify heavy Host impact
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      heavy: ${{ steps.classify.outputs.heavy }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Classify release-only vs Host-impacting change
-        id: classify
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -euo pipefail
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
-            printf 'heavy=true\nreason=trusted main/manual run seeds and validates Host caches\n' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || {
-            printf 'heavy=true\nreason=invalid PR identity: fail closed\n' >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
-          if ! git cat-file -e "$BASE_SHA:scripts/ci-heavy-host-impact.mjs" 2>/dev/null; then
-            printf 'heavy=true\nreason=trusted base classifier unavailable: fail closed\n' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git show "$BASE_SHA:scripts/ci-heavy-host-impact.mjs" > "$RUNNER_TEMP/ci-heavy-host-impact.mjs"
-          git show "$BASE_SHA:package.json" > "$RUNNER_TEMP/base-package.json"
-          git show "$HEAD_SHA:package.json" > "$RUNNER_TEMP/head-package.json"
-          git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/changed-paths.txt"
-          node "$RUNNER_TEMP/ci-heavy-host-impact.mjs" \
-            --base-package "$RUNNER_TEMP/base-package.json" \
-            --head-package "$RUNNER_TEMP/head-package.json" \
-            < "$RUNNER_TEMP/changed-paths.txt"
-
+  # The protected caller owns trusted impact classification. Manual replay
+  # and any direct invocation run all exact Host jobs, never a second skip decision.
   exact-source:
-    needs: impact
-    if: needs.impact.outputs.heavy == 'true'
     name: exact source / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
@@ -185,8 +143,6 @@ jobs:
           retention-days: 2
 
   real-host-browser:
-    needs: impact
-    if: needs.impact.outputs.heavy == 'true'
     name: real Host + Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -371,8 +327,6 @@ jobs:
           retention-days: 2
 
   windows-desktop-host:
-    needs: impact
-    if: needs.impact.outputs.heavy == 'true'
     name: Windows Desktop Host / Node ${{ matrix.node }}
     runs-on: windows-latest
     timeout-minutes: 40
