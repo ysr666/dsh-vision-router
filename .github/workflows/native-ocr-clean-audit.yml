@@ -5,8 +5,7 @@ on:
       verification_only:
         description: Run evidence-only verification from protected CI; never export
         type: boolean
-        required: false
-        default: false
+        required: true
   workflow_dispatch:
     inputs:
       source_sha:
@@ -24,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: native-ocr-clean-${{ github.event.pull_request.number || github.ref }}-${{ inputs.verification_only && 'verify' || (github.event.action == 'labeled' || github.event_name == 'workflow_dispatch') && 'export' || 'verify' }}
+  group: native-ocr-clean-${{ github.event.pull_request.number || github.ref }}-${{ inputs.verification_only && 'verify' || github.event_name == 'workflow_dispatch' && 'export' || 'verify' }}
   cancel-in-progress: true
 jobs:
   export-authorization:
@@ -34,7 +33,6 @@ jobs:
     outputs:
       authorized: ${{ steps.guard.outputs.authorized }}
       resource_version: ${{ steps.guard.outputs.resource_version }}
-      source_sha: ${{ steps.guard.outputs.source_sha }}
     steps:
       - name: Resolve exact source and deny unapproved resource exports
         id: guard
@@ -44,51 +42,30 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
           RESOURCE_VERSION: ${{ inputs.resource_version }}
           CONFIRMATION: ${{ inputs.confirmation }}
-          PR_ACTION: ${{ github.event.action }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
-          LABEL: ${{ github.event.label.name }}
-          SENDER: ${{ github.event.sender.login }}
         run: |
           set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
           if [[ "$VERIFY_ONLY" == true ]]; then
             [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-            [[ "$PR_ACTION" != labeled && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
             echo 'Protected CI: evidence only, no export authorization'
-            printf 'authorized=no\nresource_version=0.0.1\nsource_sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            printf 'authorized=no\nresource_version=0.0.1\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PR_ACTION" != labeled ]]; then
-            echo 'Pull request: evidence only, OFFLINE npm dry-run fixture 0.0.1'
-            printf 'authorized=no\nresource_version=0.0.1\nsource_sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # Export is a separate owner-dispatched action on the selected ref.
+          # Never checkout a PR head or an arbitrary source SHA in a main run.
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
           [[ "$GITHUB_REPOSITORY" == ysr666/dsh-vision-router && "$GITHUB_ACTOR" == ysr666 && "$GITHUB_TRIGGERING_ACTOR" == ysr666 ]]
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PR_ACTION" == labeled ]]; then
-            [[ "$PR_NUMBER" == 862 && "$SENDER" == ysr666 && "$PR_HEAD_REPO" == "$GITHUB_REPOSITORY" && "$PR_HEAD_REF" == feat/native-ocr-release-staging && "$PR_BASE_REF" == main ]]
-            [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ ]]
-            prefix="${LABEL%-*}"
-            SOURCE_SHA="${LABEL##*-}"
-            RESOURCE_VERSION="${prefix#ocr-}"
-            [[ "$SOURCE_SHA" == "$PR_HEAD" && "$LABEL" == "ocr-$RESOURCE_VERSION-$PR_HEAD" ]]
-          else
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/feat/native-ocr-release-staging ]]
-            [[ "$SOURCE_SHA" == "$GITHUB_SHA" ]]
-            [[ "$CONFIRMATION" == 'EXPORT BOTH NPM OCR PACKAGES' ]]
-          fi
-          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/feat/native-ocr-release-staging ]]
+          [[ "$SOURCE_SHA" == "$GITHUB_SHA" ]]
+          [[ "$CONFIRMATION" == 'EXPORT BOTH NPM OCR PACKAGES' ]]
           [[ "$RESOURCE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "$RESOURCE_VERSION" != 0.0.0 ]]
-          printf 'authorized=yes\nresource_version=%s\nsource_sha=%s\n' "$RESOURCE_VERSION" "$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          printf 'authorized=yes\nresource_version=%s\n' "$RESOURCE_VERSION" >> "$GITHUB_OUTPUT"
           echo 'Owner explicitly authorized export only; no npm publish, GitHub Release or tag'
   windows-uninstall-probe:
     needs: export-authorization
     uses: ./.github/workflows/native-ocr-runtime-contracts.yml
     with:
-      source_sha: ${{ needs.export-authorization.outputs.source_sha }}
+      source_sha: ${{ github.sha }}
     permissions:
       contents: read
   conversion:
@@ -99,7 +76,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: ${{ needs.export-authorization.outputs.source_sha }}
       - name: Verify bounded native input downloads
         run: python -I quality/test-native-ocr-clean-download.py
       - name: Reacquire and match all five native model assets
@@ -132,7 +108,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: ${{ needs.export-authorization.outputs.source_sha }}
       - name: Verify bounded native input downloads
         run: python3 -I quality/test-native-ocr-clean-download.py
       - name: Test isolated staging gates
@@ -242,7 +217,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: ${{ needs.export-authorization.outputs.source_sha }}
       - name: Build with pinned LLVM UCRT and ncnn, no publication
         shell: pwsh
         run: |
@@ -400,7 +374,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: ${{ needs.export-authorization.outputs.source_sha }}
       - name: Verify CRT reconstruction helpers
         run: |
           python3 -I quality/test-native-ocr-crt-reconstruction.py
