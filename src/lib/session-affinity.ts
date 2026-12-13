@@ -79,9 +79,12 @@ export function isOfficialOpenCodeGoUrl(value: unknown): boolean {
   try {
     const url = new URL(String(value))
     return (
-      url.protocol === 'https:'
-      && url.hostname.toLowerCase() === 'opencode.ai'
-      && /^\/zen\/go(?:\/|$)/i.test(url.pathname)
+      url.origin === 'https://opencode.ai'
+      && url.username === ''
+      && url.password === ''
+      // The official gateway migrated from /zen to /inference. Retain
+      // the historical base while accepting the current Go transport.
+      && /^\/(?:zen|inference)\/go(?:\/|$)/i.test(url.pathname)
     )
   } catch {
     return false
