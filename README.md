@@ -22,7 +22,7 @@
 > **Data leaves your machine by default.** When a cloud vision model is used, Vision Router sends the image (or a derived crop), the vision prompt and related request metadata to that provider. A fresh install has an anonymous OVHcloud vision fallback enabled, so "free" and "no key" do **not** mean offline. Do not use the cloud chain for confidential, regulated or classified material. See [Data flow and strict local-only use](#data-flow-and-strict-local-only-use).
 
 > [!WARNING]
-> **v3.6.1 — DSH 0.3.0 admission, Twin routing and recovery fixes:** Admits DSH >=0.2.1-rc.5 <0.3.1-0, including all 0.3.0 prereleases and final; 0.3.0-alpha.1 has actual Host qualification, future builds are not pre-certified. Fixes explicit Twin startup/reload and finishes legacy Doctor retirement; offline recovery remains. DVR Node.js >=24.9.0; the Host has its own requirements. PP-OCRv6 resources remain 1.0.0, optional. Default cloud vision can transmit images; use strict local-only settings for sensitive material. Back up before upgrading and verify downgrade compatibility. See [v3.6.1 release notes](docs/releases/v3.6.1.md); actual publication is established by GitHub Releases/npm.
+> **v3.6.2 — OpenCode Go compatibility and security fixes:** Restores session affinity on the official `/inference/go` gateway while retaining `/zen/go`; raises the Puppeteer dependency floor to address the ws memory exhaustion advisory. DSH admission remains >=0.2.1-rc.5 <0.3.1-0; 0.3.0-rc.1 has source-candidate qualification, not a blanket guarantee for future builds. DVR Node.js >=24.9.0; the Host has independent requirements. Optional PP-OCRv6 resources remain 1.0.0. Default cloud vision can transmit images; use strict local-only settings for sensitive material. Back up before upgrading and verify downgrade compatibility. See [v3.6.2 release notes](docs/releases/v3.6.2.md); actual publication is established by GitHub Releases/npm.
 
 ## Start here
 
@@ -634,7 +634,7 @@ exploration (LLM7.io and OVHcloud anonymous tiers) by
 
 ## Release notes and community
 
-Release details: [v3.6.1 notes](docs/releases/v3.6.1.md). Check GitHub Releases or npm for the actually published version.
+Release details: [v3.6.2 notes](docs/releases/v3.6.2.md). Check GitHub Releases or npm for the actually published version.
 
 <p align="center">
   <sub>Ecosystem:</sub>
