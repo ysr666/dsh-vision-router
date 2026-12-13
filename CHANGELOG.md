@@ -5,6 +5,21 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+## v3.6.2
+
+### Fixes / 修复
+
+- **#991 / #988 — OpenCode Go:** Recognize both official gateway paths, require the exact HTTPS origin without userinfo, preserve native session headers and isolate per-session affinity. The original reporter independently confirmed that changing the DVR path match restored operation in their environment. / 兼容新旧官方网关路径，限定 HTTPS 来源，保留原生会话头和真实会话隔离；反馈者已独立验证路径修复可恢复运行。
+- **#992 — dependency security:** Raise puppeteer-core minimum to 25.19.0 (same major), whose ws minimum is 8.23.0; the source lock resolves ws 8.23.1. Addresses [GHSA-37g9-w4hg-h9qr / CVE-2026-140009](https://github.com/advisories/GHSA-37g9-w4hg-h9qr). Existing installations must update their actual dependency tree; the new manifest does not retroactively repair old packages. / 提高 Puppeteer 同大版本依赖下限，锁定 ws 8.23.1，修复内存耗尽漏洞；旧安装仍需实际升级。
+- **#990 — engineering security:** Validate and read bounded evidence files through one handle, restore the exact verified CI artifact bytes, pin reviewed development Host source and disable OCR setup caches. This is not a claim that all CodeQL or Scorecard alerts are closed. / 加固文件读取、产物完整性、开发 Host 固定版本和 OCR CI 缓存信任边界，不宣称扫描告警全部关闭。
+- **#989 — Host compatibility:** Correct floating-channel Canary runner Node requirements and preserve RC.1 qualification evidence without adding a permanent RC-specific gate. No product compatibility branch or Host recommendation change. / 修正 Canary 运行环境并保留 RC.1 验收证据，不新增永久版本专用 Gate，不改变推荐 Host。
+
+### Evidence and boundaries / 验收证据与边界
+
+- Integrated candidate `7abc53b0ad21f56c78edeef617e8b931ffdf29a2` passed 15/15 workflows, including [main CI](https://github.com/ysr666/dsh-vision-router/actions/runs/49001786272), [Alpha Host](https://github.com/ysr666/dsh-vision-router/actions/runs/49001786094), [Browser](https://github.com/ysr666/dsh-vision-router/actions/runs/49001786027), and [channel Canary](https://github.com/ysr666/dsh-vision-router/actions/runs/49001786053). Squash merged as `c84766ca7836d241fe95ff99173467d83db911db`. / 集成源码候选 15 项工作流全部通过，正式发布候选仍需独立验收。
+- [RC.1 qualification](https://github.com/ysr666/dsh-vision-router/actions/runs/48979448858) passed six jobs on the earlier unchanged 3.6.1 product-source candidate, not a direct registry-tarball or every physical-device test. Minimum/recommended Host, DVR Node floor, privacy boundaries, and optional OCR resources remain unchanged. No native OCR release. / RC.1 六项真实 Host 验收对应此前 3.6.1 源码候选，不等于正式 npm 包或所有实机验收；最低和推荐 Host、DVR Node 下限、隐私及原生 OCR 资源版本不变。
+- No live provider cache, comprehensive security clearance or user-specific device claim. / 不宣称真实付费供应商缓存命中、全量安全告警清零或所有用户实机通过。
+
 ## v3.6.1
 
 ### Compatibility and correctness / 兼容性与正确性

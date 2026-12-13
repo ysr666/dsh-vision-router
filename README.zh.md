@@ -22,7 +22,7 @@
 > **默认配置会让数据出网。** 使用云端视觉模型时，Vision Router 会将图片（或由它裁剪出的局部）、识图提示词及相关请求元数据发送给对应供应商。新安装默认开启 OVHcloud 匿名视觉兜底，因此“免费”和“免 Key”不等于离线。涉密、涉案、内部或其他受限材料请勿使用云端链路。详见[数据流向与严格纯本地配置](#数据流向与严格纯本地配置)。
 
 > [!WARNING]
-> **v3.6.1 — DSH 0.3.0 准入、Twin 路由与恢复修复：** 准入 DSH >=0.2.1-rc.5 <0.3.1-0，覆盖 0.3.0 全部预发布及正式版；0.3.0-alpha.1 已实际验收，未来版本不预先认证。修复显式 Twin 启动/重载，完成旧 Doctor 退役，保留离线恢复。DVR Node.js >=24.9.0，Host 自身要求独立。PP-OCRv6 资源仍为 1.0.0，按需安装。默认云端视觉可能传图，敏感场景使用严格纯本地配置。升级前备份，降级前核对兼容性。详见 [v3.6.1 发布说明](docs/releases/v3.6.1.md)，正式发布状态以 GitHub Releases/npm 为准。
+> **v3.6.2 — OpenCode Go 兼容性及安全修复：** 修复官方 `/inference/go` 网关会话亲和，保留 `/zen/go` 兼容；提高 Puppeteer 依赖下限，修复 ws 内存耗尽漏洞。DSH 准入仍为 >=0.2.1-rc.5 <0.3.1-0；0.3.0-rc.1 已通过源码候选验收，不预先认证未来版本。DVR Node.js >=24.9.0，Host 自身要求独立。可选 PP-OCRv6 资源仍为 1.0.0。默认云端识图可能传图，敏感场景使用严格纯本地配置。升级前备份，降级前核对兼容性。详见 [v3.6.2 发布说明](docs/releases/v3.6.2.md)，正式发布状态以 GitHub Releases/npm 为准。
 
 ## 先用起来
 
@@ -644,7 +644,7 @@ npx dsh-vision-router repair --profile web --check
 
 ## 版本公告与社区链接
 
-版本更新详情：[v3.6.1 发布说明](docs/releases/v3.6.1.md)。正式可安装版本请以 GitHub Releases 或 npm 为准。
+版本更新详情：[v3.6.2 发布说明](docs/releases/v3.6.2.md)。正式可安装版本请以 GitHub Releases 或 npm 为准。
 
 <p align="center">
   <sub>生态收录：</sub>
