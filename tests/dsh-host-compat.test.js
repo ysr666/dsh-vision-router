@@ -531,52 +531,35 @@ test('DVR overrides only Connection webServer activation, never Host authenticat
   assert.match(patch, /- id: modules\s+name: '@deepseek-ai\/dsh-client-modules'\s+inject: \[webServer\]/)
 })
 
-test('release evidence separates supported exact-source coverage from historical browser surveillance', async () => {
-  const [hostGate, browserGate, sourceGate, upstreamOverlayWatch] = await Promise.all([
+test('release evidence retains supported exact-source and upstream Web contracts without retired workflow entrypoints', async () => {
+  const [hostGate, rc5Gate, rc1Gate, upstreamOverlayWatch] = await Promise.all([
     readFile(new URL('../.github/workflows/adversarial-compat-hardening.yml', import.meta.url), 'utf8'),
-    readFile(new URL('../.github/workflows/dsh-preview-browser-smoke.yml', import.meta.url), 'utf8'),
-    readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url), 'utf8'),
+    readFile(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8'),
+    readFile(new URL('../.github/workflows/dsh-022-rc1-host-gate.yml', import.meta.url), 'utf8'),
     readFile(new URL('../.github/workflows/dsh-upstream-web-modules-watch.yml', import.meta.url), 'utf8'),
   ])
-
   assert.match(hostGate, /name: DVR 3\.2 capture and adversarial image regressions/)
   assert.match(hostGate, /tests\/linux-desktop-screenshot-runtime\.test\.js/)
-  assert.doesNotMatch(hostGate, /dsh: \['0\.1\.5-rc\.3'/)
-  const rc5Gate = await readFile(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8')
-  const rc1Gate = await readFile(new URL('../.github/workflows/dsh-022-rc1-host-gate.yml', import.meta.url), 'utf8')
-  assert.match(rc5Gate, /Run real macOS Desktop renderer lifecycle/)
-  assert.match(rc1Gate, /Run real macOS Desktop renderer lifecycle/)
   assert.doesNotMatch(hostGate, /if: matrix\.dsh ==/)
-  assert.match(browserGate, /dsh: 0\.1\.5-rc\.1[\s\S]*?mixedGenericFiles: false/)
-  assert.match(browserGate, /dsh: 0\.1\.5-rc\.3[\s\S]*?mixedGenericFiles: true/)
-  assert.match(browserGate, /dsh: 0\.1\.5-alpha\.2[\s\S]*?mixedGenericFiles: true/)
-  assert.match(browserGate, /dsh: 0\.1\.7-rc\.2[\s\S]*?mixedGenericFiles: true/)
-  assert.match(browserGate, /if: matrix\.mixedGenericFiles/)
-  assert.match(browserGate, /ref: 183f08e9c6dde7e36cd2318eaee70b0da08fb35e/)
-  assert.match(browserGate, /ref: a4c74a91e06b00fe0b0937bde982170c526cc842/)
-  assert.match(browserGate, /ref: dsh-v0\.1\.5-alpha\.2/)
-  assert.match(browserGate, /ref: 477b4f420553e8a52c2fbccc464d7561b239c443/)
-  assert.doesNotMatch(browserGate, /ref:\s*\$\{\{\s*matrix\./)
-
-  assert.match(sourceGate, /name: DVR 3\.2 exact DSH Host floor sources/)
-  assert.equal((sourceGate.match(/dsh: 0\.2\.1-rc\.5/g) ?? []).length, 3)
-  assert.equal((sourceGate.match(/dsh: 0\.2\.2-rc\.1/g) ?? []).length, 3)
-  assert.equal((sourceGate.match(/b830ec950faba0a46dda564be3e2d854afed94f1/g) ?? []).length, 2)
-  assert.equal((sourceGate.match(/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/g) ?? []).length, 2)
-  assert.doesNotMatch(sourceGate, /dsh: 0\.1\./)
-  assert.doesNotMatch(sourceGate, /ref:\s*\$\{\{\s*matrix\./)
-  assert.doesNotMatch(sourceGate, /cache:\s*pnpm/)
-  assert.doesNotMatch(sourceGate, /cache-dependency-path:/)
-  assert.match(sourceGate, /DSH_CONNECTION_ORDERING_EXPECTED: minimal-connection-ordering/)
-  assert.match(sourceGate, /scripts\/dsh-web-connection-overlay-contract\.mjs/)
+  for (const file of ['dsh-preview-browser-smoke.yml', 'dsh-alpha-source-contract.yml']) {
+    await assert.rejects(readFile(new URL('../.github/workflows/' + file, import.meta.url)), { code: 'ENOENT' })
+  }
+  for (const [source, sha] of [[rc5Gate, 'b830ec950faba0a46dda564be3e2d854afed94f1'], [rc1Gate, '66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db']]) {
+    assert.ok(source.includes('ref: ' + sha))
+    assert.match(source, /os: \[ubuntu-latest, macos-latest, windows-latest\]/)
+    assert.match(source, /Run real macOS Desktop renderer lifecycle/)
+    assert.match(source, /DSH_CONNECTION_ORDERING_EXPECTED: minimal-connection-ordering/)
+    assert.match(source, /scripts\/dsh-web-connection-overlay-contract\.mjs/)
+    assert.match(source, /scripts\/dsh-web-modules-overlay-contract\.mjs/)
+    assert.match(source, /scripts\/dsh-alpha-source-contract\.mjs/)
+    assert.match(source, /scripts\/dsh-peer-admission-contract\.mjs/)
+    assert.match(source, /scripts\/dsh-proxy-egress-contract\.mjs/)
+  }
   assert.match(upstreamOverlayWatch, /name: DSH upstream Web compatibility overlay watch/)
   assert.match(upstreamOverlayWatch, /DSH_MODULES_WEBSERVER_EXPECTED: shim-required/)
   assert.match(upstreamOverlayWatch, /DSH_CONNECTION_ORDERING_EXPECTED: minimal-connection-ordering/)
   assert.match(upstreamOverlayWatch, /scripts\/dsh-web-modules-overlay-contract\.mjs/)
   assert.match(upstreamOverlayWatch, /scripts\/dsh-web-connection-overlay-contract\.mjs/)
-  for (const os of ['ubuntu-latest', 'macos-latest', 'windows-latest']) {
-    assert.equal((sourceGate.match(new RegExp(`os: ${os}`, 'g')) ?? []).length, 2)
-  }
 })
 
 test('bundle patch defines Vision Router attachment storage admission including rc8 dimensions', async () => {

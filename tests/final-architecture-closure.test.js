@@ -119,8 +119,8 @@ test('production has no hidden current-owner locator or installed runtime regist
 
 })
 
-test('Architecture Closure permanently carries every final ownership gate', async () => {
-  const workflow = await text('.github/workflows/architecture-closure.yml')
+test('required default suite permanently carries every final ownership gate', async () => {
+  const workflow = JSON.parse(await text('package.json')).scripts.test
   for (const gate of [
     'tests/architecture-contract-baseline.test.js',
     'tests/compat-inventory-completeness.test.js',
@@ -129,6 +129,6 @@ test('Architecture Closure permanently carries every final ownership gate', asyn
     'tests/session-runtime-core-wiring.test.js',
     'tests/final-architecture-closure.test.js',
   ]) {
-    assert.ok(workflow.includes(gate), `${gate} must remain in Architecture Closure`)
+    assert.ok(workflow.includes(gate), `${gate} must remain in required default suite`)
   }
 })

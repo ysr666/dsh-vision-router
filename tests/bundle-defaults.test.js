@@ -409,29 +409,14 @@ test('CI impact classifier is bounded and fail-closed for trusted shadow input',
   assert.equal(classifyCiImpactJsonLines('42\n').full, true)
 })
 
-test('CI impact shadow executes only the trusted base classifier', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/ci-impact-shadow.yml', import.meta.url), 'utf8')
-
-  assert.match(workflow, /pull_request_target:/)
-  assert.match(workflow, /contents: read/)
-  assert.match(workflow, /pull-requests: read/)
-  assert.doesNotMatch(workflow, /contents: write|statuses: write|id-token: write|secrets\./)
-  assert.equal(workflow.includes('BASE_SHA: ${{ github.event.pull_request.base.sha }}'), true)
-  assert.doesNotMatch(workflow, /actions\/checkout@/)
-  assert.doesNotMatch(workflow, /persist-credentials|path: trusted-base/)
-  assert.doesNotMatch(workflow, /pull_request\.head/)
-  assert.equal(workflow.includes('[[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]'), true)
-  assert.doesNotMatch(workflow, /application\/vnd\.github\.raw/)
-  assert.equal(workflow.includes('contents/scripts/ci-impact-classifier.mjs?ref=$BASE_SHA'), true)
-  assert.equal(workflow.includes("test \"$(jq -r '.encoding' \"$RUNNER_TEMP/dvr-ci-impact-classifier.json\")\" = 'base64'"), true)
-  assert.match(workflow, /base64 --decode/)
-  assert.match(workflow, /CLASSIFIER_BYTES > 0 && CLASSIFIER_BYTES <= 65536/)
-  assert.match(workflow, /EXPECTED_BLOB=.*jq -r '\.sha'/)
-  assert.match(workflow, /ACTUAL_BLOB=.*git hash-object/)
-  assert.equal(workflow.includes('\"$ACTUAL_BLOB\" = \"$EXPECTED_BLOB\"'), true)
-  assert.match(workflow, /\.filename \| @json/)
-  assert.equal(workflow.includes('node "$RUNNER_TEMP/dvr-ci-impact-classifier.mjs" --json-lines'), true)
-  assert.match(workflow, /timeout-minutes: 2/)
+test('unified required CI executes trusted base policy and reports its decision without a shadow workflow', async () => {
+  await assert.rejects(readFile(new URL('../.github/workflows/ci-impact-shadow.yml', import.meta.url)), { code: 'ENOENT' })
+  const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const job = ci.split('\n  host_impact:\n')[1].split('\n  # All three Host contracts')[0]
+  for (const value of ['contents: read', 'pull-requests: read', 'contents/scripts/ci-impact-classifier.mjs?ref=$BASE_SHA', 'git hash-object "$RUNNER_TEMP/stage5-policy.mjs"', 'policy_bytes > 0 && policy_bytes <= 65536', 'base64 --decode', '.filename | @json', 'node "$RUNNER_TEMP/stage5-policy.mjs" --json-lines', 'Report trusted scheduling decision', 'GITHUB_STEP_SUMMARY']) {
+    assert.ok(job.includes(value), value)
+  }
+  assert.doesNotMatch(job, /actions\/checkout@|contents: write|statuses: write|id-token: write|secrets\.|pull_request_target:/)
 })
 
 test('security policy links reporters to enabled private vulnerability reporting', async () => {
@@ -446,13 +431,11 @@ test('security policy links reporters to enabled private vulnerability reporting
 test('client prelude changes are classified heavy and trigger required rc5 Host gate', async () => {
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const rc5 = await readFile(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8')
-  const alpha = await readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url), 'utf8')
   const { classifyHeavyHostImpact } = await import('../scripts/ci-heavy-host-impact.mjs')
   assert.match(ci, /uses: \.\/\.github\/workflows\/dsh-021-rc5-validation\.yml/)
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.match(rc5, /Run cold Vision toggle/)
-  assert.match(alpha, /\n  workflow_dispatch:/)
-  assert.doesNotMatch(alpha, /^  (?:pull_request|push):/m)
+  await assert.rejects(readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url)), { code: 'ENOENT' })
   assert.equal(classifyHeavyHostImpact({ changedPaths: ['src/lib/client-host-compat-prelude.js'] }).heavy, true)
 })
 
@@ -525,7 +508,6 @@ test('branch-protected CI qualifies minimum, recommended, and latest real Host b
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const rc5 = await readFile(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8')
   const rc1 = await readFile(new URL('../.github/workflows/dsh-022-rc1-host-gate.yml', import.meta.url), 'utf8')
-  const alpha = await readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url), 'utf8')
   assert.match(ci, /\n  pull_request:/)
   assert.match(ci, /uses: \.\/\.github\/workflows\/dsh-021-rc5-validation\.yml/)
   assert.match(ci, /uses: \.\/\.github\/workflows\/dsh-022-rc1-host-gate\.yml/)
@@ -540,8 +522,7 @@ test('branch-protected CI qualifies minimum, recommended, and latest real Host b
   assert.doesNotMatch(rc5, /^  (?:pull_request|push):/m)
   assert.doesNotMatch(rc1, /^  (?:pull_request|push):/m)
   assert.match(rc1, /Node 24 Desktop renderer lifecycle/)
-  assert.match(alpha, /\n  workflow_dispatch:/)
-  assert.doesNotMatch(alpha, /^  (?:pull_request|push):/m)
+  await assert.rejects(readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url)), { code: 'ENOENT' })
   assert.match(rc1, /Run cross-platform DVR release-family compatibility unit contracts/)
   assert.match(rc5, /Run cross-platform DVR release-family compatibility unit contracts/)
 })
@@ -554,53 +535,21 @@ test('rc5 live browser carriers are preserved under protected CI reuse', async (
   assert.match(source, /real Host \+ Chromium/)
   assert.match(source, /Run cold Vision toggle/)
 })
-test('archived alpha.4 forensic browser job retains immutable build-cache integrity', async () => {
+test('active minimum Host build caches retain exact immutable identity and native build surface', async () => {
+  const source = await readFile(new URL('../.github/workflows/dsh-021-rc5-validation.yml', import.meta.url), 'utf8')
   const cacheSha = '55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-  const cases = [
-    ['alpha-browser-cold-toggle-smoke.yml', 'dsh-alpha', 'Build exact alpha web runtime', 'Run cold Vision toggle against real Host and Chromium'],
-  ]
-  for (const [name, root, buildName, smokeName] of cases) {
-    const source = await readFile(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8')
-    assert.match(source, new RegExp(`actions/cache/restore@${cacheSha}`), `${name}: restore must use pinned cache v6.1.0`)
-    assert.match(source, new RegExp(`actions/cache/save@${cacheSha}`), `${name}: save must use the same pinned cache action`)
-    assert.doesNotMatch(source, /restore-keys:/, `${name}: build cache must use exact keys only`)
-    assert.match(source, /KEY="dsh-web-v4-\$\{RUNNER_OS\}-node24\.9-pnpm11\.7\.0-\$\{DSH_SHA\}-\$\{LOCK_SHA\}-\$\{TREE_SHA\}"/)
-    assert.match(source, /DSH_SHA="\$\(git rev-parse HEAD\)"/)
-    assert.match(source, /LOCK_SHA="\$\(sha256sum pnpm-lock\.yaml/)
-    assert.match(source, /TREE_SHA="\$\(git ls-tree -r --full-tree HEAD/)
-    assert.match(source, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.dsh-build-cache\.outputs\.cache-hit != 'true'/)
-    assert.match(source, new RegExp(`- name: ${buildName}\\n\\s+if: steps\\.dsh-build-cache\\.outputs\\.cache-hit != 'true'`))
-    assert.match(source, new RegExp(`${root}/lib[\\s\\S]*${root}/packages/\\*/\\*/lib[\\s\\S]*${root}/vendor/\\*/lib[\\s\\S]*${root}/apps/\\*/lib[\\s\\S]*${root}/apps/web/dist[\\s\\S]*${root}/\\.dsh-build`))
-
-    const install = source.indexOf('pnpm install --frozen-lockfile')
-    const restore = source.indexOf('Restore trusted DSH web build cache')
-    const build = source.indexOf(`- name: ${buildName}`)
-    const save = source.indexOf('Save trusted DSH web build cache from main')
-    const chromium = source.indexOf('Install Chromium for DSH Playwright')
-    const smoke = source.indexOf(smokeName)
-    assert.ok(install >= 0 && restore > install && build > restore && save > build && chromium > save && smoke > chromium,
-      `${name}: cache may skip only DSH build; dependency install, Chromium, and real Host smoke stay live`)
+  assert.ok(source.includes('actions/cache/restore@' + cacheSha))
+  assert.ok(source.includes('actions/cache/save@' + cacheSha))
+  for (const marker of ['DSH_SHA="$(git rev-parse HEAD)"', 'LOCK_SHA="$(sha256sum pnpm-lock.yaml', 'TREE_SHA="$(git ls-tree -r --full-tree HEAD', '${DSH_SHA}-${LOCK_SHA}-${TREE_SHA}', "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dsh-build-cache.outputs.cache-hit != 'true'", "if: steps.dsh-build-cache.outputs.cache-hit != 'true'", 'Run cold Vision toggle', 'Install Chromium']) {
+    assert.ok(source.includes(marker), marker)
   }
-})
-
-test('DSH build caches retain native JS entrypoints and binaries as one complete build surface', async () => {
-  const workflows = [
-    'dsh-preview-browser-smoke.yml',
-    'alpha-browser-cold-toggle-smoke.yml',
-  ]
-
-  for (const name of workflows) {
-    const source = await readFile(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8')
-    const cacheBlocks = [...source.matchAll(/path: \|\n((?:\s{12}[^\n]+\n)+)\s{10}key:/g)]
-      .map(([, block]) => block)
-      .filter(block => block.includes('/.dsh-build'))
-    assert.ok(cacheBlocks.length > 0, `${name}: expected at least one DSH build cache block`)
-    for (const block of cacheBlocks) {
-      assert.match(block, /native\/system\/packages\/\*\/lib/, `${name}: cache must retain @deepseek-ai/node-addon-system JS entrypoints`)
-      assert.match(block, /native\/system\/packages\/\*\/bin/, `${name}: cache must retain platform native binaries`)
-    }
+  const blocks = [...source.matchAll(/path: \|\n((?:\s{12}[^\n]+\n)+)\s{10}key:/g)].map(([, block]) => block).filter(block => block.includes('/.dsh-build'))
+  assert.ok(blocks.length >= 2, 'browser and Desktop cache surfaces')
+  for (const entry of blocks) {
+    assert.match(entry, /native\/system\/packages\/\*\/lib/)
+    assert.match(entry, /native\/system\/packages\/\*\/bin/)
   }
-
+  assert.doesNotMatch(source, /restore-keys:/)
 })
 
 test('Desktop renderer E2E drives the Vision onboarding through the account-owned Settings launcher', async () => {
@@ -821,14 +770,14 @@ test('semantic CI shadow plan includes dependency closure and never authorizes u
 test('preview consolidation retains every old exact contract and the three platform workspace obligations', async () => {
   const directory = new URL('../.github/workflows/', import.meta.url)
   const combined = await readFile(new URL('dsh-pinned-preview-contracts.yml', directory), 'utf8')
-  for (const file of ['dsh-023-alpha3-provider-authority.yml', 'dsh-023-alpha3-tool-registry.yml', 'dsh-023-alpha3-subagent-vision.yml', 'dsh-023-alpha3-workspace-artifact.yml']) {
-    const old = await readFile(new URL(file, directory), 'utf8')
-    assert.match(old, /workflow_dispatch:/)
-    assert.doesNotMatch(old, /\n  pull_request:/)
-    for (const command of old.matchAll(/^\s+run: (?:pnpm exec tsx|node) (\.\.\/dvr\/scripts\/[^\n]+)$/gm)) {
-      assert.ok(combined.includes(command[1]), file + ': ' + command[1])
-    }
+  for (const file of ["dsh-023-alpha3-provider-authority.yml","dsh-023-alpha3-tool-registry.yml","dsh-023-alpha3-subagent-vision.yml","dsh-023-alpha3-workspace-artifact.yml"]) {
+    await assert.rejects(readFile(new URL(file, directory)), { code: 'ENOENT' })
   }
+  for (const command of ['alpha3-provider-authority-host.mjs', 'alpha3-default-vision-host.mjs', 'issue-865-ptc-prefix-host.mjs', 'alpha3-continuable-subagent-vision-host.mjs', 'alpha3-workspace-artifact-host.mjs']) {
+    assert.ok(combined.includes('../dvr/scripts/' + command), command)
+  }
+  assert.match(combined, /workflow_dispatch:/)
+  assert.match(combined, /pnpm run build:native-system/)
   for (const contract of ['alpha3-child-vision-browser.e2e.ts', 'client-package-specifiers.e2e.ts', 'alpha-browser-cold-toggle-smoke.mjs']) {
     assert.ok(combined.includes(contract))
   }
@@ -864,7 +813,7 @@ test('Host preparation is a shared read-only action with the original build and 
   assert.match(action, /pnpm install --frozen-lockfile --ignore-scripts\s+pnpm build\s+pnpm build:check/)
   assert.match(action, /LEFTHOOK: '0'\s+run: pnpm install --frozen-lockfile/)
   assert.doesNotMatch(action, /actions\/cache|contents: write|npm publish/)
-  for (const name of ['dsh-021-rc5-validation.yml', 'dsh-022-rc1-host-gate.yml', 'dsh-current-host-gate.yml', 'dsh-alpha-source-contract.yml', 'dsh-pinned-preview-contracts.yml']) {
+  for (const name of ['dsh-021-rc5-validation.yml', 'dsh-022-rc1-host-gate.yml', 'dsh-current-host-gate.yml', 'dsh-pinned-preview-contracts.yml']) {
     const workflow = await readFile(new URL('../.github/workflows/' + name, import.meta.url), 'utf8')
     assert.match(workflow, /uses: \.\/dvr\/\.github\/actions\/dsh-host-prepare/)
     assert.match(workflow, /kind: dvr/)
@@ -976,15 +925,43 @@ test('active CI schedule retains native Desktop qualification for all production
     assert.deepEqual(verdict(paths), [true, 'full'])
   }
   assert.equal(classifyCiImpactJsonLines('null\n').activeSchedule.ocr, 'full')
+  const basePackage = { name: 'dvr', version: '3.6.2', dependencies: { x: '1' } }
+  const headPackage = { ...basePackage, version: '3.6.3' }
+  const changed = ['package.json', 'README.md', 'docs/releases/v3.6.3.md']
+  const metadata = { basePackage, headPackage }
+  for (const path of ['src/lib/web/dsh-settings-017-root-transport.js', 'tests/dsh017-root-settings-transport.cases.js', 'scripts/ci-install-playwright-chromium.sh', 'scripts/ci-prefer-ubuntu-archive.sh', '.github/workflows/dsh-pinned-preview-contracts.yml']) {
+    const exact = classifyActiveSchedule([path])
+    assert.equal(exact.alpha2Settings, true, path)
+    assert.equal(exact.preview, true, path)
+  }
+  for (const path of ['src/lib/client.js', 'docs/doctor.md', 'src/lib/native-ocr-download.js']) {
+    assert.equal(classifyActiveSchedule([path]).alpha2Settings, false, path)
+  }
+  assert.equal(classifyActiveSchedule([]).alpha2Settings, true)
+  const plan = classifyCiImpactJsonLines(changed.map(path => JSON.stringify(path)).join('\n'), metadata).activeSchedule
+  assert.deepEqual([plan.preview, plan.ocr], [false, 'none'])
+  for (const candidate of [undefined, {}, { ...metadata, headPackage: basePackage }, { ...metadata, headPackage: { ...headPackage, dependencies: { x: '2' } } }, { ...metadata, headPackage: { ...headPackage, version: 'bad' } }, { ...metadata, headPackage: [] }]) {
+    const result = classifyActiveSchedule(changed, candidate)
+    assert.deepEqual([result.preview, result.ocr], [true, 'full'])
+  }
+  for (const path of ['pnpm-lock.yaml', 'src/index.js', '.github/workflows/ci.yml', 'docs/executable.mjs']) {
+    const result = classifyActiveSchedule([...changed, path], metadata)
+    assert.deepEqual([result.preview, result.ocr], [true, 'full'])
+  }
 })
 
 test('protected CI owns active preview and OCR routing without export authorization', async () => {
   const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const preview = await readFile(new URL('../.github/workflows/dsh-pinned-preview-contracts.yml', import.meta.url), 'utf8')
   const audit = await readFile(new URL('../.github/workflows/native-ocr-clean-audit.yml', import.meta.url), 'utf8')
-  const old = await readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url), 'utf8')
   assert.match(preview, /workflow_call:/)
   assert.doesNotMatch(preview, /^  pull_request:/m)
+  await assert.rejects(readFile(new URL('../.github/workflows/issue-881-alpha2-acceptance.yml', import.meta.url)), { code: 'ENOENT' })
+  assert.ok(workflow.includes('alpha2_settings: ${{ needs.host_impact.outputs.alpha2_settings == \'true\' }}'))
+  assert.match(preview, /exact-alpha2-settings:[\s\S]*?inputs\.alpha2_settings == true/)
+  assert.match(preview, /ref: 4b399c39a6d1479cd84ca591b4d7c88e24d38a96/)
+  assert.match(preview, /os: \[ubuntu-latest, windows-latest\]/)
+  for (const script of ['tests/dsh017-root-settings-transport.cases.js', 'scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs', 'scripts/dsh017-desktop-host-injection-smoke.mjs']) assert.ok(preview.includes(script))
   assert.doesNotMatch(audit, /^  pull_request:/m)
   assert.match(workflow, /preview_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/dsh-pinned-preview-contracts\.yml/)
   assert.match(workflow, /ocr_runtime_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/native-ocr-runtime-contracts\.yml/)
@@ -993,8 +970,7 @@ test('protected CI owns active preview and OCR routing without export authorizat
   assert.match(workflow, /git hash-object "\$RUNNER_TEMP\/stage5-policy\.mjs"/)
   assert.match(audit, /if \[\[ "\$VERIFY_ONLY" == true \]\]; then[\s\S]*?authorized=no[\s\S]*?exit 0/)
   assert.match(audit, /EXPORT BOTH NPM OCR PACKAGES/)
-  assert.match(old, /workflow_dispatch:/)
-  assert.doesNotMatch(old, /^  (?:pull_request|push):/m)
+  await assert.rejects(readFile(new URL('../.github/workflows/dsh-alpha-source-contract.yml', import.meta.url)), { code: 'ENOENT' })
   for (const name of ['dsh-021-rc5-validation.yml', 'dsh-022-rc1-host-gate.yml']) {
     const current = await readFile(new URL('../.github/workflows/' + name, import.meta.url), 'utf8')
     assert.match(current, /scripts\/dsh-alpha-source-contract\.mjs/)

@@ -20,17 +20,19 @@ test('PRs always publish both real branch-protected contract checks', () => {
   assert.doesNotMatch(contract, /if:\s*false|continue-on-error:\s*true/)
 })
 
-test('architecture closure never shadows branch-required CI contract check names', () => {
-  const architecture = readFileSync(new URL('../.github/workflows/architecture-closure.yml', import.meta.url), 'utf8')
-    .replaceAll('\r\n', '\n')
-  const job = architecture.match(/\n  contract:\n([\s\S]*?)(?=\n  [a-z][a-z_-]*:\n|$)/)?.[1]
-  assert.ok(job, 'architecture contract job must remain active')
-  assert.ok(job.includes('name: architecture contract (${{ matrix.node }})'))
-  assert.match(job, /node:\s*\['24\.9\.0', '24\.21\.0'\]/)
-  assert.doesNotMatch(job, /^    name: contract \(/m)
-  // Only the required CI workflow may publish these two exact status names.
-  const ci = workflow.match(/\n  contract:\n([\s\S]*?)(?=\n  [a-z][a-z_-]*:\n|$)/)?.[1]
-  assert.ok(ci?.includes('name: contract (${{ matrix.node }})'))
+test('retired semantic lanes have one required default-suite owner', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const files = pkg.scripts.test.match(/tests\/[A-Za-z0-9._/-]+\.test\.js/g) ?? []
+  for (const name of ["architecture-closure.yml","p1-routing-parity.yml","p2-data-boundary.yml","p3-compat-convergence.yml","issue-865-final-closure.yml"]) {
+    assert.throws(() => readFileSync(new URL('../.github/workflows/' + name, import.meta.url)), { code: 'ENOENT' })
+  }
+  for (const file of ["tests/architecture-contract-baseline.test.js","tests/capability-shadow-retirement.test.js","tests/compat-inventory-completeness.test.js","tests/core-vision-surface-parity.test.js","tests/final-architecture-closure.test.js","tests/presentation-convergence-parity.test.js","tests/presentation-switch.test.js","tests/session-runtime-core-wiring.test.js","tests/session-vision-runtime-parity.test.js","tests/vision-execution-order-apply.test.js","tests/vision-execution-order-core-wiring.test.js","tests/vision-execution-order-plan-parity.test.js","tests/vision-execution-order.test.js","tests/vision-routing-evidence-parity.test.js","tests/vision-routing-runtime-parity.test.js","tests/legacy-global-proxy-boundary.test.js","tests/p2-exit-gate.test.js","tests/session-surface-policy.test.js","tests/session-vision-index.test.js","tests/vision-artifact-store.test.js","tests/vision-provider-transport.test.js","tests/dsh-support-window.test.js","tests/p3-entry-composition.test.js","tests/p3-web-modularization.test.js"]) {
+    assert.equal(files.filter(path => path === file).length, 1, file + ' must execute exactly once in the required default suite')
+  }
+  for (const file of ['tests/core.test.js', 'tests/bundle-defaults.test.js', 'tests/qa-runtime-identity.test.js', 'tests/vision-resilience.test.js', 'tests/native-ocr-host-canary.test.js', 'tests/runtime-e2e.test.js', 'tests/issue-865-vision-subcall-accounting.test.js', 'tests/issue-865-inflight-vision-describe.test.js', 'tests/session-cache-usage-command.test.js', 'tests/issue-865-cache-ab-report.test.js', 'tests/issue-865-stable-v2-default-performance.test.js', 'tests/issue-865-session-image-projection-mode.test.js', 'tests/issue-865-append-only-image-evidence.test.js']) {
+    assert.equal(files.filter(path => path === file).length, 1, file + ' must retain the #865 regression')
+  }
+  assert.match(workflow, /run: pnpm test/)
 })
 test('branch protection requires trusted impact and all three real Host results', () => {
   assert.match(workflow, /\n  host_impact:\n/)
@@ -111,6 +113,7 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
         RECOMMENDED_RESULT: recommended,
         LATEST_RESULT: latest,
         PREVIEW_PLAN: 'true',
+        ALPHA2_PLAN: 'true',
         OCR_PLAN: 'full',
         PREVIEW_RESULT: 'success',
         OCR_RUNTIME_RESULT: 'skipped',
@@ -124,15 +127,16 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
   assert.equal(invoke('success', 'true', 'success', 'success', 'success'), 0)
   assert.equal(invoke('success', 'false', 'skipped', 'skipped', 'skipped'), 0)
   const run = lanes => invoke('success', 'true', 'success', 'success', 'success', 'success', lanes)
-  assert.equal(run({ PREVIEW_PLAN: 'false', PREVIEW_RESULT: 'skipped', OCR_PLAN: 'none', OCR_FULL_RESULT: 'skipped' }), 0)
+  assert.equal(run({ PREVIEW_PLAN: 'false', ALPHA2_PLAN: 'false', PREVIEW_RESULT: 'skipped', OCR_PLAN: 'none', OCR_FULL_RESULT: 'skipped' }), 0)
   assert.equal(run({ OCR_PLAN: 'runtime', OCR_RUNTIME_RESULT: 'success', OCR_FULL_RESULT: 'skipped' }), 0)
+  assert.equal(run({ ALPHA2_PLAN: 'false' }), 0)
   for (const bad of ['failure', 'cancelled', 'skipped', '', 'unknown']) {
     assert.notEqual(run({ PREVIEW_RESULT: bad }), 0)
     assert.notEqual(run({ OCR_FULL_RESULT: bad }), 0)
     assert.notEqual(run({ OCR_PLAN: 'runtime', OCR_RUNTIME_RESULT: bad, OCR_FULL_RESULT: 'skipped' }), 0)
   }
   for (const lanes of [
-    { PREVIEW_PLAN: 'invalid' }, { OCR_PLAN: 'invalid' },
+    { PREVIEW_PLAN: 'invalid' }, { OCR_PLAN: 'invalid' }, { ALPHA2_PLAN: '' }, { PREVIEW_PLAN: 'false', PREVIEW_RESULT: 'skipped', ALPHA2_PLAN: 'true' },
     { PREVIEW_PLAN: 'false' }, { OCR_PLAN: 'none' },
     { OCR_RUNTIME_RESULT: 'success' },
   ]) assert.notEqual(run(lanes), 0)
@@ -212,4 +216,42 @@ test('actual OCR export guard confines evidence and authorization to the selecte
       {GITHUB_SHA: 'main'}, {CONFIRMATION: 'yes'}, {RESOURCE_VERSION: '0.0.0'},
     ]) assert.notEqual(invoke(overrides).status, 0)
   } finally { rmSync(root, {recursive: true, force: true}) }
+})
+
+test('workflow inventory has explicit long-lived responsibility and no historical Issue entrypoints', async () => {
+  const { readdir } = await import('node:fs/promises')
+  const directory = new URL('../.github/workflows/', import.meta.url)
+  const owners = {
+    'adversarial-compat-hardening.yml': 'cross-platform capture and generated artifact regressions',
+    'adversarial-fuzz.yml': 'independent security fuzz scheduling',
+    'browser-p1-acceptance.yml': 'real Chromium interaction',
+    'ci.yml': 'required dual-Node core and trusted semantic scheduling',
+    'dependency-review.yml': 'independent dependency review',
+    'development-validation.yml': 'opt-in development and visual review',
+    'dsh-021-rc5-validation.yml': 'minimum supported Host',
+    'dsh-022-rc1-host-gate.yml': 'recommended Host',
+    'dsh-alpha-canary.yml': 'floating Alpha native and provider lifecycle',
+    'dsh-alpha-pin-refresh.yml': 'reviewed pin update proposal',
+    'dsh-alpha-settings-host-gate.yml': 'exact Alpha settings qualification',
+    'dsh-current-host-gate.yml': 'current supported RC Host',
+    'dsh-latest-canary.yml': 'published release channel surveillance',
+    'dsh-pinned-preview-contracts.yml': 'immutable preview-specific regressions',
+    'dsh-upstream-web-modules-watch.yml': 'upstream Web seam surveillance',
+    'fetch-wrapper-composition.yml': 'cross-platform verified native pnpm and wire composition',
+    'hol-plugin-security.yml': 'independent plugin security scanner',
+    'native-ocr-clean-audit.yml': 'native reconstruction and explicitly authorized export',
+    'native-ocr-runtime-contracts.yml': 'read-only runtime and uninstall verification',
+    'release.yml': 'independent protected package publication',
+    'resource-stress.yml': 'scheduled and scoped cross-platform resource stress',
+    'scorecard.yml': 'independent repository supply-chain scan',
+  }
+  const active = (await readdir(directory)).filter(name => /\.ya?ml$/.test(name)).sort()
+  assert.deepEqual(active, Object.keys(owners).sort(), 'new workflows require explicit durable ownership review; use an existing semantic lane where possible')
+  const dev = readFileSync(new URL('development-validation.yml', directory), 'utf8')
+  for (const marker of ['feature/product-ux-refinement', 'review/product-ux-stage/', 'review/product-ux-final/', 'options: [quick, web, host, stage, final]', 'exact-host-settings:', 'exact-desktop-settings:', 'DVR_PRODUCT_UX_CAPTURE_ZH', 'product-ux-web-', 'product-ux-desktop-', 'fonts-noto-cjk', 'dsh-desktop-renderer-e2e.mjs', 'dsh-preview-settings-browser-lifecycle-smoke.mjs']) {
+    assert.ok(dev.includes(marker), marker)
+  }
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const file of ['tests/architecture-contract-baseline.test.js', 'tests/alpha1-settings-factory-lifecycle.test.js', 'tests/remote-settings-v2-contract.test.js']) assert.ok(manifest.scripts.test.includes(file), file)
+  assert.match(readFileSync(new URL('./remote-settings-v2-contract.test.js', import.meta.url), 'utf8'), /import '\.\/dsh017-settings-session-compat\.cases\.js'/)
 })
