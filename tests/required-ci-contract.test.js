@@ -217,3 +217,41 @@ test('actual OCR export guard confines evidence and authorization to the selecte
     ]) assert.notEqual(invoke(overrides).status, 0)
   } finally { rmSync(root, {recursive: true, force: true}) }
 })
+
+test('workflow inventory has explicit long-lived responsibility and no historical Issue entrypoints', async () => {
+  const { readdir } = await import('node:fs/promises')
+  const directory = new URL('../.github/workflows/', import.meta.url)
+  const owners = {
+    'adversarial-compat-hardening.yml': 'cross-platform capture and generated artifact regressions',
+    'adversarial-fuzz.yml': 'independent security fuzz scheduling',
+    'browser-p1-acceptance.yml': 'real Chromium interaction',
+    'ci.yml': 'required dual-Node core and trusted semantic scheduling',
+    'dependency-review.yml': 'independent dependency review',
+    'development-validation.yml': 'opt-in development and visual review',
+    'dsh-021-rc5-validation.yml': 'minimum supported Host',
+    'dsh-022-rc1-host-gate.yml': 'recommended Host',
+    'dsh-alpha-canary.yml': 'floating Alpha native and provider lifecycle',
+    'dsh-alpha-pin-refresh.yml': 'reviewed pin update proposal',
+    'dsh-alpha-settings-host-gate.yml': 'exact Alpha settings qualification',
+    'dsh-current-host-gate.yml': 'current supported RC Host',
+    'dsh-latest-canary.yml': 'published release channel surveillance',
+    'dsh-pinned-preview-contracts.yml': 'immutable preview-specific regressions',
+    'dsh-upstream-web-modules-watch.yml': 'upstream Web seam surveillance',
+    'fetch-wrapper-composition.yml': 'cross-platform verified native pnpm and wire composition',
+    'hol-plugin-security.yml': 'independent plugin security scanner',
+    'native-ocr-clean-audit.yml': 'native reconstruction and explicitly authorized export',
+    'native-ocr-runtime-contracts.yml': 'read-only runtime and uninstall verification',
+    'release.yml': 'independent protected package publication',
+    'resource-stress.yml': 'scheduled and scoped cross-platform resource stress',
+    'scorecard.yml': 'independent repository supply-chain scan',
+  }
+  const active = (await readdir(directory)).filter(name => /\.ya?ml$/.test(name)).sort()
+  assert.deepEqual(active, Object.keys(owners).sort(), 'new workflows require explicit durable ownership review; use an existing semantic lane where possible')
+  const dev = readFileSync(new URL('development-validation.yml', directory), 'utf8')
+  for (const marker of ['feature/product-ux-refinement', 'review/product-ux-stage/', 'review/product-ux-final/', 'options: [quick, web, host, stage, final]', 'exact-host-settings:', 'exact-desktop-settings:', 'DVR_PRODUCT_UX_CAPTURE_ZH', 'product-ux-web-', 'product-ux-desktop-', 'fonts-noto-cjk', 'dsh-desktop-renderer-e2e.mjs', 'dsh-preview-settings-browser-lifecycle-smoke.mjs']) {
+    assert.ok(dev.includes(marker), marker)
+  }
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const file of ['tests/architecture-contract-baseline.test.js', 'tests/alpha1-settings-factory-lifecycle.test.js', 'tests/remote-settings-v2-contract.test.js']) assert.ok(manifest.scripts.test.includes(file), file)
+  assert.match(readFileSync(new URL('./remote-settings-v2-contract.test.js', import.meta.url), 'utf8'), /import '\.\/dsh017-settings-session-compat\.cases\.js'/)
+})

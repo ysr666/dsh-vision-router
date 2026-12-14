@@ -48,6 +48,14 @@ Retire six additional active entries (39 to 24 total). Four pre-floor manual wor
 - `dsh-preview-browser-smoke.yml`
 - `native-multimodal-cold-resume.yml`
 
+## Third migration: historical Issue and temporary development entrypoints
+
+Move #881's exact Alpha.2 Settings jobs unchanged in substance into pinned Preview qualification. The trusted base scheduler selects the former exact trigger paths (root transport, its cases, Chromium setup, and Ubuntu archive helper); unknown/control-plane changes and old-base policy fallbacks keep the complete Preview lanes. Full manual CI retains both OSes. The exact upstream pin, Node version, authenticated Settings persistence, Windows injection and failure diagnostics are preserved. The protected contracts reject missing or inconsistent Alpha.2 scheduling evidence.
+
+Merge the temporary Product UX workflow into Development validation. Preserve every legacy branch trigger and stage/final selection, exact Host pins, real Web/Desktop captures, Chinese font setup, screenshot retention, and independent dev/web/host tiers. The common quick lane retains all former extra tests through the required default suite, including the settings session cases imported by remote-settings-v2-contract.test.js. No UI capture is silently replaced by a synthetic test.
+
+The candidate now contains 22 active workflow definitions (39 at v3.6.2). Remaining files represent active independent trigger schedules, security/publish authority boundaries, or distinct Host/platform environments; further changes require measured benefit, not an arbitrary count.
+
 ## Deliberately retained pending separate equivalence review
 
-Issue #881 exact Alpha.2 still exercises a different immutable Host; fetch wrapper uses a distinct verified native pnpm bootstrap; HOL/Scorecard/Dependency Review remain independent. Browser, resource stress, adversarial platform checks, upstream canaries, development/UX and exact Host/preview/OCR workflows remain. Further consolidation must preserve platform/Host identities and verify trigger and permission parity, not merely hit a file-count target.
+Fetch wrapper uses a distinct verified native pnpm bootstrap; HOL/Scorecard/Dependency Review remain independent. Browser, resource stress, adversarial platform checks, upstream canaries, unified development/UX and exact Host/preview/OCR workflows remain. Further consolidation must preserve platform/Host identities and verify trigger and permission parity, not merely hit a file-count target.
