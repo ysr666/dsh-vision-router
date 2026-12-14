@@ -82,6 +82,7 @@ jobs:
       heavy: ${{ steps.classify.outputs.heavy }}
       reason: ${{ steps.classify.outputs.reason }}
       preview: ${{ steps.classify.outputs.preview }}
+      alpha2_settings: ${{ steps.classify.outputs.alpha2_settings }}
       ocr: ${{ steps.classify.outputs.ocr }}
     steps:
       - name: Classify changes using immutable base source and API metadata
@@ -98,14 +99,14 @@ jobs:
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
             printf 'heavy=true\nreason=main-push-requires-host\n' >> "$GITHUB_OUTPUT"
             if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-              printf 'preview=true\nocr=full\n' >> "$GITHUB_OUTPUT"
+              printf 'preview=true\nalpha2_settings=true\nocr=full\n' >> "$GITHUB_OUTPUT"
             else
-              printf 'preview=false\nocr=none\n' >> "$GITHUB_OUTPUT"
+              printf 'preview=false\nalpha2_settings=false\nocr=none\n' >> "$GITHUB_OUTPUT"
             fi
             exit 0
           fi
           # Fail closed until a reviewed base policy returns a valid plan.
-          printf 'preview=true\nocr=full\n' >> "$GITHUB_OUTPUT"
+          printf 'preview=true\nalpha2_settings=true\nocr=full\n' >> "$GITHUB_OUTPUT"
           if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ || ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
             echo '::error::Invalid PR/base/head identity'; exit 1
           fi
@@ -169,8 +170,13 @@ jobs:
             --base-package "$RUNNER_TEMP/base-package.json" --head-package "$RUNNER_TEMP/head-package.json" \
             < "$RUNNER_TEMP/stage5-paths.jsonl" > "$RUNNER_TEMP/stage5-plan.json"
           if jq -e '.activeSchedule | .version == 1 and (.preview | type == "boolean") and
-            (.ocr == "none" or .ocr == "runtime" or .ocr == "full")' "$RUNNER_TEMP/stage5-plan.json" >/dev/null; then
-            printf 'preview=%s\nocr=%s\n' "$(jq -r '.activeSchedule.preview' "$RUNNER_TEMP/stage5-plan.json")" \
+            (.ocr == "none" or .ocr == "runtime" or .ocr == "full") and
+            (if has("alpha2Settings") then (.alpha2Settings | type == "boolean") and
+              (.preview or (.alpha2Settings | not)) else true end)' "$RUNNER_TEMP/stage5-plan.json" >/dev/null; then
+            # Old reviewed bases have no alpha2 decision. Preserve every exact
+            # alpha2 job whenever Preview is selected until the new policy lands.
+            printf 'preview=%s\nalpha2_settings=%s\nocr=%s\n' "$(jq -r '.activeSchedule.preview' "$RUNNER_TEMP/stage5-plan.json")" \
+              "$(jq -r '.activeSchedule | if has("alpha2Settings") then .alpha2Settings else .preview end' "$RUNNER_TEMP/stage5-plan.json")" \
               "$(jq -r '.activeSchedule.ocr' "$RUNNER_TEMP/stage5-plan.json")" >> "$GITHUB_OUTPUT"
           else
             echo 'Base policy predates active scheduling: full lanes retained'
@@ -182,12 +188,13 @@ jobs:
         env:
           HEAVY: ${{ steps.classify.outputs.heavy }}
           PREVIEW: ${{ steps.classify.outputs.preview }}
+          ALPHA2_SETTINGS: ${{ steps.classify.outputs.alpha2_settings }}
           OCR: ${{ steps.classify.outputs.ocr }}
         run: |
           {
             printf '## Trusted CI scheduling\n\n'
             printf '| Lane | Decision |\n| --- | --- |\n'
-            printf '| Stable Host | %s |\n| Pinned Preview | %s |\n| OCR | %s |\n' "$HEAVY" "$PREVIEW" "$OCR"
+            printf '| Stable Host | %s |\n| Pinned Preview | %s |\n| Alpha.2 Settings | %s |\n| OCR | %s |\n' "$HEAVY" "$PREVIEW" "$ALPHA2_SETTINGS" "$OCR"
             if [[ -s "$RUNNER_TEMP/stage5-plan.json" ]]; then
               printf '\n### Semantic contract inventory (diagnostic only)\n\n'
               jq -r '.contractPlan.contracts[]? | "- " + .' "$RUNNER_TEMP/stage5-plan.json"
@@ -229,6 +236,8 @@ jobs:
     needs: [host_impact, test]
     if: needs.host_impact.outputs.preview == 'true' && needs.test.result == 'success'
     uses: ./.github/workflows/dsh-pinned-preview-contracts.yml
+    with:
+      alpha2_settings: ${{ needs.host_impact.outputs.alpha2_settings == 'true' }}
     permissions:
       contents: read
 
@@ -277,6 +286,7 @@ jobs:
           RECOMMENDED_RESULT: ${{ needs.recommended_qualification.result }}
           LATEST_RESULT: ${{ needs.host_qualification.result }}
           PREVIEW_PLAN: ${{ needs.host_impact.outputs.preview }}
+          ALPHA2_PLAN: ${{ needs.host_impact.outputs.alpha2_settings }}
           OCR_PLAN: ${{ needs.host_impact.outputs.ocr }}
           PREVIEW_RESULT: ${{ needs.preview_qualification.result }}
           OCR_RUNTIME_RESULT: ${{ needs.ocr_runtime_qualification.result }}
@@ -316,6 +326,11 @@ jobs:
               exit 1
             fi
           }
+          case "$ALPHA2_PLAN" in
+            true) [[ "$PREVIEW_PLAN" == true ]] || { echo '::error::Alpha.2 Settings requires Preview'; exit 1; } ;;
+            false) ;;
+            *) echo '::error::Invalid Alpha.2 Settings schedule'; exit 1 ;;
+          esac
           case "$PREVIEW_PLAN" in
             true) require_lane preview success "$PREVIEW_RESULT" ;;
             false) require_lane preview skipped "$PREVIEW_RESULT" ;;

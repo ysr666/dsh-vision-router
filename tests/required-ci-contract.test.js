@@ -113,6 +113,7 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
         RECOMMENDED_RESULT: recommended,
         LATEST_RESULT: latest,
         PREVIEW_PLAN: 'true',
+        ALPHA2_PLAN: 'true',
         OCR_PLAN: 'full',
         PREVIEW_RESULT: 'success',
         OCR_RUNTIME_RESULT: 'skipped',
@@ -126,15 +127,16 @@ test('actual protected CI shell rejects a missing, failed or skipped Host contra
   assert.equal(invoke('success', 'true', 'success', 'success', 'success'), 0)
   assert.equal(invoke('success', 'false', 'skipped', 'skipped', 'skipped'), 0)
   const run = lanes => invoke('success', 'true', 'success', 'success', 'success', 'success', lanes)
-  assert.equal(run({ PREVIEW_PLAN: 'false', PREVIEW_RESULT: 'skipped', OCR_PLAN: 'none', OCR_FULL_RESULT: 'skipped' }), 0)
+  assert.equal(run({ PREVIEW_PLAN: 'false', ALPHA2_PLAN: 'false', PREVIEW_RESULT: 'skipped', OCR_PLAN: 'none', OCR_FULL_RESULT: 'skipped' }), 0)
   assert.equal(run({ OCR_PLAN: 'runtime', OCR_RUNTIME_RESULT: 'success', OCR_FULL_RESULT: 'skipped' }), 0)
+  assert.equal(run({ ALPHA2_PLAN: 'false' }), 0)
   for (const bad of ['failure', 'cancelled', 'skipped', '', 'unknown']) {
     assert.notEqual(run({ PREVIEW_RESULT: bad }), 0)
     assert.notEqual(run({ OCR_FULL_RESULT: bad }), 0)
     assert.notEqual(run({ OCR_PLAN: 'runtime', OCR_RUNTIME_RESULT: bad, OCR_FULL_RESULT: 'skipped' }), 0)
   }
   for (const lanes of [
-    { PREVIEW_PLAN: 'invalid' }, { OCR_PLAN: 'invalid' },
+    { PREVIEW_PLAN: 'invalid' }, { OCR_PLAN: 'invalid' }, { ALPHA2_PLAN: '' }, { PREVIEW_PLAN: 'false', PREVIEW_RESULT: 'skipped', ALPHA2_PLAN: 'true' },
     { PREVIEW_PLAN: 'false' }, { OCR_PLAN: 'none' },
     { OCR_RUNTIME_RESULT: 'success' },
   ]) assert.notEqual(run(lanes), 0)

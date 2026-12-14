@@ -929,6 +929,15 @@ test('active CI schedule retains native Desktop qualification for all production
   const headPackage = { ...basePackage, version: '3.6.3' }
   const changed = ['package.json', 'README.md', 'docs/releases/v3.6.3.md']
   const metadata = { basePackage, headPackage }
+  for (const path of ['src/lib/web/dsh-settings-017-root-transport.js', 'tests/dsh017-root-settings-transport.cases.js', 'scripts/ci-install-playwright-chromium.sh', 'scripts/ci-prefer-ubuntu-archive.sh', '.github/workflows/dsh-pinned-preview-contracts.yml']) {
+    const exact = classifyActiveSchedule([path])
+    assert.equal(exact.alpha2Settings, true, path)
+    assert.equal(exact.preview, true, path)
+  }
+  for (const path of ['src/lib/client.js', 'docs/doctor.md', 'src/lib/native-ocr-download.js']) {
+    assert.equal(classifyActiveSchedule([path]).alpha2Settings, false, path)
+  }
+  assert.equal(classifyActiveSchedule([]).alpha2Settings, true)
   const plan = classifyCiImpactJsonLines(changed.map(path => JSON.stringify(path)).join('\n'), metadata).activeSchedule
   assert.deepEqual([plan.preview, plan.ocr], [false, 'none'])
   for (const candidate of [undefined, {}, { ...metadata, headPackage: basePackage }, { ...metadata, headPackage: { ...headPackage, dependencies: { x: '2' } } }, { ...metadata, headPackage: { ...headPackage, version: 'bad' } }, { ...metadata, headPackage: [] }]) {
@@ -947,6 +956,12 @@ test('protected CI owns active preview and OCR routing without export authorizat
   const audit = await readFile(new URL('../.github/workflows/native-ocr-clean-audit.yml', import.meta.url), 'utf8')
   assert.match(preview, /workflow_call:/)
   assert.doesNotMatch(preview, /^  pull_request:/m)
+  await assert.rejects(readFile(new URL('../.github/workflows/issue-881-alpha2-acceptance.yml', import.meta.url)), { code: 'ENOENT' })
+  assert.ok(workflow.includes('alpha2_settings: ${{ needs.host_impact.outputs.alpha2_settings == \'true\' }}'))
+  assert.match(preview, /exact-alpha2-settings:[\s\S]*?inputs\.alpha2_settings == true/)
+  assert.match(preview, /ref: 4b399c39a6d1479cd84ca591b4d7c88e24d38a96/)
+  assert.match(preview, /os: \[ubuntu-latest, windows-latest\]/)
+  for (const script of ['tests/dsh017-root-settings-transport.cases.js', 'scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs', 'scripts/dsh017-desktop-host-injection-smoke.mjs']) assert.ok(preview.includes(script))
   assert.doesNotMatch(audit, /^  pull_request:/m)
   assert.match(workflow, /preview_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/dsh-pinned-preview-contracts\.yml/)
   assert.match(workflow, /ocr_runtime_qualification:[\s\S]*?uses: \.\/\.github\/workflows\/native-ocr-runtime-contracts\.yml/)

@@ -124,6 +124,8 @@ const PRIOR_OCR_AUDIT_PATHS = Object.freeze([
 ])
 const OCR_TEST_ONLY = new Set(['tests/optional-local-ocr.test.js', 'tests/native-ocr-tar-reader.test.js'])
 const PREVIEW_EXEMPT = new Set(['src/lib/native-ocr-download.js', ...OCR_TEST_ONLY])
+// Exact obligations formerly owned by the #881 automatic gate.
+const ALPHA2_SETTINGS_PATHS = new Set(['src/lib/web/dsh-settings-017-root-transport.js', 'tests/dsh017-root-settings-transport.cases.js', 'scripts/ci-install-playwright-chromium.sh', 'scripts/ci-prefer-ubuntu-archive.sh'])
 const matchesPriorOcr = path => PRIOR_OCR_AUDIT_PATHS.some(pattern => {
   const regex = [...pattern].map(char => char === '*' ? '[^/]*' : /[A-Za-z0-9_/-]/.test(char) ? char : '\\' + char).join('')
   return new RegExp('^' + regex + '$').test(path)
@@ -139,7 +141,7 @@ function isVersionOnlyPackageChange(base, head) {
   return JSON.stringify(oldRest) === JSON.stringify(newRest)
 }
 export function classifyActiveSchedule(paths, packageMetadata = {}) {
-  const full = reason => ({ version: STAGE5_POLICY_VERSION, preview: true, ocr: 'full', reason })
+  const full = reason => ({ version: STAGE5_POLICY_VERSION, preview: true, alpha2Settings: true, ocr: 'full', reason })
   if (!Array.isArray(paths) || !paths.length || paths.length > 100) return full('unknown or oversized input')
   let bytes = 0
   for (const path of paths) {
@@ -150,10 +152,10 @@ export function classifyActiveSchedule(paths, packageMetadata = {}) {
       return full('invalid path')
   }
   const changed = paths.filter(path => !SAFE_DOC.test(path))
-  if (!changed.length) return { version: STAGE5_POLICY_VERSION, preview: false, ocr: 'none', reason: 'non-runtime documentation' }
+  if (!changed.length) return { version: STAGE5_POLICY_VERSION, preview: false, alpha2Settings: false, ocr: 'none', reason: 'non-runtime documentation' }
   if (changed.every(path => path === 'package.json') &&
       isVersionOnlyPackageChange(packageMetadata?.basePackage, packageMetadata?.headPackage)) {
-    return { version: STAGE5_POLICY_VERSION, preview: false, ocr: 'none', reason: 'verified version-only package metadata; full core and package gates retained' }
+    return { version: STAGE5_POLICY_VERSION, preview: false, alpha2Settings: false, ocr: 'none', reason: 'verified version-only package metadata; full core and package gates retained' }
   }
   if (changed.some(path => path.startsWith('.github/') || path.startsWith('config/') ||
       ['package.json', 'pnpm-lock.yaml', 'cordis.patch.yml', '.gitattributes'].includes(path) ||
@@ -165,7 +167,7 @@ export function classifyActiveSchedule(paths, packageMetadata = {}) {
     /^(?:src\/lib\/(?:native-ocr-|optional-ocr-)|quality\/(?:test-)?native-ocr-|scripts\/[^/]*native-ocr)/.test(path))
   // Production OCR changes retain native reconstruction and real Desktop.
   const ocr = ocrTestOnly ? 'runtime' : ocrRelevant ? 'full' : 'none'
-  return { version: STAGE5_POLICY_VERSION, preview, ocr,
+  return { version: STAGE5_POLICY_VERSION, preview, alpha2Settings: changed.some(path => ALPHA2_SETTINGS_PATHS.has(path)), ocr,
     reason: ocrTestOnly ? 'OCR tests only; unchanged production worker and installation source' :
       preview ? 'preserve applicable legacy lanes' : 'isolated download boundary; full OCR Desktop acceptance retained' }
 }
