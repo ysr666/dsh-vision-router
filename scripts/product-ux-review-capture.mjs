@@ -174,7 +174,17 @@ export async function captureProductUxReview(page, screenshotPath, openVisionSet
           await result.filter({hasText:'不代表模型不支持识图'}).waitFor({state:'visible'});
           assert.equal(await state.getAttribute('data-state'),'error');
           await snap(palette+'-fixture-proof-inconclusive',benchmark);
-          scenario={status:200,body:{ok:true,latencyMs:250}};
+          // Exact-check successes are scoped to a real candidate deployment.
+          // Read its current identity from the same authenticated, read-only
+          // catalog used by the UI; only the provider POST remains synthetic.
+          const response=await page.request.get(new URL('/_dsh/vision-router/capability-benchmark',page.url()).href,{timeout:10000});
+          assert.ok(response.ok(),'fixture must read the real benchmark catalog');
+          const catalog=await response.json();
+          const candidates=catalog.candidates?.filter(row=>row.provider===provider&&row.model===model)??[];
+          assert.equal(candidates.length,1,'fixture must identify exactly one current deployment');
+          const {fingerprint,key}=candidates[0];
+          assert.ok(typeof fingerprint==='string'&&fingerprint.length>0,'exact success requires the current deployment fingerprint');
+          scenario={status:200,body:{ok:true,verified:true,key,fingerprint,latencyMs:250}};
           await exact.click();
           await state.filter({hasText:'已确认支持识图'}).waitFor({state:'visible'});
           assert.equal(await state.getAttribute('data-state'),'verified');

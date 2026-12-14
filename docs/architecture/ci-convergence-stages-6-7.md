@@ -59,3 +59,7 @@ The candidate now contains 22 active workflow definitions (39 at v3.6.2). Remain
 ## Deliberately retained pending separate equivalence review
 
 Fetch wrapper uses a distinct verified native pnpm bootstrap; HOL/Scorecard/Dependency Review remain independent. Browser, resource stress, adversarial platform checks, upstream canaries, unified development/UX and exact Host/preview/OCR workflows remain. Further consolidation must preserve platform/Host identities and verify trigger and permission parity, not merely hit a file-count target.
+
+## Real UX qualification follow-up
+
+The first unified visual review (49273377975) passed the complete development regression and both Desktop jobs, but the two Web jobs failed at the legacy Chinese exact-success fixture. The script is identical to published v3.6.2 (blob 98b9df89c2e6dd692749e3ffc08e39286fac31d3). The current client correctly suppresses unfingerprinted success for a known deployment. Read the actual selected candidate fingerprint from the authenticated read-only benchmark catalog and include it in the synthetic success response. Keep the existing visible verified-state assertion and all three intercepted provider POSTs, without changing the product or suppressing failures. The first convergence candidate's protected CI passed 39 jobs (one mutually exclusive OCR-runtime lane skipped), and all 12 PR workflows passed before this fixture correction; the corrected candidate still requires its own final CI and visual review.
