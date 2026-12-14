@@ -821,14 +821,14 @@ test('semantic CI shadow plan includes dependency closure and never authorizes u
 test('preview consolidation retains every old exact contract and the three platform workspace obligations', async () => {
   const directory = new URL('../.github/workflows/', import.meta.url)
   const combined = await readFile(new URL('dsh-pinned-preview-contracts.yml', directory), 'utf8')
-  for (const file of ['dsh-023-alpha3-provider-authority.yml', 'dsh-023-alpha3-tool-registry.yml', 'dsh-023-alpha3-subagent-vision.yml', 'dsh-023-alpha3-workspace-artifact.yml']) {
-    const old = await readFile(new URL(file, directory), 'utf8')
-    assert.match(old, /workflow_dispatch:/)
-    assert.doesNotMatch(old, /\n  pull_request:/)
-    for (const command of old.matchAll(/^\s+run: (?:pnpm exec tsx|node) (\.\.\/dvr\/scripts\/[^\n]+)$/gm)) {
-      assert.ok(combined.includes(command[1]), file + ': ' + command[1])
-    }
+  for (const file of ["dsh-023-alpha3-provider-authority.yml","dsh-023-alpha3-tool-registry.yml","dsh-023-alpha3-subagent-vision.yml","dsh-023-alpha3-workspace-artifact.yml"]) {
+    await assert.rejects(readFile(new URL(file, directory)), { code: 'ENOENT' })
   }
+  for (const command of ['alpha3-provider-authority-host.mjs', 'alpha3-default-vision-host.mjs', 'issue-865-ptc-prefix-host.mjs', 'alpha3-continuable-subagent-vision-host.mjs', 'alpha3-workspace-artifact-host.mjs']) {
+    assert.ok(combined.includes('../dvr/scripts/' + command), command)
+  }
+  assert.match(combined, /workflow_dispatch:/)
+  assert.match(combined, /pnpm run build:native-system/)
   for (const contract of ['alpha3-child-vision-browser.e2e.ts', 'client-package-specifiers.e2e.ts', 'alpha-browser-cold-toggle-smoke.mjs']) {
     assert.ok(combined.includes(contract))
   }
@@ -976,6 +976,20 @@ test('active CI schedule retains native Desktop qualification for all production
     assert.deepEqual(verdict(paths), [true, 'full'])
   }
   assert.equal(classifyCiImpactJsonLines('null\n').activeSchedule.ocr, 'full')
+  const basePackage = { name: 'dvr', version: '3.6.2', dependencies: { x: '1' } }
+  const headPackage = { ...basePackage, version: '3.6.3' }
+  const changed = ['package.json', 'README.md', 'docs/releases/v3.6.3.md']
+  const metadata = { basePackage, headPackage }
+  const plan = classifyCiImpactJsonLines(changed.map(path => JSON.stringify(path)).join('\n'), metadata).activeSchedule
+  assert.deepEqual([plan.preview, plan.ocr], [false, 'none'])
+  for (const candidate of [undefined, {}, { ...metadata, headPackage: basePackage }, { ...metadata, headPackage: { ...headPackage, dependencies: { x: '2' } } }, { ...metadata, headPackage: { ...headPackage, version: 'bad' } }, { ...metadata, headPackage: [] }]) {
+    const result = classifyActiveSchedule(changed, candidate)
+    assert.deepEqual([result.preview, result.ocr], [true, 'full'])
+  }
+  for (const path of ['pnpm-lock.yaml', 'src/index.js', '.github/workflows/ci.yml', 'docs/executable.mjs']) {
+    const result = classifyActiveSchedule([...changed, path], metadata)
+    assert.deepEqual([result.preview, result.ocr], [true, 'full'])
+  }
 })
 
 test('protected CI owns active preview and OCR routing without export authorization', async () => {

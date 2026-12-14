@@ -8,11 +8,11 @@ export const MAX_CI_IMPACT_PATHS = 5000
 /** Reviewable scheduling inventory; shadow only. A group is a semantic
  * obligation, not a particular historical Issue or upstream release. */
 export const CI_CONTRACTS = Object.freeze({
-  core: { always: true, requires: [], gates: ['CI/test', 'CI/contract', 'Architecture Closure', 'HOL plugin security', 'Dependency Review'] },
-  host: { requires: ['core'], gates: ['CI/floor_qualification', 'CI/recommended_qualification', 'CI/host_qualification', 'DVR 3.2 exact DSH Host floor sources'] },
+  core: { always: true, requires: [], gates: ['CI/test (architecture and core)', 'CI/contract', 'HOL plugin security', 'Dependency Review'] },
+  host: { requires: ['core'], gates: ['CI/floor_qualification', 'CI/recommended_qualification', 'CI/host_qualification'] },
   settings: { requires: ['core', 'host'], gates: ['Browser P1 acceptance', 'Latest DSH Alpha Settings Host Gate'] },
-  vision: { requires: ['core', 'host', 'transport', 'session'], gates: ['P1 Routing Parity', 'P3 Compatibility Convergence'] },
-  session: { requires: ['core', 'host', 'transport'], gates: ['P2 Data Boundary', 'Alpha provider / PTC / subagent contracts'] },
+  vision: { requires: ['core', 'host', 'transport', 'session'], gates: ['CI/test (routing and compatibility parity)'] },
+  session: { requires: ['core', 'host', 'transport'], gates: ['CI/test (data boundary)', 'CI/preview_qualification'] },
   transport: { requires: ['core'], gates: ['Fetch wrapper composition', 'Adversarial Fuzz'] },
   resources: { requires: ['core', 'host'], gates: ['DVR 3.2 capture and adversarial image regressions', 'Alpha workspace contract', 'Large image resource stress'] },
   ocrRuntime: { requires: ['core', 'transport', 'settings', 'resources'], gates: ['optional-local-ocr', 'native OCR download/install/recognition'] },
@@ -128,7 +128,17 @@ const matchesPriorOcr = path => PRIOR_OCR_AUDIT_PATHS.some(pattern => {
   const regex = [...pattern].map(char => char === '*' ? '[^/]*' : /[A-Za-z0-9_/-]/.test(char) ? char : '\\' + char).join('')
   return new RegExp('^' + regex + '$').test(path)
 })
-export function classifyActiveSchedule(paths) {
+// Only identical JSON manifests apart from a canonical version transition can
+// exempt Preview/OCR. No dependency, lifecycle, engine or lockfile changes.
+function isVersionOnlyPackageChange(base, head) {
+  if (!base || !head || typeof base !== 'object' || typeof head !== 'object' || Array.isArray(base) || Array.isArray(head)) return false
+  const valid = value => typeof value === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)
+  if (!valid(base.version) || !valid(head.version) || base.version === head.version) return false
+  const { version: oldVersion, ...oldRest } = base
+  const { version: newVersion, ...newRest } = head
+  return JSON.stringify(oldRest) === JSON.stringify(newRest)
+}
+export function classifyActiveSchedule(paths, packageMetadata = {}) {
   const full = reason => ({ version: STAGE5_POLICY_VERSION, preview: true, ocr: 'full', reason })
   if (!Array.isArray(paths) || !paths.length || paths.length > 100) return full('unknown or oversized input')
   let bytes = 0
@@ -141,6 +151,10 @@ export function classifyActiveSchedule(paths) {
   }
   const changed = paths.filter(path => !SAFE_DOC.test(path))
   if (!changed.length) return { version: STAGE5_POLICY_VERSION, preview: false, ocr: 'none', reason: 'non-runtime documentation' }
+  if (changed.every(path => path === 'package.json') &&
+      isVersionOnlyPackageChange(packageMetadata?.basePackage, packageMetadata?.headPackage)) {
+    return { version: STAGE5_POLICY_VERSION, preview: false, ocr: 'none', reason: 'verified version-only package metadata; full core and package gates retained' }
+  }
   if (changed.some(path => path.startsWith('.github/') || path.startsWith('config/') ||
       ['package.json', 'pnpm-lock.yaml', 'cordis.patch.yml', '.gitattributes'].includes(path) ||
       path.startsWith('scripts/ci-') || path.startsWith('scripts/build-')))
@@ -240,12 +254,12 @@ function classifyLegacyImpact(paths) {
   return result
 }
 
-export function classifyCiImpact(paths) {
+export function classifyCiImpact(paths, packageMetadata) {
   const legacy = classifyLegacyImpact(paths)
-  return { ...legacy, contractPlan: classifyContractPlan(paths), activeSchedule: classifyActiveSchedule(paths) }
+  return { ...legacy, contractPlan: classifyContractPlan(paths), activeSchedule: classifyActiveSchedule(paths, packageMetadata) }
 }
 
-export function classifyCiImpactJsonLines(input) {
+export function classifyCiImpactJsonLines(input, packageMetadata) {
   const text = String(input ?? '')
   if (Buffer.byteLength(text, 'utf8') > MAX_CI_IMPACT_INPUT_BYTES) {
     return failClosedImpact('change-set input exceeds classifier budget: fail closed')
@@ -264,7 +278,7 @@ export function classifyCiImpactJsonLines(input) {
   } catch {
     return failClosedImpact('invalid JSON-lines changed-file input: fail closed')
   }
-  return classifyCiImpact(paths)
+  return classifyCiImpact(paths, packageMetadata)
 }
 
 async function main() {
@@ -280,11 +294,25 @@ async function main() {
     }
     stdin += chunk
   }
+  // The caller obtains both manifests as data from immutable base/head API refs.
+  // Missing, malformed or oversized package evidence never enables an exemption.
+  let packageMetadata
+  const baseIndex = process.argv.indexOf('--base-package')
+  const headIndex = process.argv.indexOf('--head-package')
+  if (baseIndex >= 0 && headIndex >= 0 && process.argv[baseIndex + 1] && process.argv[headIndex + 1]) {
+    try {
+      const { readFile } = await import('node:fs/promises')
+      const [baseText, headText] = await Promise.all([readFile(process.argv[baseIndex + 1], 'utf8'), readFile(process.argv[headIndex + 1], 'utf8')])
+      if (Buffer.byteLength(baseText) <= MAX_CI_IMPACT_INPUT_BYTES && Buffer.byteLength(headText) <= MAX_CI_IMPACT_INPUT_BYTES) {
+        packageMetadata = { basePackage: JSON.parse(baseText), headPackage: JSON.parse(headText) }
+      }
+    } catch { /* full package-change schedule */ }
+  }
   const result = oversized
     ? failClosedImpact('change-set input exceeds classifier budget: fail closed')
     : process.argv.includes('--json-lines')
-      ? classifyCiImpactJsonLines(stdin)
-      : classifyCiImpact(stdin.split(/\r?\n/).filter((line) => line !== ''))
+      ? classifyCiImpactJsonLines(stdin, packageMetadata)
+      : classifyCiImpact(stdin.split(/\r?\n/).filter((line) => line !== ''), packageMetadata)
   process.stdout.write(`${JSON.stringify(result)}\n`)
   const summary = process.env.GITHUB_STEP_SUMMARY
   if (summary) {

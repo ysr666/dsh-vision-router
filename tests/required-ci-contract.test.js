@@ -20,17 +20,19 @@ test('PRs always publish both real branch-protected contract checks', () => {
   assert.doesNotMatch(contract, /if:\s*false|continue-on-error:\s*true/)
 })
 
-test('architecture closure never shadows branch-required CI contract check names', () => {
-  const architecture = readFileSync(new URL('../.github/workflows/architecture-closure.yml', import.meta.url), 'utf8')
-    .replaceAll('\r\n', '\n')
-  const job = architecture.match(/\n  contract:\n([\s\S]*?)(?=\n  [a-z][a-z_-]*:\n|$)/)?.[1]
-  assert.ok(job, 'architecture contract job must remain active')
-  assert.ok(job.includes('name: architecture contract (${{ matrix.node }})'))
-  assert.match(job, /node:\s*\['24\.9\.0', '24\.21\.0'\]/)
-  assert.doesNotMatch(job, /^    name: contract \(/m)
-  // Only the required CI workflow may publish these two exact status names.
-  const ci = workflow.match(/\n  contract:\n([\s\S]*?)(?=\n  [a-z][a-z_-]*:\n|$)/)?.[1]
-  assert.ok(ci?.includes('name: contract (${{ matrix.node }})'))
+test('retired semantic lanes have one required default-suite owner', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const files = pkg.scripts.test.match(/tests\/[A-Za-z0-9._/-]+\.test\.js/g) ?? []
+  for (const name of ["architecture-closure.yml","p1-routing-parity.yml","p2-data-boundary.yml","p3-compat-convergence.yml","issue-865-final-closure.yml"]) {
+    assert.throws(() => readFileSync(new URL('../.github/workflows/' + name, import.meta.url)), { code: 'ENOENT' })
+  }
+  for (const file of ["tests/architecture-contract-baseline.test.js","tests/capability-shadow-retirement.test.js","tests/compat-inventory-completeness.test.js","tests/core-vision-surface-parity.test.js","tests/final-architecture-closure.test.js","tests/presentation-convergence-parity.test.js","tests/presentation-switch.test.js","tests/session-runtime-core-wiring.test.js","tests/session-vision-runtime-parity.test.js","tests/vision-execution-order-apply.test.js","tests/vision-execution-order-core-wiring.test.js","tests/vision-execution-order-plan-parity.test.js","tests/vision-execution-order.test.js","tests/vision-routing-evidence-parity.test.js","tests/vision-routing-runtime-parity.test.js","tests/legacy-global-proxy-boundary.test.js","tests/p2-exit-gate.test.js","tests/session-surface-policy.test.js","tests/session-vision-index.test.js","tests/vision-artifact-store.test.js","tests/vision-provider-transport.test.js","tests/dsh-support-window.test.js","tests/p3-entry-composition.test.js","tests/p3-web-modularization.test.js"]) {
+    assert.equal(files.filter(path => path === file).length, 1, file + ' must execute exactly once in the required default suite')
+  }
+  for (const file of ['tests/core.test.js', 'tests/bundle-defaults.test.js', 'tests/qa-runtime-identity.test.js', 'tests/vision-resilience.test.js', 'tests/native-ocr-host-canary.test.js', 'tests/runtime-e2e.test.js', 'tests/issue-865-vision-subcall-accounting.test.js', 'tests/issue-865-inflight-vision-describe.test.js', 'tests/session-cache-usage-command.test.js', 'tests/issue-865-cache-ab-report.test.js', 'tests/issue-865-stable-v2-default-performance.test.js', 'tests/issue-865-session-image-projection-mode.test.js', 'tests/issue-865-append-only-image-evidence.test.js']) {
+    assert.equal(files.filter(path => path === file).length, 1, file + ' must retain the #865 regression')
+  }
+  assert.match(workflow, /run: pnpm test/)
 })
 test('branch protection requires trusted impact and all three real Host results', () => {
   assert.match(workflow, /\n  host_impact:\n/)

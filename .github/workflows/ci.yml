@@ -5,7 +5,6 @@ on:
     branches: [main, 3.0, feat/auto-wrap-providers]
     paths-ignore:
       - '**/*.md'
-      - 'docs/**'
   # Required test (24.9)/(24.21) checks must be emitted for every PR, including docs-only PRs.
   # Keep push path filtering to avoid redundant post-merge builds.
   pull_request:
@@ -22,6 +21,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node: ['24.9.0', '24.21.0']
     steps:
@@ -166,6 +166,7 @@ jobs:
           [[ "$(git hash-object "$RUNNER_TEMP/stage5-policy.mjs")" == "$(jq -r '.sha' "$RUNNER_TEMP/stage5-policy.json")" ]]
           jq -r '.[].filename | @json' "$RUNNER_TEMP/impact-files.json" > "$RUNNER_TEMP/stage5-paths.jsonl"
           GITHUB_OUTPUT= GITHUB_STEP_SUMMARY= node "$RUNNER_TEMP/stage5-policy.mjs" --json-lines \
+            --base-package "$RUNNER_TEMP/base-package.json" --head-package "$RUNNER_TEMP/head-package.json" \
             < "$RUNNER_TEMP/stage5-paths.jsonl" > "$RUNNER_TEMP/stage5-plan.json"
           if jq -e '.activeSchedule | .version == 1 and (.preview | type == "boolean") and
             (.ocr == "none" or .ocr == "runtime" or .ocr == "full")' "$RUNNER_TEMP/stage5-plan.json" >/dev/null; then
