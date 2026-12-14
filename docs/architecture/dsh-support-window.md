@@ -31,7 +31,7 @@ The recommended/current Host concurrency groups are distinct from CI to prevent 
 This is a CI scheduling policy, not a withdrawal of RC2, RC3 or RC4 historical compatibility evidence. No retired Doctor verdict is required.
 When the latest RC advances, update the immutable pin and reuse the existing current Host gate and its existing tests. Do not add version-specific gates or tests solely because upstream released a new version. Add a regression only when a new DVR-owned contract or a reproduced defect requires it.
 
-The retired pre-floor Host and obsolete 2.3 branch qualification workflows are preserved in [the historical checkout](https://github.com/ysr666/dsh-vision-router/tree/e278b7ca1f305d27b11cb987c004d0632bf43633). They are not maintained or tested as live DVR 3.2 gates; historical replay targets the historical source, not current HEAD. Current minimum, recommended, current Host, Alpha, and runtime/security contracts remain active.
+The retired pre-floor Host and obsolete 2.3 branch qualification workflows are preserved in [the historical checkout](https://github.com/ysr666/dsh-vision-router/tree/e278b7ca1f305d27b11cb987c004d0632bf43633). They are not maintained or tested as live DVR 3.2 gates; historical replay targets the historical source, not current HEAD. The remaining pre-floor and redundant exact-source replay entries are preserved at [v3.6.2](https://github.com/ysr666/dsh-vision-router/tree/62c0025cbf35c998a75ee39b825ab999869d3e2c/.github/workflows); current minimum/recommended gates remain manually callable. Current minimum, recommended, current Host, Alpha, and runtime/security contracts remain active.
 
 ## Core Host ownership
 

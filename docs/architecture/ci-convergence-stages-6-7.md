@@ -37,6 +37,17 @@ Four manual exact Alpha.3 entries are redundant with the existing callable/manua
 
 The trusted base policy may skip Preview/OCR only when the complete changed path set is package.json plus non-runtime Markdown, both immutable API manifests parse, and their complete serialized contents differ only by a valid numeric version transition. The trusted Host classifier independently verifies its light verdict. Missing or invalid metadata, other package changes, lockfiles, unknown/control-plane paths, renames, stale refs, and manual full CI retain the existing conservative behavior. The first policy PR executes the prior main policy, so it cannot exempt itself. Required test and contract names, pack, sharp, dependency/security scans, and release verification remain unchanged.
 
+## Second migration: historical entrypoints and one classifier
+
+Retire six additional active entries (39 to 24 total). Four pre-floor manual workflows were already formally retired by the support-window policy (DSH 0.1.x / Node 22). Their exact definitions and evidence remain in [published v3.6.2 source](https://github.com/ysr666/dsh-vision-router/tree/62c0025cbf35c998a75ee39b825ab999869d3e2c/.github/workflows). The duplicate exact minimum/recommended replay is replaced by manual dispatch of those two existing Host gates, which retain the same immutable source pins, all three OSes, five source assertions and compatibility unit tests. Active cache integrity assertions now inspect the real minimum Host cache instead of retired browser workflows. The single trusted-base CI classifier reports the active schedule and semantic diagnostic plan in its step summary; the redundant read-only pull_request_target shadow entry is removed. No diagnostic becomes scheduling authority beyond the existing versioned policy.
+
+- `ci-impact-shadow.yml`
+- `dsh-alpha-source-contract.yml`
+- `dsh-contract.yml`
+- `alpha-browser-cold-toggle-smoke.yml`
+- `dsh-preview-browser-smoke.yml`
+- `native-multimodal-cold-resume.yml`
+
 ## Deliberately retained pending separate equivalence review
 
-Issue #881 exact Alpha.2 still exercises a different immutable Host; fetch wrapper uses a distinct verified native pnpm bootstrap; HOL/Scorecard/Dependency Review remain independent. Browser, resource stress, adversarial platform checks, upstream canaries, development/UX and exact Host/preview/OCR workflows remain. The shadow classifier is retained until its complete diagnostic output is migrated or proven unnecessary. Further consolidation must preserve platform/Host identities and verify trigger and permission parity, not merely hit a file-count target.
+Issue #881 exact Alpha.2 still exercises a different immutable Host; fetch wrapper uses a distinct verified native pnpm bootstrap; HOL/Scorecard/Dependency Review remain independent. Browser, resource stress, adversarial platform checks, upstream canaries, development/UX and exact Host/preview/OCR workflows remain. Further consolidation must preserve platform/Host identities and verify trigger and permission parity, not merely hit a file-count target.

@@ -247,14 +247,13 @@ test('default test manifest is closed-world: every test is run or explicitly own
 
 test('exact alpha source assertions remain in both protected Host lanes after manual replay retirement', async () => {
   const workflow = async (name) => readFile(new URL('../.github/workflows/'+name, import.meta.url), 'utf8')
-  const [ci, replay, floor, recommended] = await Promise.all([
-    workflow('ci.yml'), workflow('dsh-alpha-source-contract.yml'),
+  const [ci, floor, recommended] = await Promise.all([
+    workflow('ci.yml'),
     workflow('dsh-021-rc5-validation.yml'), workflow('dsh-022-rc1-host-gate.yml'),
   ])
   assert.match(ci, /^  pull_request:/m)
   assert.match(ci, /^  push:/m)
-  assert.match(replay, /^  workflow_dispatch:/m)
-  assert.doesNotMatch(replay, /^  (?:pull_request|push):/m)
+  await assert.rejects(workflow('dsh-alpha-source-contract.yml'), { code: 'ENOENT' })
   for (const [job, file, source] of [
     ['floor_qualification','dsh-021-rc5-validation.yml',floor],
     ['recommended_qualification','dsh-022-rc1-host-gate.yml',recommended],

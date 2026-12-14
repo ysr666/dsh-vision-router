@@ -176,6 +176,26 @@ jobs:
             echo 'Base policy predates active scheduling: full lanes retained'
           fi
 
+      - name: Report trusted scheduling decision
+        if: always()
+        shell: bash
+        env:
+          HEAVY: ${{ steps.classify.outputs.heavy }}
+          PREVIEW: ${{ steps.classify.outputs.preview }}
+          OCR: ${{ steps.classify.outputs.ocr }}
+        run: |
+          {
+            printf '## Trusted CI scheduling\n\n'
+            printf '| Lane | Decision |\n| --- | --- |\n'
+            printf '| Stable Host | %s |\n| Pinned Preview | %s |\n| OCR | %s |\n' "$HEAVY" "$PREVIEW" "$OCR"
+            if [[ -s "$RUNNER_TEMP/stage5-plan.json" ]]; then
+              printf '\n### Semantic contract inventory (diagnostic only)\n\n'
+              jq -r '.contractPlan.contracts[]? | "- " + .' "$RUNNER_TEMP/stage5-plan.json"
+            else
+              printf '\nNo scoped semantic plan available; refer to the classifier outcome.\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # All three Host contracts are branch-protection obligations for runtime changes.
   # First require the full two-Node DVR test matrix. A red or cancelled core
   # suite must not spend expensive Host runner time; the contract below fails
