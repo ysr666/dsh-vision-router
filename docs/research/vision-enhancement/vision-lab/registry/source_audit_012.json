@@ -1,0 +1,253 @@
+{
+  "date": "2026-11-18",
+  "scope": "初级原始摘要/作者主页/会议元数据检查，非全文和版权审计",
+  "audits": [
+    {
+      "candidate_id": "VL-C019",
+      "sources": [
+        "https://arxiv.org/abs/2310.11441",
+        "https://github.com/microsoft/SoM"
+      ],
+      "scope": "作者 arXiv 摘要及代码仓库",
+      "source_summary": "空间标号改善视觉指代",
+      "limitations": "官方仓库展示 MIT；分割依赖、模型权重许可待核",
+      "license_status": "not_fully_reviewed",
+      "next_test": "比较文字锚点、序号与普通框；不能把已知目标位置作为自动定位收益"
+    },
+    {
+      "candidate_id": "VL-C020",
+      "sources": [
+        "https://aclanthology.org/2025.acl-long.205/"
+      ],
+      "scope": "ACL 2025 摘要",
+      "source_summary": "利用小视觉模型补充细粒度证据",
+      "limitations": "上游视觉模型可能出错；许可待核",
+      "license_status": "not_fully_reviewed",
+      "next_test": "检验无证据、正确证据、错误证据、冲突处理"
+    },
+    {
+      "candidate_id": "VL-C021",
+      "sources": [
+        "https://arxiv.org/abs/2509.16087"
+      ],
+      "scope": "arXiv v1 摘要",
+      "source_summary": "语义关键帧采样及运动轨迹编码；NeurIPS 2025 接收信息来自 arXiv",
+      "limitations": "需视频与感知模型；收益视任务而定",
+      "license_status": "not_fully_reviewed",
+      "next_test": "独立测帧采样、轨迹标记及原始视频"
+    },
+    {
+      "candidate_id": "VL-C022",
+      "sources": [
+        "https://arxiv.org/abs/2604.22875"
+      ],
+      "scope": "arXiv v3 摘要",
+      "source_summary": "冻结模型输出非破坏性的 SVG 视觉标记",
+      "limitations": "标记忠实性、坐标错误需要审查；许可待核",
+      "license_status": "not_fully_reviewed",
+      "next_test": "对可客观校验的路径和几何标记做单轮、反馈对比"
+    },
+    {
+      "candidate_id": "VL-C023",
+      "sources": [
+        "https://aclanthology.org/2025.naacl-short.45/"
+      ],
+      "scope": "NAACL 2025 摘要",
+      "source_summary": "对对象加框/圈；完整 BBVPE 训练路由选择器",
+      "limitations": "不是完全免训练的原方案；许可待核",
+      "license_status": "not_fully_reviewed",
+      "next_test": "先比较无训练固定标记而非复制路由器"
+    },
+    {
+      "candidate_id": "VL-C024",
+      "sources": [
+        "https://arxiv.org/abs/2608.13969"
+      ],
+      "scope": "arXiv v1 摘要",
+      "source_summary": "CLIP 的 patch-grid 相位平移、多视图积分",
+      "limitations": "CLIP 特定；不能推断商用 VLM 单次效果",
+      "license_status": "not_fully_reviewed",
+      "next_test": "小文字/图标平移的敏感性诊断，限定真实调用预算"
+    },
+    {
+      "candidate_id": "VL-C025",
+      "sources": [
+        "https://aclanthology.org/2026.eacl-long.343/"
+      ],
+      "scope": "EACL 2026 摘要、Microsoft 项目页",
+      "source_summary": "正确推理结果仍可能伴随感知错误",
+      "limitations": "基准发现；不是本库的增强算法；完整语言化效应仍待全文确认",
+      "license_status": "not_fully_reviewed",
+      "next_test": "分离视觉事实正确率与任务答案正确率"
+    },
+    {
+      "candidate_id": "VL-C026",
+      "sources": [
+        "https://arxiv.org/abs/2604.02492"
+      ],
+      "scope": "arXiv v1 摘要",
+      "source_summary": "以图内文字包装替代部分文本输入",
+      "limitations": "价格与识别取决于任务及模型，字符敏感型操作风险高",
+      "license_status": "not_fully_reviewed",
+      "next_test": "同一内容的纯文本/同图/多图，实测 token 与转录忠实度"
+    },
+    {
+      "candidate_id": "VL-C027",
+      "sources": [
+        "https://openaccess.thecvf.com/content/CVPR2026/html/Min_Fine-Grained_Multi_Image_Object_Hallucination_Benchmark_CVPR_2026_paper.html",
+        "https://arxiv.org/abs/2608.30653"
+      ],
+      "scope": "CVPR 会议检索记录及作者 arXiv 摘要",
+      "source_summary": "多图对象存在、计数、属性和位置的幻觉基准",
+      "limitations": "会议原页直接访问403；使用 arXiv:2608.30653 补证；不是增强算法",
+      "license_status": "not_fully_reviewed",
+      "next_test": "多图身份和选择、比较、汇总错误"
+    },
+    {
+      "candidate_id": "VL-C028",
+      "sources": [
+        "https://arxiv.org/abs/2608.21170"
+      ],
+      "scope": "arXiv v2 摘要",
+      "source_summary": "对网格空间规划逐步加入结构支架",
+      "limitations": "研究特定 SPaRC 任务；不是通用增益",
+      "license_status": "not_fully_reviewed",
+      "next_test": "VISER/逐级支架/纯文本对照"
+    },
+    {
+      "candidate_id": "VL-C029",
+      "sources": [
+        "https://openvlharness.github.io/",
+        "https://github.com/uclanlp/OpenVLHarness"
+      ],
+      "scope": "作者项目主页",
+      "source_summary": "OCR、定位、相机及深度、搜索、代码与多模态记忆",
+      "limitations": "多次调用和工具成本需公平比较，代码许可待核",
+      "license_status": "not_fully_reviewed",
+      "next_test": "将成熟接口作为先例，比较等实际成本下效果"
+    },
+    {
+      "candidate_id": "VL-C030",
+      "sources": [
+        "https://visualswap.github.io/"
+      ],
+      "scope": "作者项目主页",
+      "source_summary": "推理中换相似图诊断假重看；项目页标注 ICML 2026 oral",
+      "limitations": "中途替换模型推理输入不能假定商用 API 支持",
+      "license_status": "not_fully_reviewed",
+      "next_test": "黑盒 API 用跨轮换图作可部署代理，不声称等价复现"
+    },
+    {
+      "candidate_id": "VL-C031",
+      "sources": [
+        "https://vlmsarebiased.github.io/"
+      ],
+      "scope": "作者项目主页",
+      "source_summary": "反常计数与记忆答案偏差；存在不同版本数据集",
+      "limitations": "数据版本和模型选择影响结论，不能外推到 DeepSeek",
+      "license_status": "not_fully_reviewed",
+      "next_test": "先固定数据版本及反常/正常配对"
+    },
+    {
+      "candidate_id": "VL-C032",
+      "sources": [
+        "https://arxiv.org/abs/2609.34781",
+        "https://aclanthology.org/2026.findings-emnlp.1368/"
+      ],
+      "scope": "arXiv v1 与 EMNLP Findings 摘要",
+      "source_summary": "场景文字上下文诱导重写；多语言转录扰动基准",
+      "limitations": "公开摘要中的结果不能替代真实文本测试",
+      "license_status": "not_fully_reviewed",
+      "next_test": "012 诊断同大小上下文 mask 与忠实提示，扩展真实文档"
+    },
+    {
+      "candidate_id": "VL-C033",
+      "sources": [
+        "https://arxiv.org/abs/2610.25503"
+      ],
+      "scope": "arXiv v1 摘要",
+      "source_summary": "分离视觉记录提取、集合构造与最终报告",
+      "limitations": "合成密集计数和 GUI 等设置，不代表任意图",
+      "license_status": "not_fully_reviewed",
+      "next_test": "直接答案/结构化记录/程序汇总，同预算比较"
+    },
+    {
+      "candidate_id": "VL-C034",
+      "sources": [
+        "https://arxiv.org/abs/2610.12942"
+      ],
+      "scope": "arXiv v3 摘要",
+      "source_summary": "受控视觉示例可减弱先验冲突",
+      "limitations": "基础能力不足时收益有限；预印本",
+      "license_status": "not_fully_reviewed",
+      "next_test": "比较无示例/随机示例/反先验示例，排除答案泄漏"
+    },
+    {
+      "candidate_id": "VL-C035",
+      "sources": [
+        "https://aclanthology.org/2026.aacl-long.197/"
+      ],
+      "scope": "AACL 2026 摘要",
+      "source_summary": "矛盾前置陈述可能激发验证",
+      "limitations": "现实中未必知道矛盾内容；反而诱导错误的风险",
+      "license_status": "not_fully_reviewed",
+      "next_test": "用正常、反常、随机矛盾、真实矛盾分开评估"
+    },
+    {
+      "candidate_id": "VL-C036",
+      "sources": [
+        "https://llm-can-optimize-vlm.github.io/"
+      ],
+      "scope": "作者项目主页",
+      "source_summary": "语言反馈驱动黑盒提示搜索",
+      "limitations": "原研究主要为低样本分类，非通用生成式 VQA",
+      "license_status": "not_fully_reviewed",
+      "next_test": "冻结成本、开发集和确认集后搜索"
+    },
+    {
+      "candidate_id": "VL-C037",
+      "sources": [
+        "https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/",
+        "https://arxiv.org/abs/2503.23503"
+      ],
+      "scope": "arXiv v1 摘要及 DeepMind 公开介绍页",
+      "source_summary": "进化提示优化和自动程序搜索的先例",
+      "limitations": "AlphaEvolve 是通用算法设计方法；非视觉模型专项证明",
+      "license_status": "not_fully_reviewed",
+      "next_test": "生成提示和代码的有限搜索，独立确认"
+    },
+    {
+      "candidate_id": "VL-C048",
+      "sources": [
+        "https://aclanthology.org/2026.findings-acl.745/"
+      ],
+      "scope": "ACL Findings 2026 摘要",
+      "source_summary": "局部放大与全局关系冲突，错误选区可能造成过信任",
+      "limitations": "未读完全文，未核验代码许可；研究不是本库 010 的独立创新证明",
+      "license_status": "not_fully_reviewed",
+      "next_test": "原图/局部/概览加局部/有意偏移局部；控制请求次数"
+    },
+    {
+      "candidate_id": "VL-C049",
+      "sources": [
+        "https://openaccess.thecvf.com/content/CVPR2024/html/Wu_V_Guided_Visual_Search_as_a_Core_Mechanism_in_Multimodal_CVPR_2024_paper.html"
+      ],
+      "scope": "CVPR 2024 会议检索记录",
+      "source_summary": "高分辨率视觉细节与引导式搜索；提供 V*Bench",
+      "limitations": "当前仅核验会议记录，训练/依赖及许可待审",
+      "license_status": "not_fully_reviewed",
+      "next_test": "V*Bench 或相同任务自建数据上的同成本主动搜索对照"
+    },
+    {
+      "candidate_id": "VL-C050",
+      "sources": [
+        "https://aclanthology.org/2026.findings-emnlp.2348/"
+      ],
+      "scope": "EMNLP Findings 2026 摘要检索",
+      "source_summary": "移除视觉对象检验解释和答案是否跟随实际视觉变化，含重建控制",
+      "limitations": "这是诊断方法，不是模型增强效果；许可待核",
+      "license_status": "not_fully_reviewed",
+      "next_test": "最小修改/不改内容但重新编码的控制组"
+    }
+  ]
+}
