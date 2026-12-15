@@ -1,0 +1,881 @@
+{
+  "schema_version": 1,
+  "policy": "真实模型、离线、模拟、构想和负结果严格区分；未核验线索不认定为公开有效技术",
+  "candidates": [
+    {
+      "id": "VL-C001",
+      "title": "问题前置",
+      "domain": "input",
+      "status": "implemented_pending_model",
+      "origin": "公开研究的实验对照",
+      "batches": [
+        1
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2607.15565"
+      ],
+      "implementation": [
+        "vision_lab.py"
+      ],
+      "evidence": [
+        "README_batch001.md"
+      ],
+      "next_test": "IQ/QI/QIQ 配对",
+      "limitations": "未完成多样本模型实测",
+      "related": []
+    },
+    {
+      "id": "VL-C002",
+      "title": "Prompt Echo（问题前后重复）",
+      "domain": "input",
+      "status": "model_pilot_only",
+      "origin": "公开研究独立实现",
+      "batches": [
+        1,
+        2,
+        3
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2607.15565"
+      ],
+      "implementation": [
+        "vision_lab.py"
+      ],
+      "evidence": [
+        "results/pilot_002.jsonl",
+        "results/pilot_deepseek_003_transcribed.jsonl",
+        "results/ovh_smoke_20261117.json"
+      ],
+      "next_test": "DeepSeek 按题配对，重复种子，统计正确率与实际用量",
+      "limitations": "DeepSeek 只有 1 组完整配对；不能推断总体收益",
+      "related": [
+        "VL-C001"
+      ]
+    },
+    {
+      "id": "VL-C003",
+      "title": "固定辅助线和逐区观察（VISER）",
+      "domain": "input",
+      "status": "implemented_pending_model",
+      "origin": "公开研究近似复现",
+      "batches": [
+        1,
+        2
+      ],
+      "sources": [
+        "https://proceedings.neurips.cc/paper_files/paper/2025/hash/ee8351f13c3015ac249ed5f767096966-Abstract-Conference.html"
+      ],
+      "implementation": [
+        "vision_lab.py"
+      ],
+      "evidence": [
+        "results/guide_audit_002_summary.json",
+        "README_batch001.md"
+      ],
+      "next_test": "单独测试图层、提示词、组合",
+      "limitations": "近似实现；429 导致模型臂未完成；可能覆盖像素",
+      "related": []
+    },
+    {
+      "id": "VL-C004",
+      "title": "Echo + VISER",
+      "domain": "input",
+      "status": "implemented_pending_model",
+      "origin": "组合实验",
+      "batches": [
+        1
+      ],
+      "sources": [],
+      "implementation": [
+        "vision_lab.py"
+      ],
+      "evidence": [
+        "README_batch001.md"
+      ],
+      "next_test": "和两种单独方法做消融",
+      "limitations": "尚无组合效果数据",
+      "related": [
+        "VL-C002",
+        "VL-C003"
+      ]
+    },
+    {
+      "id": "VL-C005",
+      "title": "空白区避让辅助线",
+      "domain": "input",
+      "status": "offline_only",
+      "origin": "独立工程变体",
+      "batches": [
+        2
+      ],
+      "sources": [],
+      "implementation": [
+        "vision_lab.py",
+        "audit_guides.py"
+      ],
+      "evidence": [
+        "results/guide_audit_002_summary.json"
+      ],
+      "next_test": "比较固定线和避让线模型收益",
+      "limitations": "只证实纯色合成背景前景保真",
+      "related": [
+        "VL-C003"
+      ]
+    },
+    {
+      "id": "VL-C006",
+      "title": "视觉尺子",
+      "domain": "measurement",
+      "status": "implemented_pending_model",
+      "origin": "工程候选",
+      "batches": [
+        1
+      ],
+      "sources": [],
+      "implementation": [
+        "vision_lab.py"
+      ],
+      "evidence": [
+        "README_batch001.md"
+      ],
+      "next_test": "原图/尺子/程序测量对比",
+      "limitations": "物理尺寸需标定",
+      "related": []
+    },
+    {
+      "id": "VL-C007",
+      "title": "结构化像素测量证据",
+      "domain": "measurement",
+      "status": "offline_only",
+      "origin": "成熟 CV 算法组合",
+      "batches": [
+        3
+      ],
+      "sources": [],
+      "implementation": [
+        "measurement_003.py",
+        "vision_lab.py"
+      ],
+      "evidence": [
+        "results/measurement_003_summary.json"
+      ],
+      "next_test": "与纯程序和原生模型对比",
+      "limitations": "仅可分离高饱和色、合成几何图；不是模型收益",
+      "related": [
+        "VL-C006"
+      ]
+    },
+    {
+      "id": "VL-C008",
+      "title": "跨视图一致性检查",
+      "domain": "reliability",
+      "status": "negative",
+      "origin": "工程候选",
+      "batches": [
+        4
+      ],
+      "sources": [],
+      "implementation": [
+        "stress_004.py",
+        "counterexample_004.py"
+      ],
+      "evidence": [
+        "results/stress_004_summary.json",
+        "results/counterexample_004_summary.json"
+      ],
+      "next_test": "仅作诊断，不启用默认门控",
+      "limitations": "正常条件拒绝 94 个正确结果，且存在共同盲区",
+      "related": [
+        "VL-C007"
+      ]
+    },
+    {
+      "id": "VL-C009",
+      "title": "未解释像素残差",
+      "domain": "reliability",
+      "status": "mixed_offline",
+      "origin": "工程候选",
+      "batches": [
+        4,
+        5
+      ],
+      "sources": [],
+      "implementation": [
+        "residual_004.py"
+      ],
+      "evidence": [
+        "results/residual_004_summary.json"
+      ],
+      "next_test": "模型是否能利用残差区域补看",
+      "limitations": "存在误报及无法检查，不能当正确性证明",
+      "related": [
+        "VL-C007",
+        "VL-C008"
+      ]
+    },
+    {
+      "id": "VL-C010",
+      "title": "背景相对色度恢复",
+      "domain": "reliability",
+      "status": "mixed_offline",
+      "origin": "成熟 CV 组合",
+      "batches": [
+        5
+      ],
+      "sources": [],
+      "implementation": [
+        "recovery_005.py"
+      ],
+      "evidence": [
+        "results/recovery_005_summary.json"
+      ],
+      "next_test": "暂缓默认启用，若复查需增加强基线",
+      "limitations": "损害正常场景；简单降低阈值部分打平",
+      "related": [
+        "VL-C009"
+      ]
+    },
+    {
+      "id": "VL-C011",
+      "title": "全局概览＋原始局部拼图",
+      "domain": "transport",
+      "status": "offline_only",
+      "origin": "工程候选",
+      "batches": [
+        6,
+        11
+      ],
+      "sources": [],
+      "implementation": [
+        "screenshot_006.py",
+        "prepare_screenshot_006.py",
+        "run_screenshot_006.py"
+      ],
+      "evidence": [
+        "results/screenshot_006_summary.json",
+        "results/roi_fidelity_006.json"
+      ],
+      "next_test": "真实模型单图拼图 vs 多图 vs 原图及实际 Token",
+      "limitations": "指定 ROI；全局精度下降；服务端可能缩放",
+      "related": []
+    },
+    {
+      "id": "VL-C012",
+      "title": "问题无关的自适应像素重分配",
+      "domain": "transport",
+      "status": "negative",
+      "origin": "工程候选",
+      "batches": [
+        7
+      ],
+      "sources": [],
+      "implementation": [
+        "transport_007.py"
+      ],
+      "evidence": [
+        "results/adaptive_007_summary.json"
+      ],
+      "next_test": "封存；真正新假设才重启",
+      "limitations": "留出集不稳定；存在几何变形和伪影",
+      "related": [
+        "VL-C011"
+      ]
+    },
+    {
+      "id": "VL-C013",
+      "title": "OCR 文本锚点＋自适应区域边界",
+      "domain": "localization",
+      "status": "offline_only",
+      "origin": "成熟 OCR 与区域判断组合",
+      "batches": [
+        8
+      ],
+      "sources": [],
+      "implementation": [
+        "anchor_008.py",
+        "viewport_008.py",
+        "run_anchor_008.py"
+      ],
+      "evidence": [
+        "results/anchor_008_summary.json"
+      ],
+      "next_test": "真实模型裁剪对照；增加复杂 UI",
+      "limitations": "90/96 完整覆盖；仅 Node NN 和近纯色卡片，失败回退",
+      "related": [
+        "VL-C011"
+      ]
+    },
+    {
+      "id": "VL-C014",
+      "title": "局部原始证据复用与失效",
+      "domain": "memory",
+      "status": "offline_only",
+      "origin": "工程候选",
+      "batches": [
+        9
+      ],
+      "sources": [],
+      "implementation": [
+        "evidence_009.py",
+        "run_evidence_009.py"
+      ],
+      "evidence": [
+        "results/evidence_009_summary.json"
+      ],
+      "next_test": "真实模型跨轮变化任务；计实际节省",
+      "limitations": "精确像素匹配并非语义真值；同内容不证明对象身份",
+      "related": [
+        "VL-C013"
+      ]
+    },
+    {
+      "id": "VL-C015",
+      "title": "显式证据依赖及相对位置校验",
+      "domain": "memory",
+      "status": "offline_only",
+      "origin": "工程候选",
+      "batches": [
+        9
+      ],
+      "sources": [],
+      "implementation": [
+        "evidence_009.py",
+        "audit_dependency_009.py"
+      ],
+      "evidence": [
+        "results/dependency_009.jsonl",
+        "README_batch009.md"
+      ],
+      "next_test": "由模型声明依赖，对比依赖遗漏率",
+      "limitations": "依赖范围需正确声明，无法自动保证语义完整",
+      "related": [
+        "VL-C014"
+      ]
+    },
+    {
+      "id": "VL-C016",
+      "title": "可追溯原图视窗与扩边",
+      "domain": "localization",
+      "status": "offline_only",
+      "origin": "常规坐标变换与工程接口",
+      "batches": [
+        10
+      ],
+      "sources": [],
+      "implementation": [
+        "visual_view_010.py",
+        "audit_view_010.py",
+        "audit_margin_010.py"
+      ],
+      "evidence": [
+        "results/view_010_summary.json",
+        "results/margin9_010_summary.json"
+      ],
+      "next_test": "真实模型定位误差与重取策略",
+      "limitations": "定位偏差是模拟，9px 不是正式默认参数",
+      "related": [
+        "VL-C013"
+      ]
+    },
+    {
+      "id": "VL-C017",
+      "title": "模型自主选择视窗",
+      "domain": "behavior",
+      "status": "mock_tested",
+      "origin": "端到端研究候选",
+      "batches": [
+        11
+      ],
+      "sources": [],
+      "implementation": [
+        "run_active_011.py",
+        "test_active_011.py"
+      ],
+      "evidence": [
+        "results/active_011_dry_run.json",
+        "results/active_011_stratified_dry_run.json",
+        "results/selftest_011.log"
+      ],
+      "next_test": "优先跑四臂真实 DeepSeek 配对",
+      "limitations": "仅 dry-run 和模拟 API；无新增模型结果",
+      "related": [
+        "VL-C013",
+        "VL-C016"
+      ]
+    },
+    {
+      "id": "VL-C018",
+      "title": "利用视觉最小输入预算进行信息打包",
+      "domain": "transport",
+      "status": "idea",
+      "origin": "011 官方文档约束引出的研究问题",
+      "batches": [
+        11
+      ],
+      "sources": [
+        "https://api-docs.deepseek.com/guides/vision/"
+      ],
+      "implementation": [
+        "audit_token_floor_011.py"
+      ],
+      "evidence": [
+        "results/token_floor_011.json",
+        "README_batch011.md"
+      ],
+      "next_test": "在等实际 Token 条件比较单图拼图、局部、多图",
+      "limitations": "面积代理并非实际 Token；打包策略未实现",
+      "related": [
+        "VL-C011",
+        "VL-C017"
+      ]
+    },
+    {
+      "id": "VL-C019",
+      "title": "Set-of-Mark 对象编号",
+      "domain": "localization",
+      "status": "unverified_lead",
+      "origin": "公开论文/代码",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2310.11441",
+        "https://github.com/microsoft/SoM"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "真实截图与复杂场景定位",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C020",
+      "title": "Visual Evidence Prompting",
+      "domain": "reliability",
+      "status": "unverified_lead",
+      "origin": "公开论文",
+      "batches": [],
+      "sources": [
+        "https://aclanthology.org/2025.acl-long.205/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "专业视觉证据与模型判断冲突实验",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C021",
+      "title": "See&Trek 运动轨迹编码",
+      "domain": "temporal",
+      "status": "unverified_lead",
+      "origin": "公开论文",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2509.16087"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "视频时序和空间关系",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C022",
+      "title": "SketchVLM SVG 辅助推理",
+      "domain": "reasoning",
+      "status": "unverified_lead",
+      "origin": "公开论文",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2604.22875"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "让模型生成可检验几何标记",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C023",
+      "title": "BBVPE 视觉标记选择",
+      "domain": "input",
+      "status": "unverified_lead",
+      "origin": "公开论文",
+      "batches": [],
+      "sources": [
+        "https://aclanthology.org/2025.naacl-short.45/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "固定选择与无训练选择基线",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C024",
+      "title": "Patch 相位和模型特定补偿",
+      "domain": "input",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2608.13969"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "小元素平移/边界敏感性",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C025",
+      "title": "视觉语言化信息损失",
+      "domain": "behavior",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://aclanthology.org/2026.eacl-long.343/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "直接判断与文字化推理对比",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C026",
+      "title": "Image Prompt Packaging 文本视觉压缩",
+      "domain": "transport",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2604.02492"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "以真实用量、忠实度衡量收益",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C027",
+      "title": "多图对象幻觉与指代混淆",
+      "domain": "reliability",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://openaccess.thecvf.com/content/CVPR2026/html/Min_Fine-Grained_Multi_Image_Object_Hallucination_Benchmark_CVPR_2026_paper.html"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "多图位置与属性混淆",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C028",
+      "title": "轻量空间辅助提示",
+      "domain": "input",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2608.21170"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "与 VISER 公平消融",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C029",
+      "title": "OpenVLHarness",
+      "domain": "system",
+      "status": "unverified_lead",
+      "origin": "历史开源研究线索",
+      "batches": [],
+      "sources": [
+        "https://openvlharness.github.io/",
+        "https://github.com/uclanlp/OpenVLHarness"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "抽象接口与相同计算成本比较",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C030",
+      "title": "VisualSwap 重新观察行为",
+      "domain": "behavior",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://visualswap.github.io/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "反事实换图与上下文依赖测量",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C031",
+      "title": "视觉先验偏差",
+      "domain": "reliability",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://vlmsarebiased.github.io/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "熟悉物体与反常实例",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C032",
+      "title": "OCR 擅自纠错/上下文干扰",
+      "domain": "reliability",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2609.34781",
+        "https://aclanthology.org/2026.findings-emnlp.1368/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "原文忠实转录与上下文消融",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C033",
+      "title": "结构化输出与程序汇总",
+      "domain": "reasoning",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2610.25503"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "识别错误与汇总错误分离",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C034",
+      "title": "视觉示例与后天经验",
+      "domain": "memory",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://arxiv.org/abs/2610.12942"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "少样本反先验辨别",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C035",
+      "title": "矛盾提示激发观察",
+      "domain": "behavior",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://aclanthology.org/2026.aacl-long.197/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "错误前提诱导风险与验证收益",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C036",
+      "title": "模型黑盒自动提示优化",
+      "domain": "discovery",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://llm-can-optimize-vlm.github.io/"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "独立开发/确认集搜索",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C037",
+      "title": "进化搜索与自动算法发现",
+      "domain": "discovery",
+      "status": "unverified_lead",
+      "origin": "历史研究线索",
+      "batches": [],
+      "sources": [
+        "https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/",
+        "https://arxiv.org/abs/2503.23503"
+      ],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "允许生成代码、提示、输入协议；独立客观评分",
+      "limitations": "仅从此前讨论登记；本轮未重新核对论文真实性、结果、代码及许可证",
+      "related": []
+    },
+    {
+      "id": "VL-C038",
+      "title": "视觉自检标记（已知真值参照）",
+      "domain": "reliability",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "自检预测力、干扰和实际 Token",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C039",
+      "title": "视觉去语义化（重排文字、遮蔽先验）",
+      "domain": "input",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "正常文本与错拼/数学/编号对照",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C040",
+      "title": "视觉 Source Map（原图与派生证据血缘）",
+      "domain": "memory",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "证据变换依赖、自动失效、跨轮实测",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C041",
+      "title": "视觉行为与上下文纠偏",
+      "domain": "behavior",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "真正重新观察 vs 复述历史",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C042",
+      "title": "视觉前提验证",
+      "domain": "behavior",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "错误前提问题与正常问题副作用",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C043",
+      "title": "AI 专用视觉表达与可访问性",
+      "domain": "input",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "字体、颜色、符号和布局的模型差异",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C044",
+      "title": "视觉匹配替代语言估计",
+      "domain": "reasoning",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "直接估计 vs 程序测量 vs 参照匹配",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C045",
+      "title": "面向模型缺陷的社区补丁库",
+      "domain": "system",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "跨版本重跑、退化自动撤销",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C046",
+      "title": "AI 自主发现增强技术",
+      "domain": "discovery",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "冻结目标/预算，自动生成和评价，隔离确认集",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    },
+    {
+      "id": "VL-C047",
+      "title": "视觉先验抑制/观察与推理分离",
+      "domain": "behavior",
+      "status": "idea",
+      "origin": "此前讨论中的独立候选构想",
+      "batches": [],
+      "sources": [],
+      "implementation": [],
+      "evidence": [],
+      "next_test": "忠实观察与开放推理分层对比",
+      "limitations": "未实现、未验证、未完成查新；不得称原创成果",
+      "related": []
+    }
+  ]
+}
