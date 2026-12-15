@@ -2,6 +2,14 @@
 
 Archive date: 2026-12-15 | Baseline: `1b30f47e0d4c7a7e42e4089dd14af0129c0d1082` (main at branch creation).
 
+## 研究主入口：恢复原 Vision Lab（2026-12-15 更新）
+
+**本分支不是新研究立项。** 原独立研究库已经发展到 Batch 023 / VL-C073，历史 Batch 024 已准备本地模型测试包。下面的 H01–H15 仅作为 DVR 工程成果附录，不替代原研究记录。原研究的状态、负结果、批次编号和对照方案优先于本页的初步路线。
+
+- [原始 Vision Lab 研究索引（73 项）](vision-lab/INDEX.md)
+- [恢复检查点、Batch 024 接续与新增论文核验](vision-lab/CONTINUATION.md)
+- [历史出处审查](vision-lab/registry/source_audit_012.json)
+
 ## 0. Scope and evidence discipline
 
 Vision Enablement bridges image input for text-only models. Vision Enhancement asks whether a model that can already see can observe and reason more effectively through controlled changes in visual representation, active evidence acquisition, specialized tools and adaptive compute. The broader Adaptive Cognitive Augmentation direction is a working research framing, not an established result or claim of novelty.
