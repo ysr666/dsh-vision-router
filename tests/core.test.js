@@ -1279,7 +1279,7 @@ function mockHarnessCtx({ stockRoute = false, config0 = {}, skills = false, atta
   const adapters = new Map() // provider -> adapter
   const registrations = new Map() // provider -> { adapter, retryPolicy }
   const directories = [] // configurable-provider registrations (directory seam)
-  const captured = { skills: [], tools: [], guards: [], streamCalls: [], settingsReads: [], on: new Map() }
+  const captured = { skills: [], tools: [], guards: [], streamCalls: [], settingsReads: [], settingsRegistrations: [], on: new Map() }
   // The mutable user document and the watch seam: tests flip config0 fields
   // and fire the watchers to simulate a settings-card save.
   const userDoc = config0
@@ -1425,6 +1425,7 @@ function mockHarnessCtx({ stockRoute = false, config0 = {}, skills = false, atta
       callback({
         settings: {
           register: (_name, _schema, options) => {
+            captured.settingsRegistrations.push(_name)
             const base = options && options.base ? options.base : {}
             return { ...scope, get: () => ({ ...Config({}), ...base, ...userDoc }) }
           },
@@ -1504,6 +1505,10 @@ function mockHarnessCtx({ stockRoute = false, config0 = {}, skills = false, atta
         const hit = registrations.get(provider)
         if (hit === undefined) throw new Error(`no adapter registered for provider "${provider}"`)
         return hit
+      },
+      listConfigurableProviders() {
+        const source = stockRoute ? [{ provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] }] : []
+        return [...source, ...directories.flatMap(entry => entry.entries)]
       },
       registerConfigurableProviders: (entries) => {
         directories.push({ entries })
@@ -1699,6 +1704,21 @@ test('supported Host ownership never rebuilds or resurrects a missing official D
   const listed = await adapters.get('deepseek-vision').listModels('deepseek-vision')
   assert.deepEqual(listed.map((model) => model.id), ['deepseek-v4-pro'])
   assert.equal(adapters.has('deepseek-official-native'), false)
+})
+
+test('internal vision routes have no configurable-provider aliases and retain source settings and image admission', async () => {
+  const { ctx, adapters, directories, captured } = mockHarnessCtx({ stockRoute: true, attachments: 'batch' })
+  await apply(ctx, Config({}))
+  assert.deepEqual(directories, [], 'DVR must not declare a separate configurable provider')
+  assert.deepEqual(ctx.llm.listConfigurableProviders().map(row => row.provider), ['deepseek-official'])
+  assert.ok(captured.settingsRegistrations.includes('vision-router'), 'real settings namespace must remain registered')
+  assert.ok(adapters.has('deepseek-vision'))
+  assert.ok(adapters.has('vision-http'))
+  const model = await ctx.llm.resolveModelInfo('deepseek-vision', 'deepseek-v4-pro')
+  assert.equal(model.provider, 'deepseek-vision')
+  assert.deepEqual(model.inputModalities, ['text', 'image'])
+  const native = await ctx.llm.resolveModelInfo('deepseek-official', 'deepseek-v4-pro')
+  assert.deepEqual(native.inputModalities, ['text'])
 })
 
 test('stealth off + alive stock route performs no takeover at all', async () => {

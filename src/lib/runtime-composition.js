@@ -29,7 +29,6 @@ import { installVisionModelRegistry } from './vision-model-registry.js'
 import { installAdversarialHardening } from './adversarial-hardening.js'
 import { installOllamaColdStartGuard } from './ollama-cold-start.js'
 import { installLocalVisionStabilizer } from './local-vision-stabilizer.js'
-import { installWrapperDirectoryAlias } from './wrapper-directory.js'
 import { contextWithCoalescedAdapterUpdates } from './adapter-update-coalescer.js'
 import { installTesseractExecFileCompat } from './tesseract-exec-compat.js'
 import { installLocalMutationRouteBoundary } from './web-capability-boundary.js'
@@ -407,7 +406,6 @@ function installExecutionBoundaries(host, owners, routing, core, providerTranspo
 
 function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) {
   const {
-    attachmentCompatCtx,
     batchAttachmentHost,
     hardenedConfig,
     hostOwnsOfficialDeepSeek,
@@ -446,7 +444,6 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
     // Core has now registered its tools. Restore masks for existing Agents
     // before any new presentation can observe this HMR generation.
     sessionVisionModeCompat.reconcileExistingAgents()
-    installWrapperDirectoryAlias(attachmentCompatCtx, runtimeConfig, logging.logger)
   }
   const failCoreApply = (error) => {
     finishSchemaBootstrapOnce()

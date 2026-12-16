@@ -191,8 +191,8 @@ test('P3 final composition keeps runtime order outside the thin public entry', a
   assert.ok(failureLifecycleAt > successLifecycleAt, 'Core failure cleanup must share the same close helper')
   assert.match(
     source.slice(successLifecycleAt, failureLifecycleAt),
-    /installVisionMaintenanceRoutes\([\s\S]*?finishSchemaBootstrapOnce\(\)[\s\S]*?installWrapperDirectoryAlias\(/,
-    'successful settlement must install maintenance, close schema bootstrap, then publish the wrapper alias',
+    /installVisionMaintenanceRoutes\([\s\S]*?finishSchemaBootstrapOnce\(\)[\s\S]*?sessionVisionModeCompat\.reconcileExistingAgents\(/,
+    'successful settlement must install maintenance, close schema bootstrap, then reconcile existing Agents',
   )
   assert.match(
     source.slice(failureLifecycleAt, coreApplyAt),

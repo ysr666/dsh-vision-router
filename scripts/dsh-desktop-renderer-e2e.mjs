@@ -1426,6 +1426,38 @@ try {
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  // Check the actual Host registry and settings RPC, independently of UI
+  // projection. A provider alias must not be registered just to expose a
+  // settings namespace. Keep the source provider and actual wrapper routes.
+  const providerDirectoryProof = await page.evaluate(async () => {
+    const invoke = async (method) => {
+      const rpcId = crypto.randomUUID()
+      const response = await fetch('/api/' + method, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'client-request', rpcId, method, payload: { args: {} } }),
+      })
+      const envelope = await response.json()
+      if (!response.ok || envelope.rpcId !== rpcId || envelope.result?.ok !== true) {
+        throw new Error('Host RPC failed: ' + method)
+      }
+      return envelope.result.value
+    }
+    const [directory, providers, settings] = await Promise.all([
+      invoke('llm/listConfigurableProviders'), invoke('llm/listProviders'), invoke('settings/describe'),
+    ])
+    return {
+      declared: directory.map(row => row.provider),
+      live: providers.map(row => row.id),
+      namespaces: settings.namespaces.map(row => row.ns),
+    }
+  })
+  assert.ok(providerDirectoryProof.declared.includes('desktop-e2e'), 'source configuration must remain discoverable')
+  assert.ok(!providerDirectoryProof.declared.includes('deepseek-vision'), 'obsolete DeepSeek settings alias must be absent')
+  assert.ok(!providerDirectoryProof.declared.includes('vision-router'), 'obsolete plugin provider declaration must be absent')
+  assert.ok(providerDirectoryProof.live.includes('desktop-e2e-vision'), 'real twin must remain registered')
+  assert.ok(providerDirectoryProof.namespaces.includes('vision-router'), 'real settings namespace must be exposed')
+  reportPhase('internal-provider-directory-retirement')
   if (process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH) {
     const reopenForScroll=async () => {
       if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
@@ -1446,6 +1478,9 @@ try {
     const modelsNav=page.getByRole('dialog',{name:/^(Settings|设置)$/}).locator('nav').getByRole('button',{name:/^(Models|模型)$/})
     await modelsNav.waitFor({state:'visible'})
     if(await modelsNav.getAttribute('aria-current')!=='true')throw new Error('Host Models navigation must select the actual Models section')
+    const settingsDialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ })
+    await settingsDialog.getByText('Desktop E2E', { exact: true }).first().waitFor({ state: 'visible' })
+    assert.equal(await settingsDialog.getByText(/^(DeepSeek(?: API)? \+ 自动识图|视觉路由（自动识图）)$/).count(), 0, 'no legacy DVR configuration row in native Models')
     await page.getByText('Vision Router',{exact:true}).last().click()
     await root.waitFor({state:'visible'})
     if(await root.getAttribute('data-vr-dirty')!=='0')throw new Error('Native Models navigation must not mutate DVR settings')
