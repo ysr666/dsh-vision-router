@@ -373,7 +373,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               yield { type: 'block-end', index: 0, block: { type: 'text', text } }
             }
             if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
-            yield visionHttpCompletionFinish(completion)
+            yield visionHttpCompletionFinish(completion, local)
           } catch (error) {
             options.signal?.throwIfAborted()
             const classification = core.classifyVisionFailure(error)

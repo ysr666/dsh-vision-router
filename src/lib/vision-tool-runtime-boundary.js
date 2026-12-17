@@ -21,6 +21,12 @@ const toolRuntime = new AsyncLocalStorage()
 export function isDirectVisionHttpDispatch() {
   return toolRuntime.getStore()?.callConfigAuthority === undefined
 }
+
+// A nested drain cannot commit a Chain candidate; the outer adapter must
+// accept its own terminal after any held output is published.
+export function isVisionChainDispatch() {
+  return toolRuntime.getStore()?.delegationOwner === 'vision-chain'
+}
 const wrappedContexts = new WeakMap()
 const runtimeStates = new WeakMap()
 const wrappedFileSystems = new WeakMap()

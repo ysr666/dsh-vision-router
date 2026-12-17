@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import {
+  bindOllamaResidencyRenewal, renewOllamaResidency, visionHttpCompletionFinish,
+} from '../lib/vision-http-completion-boundary.js'
+import {
   OLLAMA_WARMUP_KEEP_ALIVE,
   createOllamaWarmupManager,
   installOllamaColdStartGuard,
@@ -344,7 +347,8 @@ test('successful local Ollama adapter calls renew residency without delaying the
   guarded.llm.registerAdapter(['vision-http'], {
     async *stream() {
       yield { type: 'block-start', index: 0, blockType: 'text' }
-      yield { type: 'finish', reason: { kind: 'stop' } }
+      yield visionHttpCompletionFinish({ text: 'fixture', reason: { kind: 'stop' } },
+        harness.core.localOllamaProvidersOf(settings)[0])
     },
   })
   calls.length = 0
@@ -356,6 +360,63 @@ test('successful local Ollama adapter calls renew residency without delaying the
   assert.deepEqual(calls, ['post-success-renewal'])
 })
 
+
+test('the owned local Ollama completion can renew at most once, not for a copied or changed finish', () => {
+  const provider = { name: 'local-ollama', model: 'fixture' }
+  const completion = { text: 'visible', reason: { kind: 'stop' } }
+  const frame = visionHttpCompletionFinish(completion, provider)
+  const kept = []
+  assert.equal(bindOllamaResidencyRenewal({ ...frame }, value => kept.push(value)), false)
+  assert.equal(bindOllamaResidencyRenewal(frame, value => kept.push(value)), true)
+  renewOllamaResidency(frame, 'local-ollama/different')
+  assert.deepEqual(kept, [], 'the exact frame is not authority for a different selected model')
+  renewOllamaResidency(frame, 'local-ollama/fixture')
+  renewOllamaResidency(frame, 'local-ollama/fixture')
+  assert.deepEqual(kept, [provider])
+
+  const changed = visionHttpCompletionFinish(completion, provider)
+  assert.equal(bindOllamaResidencyRenewal(changed, value => kept.push(value)), true)
+  changed.reason = { kind: 'max-tokens' }
+  renewOllamaResidency(changed, 'local-ollama/fixture')
+  assert.deepEqual(kept, [provider])
+  for (const value of [
+    visionHttpCompletionFinish(completion),
+    visionHttpCompletionFinish(completion, { ...provider, format: 'foreign' }),
+    visionHttpCompletionFinish({ ...completion, text: '' }, provider),
+  ]) {
+    assert.equal(bindOllamaResidencyRenewal(value, () => assert.fail('unowned terminal')), false)
+  }
+})
+
+test('Ollama does not renew an old completion for a changed Settings endpoint', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture' } }
+  const harness = makeGuardHarness(settings)
+  const calls = []
+  const manager = {
+    background(provider, options) { calls.push([provider, options]) },
+    dispose() {},
+  }
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  guarded.inject(['settings'], (child) => child.settings.register('vision-router', {}))
+  guarded.llm.registerAdapter(['vision-http'], {
+    async *stream() {
+      yield visionHttpCompletionFinish({ text: 'fixture', reason: { kind: 'stop' } },
+        harness.core.localOllamaProvidersOf(settings)[0])
+    },
+  })
+  calls.length = 0
+  const stream = () => harness.adapters.get('vision-http').stream({ model: 'local-ollama/fixture' })
+  const iterator = stream()
+  assert.equal((await iterator.next()).value.reason.kind, 'stop')
+  settings.localOllama.baseURL = 'http://127.0.0.1:13000/v1'
+  assert.equal((await iterator.next()).done, true)
+  assert.deepEqual(calls, [], 'an old completion must not renew the new or old endpoint')
+
+  await Array.fromAsync(stream())
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0].baseURL, settings.localOllama.baseURL)
+  assert.deepEqual(calls[0][1], { reason: 'post-success-renewal', forceKeepAlive: true })
+})
 
 test('Ollama manager disposal does not hang on a fetch that ignores AbortSignal', async () => {
   let releaseFetch

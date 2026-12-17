@@ -5,6 +5,8 @@ import {
 } from './http-body-limit.js'
 import { stripTrailingSlashes } from './string-normalization.js'
 import { blocksHaveRetainedImage } from './image-offload-compat.js'
+import { bindOllamaResidencyRenewal, renewOllamaResidency } from './vision-http-completion-boundary.js'
+import { isVisionChainDispatch } from './vision-tool-runtime-boundary.js'
 
 export const OLLAMA_WARMUP_KEEP_ALIVE = '30m'
 export const OLLAMA_WARMUP_TIMEOUT_MS = 120000
@@ -365,9 +367,9 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
     }
   }
 
-  const backgroundWarm = (reason, extra = {}) => {
+  const backgroundWarm = (reason) => {
     const provider = providerOf()
-    if (provider) manager.background(provider, { reason, ...extra })
+    if (provider) manager.background(provider, { reason })
   }
 
   const bindScope = (scope, ownerCtx) => {
@@ -476,26 +478,25 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
           return typeof value === 'function' ? value.bind(target) : value
         }
         return async function* stream(options) {
-          const isLocalOllama =
-            typeof options?.model === 'string' && options.model.startsWith('local-ollama/')
-          let succeeded = false
+          const chainDispatch = isVisionChainDispatch()
+          let stop
+          const renew = (provider) => {
+            if (options?.signal?.aborted) return
+            const current = providerOf()
+            // A Settings replacement must not extend residence on a newly
+            // selected model or endpoint for a previous generation's result.
+            if (current?.model !== provider.model || current.baseURL !== provider.baseURL ||
+                current.format !== provider.format) return
+            manager.background(provider, { reason: 'post-success-renewal', forceKeepAlive: true })
+          }
           for await (const chunk of target.stream(options)) {
-            if (
-              isLocalOllama &&
-              chunk?.type === 'finish' &&
-              chunk?.reason?.kind === 'stop'
-            ) {
-              succeeded = true
-            }
+            if (bindOllamaResidencyRenewal(chunk, renew)) stop = chunk
             yield chunk
           }
-          if (succeeded) {
-            // OpenAI-compatible chat does not expose Ollama's keep_alive field.
-            // Renew via the native endpoint after the real response, without
-            // delaying the user-visible result. This prevents Ollama's default
-            // five-minute residency from reintroducing the cold-start problem.
-            backgroundWarm('post-success-renewal', { forceKeepAlive: true })
-          }
+          // Keep the usual direct full-drain behavior. Chain consumes one
+          // terminal then closes its candidate; it acknowledges that frame
+          // itself, without draining or waiting for residency I/O.
+          if (!chainDispatch) renewOllamaResidency(stop, options?.model)
         }
       },
     })

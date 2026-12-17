@@ -197,7 +197,7 @@ import {
   resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
-import { isVisionHttpUnsupportedResponse, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
+import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
 import { installPreStepModelRouting, explicitWholeTurnRoutingEnabled } from './lib/agent-prestep-model-routing.js'
 import { hasVisionAutoMountHistoryMarker } from './lib/auto-mount-prefix-guard.js'
 import { createSessionTurnResolver } from './lib/session-turn-resolver.js'
@@ -2381,7 +2381,9 @@ export function apply(ctx, config = {}, runtime = {}) {
                 if (correctedCompletion?.usage !== undefined) {
                   yield { type: 'usage', usage: correctedCompletion.usage }
                 }
-                yield chunk
+                try { yield chunk } finally {
+                  if (pair.provider === HTTP_ROUTE) renewOllamaResidency(chunk, pair.model)
+                }
                 break
               }
               if (chunk && typeof chunk.text === 'string') finalText += chunk.text

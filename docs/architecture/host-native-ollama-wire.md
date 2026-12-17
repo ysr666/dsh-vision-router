@@ -41,10 +41,10 @@ model identity, not a picker selection or an AgentLoop probe.
   against preceding DVR `4c4ee07` on pinned Host reproduced a normal stop,
   one retained-image read, and one compatibility request on OpenAI.
 
-This does not test a live Ollama version/model, warmup latency or an actual
-Agent pre-step wait, UI, Chain fallback, dynamic declaration updates,
-generic tool protocol, or any additional Host versions. No account, Desktop
-GUI, browsing context, or provider outside the fixture is used.
+This does not test a live Ollama version/model, UI, dynamic declaration
+updates, generic tool protocol, or any additional Host versions. No account,
+Desktop GUI, browsing context, or provider outside the fixture is used.
+The separate Chain and Agent checks below also use synthetic loopback.
 
 ## Reproduce
 
@@ -79,7 +79,7 @@ env -i HOME="$scratch" PATH="$PATH" ELECTRON_RUN_AS_NODE=1 \
 The warmup flight is shared, but the Agent pre-step wait belongs to the
 current turn. DVR uses the Host's pre-step payload signal to stop waiting
 on cancellation without aborting the shared load. This does not change
-inference cancellation, background residency, or Chain renewal.
+inference cancellation or the lifetime of shared background residency work.
 
 A separate synthetic two-Agent check on both Hosts held one loopback
 preload open. Before the fix, cancelling one turn did not finish it until
@@ -92,3 +92,30 @@ original cancellation reason, and already-cancelled turns:
 pnpm build
 node --test tests/ollama-cold-start.test.js
 ```
+
+## Accepted Chain stop and residency
+
+At `9c3d1fc`, a Chain caller received a normal Ollama answer but never made
+the residency renewal: it consumed the candidate's terminal frame and
+closed the iterator instead of draining it. A successful direct prepared
+call did renew. Do not drain an arbitrary provider after the terminal or
+wait on native residency I/O to repair this discrepancy.
+
+The local dispatcher now identifies its actual compatible Ollama stop in
+process, without adding fields to Host chunks. Chain acknowledges that same
+frame after publishing the accepted terminal instead of using a candidate
+drain as proof. The caller's cancellation and the still-configured
+model/endpoint/protocol are checked before the one-shot background renewal.
+The normal direct drain and the independent startup and pre-step work are
+unchanged for the configured route. A similar model name, or a foreign
+adapter forwarding the exact tagged frame, does not confer ownership.
+The accepted pair must also be the DVR HTTP route and the exact marked
+local model.
+
+The replay above covers both compatible endpoints on pinned source and
+packaged rc.2. The Chain answer and usage finish while the renewal body is
+held open. There is one `/api/ps` plus empty `/api/generate` after the
+accepted stop and none after max-tokens, abandoned staged text, cancellation
+before acknowledgement, empty/HTTP-failed candidates, or a foreign stop
+(including one forwarding the actual marked frame for the same model ID).
+Fallback text remains from the selected foreign route.

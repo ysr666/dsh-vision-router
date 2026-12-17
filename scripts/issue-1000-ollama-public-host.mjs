@@ -38,6 +38,12 @@ process.env.DSH_AGENTS_HOME = join(home, 'agents')
 process.env.npm_config_registry = 'https://registry.npmjs.org'
 const model = 'fixture-vision:fixture'
 const route = { provider: 'vision-http', model: 'local-ollama/' + model }
+const chain = { provider: 'vision-chain', model: route.provider + '/' + route.model }
+const foreignModel = 'fixture-non-ollama'
+const foreign = { provider: 'vision-http', model: 'local-ollama/' + foreignModel }
+// Deliberately use the same model string as the actual configured Ollama
+// row. A Host adapter with a different provider can forward its exact frame.
+const forwarding = { provider: 'fixture-native-forwarder', model: route.model }
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const modes = ['openai', 'anthropic']
 const runtime = new Map(modes.map(format => [format, { loaded: false, requests: [] }]))
@@ -73,24 +79,41 @@ const server = createServer(async (req, res) => {
     if (endpoint === '/api/generate') {
       assert.equal(req.method, 'POST')
       assert.deepEqual(body, { model, prompt: '', stream: false, keep_alive: '30m' })
-      state.requests.push({ operation: state.loaded ? 'renew' : 'preload' })
+      const warm = state.loaded
+      state.requests.push({ operation: warm ? 'renew' : 'preload' })
       state.loaded = true
-      send({ done: true, response: '' })
+      if (warm && state.holdRenewal) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.flushHeaders()
+        state.releaseRenewal = () => res.end(JSON.stringify({ done: true, response: '' }))
+      } else send({ done: true, response: '' })
       return
     }
     assert.equal(req.method, 'POST')
+    if (endpoint === '/foreign/v1/chat/completions') {
+      assert.equal(body.model, foreignModel)
+      state.requests.push({ operation: 'foreign' })
+      send({ choices: [{ message: { content: 'foreign visible answer' }, finish_reason: 'stop' }] })
+      return
+    }
     assert.equal(endpoint, format === 'openai' ? '/v1/chat/completions' : '/v1/messages')
     assert.equal(body.model, model)
     assert.ok(state.loaded, 'observe startup preload before the explicitly scheduled compatibility call')
     state.requests.push({ operation: 'compatibility', endpoint, body })
-    const truncated = JSON.stringify(body).includes('fixture partial answer')
-    const text = truncated ? 'visible partial' : 'visible answer'
+    const input = JSON.stringify(body)
+    const truncated = input.includes('fixture partial answer')
+    const text = input.includes('fixture empty answer') ? '' : truncated ? 'visible partial' : 'visible answer'
+    if (input.includes('fixture failed answer')) {
+      res.writeHead(503, { 'content-type': 'application/json' })
+      res.end('{"error":"fixture provider failure"}')
+      return
+    }
     if (format === 'anthropic') {
       assert.equal(req.headers['anthropic-version'], '2023-06-01')
       send({ content: [{ type: 'text', text }], stop_reason: truncated ? 'max_tokens' : 'end_turn',
         usage: { input_tokens: 23, output_tokens: 5 } })
     } else {
-      send({ choices: [{ message: { role: 'assistant', content: text }, finish_reason: truncated ? 'length' : 'stop' }],
+      send({ choices: [{ message: { role: 'assistant', content: text }, finish_reason: text === '' ? undefined : truncated ? 'length' : 'stop' }],
         usage: { prompt_tokens: 23, completion_tokens: 5, total_tokens: 28 } })
     }
   } catch (error) {
@@ -112,8 +135,8 @@ globalThis.fetch = (input, init) => {
   throw new Error('fixture forbids non-loopback HTTP')
 }
 
-const waitFor = async (test, label) => {
-  const deadline = Date.now() + 5000
+const waitFor = async (test, label, ms = 5000) => {
+  const deadline = Date.now() + ms
   while (!test() && Date.now() < deadline) await delay(20)
   assert.ok(test(), label)
 }
@@ -146,6 +169,22 @@ try {
         await ctx.plugin((await loadHost(id)).default)
       await ctx.plugin(CountedAttachments, { dshHome: join(home, format) })
       for (const plugin of [System, Tools]) await ctx.plugin(plugin)
+      let forwardedStops = 0
+      ctx.llm.registerAdapter([forwarding.provider], new class extends llm.LlmAdapter {
+        providerInfo(id) { return { id, name: 'Synthetic forwarding adapter' } }
+        async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } }
+        async *stream(options) {
+          if (!JSON.stringify(options.messages).includes('fixture foreign forwarding')) {
+            yield { type: 'finish', reason: { kind: 'error', failure: { code: 'UNSUPPORTED_OPTION', message: 'fixture not forwarding' } } }
+            return
+          }
+          for await (const chunk of ctx.llm.stream({ ...options, ...route })) {
+            if (chunk.type === 'finish' && chunk.reason.kind === 'stop') forwardedStops++
+            yield chunk
+            if (chunk.type === 'finish') return
+          }
+        }
+      })
       if (anchor) for (const id of ['dsh-agent', 'dsh-agent-loop', 'dsh-commands', 'dsh-api-gateway'])
         await ctx.plugin((await loadHost(id)).default)
       ctx.provide('credentials', { resolve: async () => { credentialReads++; throw new Error('fixture has no credentials') } })
@@ -153,7 +192,9 @@ try {
         return dvr.apply(scope, dvr.Config({
           localOllama: { enabled: true, baseURL: origin + '/' + format + '/v1/', model, format,
             maxTokens: 512, temperature: 0.375, top_p: 0.8 },
-          localOnlyVision: true, tool: false, routing: false, autoWrapProviders: false,
+          tool: false, routing: true, reverseRouting: false, autoWrapProviders: false,
+          providers: [forwarding, foreign],
+          httpProviders: [{ name: 'local-ollama', model: foreignModel, baseURL: origin + '/' + format + '/foreign/v1' }],
           wrappedProviders: [], backgroundBenchmarking: 'off', freeFallback: false,
           cache: false, progressiveTools: false, downscale: false, desktopScreenshot: false,
         }))
@@ -168,15 +209,15 @@ try {
       const attachment = await ctx.attachments.saveImage({ data: Buffer.from(png, 'base64'), mediaType: 'image/png' })
       const image = { type: 'image', attachment }
       const user = (...content) => llm.createUserMessage({ source: { kind: 'user' }, content })
-      const run = async (messages, config = {}, extra = {}) => {
-        const signal = AbortSignal.timeout(5000)
+      const prepareStream = async (target, messages, config, extra, signal) => {
+        const prepared = await ctx.llm.prepareCall({ ...target, ...config }, signal)
+        assert.equal(prepared.config.provider, target.provider)
+        assert.equal(prepared.config.model, target.model)
+        return prepared.stream({ ...prepared.config, messages, signal, sessionId: 'fixture-ollama', ...extra })
+      }
+      const run = async (messages, config = {}, extra = {}, target = route) => {
         const before = { reads, requests: state.requests.length }
-        const prepared = await ctx.llm.prepareCall({ ...route, ...config }, signal)
-        assert.equal(prepared.config.provider, route.provider)
-        assert.equal(prepared.config.model, route.model)
-        const chunks = await Array.fromAsync(prepared.stream({
-          ...prepared.config, messages, signal, sessionId: 'fixture-ollama', ...extra,
-        }))
+        const chunks = await Array.fromAsync(await prepareStream(target, messages, config, extra, AbortSignal.timeout(5000)))
         assert.equal(chunks.filter(chunk => chunk.type === 'finish').length, 1)
         return {
           reads: reads - before.reads, reason: chunks.at(-1).reason,
@@ -249,11 +290,91 @@ try {
       assert.equal(credentialReads, 0)
       assert.equal(state.requests.length, beforeRejected, 'rejected history must neither dispatch nor trigger renewal')
 
+      const operations = (start) => state.requests.slice(start).map(row => row.operation)
+      const directOperations = operations(0)
+      const startChain = state.requests.length
+      state.holdRenewal = true
+      try {
+        const result = await Promise.race([
+          run([user(text('fixture chain answer'), image)], {}, {}, chain),
+          delay(1500).then(() => undefined),
+        ])
+        assert.equal(result?.reason.kind, 'stop', 'Chain response must not await the background renewal body')
+        assert.equal(result.text, 'visible answer')
+        assert.deepEqual(result.usage, success.usage)
+        await waitFor(() => state.releaseRenewal, format + ' accepted Chain stop should renew residency', 1000)
+        assert.deepEqual(operations(startChain), ['compatibility', 'probe', 'renew'])
+      } finally {
+        state.releaseRenewal?.()
+        state.holdRenewal = false
+      }
+      // Avoid coalescing an accidental second renewal with this held flight.
+      await delay(50)
+
+      const withoutRenewal = async (test, expectedOperations) => {
+        const before = state.requests.length
+        await test()
+        // Also catch a detached probe queued after the consumer has stopped.
+        await delay(50)
+        assert.deepEqual(operations(before), expectedOperations)
+      }
+      await withoutRenewal(async () => {
+        const result = await run([user(text('fixture partial answer'), image)], {}, {}, chain)
+        assert.equal(result.reason.kind, 'max-tokens')
+        assert.equal(result.text, 'visible partial')
+      }, ['compatibility'])
+      for (const close of ['abandon', 'cancel', 'cancel-after-stop']) {
+        await withoutRenewal(async () => {
+          const caller = new AbortController()
+          const stream = await prepareStream(chain, [user(text('fixture staged stop'), image)], {}, {},
+            AbortSignal.any([caller.signal, AbortSignal.timeout(5000)]))
+          const iterator = stream[Symbol.asyncIterator]()
+          try {
+            assert.equal((await iterator.next()).value.type, 'block-start')
+            assert.equal((await iterator.next()).value.text, 'visible answer')
+            if (close === 'cancel-after-stop') {
+              let item
+              do { item = await iterator.next() } while (!item.done && item.value.type !== 'finish')
+              assert.equal(item.value?.reason.kind, 'stop')
+            }
+            if (close !== 'abandon') caller.abort()
+          } finally {
+            // A provider response can be complete but its consumer may still
+            // abandon staged output or cancel before acknowledging the stop.
+            await iterator.return()
+          }
+        }, ['compatibility'])
+      }
+      await withoutRenewal(async () => {
+        const result = await run([user(text('fixture empty answer'), image)], {}, {}, chain)
+        assert.equal(result.reason.kind, 'stop')
+        assert.equal(result.text, 'foreign visible answer')
+      }, ['compatibility', 'foreign'])
+      await withoutRenewal(async () => {
+        const result = await run([user(text('fixture direct foreign'), image)], {}, {}, foreign)
+        assert.equal(result.reason.kind, 'stop')
+        assert.equal(result.text, 'foreign visible answer')
+      }, ['foreign'])
+      await withoutRenewal(async () => {
+        const result = await run([user(text('fixture foreign forwarding'), image)], {}, {}, chain)
+        assert.equal(result.reason.kind, 'stop')
+        assert.equal(result.text, 'visible answer')
+        assert.deepEqual(result.usage, success.usage)
+        assert.equal(forwardedStops, 1, 'the foreign route forwarded the actual local stop, not a copied or new frame')
+      }, ['compatibility'])
+      await withoutRenewal(async () => {
+        const result = await run([user(text('fixture failed answer'), image)], {}, {}, chain)
+        assert.equal(result.reason.kind, 'stop')
+        assert.equal(result.text, 'foreign visible answer')
+      }, ['compatibility', 'foreign'])
+
       report.push({ format, endpoint, keyless: true, requestedCap: 17, configuredCap: 512,
         zeroTemperatureAndStop: true, retainedThenOffloadedReads: [success.reads, offloaded.reads],
         terminalKinds: [success.reason.kind, offloaded.reason.kind, rejected.reason.failure.code],
-        reportedUsage: success.usage[0], warmupAndCompatOrder: state.requests.map(row => row.operation),
-        rejectedHistoryBeforeReadOrDispatch: true })
+        reportedUsage: success.usage[0], warmupAndCompatOrder: directOperations,
+        rejectedHistoryBeforeReadOrDispatch: true,
+        chainRenewal: { nonBlocking: true, renewals: 1,
+          noRenewal: ['max-tokens', 'abandon', 'cancel', 'cancel-after-stop', 'empty', 'failed', 'foreign', 'foreign-forwarded-stop'] } })
     } finally {
       await ctx.fiber.dispose()
     }
