@@ -2382,9 +2382,10 @@ export function apply(ctx, config = {}, runtime = {}) {
                 }
                 // Tool-call handoffs may legitimately have no text, but a
                 // completed recognition with no text is not a usable answer.
-                // It must not suppress fallback or cache an earlier failed
-                // candidate's partial output as this backend's result.
-                if (imageIds.length > 0 && (kind === 'stop' || kind === 'max-tokens') && finalText.trim() === '') {
+                // The corrected text-answer path also historically fell back
+                // on empty text, including unbuffered text-only requests.
+                if ((imageIds.length > 0 || correctedCompletion !== undefined) &&
+                    (kind === 'stop' || kind === 'max-tokens') && finalText.trim() === '') {
                   failed = true
                   failCode = 'EMPTY_RESPONSE'
                   failMessage = 'vision chain backend returned empty content'

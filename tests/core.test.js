@@ -5320,6 +5320,7 @@ test('Host-native B: corrected Messages outcomes respect Chain staging and fallb
     ['staged refusal', true, () => response('refusal', content('refused private output')), 'refusal', '', correctedUsage, false],
     ['unbuffered refusal', false, () => response('refusal', content('refused private output')), 'refusal', '', correctedUsage, false],
     ['empty visual truncation', true, () => response('max_tokens', []), 'stop', nativeText, fallbackUsage, true],
+    ['empty unbuffered truncation', false, () => response('max_tokens', []), 'stop', nativeText, fallbackUsage, true],
     ['unbuffered unsupported response', false, () => response('max_tokens', [
       ...content('unsupported private output'), { type: 'tool_use', id: 'probe', name: 'probe', input: {} },
     ]), 'stop', nativeText, fallbackUsage, true],
