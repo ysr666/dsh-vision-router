@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { deterministicNativeOcrArchive } from '../src/lib/native-ocr-archive.js'
 import { localNativeOcrInstallPaths } from '../src/lib/native-ocr-installation.js'
 import { EXPERIMENTAL_OCR_BINARY_SHA256 } from '../src/lib/native-ocr-canary.js'
 import { nativeBundleLicenseFiles, readVerifiedNativeBundleLicense } from '../src/lib/native-ocr-bundle-metadata.js'
@@ -55,13 +56,16 @@ test('Windows runtime attribution is required for new bundles, while prior membe
   assert.ok(!nativeBundleLicenseFiles('darwin').some(([,name]) => name === 'WINDOWS-RUNTIME-NOTICES.txt'))
 })
 
-test('bundle member validation rejects extra files without extracting them', { skip: !isApprovedNativePlatform }, () => {
+test('bundle member validation rejects extra files without extracting them', { skip: !isApprovedNativePlatform }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dvr-ocr-malformed-bundle-'))
   try {
-    writeFileSync(join(dir, 'unexpected.txt'), 'SHOULD_NOT_BE_INSTALLED')
+    // Build a valid USTAR member so the installer reaches its member-set check.
+    const member = 'ppocrv6-small/unexpected.txt'
+    mkdirSync(join(dir, 'ppocrv6-small'))
+    // Distinct bytes keep the compressed fixture above the minimum archive size.
+    writeFileSync(join(dir, member), Uint8Array.from({ length: 256 }, (_, byte) => byte))
     const archive = join(dir, 'unexpected.tar.gz')
-    const packed = spawnSync('tar', ['-czf', archive, '-C', dir, 'unexpected.txt'], { encoding: 'utf8' })
-    assert.equal(packed.status, 0, packed.stderr)
+    writeFileSync(archive, await deterministicNativeOcrArchive(dir, [member]))
     const result = invoke(archive)
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, /unknown\/missing entries/)
