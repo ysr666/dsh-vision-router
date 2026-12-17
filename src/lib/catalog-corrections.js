@@ -161,7 +161,16 @@ function parseArguments(value) {
   return {}
 }
 
-async function convertBlocks(blocks, bytesOf, depth = 0) {
+// Local input/projection failure, never a provider-response code match.
+export class CorrectedVisionImageDeliveryError extends Error {
+  code = 'VISION_IMAGE_DELIVERY_UNAVAILABLE'
+
+  constructor() {
+    super('corrected route: retained image could not be delivered to the model')
+  }
+}
+
+async function convertBlocks(blocks, bytesOf, onRetainedImageFailure, depth = 0) {
   const out = []
   if (!Array.isArray(blocks) || depth > 4) return out
   for (const block of blocks) {
@@ -173,14 +182,21 @@ async function convertBlocks(blocks, bytesOf, depth = 0) {
         out.push({ type: 'text', text: offloadedImagePlaceholder(block) })
         continue
       }
-      if (typeof bytesOf !== 'function') continue
+      if (typeof bytesOf !== 'function') {
+        onRetainedImageFailure?.()
+        continue
+      }
       let bytes
       try {
         bytes = await bytesOf(block.attachment)
-      } catch {
-        continue // an unreadable image must not sink the whole request
+      } catch (error) {
+        onRetainedImageFailure?.(error)
+        continue
       }
-      if (!bytes || bytes.length === 0) continue
+      if (!bytes || bytes.length === 0) {
+        onRetainedImageFailure?.()
+        continue
+      }
       out.push({
         type: 'image',
         source: {
@@ -197,7 +213,7 @@ async function convertBlocks(blocks, bytesOf, depth = 0) {
         input: parseArguments(block.arguments),
       })
     } else if (block.type === 'tool-result') {
-      const nested = await convertBlocks(block.content, bytesOf, depth + 1)
+      const nested = await convertBlocks(block.content, bytesOf, onRetainedImageFailure, depth + 1)
       if (nested.length > 0) {
         out.push({
           type: 'tool_result',
@@ -209,7 +225,7 @@ async function convertBlocks(blocks, bytesOf, depth = 0) {
       // Prior reasoning does not belong in a vision request; skip it.
       continue
     } else if (Array.isArray(block.content)) {
-      out.push(...(await convertBlocks(block.content, bytesOf, depth + 1)))
+      out.push(...(await convertBlocks(block.content, bytesOf, onRetainedImageFailure, depth + 1)))
     }
   }
   return out
@@ -223,11 +239,15 @@ async function convertBlocks(blocks, bytesOf, depth = 0) {
  * than failing the request — vision answers only need the visible content.
  *
  * @param messages - harness chat messages (array-form content blocks).
- * @param bytesOf - async (attachment) => image bytes; image blocks are dropped
- *   when it throws or returns nothing.
+ * @param bytesOf - async (attachment) => image bytes; by default unreadable
+ *   images are dropped for the existing private text helper.
+ * @param onRetainedImageFailure - optional admission handler; it may throw to
+ *   prevent any request when retained pixels could not be read. Host-offloaded
+ *   images become placeholders without invoking the reader or this handler.
  * @returns { system, messages } ready for the /v1/messages request body.
  */
-export async function toAnthropicMessages(messages, bytesOf) {
+export async function toAnthropicMessages(messages, bytesOf, onRetainedImageFailure) {
+  const convert = (blocks) => convertBlocks(blocks, bytesOf, onRetainedImageFailure)
   const system = []
   const wire = []
   const push = (role, content) => {
@@ -240,17 +260,17 @@ export async function toAnthropicMessages(messages, bytesOf) {
     if (!message) continue
     const role = message.role
     if (role === 'system') {
-      const text = await convertBlocks(message.content, bytesOf)
+      const text = await convert(message.content)
       const joined = text.map((block) => (block.type === 'text' ? block.text : '')).join('\n').trim()
       if (joined !== '') system.push(joined)
       continue
     }
     if (role === 'user') {
-      push('user', await convertBlocks(message.content, bytesOf))
+      push('user', await convert(message.content))
       continue
     }
     if (role === 'assistant') {
-      push('assistant', await convertBlocks(message.content, bytesOf))
+      push('assistant', await convert(message.content))
       continue
     }
     // Any other role (tool results carried outside assistant tool-call
@@ -259,7 +279,7 @@ export async function toAnthropicMessages(messages, bytesOf) {
     if (typeof message.content === 'string') {
       push('user', [{ type: 'text', text: message.content }])
     } else if (Array.isArray(message.content)) {
-      push('user', await convertBlocks(message.content, bytesOf))
+      push('user', await convert(message.content))
     }
   }
   // The Anthropic wire rejects a conversation that does not open with a user

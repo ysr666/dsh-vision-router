@@ -128,6 +128,7 @@ import {
   correctionPreservesRuntimeTransport,
   toAnthropicMessages,
   callAnthropicCompatible,
+  CorrectedVisionImageDeliveryError,
 } from './lib/catalog-corrections.js'
 import { providerTransportFor } from './lib/live-model-discovery.js'
 import { resolveChannelProviderCredential, resolveNamedProviderCredential } from './lib/provider-credential-resolution.js'
@@ -1858,10 +1859,11 @@ export function apply(ctx, config = {}, runtime = {}) {
     // Validate only the Chain's explicit whole-turn projection before
     // resolving the transport credential or reading pixels. Auxiliary callers
     // remain on their existing request shape.
+    const wholeTurn = options.wholeTurnControls != null
     const turnControls = options.wholeTurnControls ?? {}
-    const maxTokens = options.wholeTurnControls == null
-      ? options.maxTokens ?? 4096
-      : correctedWholeTurnMaxTokens(turnControls.maxTokens)
+    const maxTokens = wholeTurn
+      ? correctedWholeTurnMaxTokens(turnControls.maxTokens)
+      : options.maxTokens ?? 4096
     if (maxTokens === undefined) throw new InvalidCorrectedVisionRequest(correctedMaxTokensDiagnostic)
     const { system: oneShotSystem } = turnControls
     if (oneShotSystem !== undefined && typeof oneShotSystem !== 'string') {
@@ -1875,8 +1877,15 @@ export function apply(ctx, config = {}, runtime = {}) {
         `corrected route "${pair.provider}/${pair.model}": channel credential could not be resolved`,
       )
     }
+    const rejectRetainedImage = (error) => {
+      throwIfVisionTaskAborted(options.signal, error)
+      throw new CorrectedVisionImageDeliveryError()
+    }
     const attachments = ctx.get('attachments')
     if (attachments === undefined) {
+      if (wholeTurn && (messages ?? []).some((message) => blocksHaveRetainedImage(message?.content))) {
+        rejectRetainedImage()
+      }
       throw new Error('corrected route: the attachment service is not registered')
     }
     const bytesOf = async (attachment) => {
@@ -1884,13 +1893,14 @@ export function apply(ctx, config = {}, runtime = {}) {
       const stored = await attachments.readImage(attachment, options.signal)
       throwIfVisionTaskAborted(options.signal)
       let bytes = stored.data
+      if (wholeTurn && (!(bytes instanceof Uint8Array) || bytes.byteLength === 0)) return undefined
       if (downscaleEnabled() && bytes && bytes.length > 0) {
         bytes = await downscaleImage(bytes, downscaleMaxPixels())
         throwIfVisionTaskAborted(options.signal)
       }
       return bytes
     }
-    const anthropic = await toAnthropicMessages(messages, bytesOf)
+    const anthropic = await toAnthropicMessages(messages, bytesOf, wholeTurn ? rejectRetainedImage : undefined)
     throwIfVisionTaskAborted(options.signal)
     if (anthropic.messages.length === 0) {
       throw new Error(`corrected route "${pair.provider}/${pair.model}": no representable content to send`)
@@ -2401,6 +2411,13 @@ export function apply(ctx, config = {}, runtime = {}) {
               // circuit or send malformed controls to the next candidate.
               yield invalidCorrectedVisionFinish(error.message)
               return
+            }
+            if (error instanceof CorrectedVisionImageDeliveryError) {
+              // This owned failure precedes dispatch; do not record provider
+              // health or imply an answer was produced from an absent image.
+              failures.push(`${backendKey}: ${error.message}`)
+              ctx.logger?.warn('vision-router: chain fallback (%s) -> %s', error.code, error.message)
+              continue
             }
             failed = true
             failCode = failCode ?? error?.code

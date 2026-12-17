@@ -1911,6 +1911,112 @@ test('catalog-corrected Chain sends one-shot system first and preserves explicit
   }
 })
 
+test('catalog-corrected Chain never dispatches partially delivered retained images', async () => {
+  const config = {
+    ...opencodeGoChainConfig, downscale: false, freeFallback: false,
+    providers: [...opencodeGoChainConfig.providers, { provider: 'fixture-native', model: 'm' }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, config0: config })
+  const get = ctx.get
+  const reads = []
+  const native = []
+  let badRead
+  ctx.get = (name) => name === 'attachments' ? { async readImage({ attachmentId }) {
+    reads.push(attachmentId)
+    if (attachmentId === 'second-fixture' && badRead === 'throw') {
+      throw new Error('HTTP 403 from local storage; /private/fixture.png')
+    }
+    return { data: attachmentId === 'second-fixture' && badRead === 'empty' ? Buffer.alloc(0)
+      : attachmentId === 'second-fixture' && badRead === 'wrong-type' ? '/private/fixture.png'
+        : Buffer.from('fixture') }
+  } } : get(name)
+  ctx.llm.registerAdapter(['fixture-native'], {
+    async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } },
+  })
+  ctx.llm.stream = async function* (options) {
+    assert.equal(options.provider, 'fixture-native')
+    native.push(options.messages)
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text: 'native fixture answer' }
+    yield { type: 'block-end', index: 0, block: { type: 'text', text: 'native fixture answer' } }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+  const wire = []
+  const providerTransport = { async fetch(url, init) {
+    assert.equal(String(url), 'https://opencode.ai/zen/go/v1/messages')
+    wire.push(JSON.parse(init.body))
+    return Response.json({ content: [{ type: 'text', text: 'corrected fixture answer' }], stop_reason: 'end_turn' })
+  } }
+  await apply(ctx, Config(config), { providerTransport })
+  const image = (attachmentId, offloaded = false) => ({
+    type: 'image', attachment: { attachmentId, mediaType: 'image/png' }, ...(offloaded ? { offloaded } : {}),
+  })
+  const first = image('first-fixture')
+  const second = image('second-fixture')
+  const question = { type: 'text', text: 'Describe the pair.' }
+  const messages = [{ role: 'user', content: [first, second, question] }]
+  const run = (currentMessages = messages) => Array.fromAsync(adapters.get('vision-chain').stream({
+    provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus',
+    sessionId: 'fixture-corrected-image', messages: currentMessages,
+  }))
+  const answer = (chunks) => chunks.find(c => c.type === 'text-delta')?.text
+
+  assert.equal(answer(await run()), 'corrected fixture answer')
+  assert.equal(wire[0].messages[0].content.filter(c => c.type === 'image').length, 2)
+  for (badRead of ['throw', 'empty', 'wrong-type']) {
+    reads.length = 0
+    const chunks = await run()
+    assert.equal(answer(chunks), 'native fixture answer', badRead)
+    assert.equal(chunks.filter(c => c.type === 'finish').length, 1)
+    assert.deepEqual(reads, ['first-fixture', 'second-fixture'])
+    assert.deepEqual(native.at(-1), messages, 'fallback gets the unmodified retained images')
+    assert.equal(wire.length, 1, 'already encoded pixels must not dispatch as a partial request')
+  }
+
+  badRead = 'throw'
+  reads.length = 0
+  const offloaded = await run([{ role: 'user', content: [first, image('second-fixture', true), question] }])
+  assert.equal(answer(offloaded), 'corrected fixture answer')
+  assert.deepEqual(reads, ['first-fixture'])
+  assert.equal(wire.at(-1).messages[0].content.filter(c => c.type === 'image').length, 1)
+  assert.ok(wire.at(-1).messages[0].content.some(c => c.type === 'text' && /image omitted to fit request image limits/.test(c.text)))
+  badRead = undefined
+  assert.equal(answer(await run()), 'corrected fixture answer', 'an attachment failure must not trip provider health')
+  assert.equal(wire.at(-1).messages[0].content.filter(c => c.type === 'image').length, 2)
+  assert.equal(native.length, 3)
+})
+
+test('catalog-corrected Chain can retry when the retained-image service becomes available', async () => {
+  const config = { ...opencodeGoChainConfig, downscale: false, freeFallback: false }
+  const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, config0: config })
+  const get = ctx.get
+  let mounted = false
+  ctx.get = (name) => name === 'attachments' && mounted
+    ? { async readImage() { return { data: Buffer.from('fixture') } } } : get(name)
+  let dispatched = 0
+  const providerTransport = { async fetch(url) {
+    assert.equal(String(url), 'https://opencode.ai/zen/go/v1/messages')
+    dispatched++
+    return Response.json({ content: [{ type: 'text', text: 'corrected fixture answer' }] })
+  } }
+  await apply(ctx, Config(config), { providerTransport })
+  const run = () => Array.fromAsync(adapters.get('vision-chain').stream({
+    provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus', sessionId: 'fixture-corrected-image-service',
+    messages: [{ role: 'user', content: [
+      { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+      { type: 'text', text: 'Describe the fixture.' },
+    ] }],
+  }))
+  const failed = await run()
+  assert.equal(failed.length, 1)
+  assert.equal(failed[0].reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.match(failed[0].reason.failure.message, /retained image could not be delivered/)
+  assert.equal(dispatched, 0)
+  mounted = true
+  assert.equal((await run()).at(-1)?.reason.kind, 'stop')
+  assert.equal(dispatched, 1, 'missing local image service must not poison a later provider call')
+})
+
 test('corrected vision_describe still sends its own prompt and auxiliary token budget', async () => {
   const config = {
     ...opencodeGoChainConfig, progressiveTools: true, freeFallback: false,
