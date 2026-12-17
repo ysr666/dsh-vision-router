@@ -1805,6 +1805,89 @@ test('catalog correction answers opencode-go/qwen3.6-plus on the Anthropic endpo
   }
 })
 
+test('catalog-corrected Chain candidate declines Host tools before any HTTP dispatch', async () => {
+  const { ctx, adapters } = mockHarnessCtx({
+    opencodeGo: true, attachments: true, config0: opencodeGoChainConfig,
+  })
+  apply(ctx, Config(opencodeGoChainConfig))
+  const chain = adapters.get('vision-chain')
+  const original = globalThis.fetch
+  let dispatches = 0
+  globalThis.fetch = async () => {
+    dispatches++
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const options = {
+    provider: 'vision-chain',
+    model: 'opencode-go/qwen3.6-plus',
+    sessionId: 'fixture-chain-tool-contract',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+  }
+  const tool = { name: 'fixture', description: 'fixture', parameters: { type: 'object', properties: {} } }
+  const collect = async (extra) => {
+    const chunks = []
+    for await (const chunk of chain.stream({ ...options, ...extra })) chunks.push(chunk)
+    return chunks
+  }
+  try {
+    for (const scope of [{ tools: [tool] }, { toolHistory: { tools: [tool], updates: [] } },
+      { toolHistory: { tools: [], updates: [{ messageId: 'm1', additions: [tool] }] } }]) {
+      const chunks = await collect(scope)
+      assert.equal(chunks.length, 1)
+      assert.equal(chunks[0].reason.kind, 'error')
+      assert.match(chunks[0].reason.failure.message, /cannot carry Host tool declarations or history/)
+    }
+    assert.equal(dispatches, 0)
+    const plain = await collect({})
+    assert.equal(plain.at(-1)?.reason.kind, 'stop', JSON.stringify(plain))
+    assert.equal(dispatches, 1, 'unsupported requests must not mark the route unhealthy')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test("vision Chain can hand a corrected route's refused tools to a native candidate", async () => {
+  const config = {
+    ...opencodeGoChainConfig,
+    freeFallback: false,
+    providers: [...opencodeGoChainConfig.providers, { provider: 'fixture-native', model: 'm' }],
+  }
+  const { ctx, adapters, captured } = mockHarnessCtx({
+    opencodeGo: true, attachments: true, config0: config,
+  })
+  ctx.llm.registerAdapter(['fixture-native'], {
+    async resolveModel(provider, id) {
+      return { provider, id, name: id, inputModalities: ['text', 'image'] }
+    },
+  })
+  apply(ctx, Config(config))
+  const chain = adapters.get('vision-chain')
+  const original = globalThis.fetch
+  let dispatched = 0
+  globalThis.fetch = async () => { dispatched++; throw new Error('unexpected corrected transport') }
+  const tools = [{ name: 'fixture', description: 'fixture', parameters: { type: 'object', properties: {} } }]
+  const toolHistory = { tools, updates: [] }
+  try {
+    const chunks = []
+    for await (const chunk of chain.stream({
+      provider: 'vision-chain',
+      model: 'opencode-go/qwen3.6-plus',
+      sessionId: 'fixture-chain-native-tools',
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+      tools,
+      toolHistory,
+    })) chunks.push(chunk)
+    assert.equal(chunks.at(-1)?.reason.kind, 'stop', JSON.stringify(chunks))
+    assert.equal(dispatched, 0)
+    const request = captured.streamCalls.find(row => row.provider === 'fixture-native')
+    assert.ok(request)
+    assert.deepEqual(request.tools, tools)
+    assert.deepEqual(request.toolHistory, toolHistory)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('vision chain never attributes a successful answer to an offloaded history image', async () => {
   const store = createSessionVisionStateStore()
   const owner = { id: 'session-offload-memory-owner' }

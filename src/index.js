@@ -1879,6 +1879,14 @@ export function apply(ctx, config = {}, runtime = {}) {
   const correctedVisionAnswer = async (pair, messages, options = {}) => {
     const correction = await routingCorrectionForPair(pair)
     if (correction === undefined) return undefined
+    // Corrected direct transport currently produces text, not a Host tool
+    // stream. Decline this candidate before credentials or image bytes are
+    // read; the Chain can still try a Host adapter with the original tools.
+    if (options.tools?.length || options.toolHistory?.tools?.length || options.toolHistory?.updates?.length) {
+      throw Object.assign(new Error('corrected route cannot carry Host tool declarations or history'), {
+        code: 'UNSUPPORTED_OPTION',
+      })
+    }
     const apiKey = await resolveChannelApiKey(correction.plan)
     if (apiKey === undefined || apiKey === '') {
       throw new Error(
@@ -2279,6 +2287,8 @@ export function apply(ctx, config = {}, runtime = {}) {
               // points at the wrong wire protocol are answered directly over
               // the corrected endpoint instead of the harness adapter.
               const text = await correctedVisionAnswer(pair, messages, {
+                tools: options.tools,
+                toolHistory: options.toolHistory,
                 maxTokens: options.maxTokens ?? 65536,
                 signal: attemptSignal,
                 sessionId: options.sessionId,
@@ -2393,7 +2403,10 @@ export function apply(ctx, config = {}, runtime = {}) {
               }
               return
             }
-            visionBreaker.record(backendKey, fingerprint, classification, 'chain')
+            // An unsupported setting is request-specific, not backend health.
+            if (failCode !== 'UNSUPPORTED_OPTION') {
+              visionBreaker.record(backendKey, fingerprint, classification, 'chain')
+            }
             failures.push(`${pair.provider}/${pair.model}: ${failMessage}`)
             ctx.logger?.warn('vision-router: chain fallback (%s) -> %s', classification.kind, failMessage)
             continue
