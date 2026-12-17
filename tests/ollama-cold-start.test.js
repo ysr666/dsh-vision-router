@@ -212,6 +212,71 @@ test('primary local Ollama cold load finishes in pre-step before the vision task
   assert.equal(handlerCalled, true)
 })
 
+test('primary Ollama pre-step cancellation detaches one waiter without aborting a shared load', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture' } }
+  const harness = makeGuardHarness(settings)
+  const shared = Promise.withResolvers()
+  const ensureOptions = []
+  const manager = {
+    ensure(_provider, options) {
+      ensureOptions.push(options)
+      return shared.promise
+    },
+    background() {},
+    dispose() {},
+  }
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  const handled = []
+  guarded.on('agent/pre-step', (payload, next) => {
+    handled.push([payload, next])
+    return next()
+  })
+  const controller = new AbortController()
+  const other = new AbortController()
+  const messages = [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }]
+  const cancelled = { messages, signal: controller.signal }
+  const survivor = { messages, signal: other.signal }
+  const next = () => Promise.resolve({ kind: 'pass' })
+  const hook = harness.handlers.get('agent/pre-step')
+  const first = hook(cancelled, next)
+  let survivorSettled = false
+  const second = hook(survivor, next).then(result => { survivorSettled = true; return result })
+
+  const cause = new Error('fixture cancel')
+  controller.abort(cause)
+  await assert.rejects(first, error => error === cause)
+  assert.equal(survivorSettled, false)
+  assert.equal(other.signal.aborted, false)
+  assert.deepEqual(handled, [])
+  assert.deepEqual(ensureOptions, [
+    { reason: 'image-pre-step-primary' }, { reason: 'image-pre-step-primary' },
+  ], 'neither turn signal may be given to the shared preload manager')
+  await assert.rejects(hook(cancelled, next), error => error === cause)
+  assert.equal(ensureOptions.length, 2, 'a pre-cancelled waiter starts no new load')
+
+  shared.resolve({ ok: true })
+  assert.deepEqual(await second, { kind: 'pass' })
+  assert.deepEqual(handled, [[survivor, next]], 'Host callback receives the unchanged second argument')
+})
+
+test('primary Ollama pre-step handles cancellation just after its preload wait settles', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture' } }
+  const harness = makeGuardHarness(settings)
+  const ready = Promise.withResolvers()
+  const manager = { ensure: () => ready.promise, background() {}, dispose() {} }
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  guarded.on('agent/pre-step', () => assert.fail('a cancelled turn must not call the next handler'))
+  const controller = new AbortController()
+  const cause = new Error('fixture cancel')
+  const pending = harness.handlers.get('agent/pre-step')({
+    signal: controller.signal,
+    messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }],
+  }, () => Promise.resolve({ kind: 'pass' }))
+  ready.resolve({ ok: true })
+  queueMicrotask(() => controller.abort(cause))
+  await assert.rejects(pending, error => error === cause)
+})
+
 test('a native visual provider stays latency-primary while Ollama warms only in background', async () => {
   const settings = {
     localOllama: { enabled: true, model: 'qwen2.5vl' },

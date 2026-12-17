@@ -451,7 +451,12 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
               // This wait happens before the core pre-step handler starts the
               // visual task budget. A large cold model can therefore load once
               // instead of being misclassified as a 45s inference timeout.
-              await manager.ensure(provider, { reason: 'image-pre-step-primary' })
+              // Stop waiting with this Agent's turn, not with the shared
+              // preload. Other turns and background preparation may need it.
+              const signal = payload.signal
+              signal?.throwIfAborted?.()
+              await awaitAbortable(manager.ensure(provider, { reason: 'image-pre-step-primary' }), signal)
+              signal?.throwIfAborted?.()
             } else {
               // A user-selected native provider runs first. Warm Ollama in the
               // background so it is ready if that provider falls through.
