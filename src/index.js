@@ -1060,7 +1060,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           return
         }
-        const attachments = ctx.get('attachments')
+        let attachments
         // GenerateOptions.system is the one-shot system slot and precedes
         // any system-role messages already in Host-built conversation history.
         const systemMessage = visionHttpSystemMessage(options.system)
@@ -1069,14 +1069,15 @@ export function apply(ctx, config = {}, runtime = {}) {
           if (!message || !Array.isArray(message.content)) continue
           const content = []
           for (const block of message.content) {
-            if (block && block.type === 'image' && block.attachment) {
+            if (block?.type === 'image') {
               if (isOffloadedImageBlock(block)) {
                 content.push({ type: 'text', text: offloadedImagePlaceholder(block) })
                 continue
               }
               try {
                 throwIfVisionTaskAborted(options.signal)
-                if (typeof attachments?.readImage !== 'function') {
+                attachments ??= ctx.get('attachments')
+                if (!block.attachment || typeof attachments?.readImage !== 'function') {
                   throw new Error('retained image reader unavailable')
                 }
                 const stored = await attachments.readImage(block.attachment, options.signal)
@@ -1084,8 +1085,11 @@ export function apply(ctx, config = {}, runtime = {}) {
                 // Last-mile guard: never send oversized images to the vision
                 // endpoint — encoder cost scales with pixels and dominates
                 // tool-call latency on retina screenshots.
-                let bytes = stored.data
-                if (downscaleEnabled() && bytes && bytes.length > 0) {
+                let bytes = stored?.data
+                if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+                  throw new Error('retained image has no data')
+                }
+                if (downscaleEnabled()) {
                   bytes = await downscaleImage(bytes, downscaleMaxPixels())
                   throwIfVisionTaskAborted(options.signal)
                 }

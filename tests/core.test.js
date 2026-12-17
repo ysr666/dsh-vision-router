@@ -4472,7 +4472,7 @@ test('vision_describe stage trace covers the actual adapter request, not only im
   assert.ok(stages.every((row) => !JSON.stringify(row).includes('probe.png')))
 })
 
-for (const reader of ['unavailable', 'throws']) {
+for (const reader of ['unavailable', 'throws', 'returns no bytes']) {
   test('vision-http fails closed for retained images when the reader ' + reader, async () => {
     const { ctx } = mockHarnessCtx({
       config0: { localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } },
@@ -4483,6 +4483,7 @@ for (const reader of ['unavailable', 'throws']) {
       ? (reader === 'unavailable' ? undefined : {
         async readImage(_ref, signal) {
           seen.push(signal)
+          if (reader === 'returns no bytes') return { data: Buffer.alloc(0) }
           throw new Error('simulated private store path should not leak')
         },
       })
@@ -4511,7 +4512,7 @@ for (const reader of ['unavailable', 'throws']) {
       })) {
         result.push(chunk)
       }
-      assert.deepEqual(seen, reader === 'throws' ? [controller.signal] : [])
+      assert.deepEqual(seen, reader === 'unavailable' ? [] : [controller.signal])
       assert.equal(calls, 0)
       assert.equal(result.length, 1)
       assert.equal(result[0].type, 'finish')

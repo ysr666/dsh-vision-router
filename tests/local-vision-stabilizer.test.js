@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installLocalVisionStabilizer, triggerDesktopScreenshotPermission } from '../lib/local-vision-stabilizer.js'
+import { callLocalBackend, localProvidersOf } from '../lib/core-primitives.js'
 
 function makeCore() {
   const calls = []
@@ -238,6 +239,88 @@ test('vision-http leaves non-local models on the original adapter unchanged', as
   assert.equal(core.calls.length, 0)
 })
 
+test('local vision-http wrapper carries Host system and token cap through each local wire format', async () => {
+  const history = [
+    { role: 'system', content: [{ type: 'text', text: 'history system' }] },
+    { role: 'user', content: [{ type: 'text', text: 'question' }] },
+  ]
+  for (const fixture of [
+    { section: 'localOllama', provider: 'local-ollama', format: 'openai',
+      path: '/v1/chat/completions', limitField: 'max_tokens',
+      reply: { choices: [{ message: { content: 'answer' }, finish_reason: 'stop' }] } },
+    { section: 'localOllama', provider: 'local-ollama', format: 'anthropic',
+      path: '/v1/messages', limitField: 'max_tokens',
+      reply: { content: [{ type: 'text', text: 'answer' }] } },
+    { section: 'localLmStudio', provider: 'local-lmstudio', format: 'lmstudio',
+      path: '/api/v1/chat', limitField: 'max_output_tokens',
+      reply: { output: [{ type: 'message', content: 'answer' }] } },
+  ]) {
+    const harness = makeHarness({
+      [fixture.section]: { enabled: true, baseURL: 'http://127.0.0.1:9/v1',
+        model: 'vision-model', format: fixture.format, maxTokens: 321 },
+    })
+    const requests = []
+    const providerTransport = {
+      async fetch(url, options) {
+        requests.push({ path: new URL(url).pathname, body: JSON.parse(options.body) })
+        return new Response(JSON.stringify(fixture.reply), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        })
+      },
+    }
+    // Production registration wrapper and protocol serializers; only the
+    // enclosing Host context and provider response are fixtures.
+    const core = { ...makeCore(), callLocalBackend, localProvidersOf }
+    const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+    installSettingsLikeCore(stabilized)
+    stabilized.llm.registerAdapter(['vision-http'], {
+      async *stream() { assert.fail('the local wrapper must handle this route itself') },
+    })
+    const adapter = harness.adapters.get('vision-http')
+    const stream = async (maxTokens) => {
+      const chunks = []
+      for await (const chunk of adapter.stream({
+        model: fixture.provider + '/vision-model',
+        system: 'one-shot system',
+        messages: history,
+        maxTokens,
+      })) chunks.push(chunk)
+      return chunks
+    }
+    for (const maxTokens of [undefined, 17, 512]) {
+      const chunks = await stream(maxTokens)
+      assert.ok(chunks.some(chunk => chunk.type === 'text-delta' && chunk.text === 'answer'), fixture.format)
+      assert.equal(chunks.at(-1)?.reason?.kind, 'stop', fixture.format)
+    }
+    assert.equal(requests.length, 3, fixture.format)
+    const [plain, smaller, larger] = requests
+    for (const { path, body } of requests) {
+      assert.equal(path, fixture.path)
+      if (fixture.format === 'openai') {
+        assert.deepEqual(body.messages, [
+          { role: 'system', content: [{ type: 'text', text: 'one-shot system' }] },
+          ...history,
+        ])
+      } else if (fixture.format === 'anthropic') {
+        assert.equal(body.system, 'one-shot system\nhistory system')
+        assert.deepEqual(body.messages, [history[1]])
+      } else {
+        assert.equal(body.system_prompt, 'one-shot system\nhistory system')
+        assert.deepEqual(body.input, [{ type: 'text', content: 'question' }])
+      }
+    }
+    assert.equal(plain.body[fixture.limitField], 321)
+    assert.equal(smaller.body[fixture.limitField], 17)
+    assert.equal(larger.body[fixture.limitField], 321)
+    const rejected = await stream(0)
+    assert.equal(rejected.length, 1)
+    assert.equal(rejected[0].type, 'finish')
+    assert.equal(rejected[0].reason?.kind, 'error')
+    assert.equal(rejected[0].reason?.failure?.code, 'INVALID_REQUEST')
+    assert.equal(requests.length, 3, 'invalid cap must not dispatch')
+  }
+})
+
 test('desktop screenshot tool follows the persisted setting and remains absent when disabled', () => {
   const harness = makeHarness({ desktopScreenshot: false })
   const core = makeCore()
@@ -436,7 +519,7 @@ test('local stabilizer rolls back admitted routes when parent lifecycle ownershi
   )
 })
 
-test('local vision treats a throwing optional attachment probe as unavailable instead of failing the turn', async () => {
+function localImageFixture() {
   const harness = makeHarness({
     localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl' },
   })
@@ -444,25 +527,105 @@ test('local vision treats a throwing optional attachment probe as unavailable in
   const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core)
   installSettingsLikeCore(stabilized)
   stabilized.llm.registerAdapter(['vision-http'], {
-    async *stream() { yield { type: 'finish', reason: { kind: 'stop' } } },
+    async *stream() { throw new Error('unexpected delegation') },
   })
-  harness.ctx.get = () => { throw new Error('Host service graph unavailable') }
-
-  for await (const _chunk of harness.adapters.get('vision-http').stream({
+  const image = { type: 'image', attachment: { attachmentId: 'retained', mediaType: 'image/png' } }
+  const prompt = { type: 'text', text: 'describe' }
+  const collect = (content, signal) => Array.fromAsync(harness.adapters.get('vision-http').stream({
+    provider: 'vision-http',
     model: 'local-ollama/vl',
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'image', attachment: { attachmentId: 'x' } },
-        { type: 'text', text: 'continue without image bytes' },
-      ],
-    }],
-  })) {
-    // drain
+    messages: [{ role: 'user', content }],
+    signal,
+  }))
+  return { harness, core, image, prompt, collect }
+}
+
+test('local vision fails closed on retained image delivery failures', async (t) => {
+  for (const [label, attachmentService] of [
+    ['unmounted service', () => undefined],
+    ['throwing lookup', () => { throw new Error('private service path') }],
+    ['throwing read', () => ({ async readImage() { throw new Error('private image path') } })],
+    ['empty bytes', () => ({ async readImage() { return { data: Buffer.alloc(0) } } })],
+  ]) {
+    await t.test(label, async () => {
+      const { harness, core, image, prompt, collect } = localImageFixture()
+      const get = harness.ctx.get
+      harness.ctx.get = (name) => name === 'attachments' ? attachmentService() : get(name)
+      const warnings = []
+      harness.ctx.logger.warn = (...args) => warnings.push(args)
+      const chunks = await collect([image, prompt])
+      assert.deepEqual(chunks, [{
+        type: 'finish',
+        reason: {
+          kind: 'error',
+          failure: {
+            code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
+            message: 'vision-http: retained image could not be delivered to the model',
+          },
+        },
+      }])
+      assert.equal(core.calls.length, 0, 'a retained image failure must prevent backend dispatch')
+      assert.doesNotMatch(JSON.stringify(warnings), /private /)
+    })
+  }
+})
+
+test('local vision attachment service is optional for text and offload, and can mount later', async () => {
+  const { harness, core, image, prompt, collect } = localImageFixture()
+  const get = harness.ctx.get
+  let service
+  let lookups = 0
+  harness.ctx.get = (name) => {
+    if (name !== 'attachments') return get(name)
+    lookups += 1
+    return service
   }
 
-  assert.equal(core.calls.length, 1)
-  assert.equal(core.calls[0].messages[0].content.some((block) => block.type === 'image_url'), false)
+  assert.equal((await collect([prompt])).at(-1)?.reason.kind, 'stop')
+  assert.equal((await collect([{ ...image, offloaded: true }, prompt])).at(-1)?.reason.kind, 'stop')
+  assert.equal(lookups, 0, 'neither text nor offloaded images need the service')
+  assert.match(core.calls[1].messages[0].content[0].text, /image omitted to fit request image limits/)
+  assert.equal((await collect([image, prompt])).at(-1)?.reason.failure.code, 'VISION_IMAGE_DELIVERY_UNAVAILABLE')
+  assert.equal(core.calls.length, 2)
+
+  const { signal } = new AbortController()
+  const reads = []
+  service = { async readImage(ref, readSignal) {
+    reads.push({ ref, readSignal })
+    return { data: Buffer.from('png') }
+  } }
+  assert.equal((await collect([image, prompt], signal)).at(-1)?.reason.kind, 'stop')
+  assert.equal(lookups, 2, 'the later request reads the newly mounted service')
+  assert.deepEqual(reads, [{ ref: image.attachment, readSignal: signal }])
+  assert.equal(core.calls.length, 3)
+  assert.equal(core.calls[2].options.signal, signal)
+  assert.equal(core.calls[2].messages[0].content[0].type, 'image_url')
+})
+
+test('local vision does not dispatch if an attachment read returns after cancellation', { timeout: 5000 }, async () => {
+  const { harness, core, image, prompt, collect } = localImageFixture()
+  const get = harness.ctx.get
+  const started = Promise.withResolvers()
+  const stored = Promise.withResolvers()
+  const controller = new AbortController()
+  const reads = []
+  harness.ctx.get = (name) => name === 'attachments' ? {
+    readImage(ref, signal) {
+      reads.push({ ref, signal })
+      started.resolve()
+      return stored.promise
+    },
+  } : get(name)
+  const chunks = collect([image, prompt], controller.signal)
+  await started.promise
+  const expectAborted = assert.rejects(chunks, (error) => error === controller.signal.reason)
+  controller.abort()
+  stored.resolve({ data: Buffer.from('png') })
+  await expectAborted
+
+  await assert.rejects(collect([image, prompt], controller.signal), (error) => error === controller.signal.reason)
+  assert.deepEqual(reads, [{ ref: image.attachment, signal: controller.signal }])
+  assert.equal(core.calls.length, 0)
 })
 
 test('local stabilizer does not retain a Settings scope whose child lifecycle owner is rejected', () => {
