@@ -1,10 +1,11 @@
-# #1000: Chain reasoning intent is not a portable backend option
+# #1000 / #374: Chain call authority depends on who dispatches
 
 This is evidence, not a production policy change. The fixture uses DVR's public
 entry and the pinned DSH 0.2.2-rc.5 source (`9c2670d3bce5275e0d1610272958121af87787bb`).
-Only its two synthetic native adapters generate output. The optional startup
-update lookup is intercepted; the test does not reach an external endpoint or
-require credentials. This is not an end-to-end Web/Agent UI qualification.
+Two synthetic native adapters and an intercepted Messages request generate
+fixture output. The optional startup update lookup is also intercepted; the
+test does not reach an external endpoint or use a real credential. This is
+not an end-to-end Web/Agent UI qualification.
 
 ## Reproduce
 
@@ -51,6 +52,29 @@ commit above, not an arbitrary source tree with the same version string.
    The [exact-model effort definition](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/llm/llm/src/types.ts#L413-L432)
    also makes matching IDs/labels across different adapters insufficient proof
    of portable semantics.
+
+## Current whole-turn option authority (#374)
+
+The same prepared Chain call carries `maxTokens: 17`, `temperature: 0`, and
+`stop: ['caller-stop']`. Its behavior differs at the two execution boundaries:
+
+| Lane | Observed boundary | Effective controls |
+| --- | --- | --- |
+| Ordinary native delegation | Both target calls at the Host `llm/stream` seam lack all four route-owned fields. The one-shot system payload survives. | Host exact-model resolution supplies the synthetic targets' own limits (73 and 91) and distinct reasoning defaults. No fallback receives the outer temperature or stop list. |
+| Known catalog-corrected `opencode-go/qwen3.6-plus` | Neither the corrected target's native adapter stream nor a nested Host call for it runs. The DVR direct Messages body is captured instead. | Explicit `max_tokens: 17`, `temperature: 0`, `stop_sequences: ['caller-stop']` and one-shot `system`; no `thinking`/reasoning field. In an omitted-control call, the current Chain code uses its historical direct-wire limit `65536` and omits sampling/system fields. |
+
+The distinction is `callConfigAuthority: 'target'` in
+`vision-tool-runtime-boundary.js` applying `projectDelegatedCallConfig` to the
+nested **Host** stream, versus `correctedVisionAnswer` projecting validated
+system, temperature and stop directly into the **DVR** Messages request and
+passing through the outer output limit. An invalid temperature or stop shape
+returns `INVALID_REQUEST` before the corrected wire; native candidates tried
+earlier still use their own defaults. Explicit Chain reasoning is rejected by
+Host preparation even when the selected composite names the corrected route.
+
+This observes the current policy; it does not endorse the legacy direct-wire
+limit or claim the remote provider accepts that value. It also does not make
+Chain a portable cross-provider budget/sampling interface.
 
 ## Gate for any future migration
 
