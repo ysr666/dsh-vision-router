@@ -21,7 +21,7 @@ DSH_SOURCE_ROOT="$H" TSX_TSCONFIG_PATH="$H/tsconfig.json" \
 | Direct exact native control | Same tool registry and provider wire, but the native adapter receives the deferred definition plus `tool_addition` after a tool is registered. Its next call has the native signature and correlated result. |
 | Direct/persisted `vision-http` selection with native candidate also configured | It is not a Chain request and does not invoke the native candidate. The Host declares tools, HTTP omits them, and the saved source is still the explicit HTTP route. |
 
-On the inspected DVR baseline `b0061ed`, one separate twin replay edge is visible: signed **stop** replay reaches the twin's next native request; signed **tool-calls** replay remains in the durable log but does not reach the native continuation. `stampDelegatedDeepSeekReplayChunk` on that baseline stamps only `stop`. Keep a fix for that envelope boundary separate from admission. The fixture does not qualify a live provider, image-bearing whole-turn fallback, every protocol, UI, or cold replay.
+On the inspected DVR baseline `b0061ed`, one separate twin replay edge is visible: signed **stop** replay reaches the twin's next native request; signed **tool-calls** replay remains in the durable log but does not reach the native continuation. `stampDelegatedDeepSeekReplayChunk` on that baseline stamps only `stop`. The scoped repair for the exact owned twin restores signed tool-calls on that same native continuation (fixture rerun on the same Host); the separate Chain fallback still lacks native sender/replay provenance. The fixture does not qualify a live provider, image-bearing whole-turn fallback, every protocol, UI, or cold replay.
 
 ## What the Host actually knows
 

@@ -2769,8 +2769,12 @@ export function createWrapperStreamBody(ctx, { imageMemory, delegateProvider, pr
       // metadata. Preserve the delegate provenance observed at this trusted
       // stream boundary so a future twin-authored answer can safely be rebound
       // to its actual source adapter without inventing a signature.
+      const ownedTwin = typeof ownedTwinProvider === 'string' && ownedTwinProvider !== '' &&
+        options.provider === ownedTwinProvider
       for await (const chunk of delegated) {
-        yield stampDelegatedDeepSeekReplayChunk(chunk, currentDelegateProvider, options.model)
+        yield stampDelegatedDeepSeekReplayChunk(
+          chunk, currentDelegateProvider, options.model, ownedTwin && !options.signal?.aborted,
+        )
       }
     },
   }

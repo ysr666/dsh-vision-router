@@ -5435,6 +5435,106 @@ test('Host-native B: corrected Messages outcomes respect Chain staging and fallb
   }
 })
 
+test('Host-native B: only owned HTTP response mismatches fall back without poisoning later Chain turns', async (t) => {
+  const answer = (text) => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] })
+  const mismatch = 'vision-http: LM Studio native chat returned unsupported output'
+  const fixtures = [
+    ['lmstudio', () => Response.json({ output: [
+      { type: 'message', content: 'discarded' }, { type: 'tool_call', name: 'probe', arguments: {} },
+    ] }), () => Response.json({ output: [{ type: 'message', content: 'primary answer' }] }), true],
+    ['anthropic', () => Response.json({ stop_reason: 'tool_use', content: [
+      { type: 'text', text: 'discarded' }, { type: 'tool_use', id: 'probe', name: 'probe', input: {} },
+    ] }), () => Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'primary answer' }] }), true],
+    ['openai', () => Response.json({ choices: [{
+      message: { content: 'discarded' }, finish_reason: 'tool_calls',
+    }] }), () => answer('primary answer'), true],
+    ['invalid HTTP request', () => new Response('unsupported request', { status: 400 }),
+      () => answer('primary answer'), false],
+    ['rate limit', () => new Response('wait', { status: 429 }), () => answer('primary answer'), false],
+    ['transport failure', () => { throw new Error('connection reset') }, () => answer('primary answer'), true],
+    ['foreign failure with identical code and diagnostic', undefined, undefined, false],
+  ]
+  for (const [name, reject, recover, reusable] of fixtures) {
+    await t.test(name, async () => {
+      const local = name === 'lmstudio' || name === 'anthropic'
+      const foreign = reject === undefined
+      const primary = {
+        provider: foreign ? 'foreign-fixture' : 'vision-http',
+        model: local ? 'local-lmstudio/fixture' : foreign ? 'fixture' : 'primary/fixture',
+      }
+      const fallback = { provider: 'vision-http', model: 'fallback/fixture' }
+      const fallbackURL = 'http://127.0.0.1:7281/v1'
+      const targetURL = 'http://127.0.0.1:7280/v1'
+      const config = {
+        freeFallback: false, routing: true, autoWrapProviders: false, downscale: false,
+        wrappedProviders: [], providers: local ? [fallback] : [primary, fallback],
+        httpProviders: [
+          ...(!local && !foreign ? [{ name: 'primary', model: 'fixture', baseURL: targetURL, apiKeyEnv: '' }] : []),
+          { name: 'fallback', model: 'fixture', baseURL: fallbackURL, apiKeyEnv: '' },
+        ],
+        ...(local ? { localLmStudio: {
+          enabled: true, format: name, model: 'fixture', baseURL: targetURL,
+        } } : {}),
+      }
+      const { ctx, adapters } = mockHarnessCtx({ config0: config, attachments: true })
+      let response = reject
+      const attempts = []
+      const failures = []
+      if (foreign) ctx.llm.registerAdapter(['foreign-fixture'], {
+        async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } },
+        async *stream() {
+          attempts.push('primary')
+          yield { type: 'finish', reason: { kind: 'error', failure: {
+            code: 'UNSUPPORTED_CONTENT', message: mismatch,
+          } } }
+        },
+      })
+      const providerTransport = { async fetch(url) {
+        if (String(url) === fallbackURL + '/chat/completions') {
+          attempts.push('fallback')
+          return answer('fallback answer')
+        }
+        const expected = name === 'lmstudio' ? 'http://127.0.0.1:7280/api/v1/chat'
+          : targetURL + (name === 'anthropic' ? '/messages' : '/chat/completions')
+        assert.equal(String(url), expected)
+        attempts.push('primary')
+        return response()
+      } }
+      ctx.llm.stream = async function* (options) {
+        for await (const chunk of adapters.get(options.provider).stream(options)) {
+          if (chunk.type === 'finish' && chunk.reason.kind === 'error') failures.push(chunk.reason.failure.code)
+          yield chunk
+        }
+      }
+      await apply(ctx, Config(config), { providerTransport })
+      const chain = adapters.get('vision-chain')
+      const run = (turn) => Array.fromAsync(chain.stream({
+        provider: 'vision-chain', model: `${primary.provider}/${primary.model}`,
+        sessionId: `owned-response-fixture-${turn}`,
+        messages: [{ role: 'user', content: [
+          { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+          { type: 'text', text: 'describe the fixture' },
+        ] }],
+      }))
+      const assertAnswer = (chunks, text) => {
+        assert.deepEqual(chunks.filter((c) => c.type === 'text-delta').map((c) => c.text), [text])
+        assert.deepEqual(chunks.filter((c) => c.type === 'finish'), [
+          { type: 'finish', reason: { kind: 'stop' } },
+        ])
+      }
+      assertAnswer(await run(1), 'fallback answer')
+      assert.deepEqual(attempts, ['primary', 'fallback'])
+      assert.deepEqual(failures, [({
+        'invalid HTTP request': 'HTTP_PROVIDER_FAILED', 'rate limit': 'RATE_LIMIT',
+        'transport failure': 'HTTP_PROVIDER_FAILED',
+      })[name] ?? 'UNSUPPORTED_CONTENT'])
+      response = recover
+      assertAnswer(await run(2), reusable ? 'primary answer' : 'fallback answer')
+      assert.deepEqual(attempts, ['primary', 'fallback', reusable ? 'primary' : 'fallback'])
+    })
+  }
+})
+
 test('Host-native B: LM Studio native history refusal leaves the Chain route available', async () => {
   const config = {
     routing: true, freeFallback: false, autoWrapProviders: false, downscale: false,

@@ -9,6 +9,7 @@ import { normalizeRuntimeVisionConfig } from './runtime-config-normalizer.js'
 import {
   resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpNativeHistoryFailure, visionHttpSystemMessage,
 } from './vision-http-request-controls.js'
+import { visionHttpCompletionFinish } from './vision-http-completion-boundary.js'
 import { isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
 /**
@@ -371,7 +372,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               yield { type: 'block-end', index: 0, block: { type: 'text', text } }
             }
             if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
-            yield { type: 'finish', reason: completion?.reason ?? { kind: 'stop' } }
+            yield visionHttpCompletionFinish(completion)
           } catch (error) {
             options.signal?.throwIfAborted()
             const classification = core.classifyVisionFailure(error)

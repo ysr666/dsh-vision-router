@@ -193,8 +193,10 @@ import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
-  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpNativeHistoryFailure, visionHttpSystemMessage,
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpNativeHistoryFailure,
 } from './lib/vision-http-request-controls.js'
+import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
+import { isVisionHttpUnsupportedResponse, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
 import { installPreStepModelRouting, explicitWholeTurnRoutingEnabled } from './lib/agent-prestep-model-routing.js'
 import { hasVisionAutoMountHistoryMarker } from './lib/auto-mount-prefix-guard.js'
 import { createSessionTurnResolver } from './lib/session-turn-resolver.js'
@@ -1072,89 +1074,20 @@ export function apply(ctx, config = {}, runtime = {}) {
           yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
           return
         }
-        let attachments
-        // GenerateOptions.system is the one-shot system slot and precedes
-        // any system-role messages already in Host-built conversation history.
-        const systemMessage = visionHttpSystemMessage(options.system)
-        const openAIMessages = systemMessage === undefined ? [] : [systemMessage]
-        for (const message of options.messages ?? []) {
-          if (!message || !Array.isArray(message.content)) continue
-          const content = []
-          for (const block of message.content) {
-            if (block?.type === 'image') {
-              if (isOffloadedImageBlock(block)) {
-                content.push({ type: 'text', text: offloadedImagePlaceholder(block) })
-                continue
-              }
-              try {
-                throwIfVisionTaskAborted(options.signal)
-                attachments ??= ctx.get('attachments')
-                if (!block.attachment || typeof attachments?.readImage !== 'function') {
-                  throw new Error('retained image reader unavailable')
-                }
-                const stored = await attachments.readImage(block.attachment, options.signal)
-                throwIfVisionTaskAborted(options.signal)
-                // Last-mile guard: never send oversized images to the vision
-                // endpoint — encoder cost scales with pixels and dominates
-                // tool-call latency on retina screenshots.
-                let bytes = stored?.data
-                if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
-                  throw new Error('retained image has no data')
-                }
-                if (downscaleEnabled()) {
-                  bytes = await downscaleImage(bytes, downscaleMaxPixels())
-                  throwIfVisionTaskAborted(options.signal)
-                }
-                content.push(...toOpenAIContent([block], () => bytes))
-              } catch (error) {
-                throwIfVisionTaskAborted(options.signal, error)
-                // A text-only completion here would falsely claim the model
-                // saw pixels. Fail this backend immediately and let the
-                // normal vision fallback chain choose another backend.
-                ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
-                yield {
-                  type: 'finish',
-                  reason: {
-                    kind: 'error',
-                    failure: {
-                      code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
-                      message: 'vision-http: retained image could not be delivered to the model',
-                    },
-                  },
-                }
-                return
-              }
-            } else if (block && block.type === 'tool-result') {
-              // The OpenAI wire has no tool-call frames to hang a `role: tool`
-              // message on, so fold nested tool-result content into this user
-              // message: otherwise the vision model silently loses tool text
-              // AND nested tool-result images.
-              const parts = []
-              for (const nested of Array.isArray(block.content) ? block.content : []) {
-                if (nested && nested.type === 'text' && typeof nested.text === 'string') {
-                  parts.push(nested.text)
-                } else if (nested && nested.type === 'image') {
-                  if (isOffloadedImageBlock(nested)) {
-                    parts.push(offloadedImagePlaceholder(nested))
-                  } else {
-                    const attachment = nested.attachment || {}
-                    const id = attachment.attachmentId || attachment.id || 'unknown'
-                    parts.push(
-                      `[attached image: ${id}] this tool result contained an image; ` +
-                        'inspect it with vision_describe (or re-read it with read_image)',
-                    )
-                  }
-                }
-              }
-              if (parts.length > 0) {
-                const call = typeof block.toolCallId === 'string' ? block.toolCallId : ''
-                content.push({ type: 'text', text: `[tool result${call ? ` ${call}` : ''}]\n${parts.join('\n')}` })
-              }
-            } else if (block && block.type === 'text' && typeof block.text === 'string') {
-              content.push({ type: 'text', text: block.text })
-            }
+        const openAIMessages = await serializeVisionHttpMessages({
+          options, getAttachments: () => ctx.get('attachments'), throwIfVisionTaskAborted,
+          downscaleEnabled, downscaleImage, downscaleMaxPixels, toOpenAIContent,
+        })
+        if (openAIMessages === undefined) {
+          ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
+          yield {
+            type: 'finish',
+            reason: { kind: 'error', failure: {
+              code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
+              message: 'vision-http: retained image could not be delivered to the model',
+            } },
           }
-          if (content.length > 0) openAIMessages.push({ role: message.role, content })
+          return
         }
         let text = ''
         let completion
@@ -1220,7 +1153,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           yield { type: 'block-end', index: 0, block: { type: 'text', text } }
         }
         if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
-        yield { type: 'finish', reason: completion?.reason ?? { kind: 'stop' } }
+        yield visionHttpCompletionFinish(completion)
       },
     }
     ctx.llm.registerAdapter([HTTP_ROUTE], httpAdapter)
@@ -2300,6 +2233,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           let failed = false
           let failMessage = 'unknown error'
           let failCode
+          let ownedUnsupportedResponse = false
           // Selected-candidate Host usage is not an itemized billing ledger.
           // Keep corrected response counters provisional even on text-only
           // turns; failed attempts may bill but must not pollute a fallback's
@@ -2375,9 +2309,11 @@ export function apply(ctx, config = {}, runtime = {}) {
               if (chunk && chunk.type === 'finish') {
                 const kind = chunk.reason && chunk.reason.kind
                 if (kind === 'error' || kind === 'aborted') {
-                  failCode = chunk.reason?.failure?.code
-                  failMessage =
-                    (chunk.reason && chunk.reason.failure && chunk.reason.failure.message) || kind
+                  const failure = chunk.reason?.failure
+                  failCode = failure?.code
+                  failMessage = failure?.message || kind
+                  ownedUnsupportedResponse = pair.provider === HTTP_ROUTE &&
+                    isVisionHttpUnsupportedResponse(failure)
                   failed = true
                   break
                 }
@@ -2470,11 +2406,11 @@ export function apply(ctx, config = {}, runtime = {}) {
               }
               return
             }
-            // Unsupported options and corrected response frames are a
-            // mismatch for this dispatch, not evidence of an unhealthy model.
+            // Own parser mismatches belong to this dispatch, not the route's
+            // health. Keep ordinary Host/foreign/transport failures unchanged.
             const correctedResponseUnsupported =
               correctedCompletion !== undefined && failCode === 'UNSUPPORTED_CONTENT'
-            if (failCode !== 'UNSUPPORTED_OPTION' && !correctedResponseUnsupported) {
+            if (failCode !== 'UNSUPPORTED_OPTION' && !correctedResponseUnsupported && !ownedUnsupportedResponse) {
               visionBreaker.record(backendKey, fingerprint, classification, 'chain')
             }
             failures.push(`${pair.provider}/${pair.model}: ${failMessage}`)

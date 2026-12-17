@@ -15,7 +15,7 @@ const [
   { Context }, llm, { default: SessionStore }, { default: SessionProjection },
   { default: SystemPrompt }, { default: ToolRuntime }, { default: AgentRegistry },
   { default: AgentLoop }, JsonlPersistence,
-  { default: AttachmentLocal }, plugin,
+  { default: AttachmentLocal }, plugin, { translate }, { serialize }, { resolveAdapterOptions },
 ] = await Promise.all([
   import(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href),
   host('packages/llm/llm/src/index.ts'),
@@ -29,6 +29,9 @@ const [
   host('packages/attachment/attachment-local/src/index.ts'),
   // Exercise the actual package composition (npm exports), not the legacy Core.
   import(pathToFileURL(join(process.cwd(), '../dvr/lib/public-entry.js')).href),
+  host('packages/llm/llm-deepseek/src/translate.ts'),
+  host('packages/llm/llm-deepseek/src/serialize.ts'),
+  host('packages/llm/llm-deepseek/src/config.ts'),
 ])
 const { LlmAdapter, createUserMessage, createAssistantMessage, createSystemMessage,
   createDeveloperMessage } = llm
@@ -55,6 +58,22 @@ await ctx.plugin(JsonlPersistence, { root: '/tmp/dvr-issue-865-fake-sessions' })
 await ctx.plugin(AgentLoop, {})
 
 const received = []
+const signedToolReply = 'SYNTHETIC_TOOL_THINKING_SIGNATURE'
+const fixtureToolCall = { type: 'tool-call', id: 'fixture_tool_call', name: 'fixture_tool', arguments: '{}' }
+let emitToolCall = false
+async function* nativeToolEvents() {
+  yield { type: 'message_start', message: { usage: { input_tokens: 8 } } }
+  for (const [index, content_block] of [
+    { type: 'thinking', thinking: 'fixture tool reasoning', signature: signedToolReply },
+    { type: 'tool_use', id: fixtureToolCall.id, name: fixtureToolCall.name, input: {} },
+  ].entries()) {
+    yield { type: 'content_block_start', index, content_block }
+    yield { type: 'content_block_stop', index }
+  }
+  yield { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 2 } }
+  yield { type: 'message_stop' }
+}
+
 class SyntheticSource extends LlmAdapter {
   providerInfo(route) { return { id: route, name: 'Synthetic account' } }
   async listModels(route) { return await Promise.all([model, textModel].map(id => this.resolveModel(route, id))) }
@@ -64,6 +83,11 @@ class SyntheticSource extends LlmAdapter {
   }
   async *stream(options) {
     received.push(options)
+    if (emitToolCall) {
+      emitToolCall = false
+      yield* translate(nativeToolEvents(), options.model)
+      return
+    }
     yield { type: 'block-start', index: 0, blockType: 'reasoning' }
     yield { type: 'reasoning-delta', index: 0, text: 'synthetic reasoning' }
     yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'synthetic reasoning' } }
@@ -177,6 +201,47 @@ try {
   assert.equal(preparedChunks.find(chunk => chunk.type === 'usage')?.usage?.cacheReadTokens, 34)
   assert.equal(preparedChunks.find(chunk => chunk.type === 'finish')?.replayState?.response?.provider, provider)
 
+  // Feed the real DeepSeek native event translator a signed fixture tool-call
+  // response. The next exact native serializer call must replay the same
+  // reasoning signature and correlated tool result through the public twin.
+  const toolSessionId = 'synthetic-prepared-tool-replay'
+  const request = [createSystemMessage('tool replay fixture'), user('Run the fixture tool')]
+  emitToolCall = true
+  const preparedToolCall = await ctx.llm.prepareCall({ provider: twin, model, maxTokens: 128 })
+  const toolChunks = []
+  for await (const chunk of preparedToolCall.stream({
+    ...preparedToolCall.config, messages: request, sessionId: toolSessionId, tools: [schema(fixtureToolCall.name)],
+  })) toolChunks.push(chunk)
+  const toolFinish = toolChunks.at(-1)
+  assert.equal(toolFinish?.reason?.kind, 'tool-calls')
+  assert.equal(toolFinish?.replayState?.response?.provider, provider)
+  assert.deepEqual(toolFinish?.replayState?.blocks, [
+    { type: 'reasoning', signature: signedToolReply }, { type: 'tool-call' },
+  ])
+  const toolContent = toolChunks.filter(chunk => chunk.type === 'block-end').map(chunk => chunk.block)
+  const responseAt = (origin) => createAssistantMessage({
+    source: { provider: origin, model, replayState: toolFinish.replayState }, content: toolContent,
+  })
+  const output = llm.createToolResultMessage({
+    callId: fixtureToolCall.id, content: [{ type: 'text', text: 'offline tool result' }], isError: false,
+  })
+  const serializeForSource = (options) => serialize(options,
+    resolveAdapterOptions({ baseURL: 'http://127.0.0.1:9/v1', models: [{ id: model }] }),
+    options.messages, new Map(), () => undefined,
+  ).messages.flatMap(message => message.content)
+  const savedTwinReply = responseAt(twin)
+  const toolContinuation = await call(twin, [...request, savedTwinReply, output], { sessionId: toolSessionId })
+  const replayed = serializeForSource(toolContinuation.requested)
+  assert.equal(replayed.find(block => block.type === 'thinking')?.signature, signedToolReply)
+  assert.ok(replayed.some(block => block.type === 'tool_use' && block.id === fixtureToolCall.id))
+  assert.ok(replayed.some(block => block.type === 'tool_result' && block.tool_use_id === fixtureToolCall.id))
+  assert.equal(savedTwinReply.source.provider, twin, 'durable public attribution is unchanged')
+  const foreignContinuation = await call(twin, [...request, responseAt('foreign-fixture-vision'), output], {
+    sessionId: toolSessionId,
+  })
+  assert.equal(serializeForSource(foreignContinuation.requested).find(block => block.type === 'thinking')?.signature, undefined,
+    'another public route does not gain replay authority from a matching-looking envelope')
+
   // Already-aborted calls cannot dispatch into the source adapter and must
   // retain the Host's standard aborted terminal outcome.
   const aborted = new AbortController()
@@ -232,6 +297,7 @@ try {
     firstSignedReplay: true, twinOriginReplay: true,
     lateToolUpdates: survivingUpdates.length, sourceCalls: received.length,
     preparedCall: true, usagePreserved: true, abortBeforeDispatch: true,
+    signedToolReplayPreserved: true, foreignToolReplayRejected: true,
     combinedStableHistory: true, nativeImagePreserved: true, textMarkerStable: true,
     appendOnlyEvidenceVisible: true, textTwinReplayPreserved: true }))
 } finally {
