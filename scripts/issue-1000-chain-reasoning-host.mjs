@@ -1,6 +1,7 @@
 // #1000 / #374: actual pinned Host + DVR public entry, fixture-only call authority.
 // No personal profile, credentials, external endpoint, or production changes.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -25,6 +26,8 @@ const dvrPkg = JSON.parse(await readFile(new URL('../package.json', import.meta.
 process.env.npm_config_registry = 'https://registry.npmjs.org'
 const blockedFetches = []
 const correctedWire = []
+// Noncredential sentinel scoped to this process; it never leaves the fixture.
+const fixtureAuthValue = randomUUID()
 const correctedURL = 'https://opencode.ai/zen/go/v1/messages'
 let updateReads = 0
 globalThis.fetch = async (input, init) => {
@@ -35,6 +38,7 @@ globalThis.fetch = async (input, init) => {
     return Response.json({ version: dvrPkg.version })
   }
   if (method === 'POST' && url.href === correctedURL) {
+    assert.ok(new Headers(init?.headers).get('x-api-key') === fixtureAuthValue, 'use only fixture-generated authorization')
     correctedWire.push({ body: JSON.parse(init.body), sessionId: init.headers['x-opencode-session'] })
     return Response.json({
       content: [{ type: 'text', text: 'corrected fixture answer' }], stop_reason: 'end_turn',
@@ -113,7 +117,7 @@ try {
   class CorrectedCatalogFixture extends llm.LlmAdapter {
     config = { profiles: () => new Map([[corrected.provider, { piProvider: {
       getModels: () => [{ id: corrected.model, api: 'openai-completions', baseUrl: 'https://opencode.ai/zen/go/v1' }],
-      auth: { apiKey: { resolve: async () => ({ auth: { apiKey: 'fixture-only-key' } }) } },
+      auth: { apiKey: { resolve: async () => ({ auth: { apiKey: fixtureAuthValue } }) } },
     } }]]) }
     providerInfo(id) { return { id, name: 'Synthetic incorrect catalog entry' } }
     async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } }
