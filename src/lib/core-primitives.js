@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { fetchWithOpenAICompatibility } from './http-compat.js'
 import { openAICompatibleHostCompletion } from './openai-compatible-host-completion.js'
+import { lmStudioNativeHostCompletion } from './lmstudio-native-host-completion.js'
 import { runIsolatedTraceProcess } from './trace-vtracer-process-runtime.js'
 import {
   directSessionAffinityHeaders,
@@ -2044,11 +2045,20 @@ async function callLmStudioNative(provider, messages, options = {}) {
     error.code = kindForHttpStatus(response.status) ?? 'HTTP_PROVIDER_FAILED'
     throw error
   }
+  const onHostCompletion = options.onLmStudioNativeCompletion
   const data = await readResponseJsonBounded(
     response,
     MODEL_RESPONSE_MAX_BYTES,
     { label: 'LM Studio native response' },
-  )
+  ).catch((error) => {
+    if (typeof onHostCompletion === 'function' && error?.code === 'HTTP_RESPONSE_INVALID_JSON') return undefined
+    throw error
+  })
+  if (typeof onHostCompletion === 'function') {
+    const completion = lmStudioNativeHostCompletion(data)
+    onHostCompletion(completion)
+    return completion.text
+  }
   const text = Array.isArray(data?.output)
     ? data.output
         .filter((item) => item?.type === 'message' && typeof item.content === 'string')
@@ -2078,6 +2088,7 @@ export async function callLocalBackend(provider, messages, options = {}) {
       // The native LM Studio transport is a provider leg like the openai/anthropic
       // ones: it must use the Router-owned transport so proxy/proxyHosts apply.
       providerTransport: options.providerTransport,
+      onLmStudioNativeCompletion: options.onLmStudioNativeCompletion,
       ...(typeof provider.reasoningEffort === 'string' ? { reasoningEffort: provider.reasoningEffort } : {}),
       ...sampling,
     })

@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { lmStudioNativeOutcomeCases } from './fixtures/vision-http-lmstudio-native-outcomes.mjs'
 import assert from 'node:assert/strict'
 import fc from 'fast-check'
 import path from 'node:path'
@@ -2408,6 +2409,47 @@ test('Host-native B: Core rejects LM Studio native history before image or wire 
       assert.equal(imageReads, 0, role)
       assert.equal(requests, 0, role)
     }
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+})
+
+test('Host-native B: Core reports native LM Studio outcomes without invented usage', async () => {
+  const config = {
+    routing: false, freeFallback: false, autoWrapProviders: false, downscale: false,
+    wrappedProviders: [], providers: [],
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  await apply(ctx, Config(config))
+  const adapter = adapters.get('vision-http')
+  const previousFetch = globalThis.fetch
+  let fixture
+  let calls = 0
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(url).pathname, '/api/v1/chat')
+    const request = JSON.parse(init.body)
+    assert.equal(request.store, false)
+    assert.equal(request.previous_response_id, undefined)
+    assert.equal(request.max_output_tokens, 17)
+    calls++
+    return new Response(fixture.body, { headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    for (fixture of lmStudioNativeOutcomeCases) {
+      const chunks = []
+      for await (const chunk of adapter.stream({
+        provider: 'vision-http', model: 'local-lmstudio/fixture', maxTokens: 17,
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+      })) chunks.push(chunk)
+      assert.equal(chunks.at(-1)?.type, 'finish', fixture.name)
+      assert.equal(chunks.at(-1)?.reason?.kind, fixture.expected.kind, fixture.name)
+      assert.equal(chunks.at(-1)?.reason?.failure?.code, fixture.expected.code, fixture.name)
+      assert.equal(chunks.filter((chunk) => chunk.type === 'text-delta').map((chunk) => chunk.text).join(''),
+        fixture.expected.text ?? '', fixture.name)
+      assert.ok(!chunks.some((chunk) => chunk.type === 'usage'), fixture.name)
+    }
+    assert.equal(calls, lmStudioNativeOutcomeCases.length)
   } finally {
     globalThis.fetch = previousFetch
   }
@@ -5391,4 +5433,77 @@ test('Host-native B: corrected Messages outcomes respect Chain staging and fallb
       }
     })
   }
+})
+
+test('Host-native B: LM Studio native history refusal leaves the Chain route available', async () => {
+  const config = {
+    routing: true, freeFallback: false, autoWrapProviders: false, downscale: false,
+    wrappedProviders: [], providers: [],
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config, attachments: true })
+  const wire = []
+  const failures = []
+  const providerTransport = { async fetch(url, init) {
+    wire.push({ url, body: JSON.parse(init.body) })
+    return Response.json({ output: [{ type: 'message', content: 'compatible native answer' }] })
+  } }
+  ctx.llm.stream = async function* (options) {
+    for await (const chunk of adapters.get(options.provider).stream(options)) {
+      if (chunk.type === 'finish' && chunk.reason.kind === 'error') failures.push(chunk.reason.failure)
+      yield chunk
+    }
+  }
+  apply(ctx, Config(config), { providerTransport })
+  const chain = adapters.get('vision-chain')
+  const request = { provider: 'vision-chain', model: 'vision-http/local-lmstudio/fixture' }
+  const user = { role: 'user', content: [{ type: 'text', text: 'fixture' }] }
+  const incompatible = await Array.fromAsync(chain.stream({
+    ...request,
+    sessionId: 'lm-history-fixture',
+    messages: [user, { role: 'assistant', content: [{ type: 'text', text: 'previous answer' }] }, user],
+  }))
+  assert.deepEqual(failures.map((failure) => failure.code), ['UNSUPPORTED_CONTENT'])
+  assert.equal(incompatible.at(-1).reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.equal(wire.length, 0, 'the history guard rejects before sending an HTTP request')
+
+  const compatible = await Array.fromAsync(chain.stream({
+    ...request, sessionId: 'lm-history-fixture', messages: [user],
+  }))
+  assert.equal(wire.length, 1, 'the subsequent compatible turn still reaches the same backend')
+  assert.equal(wire[0].url, 'http://127.0.0.1:9/api/v1/chat')
+  assert.equal(wire[0].body.store, false, 'do not substitute server-side history')
+  assert.equal(compatible.find((chunk) => chunk.type === 'text-delta')?.text, 'compatible native answer')
+  assert.equal(compatible.at(-1).reason.kind, 'stop')
+})
+
+test('Host-native B: unrelated provider content rejection retains existing Chain breaker behavior', async () => {
+  const config = {
+    routing: true, freeFallback: false, autoWrapProviders: false,
+    wrappedProviders: [], providers: [{ provider: 'foreign-fixture', model: 'fixture' }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  ctx.llm.registerAdapter(['foreign-fixture'], {
+    async resolveModel(provider, id) {
+      return { provider, id, name: id, inputModalities: ['text', 'image'] }
+    },
+  })
+  let calls = 0
+  ctx.llm.stream = async function* () {
+    calls++
+    yield { type: 'finish', reason: { kind: 'error', failure: {
+      code: 'UNSUPPORTED_CONTENT', message: 'fixture provider received unsupported content',
+    } } }
+  }
+  apply(ctx, Config(config))
+  const chain = adapters.get('vision-chain')
+  const run = () => Array.fromAsync(chain.stream({
+    provider: 'vision-chain', model: 'foreign-fixture/fixture',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+  }))
+  const first = await run()
+  const second = await run()
+  assert.equal(first.at(-1).reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.equal(second.at(-1).reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.equal(calls, 1, 'a foreign provider failure with the same code is not globally exempted')
 })

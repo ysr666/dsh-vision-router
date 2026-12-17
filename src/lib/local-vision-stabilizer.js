@@ -362,6 +362,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               resolveCredential,
               onOpenAICompletion: (result) => { completion = result },
               onAnthropicCompletion: (result) => { completion = result },
+              onLmStudioNativeCompletion: (result) => { completion = result },
             })
             options.signal?.throwIfAborted()
             if (text !== '') {

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { lmStudioNativeOutcomeCases } from './fixtures/vision-http-lmstudio-native-outcomes.mjs'
 import assert from 'node:assert/strict'
 import { installLocalVisionStabilizer, triggerDesktopScreenshotPermission } from '../lib/local-vision-stabilizer.js'
 import { callLocalBackend, localProvidersOf } from '../lib/core-primitives.js'
@@ -401,6 +402,49 @@ test('LM Studio native Host wrapper rejects role loss and preserves adjacent use
     { type: 'image', data_url: 'data:image/png;base64,cG5n' },
     { type: 'text', content: 'user text after' },
   ])
+})
+
+test('local LM Studio native Host outcome is guarded without changing private strings', async () => {
+  const base = { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' }
+  const harness = makeHarness({ localLmStudio: base, downscale: false })
+  const requests = []
+  let fixture
+  const providerTransport = {
+    async fetch(url, options) {
+      requests.push({ path: new URL(url).pathname, body: options.body })
+      return new Response(fixture.body, { headers: { 'content-type': 'application/json' } })
+    },
+  }
+  const core = { ...makeCore(), callLocalBackend, localProvidersOf }
+  const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(stabilized)
+  stabilized.llm.registerAdapter(['vision-http'], {
+    async *stream() { assert.fail('the local wrapper must handle this route itself') },
+  })
+  const adapter = harness.adapters.get('vision-http')
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }]
+  for (fixture of lmStudioNativeOutcomeCases) {
+    const chunks = []
+    for await (const chunk of adapter.stream({
+      provider: 'vision-http', model: 'local-lmstudio/fixture', maxTokens: 17, messages,
+    })) chunks.push(chunk)
+    assert.equal(chunks.at(-1)?.type, 'finish', fixture.name)
+    assert.equal(chunks.at(-1)?.reason?.kind, fixture.expected.kind, fixture.name)
+    assert.equal(chunks.at(-1)?.reason?.failure?.code, fixture.expected.code, fixture.name)
+    assert.equal(chunks.filter((chunk) => chunk.type === 'text-delta').map((chunk) => chunk.text).join(''),
+      fixture.expected.text ?? '', fixture.name)
+    assert.ok(!chunks.some((chunk) => chunk.type === 'usage'), fixture.name)
+  }
+  assert.equal(requests.length, lmStudioNativeOutcomeCases.length)
+  const privateProvider = localProvidersOf({ localLmStudio: base })[0]
+  const legacy = () => callLocalBackend(privateProvider, messages, { maxTokens: 17, providerTransport })
+  fixture = lmStudioNativeOutcomeCases[0]
+  assert.equal(await legacy(), fixture.expected.text)
+  assert.deepEqual(requests.at(-1), requests[0], 'Host observation never changes request bytes')
+  fixture = lmStudioNativeOutcomeCases.find(({ name }) => name === 'empty output')
+  assert.equal(await legacy(), '', 'legacy empty string is unchanged')
+  fixture = lmStudioNativeOutcomeCases.find(({ name }) => name === 'reasoning only at cap')
+  await assert.rejects(legacy(), { code: 'VISION_EMPTY_RESPONSE' })
 })
 
 test('desktop screenshot tool follows the persisted setting and remains absent when disabled', () => {

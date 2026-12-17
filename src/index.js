@@ -1172,6 +1172,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 sessionId: options.sessionId,
                 resolveCredential,
                 onAnthropicCompletion: (result) => { completion = result },
+                onLmStudioNativeCompletion: (result) => { completion = result },
               })
             : callOpenAIWithProviderTransport(entry.provider, openAIMessages, {
                 maxTokens,
