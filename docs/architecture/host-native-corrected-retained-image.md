@@ -27,7 +27,11 @@ fixture image on a healthy read. After a single throw, empty read, or
 non-byte read there was no corrected request, and the native fallback read
 the retained bytes from the original request. A subsequent healthy read
 still used the corrected route, an offloaded image used a placeholder with
-zero reads, and cancellation produced no request or fallback. All inference
+zero reads, and cancellation produced no request or fallback. At
+`a3e82fa438df0862dd320b7005b743eecc969aa3` both Hosts also preserved exact
+stored PNG bytes, and a mixed retained/offloaded occurrence of the same
+attachment sent one image and one placeholder with only one read.
+All inference
 responses were synthetic; no account, live provider or Desktop GUI was used.
 
 To rerun, build DVR (`pnpm build`) and use the opt-in fixture

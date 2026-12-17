@@ -39,6 +39,7 @@ const fixtureAuthorization = randomUUID()
 const currentDvrVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
 let blockedFetches = 0
 const wire = []
+let storedPng
 let nextReads = []
 let abortDuringRead
 const fallbackPixels = []
@@ -55,9 +56,12 @@ globalThis.fetch = async (input, init) => {
     assert.ok(init.headers['x-api-key'] === fixtureAuthorization, 'wrong fixture authorization')
     assert.equal(init.headers['x-opencode-session'], 'fixture-corrected-image')
     const body = JSON.parse(init.body)
-    const imageCount = body.messages.flatMap(m => m.content).filter(b => b.type === 'image' && b.source.type === 'base64').length
-    wire.push({ maxTokens: body.max_tokens, imageCount, usedOffloadPlaceholder:
-      body.messages.flatMap(m => m.content).some(b => b.type === 'text' && /image omitted to fit request image limits/.test(b.text)),
+    const blocks = body.messages.flatMap(m => m.content)
+    const images = blocks.filter(b => b.type === 'image')
+    wire.push({ maxTokens: body.max_tokens, imageCount: images.length,
+      exactStoredPng: images.length > 0 && images.every(b =>
+        b.source.type === 'base64' && b.source.media_type === 'image/png' && b.source.data === storedPng),
+      usedOffloadPlaceholder: blocks.some(b => b.type === 'text' && /image omitted to fit request image limits/.test(b.text)),
     })
     return Response.json({ content: [{ type: 'text', text: 'corrected fixture answer' }], stop_reason: 'end_turn' })
   }
@@ -161,6 +165,7 @@ try {
   } })
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
   const attachment = await ctx.get('attachments').saveImage({ data: png, mediaType: 'image/png' })
+  storedPng = Buffer.from((await ctx.get('attachments').readImage(attachment)).data).toString('base64')
   const messages = [{ role: 'user', content: [
     { type: 'image', attachment }, { type: 'text', text: 'fixture image' },
   ] }]
@@ -200,13 +205,18 @@ try {
     { role: 'user', content: [{ type: 'image', attachment, offloaded: true }, { type: 'text', text: 'offloaded fixture' }] },
   ])
   assert.deepEqual(nextReads, ['throw'], 'offloaded content must not read the payload')
+  nextReads = ['healthy', 'throw']
+  const mixed = await run('offloaded and retained occurrence of the same image', [{ role: 'user', content: [
+    { type: 'image', attachment, offloaded: true }, { type: 'image', attachment }, { type: 'text', text: 'mixed fixture' },
+  ] }])
+  assert.deepEqual(nextReads, ['throw'], 'only the retained occurrence reads bytes')
   abortDuringRead = new AbortController()
   nextReads = ['abort']
   const aborted = await run('cancelled while reading retained attachment', messages, abortDuringRead.signal)
   console.log(JSON.stringify({ hostVersion: release.version, hostSourcePin: anchor ? undefined : pin.sha,
     packagedHost: Boolean(anchor), publishedEntry: true, preparedHostCalls: true, remoteRequests: false,
-    valid, bad, partial, recovered, offloaded, aborted, blockedFetches }))
-  const correctedGood = [{ maxTokens: 17, imageCount: 1, usedOffloadPlaceholder: false }]
+    valid, bad, partial, recovered, offloaded, mixed, aborted, blockedFetches }))
+  const correctedGood = [{ maxTokens: 17, imageCount: 1, exactStoredPng: true, usedOffloadPlaceholder: false }]
   assert.deepEqual(valid.wire, correctedGood)
   assert.equal(valid.answer, 'corrected fixture answer')
   for (const rejected of bad) {
@@ -222,9 +232,13 @@ try {
   assert.equal(partial.answer, 'native fixture answer')
   assert.deepEqual(recovered.wire, correctedGood)
   assert.equal(recovered.answer, 'corrected fixture answer', 'local failure did not trip provider')
-  assert.deepEqual(offloaded.wire, [{ maxTokens: 17, imageCount: 0, usedOffloadPlaceholder: true }])
+  assert.deepEqual(offloaded.wire, [{ maxTokens: 17, imageCount: 0, exactStoredPng: false, usedOffloadPlaceholder: true }])
   assert.equal(offloaded.answer, 'corrected fixture answer')
   assert.equal(offloaded.attachmentReads, 0)
+  assert.deepEqual(mixed.wire, [{ ...correctedGood[0], usedOffloadPlaceholder: true }])
+  assert.equal(mixed.answer, 'corrected fixture answer')
+  assert.equal(mixed.attachmentReads, 1)
+  assert.deepEqual(mixed.nativeCalls, [])
   assert.deepEqual(aborted.wire, [])
   assert.deepEqual(aborted.nativeCalls, [])
   assert.equal(aborted.terminal, 'aborted')
