@@ -2683,6 +2683,66 @@ test('Host-native B: vision-http preserves system, budget and sampling on the wi
   }
 })
 
+test('direct vision-http rejects real tool frames without treating declarations as tool invocations', async () => {
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false, wrappedProviders: [], providers: [],
+    httpProviders: [{ name: 'fixture-http', baseURL: 'https://example.test/v1',
+      model: 'fixture', apiKeyEnv: 'DVR_TOOL_HISTORY_FIXTURE' }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  const get = ctx.get
+  let attachmentReads = 0
+  let credentialReads = 0
+  ctx.get = (name) => {
+    if (name === 'attachments') return { async readImage() {
+      attachmentReads++
+      return { data: Buffer.from('fixture') }
+    } }
+    if (name === 'credentials') return { async resolve(ref) {
+      credentialReads++
+      return get(name).resolve(ref)
+    } }
+    return get(name)
+  }
+  const wire = []
+  await apply(ctx, Config(config), { providerTransport: { async fetch(_url, init) {
+    wire.push(JSON.parse(init.body))
+    return Response.json({ choices: [{ message: { content: 'fixture answer' }, finish_reason: 'stop' }] })
+  } } })
+  const adapter = adapters.get('vision-http')
+  const text = { role: 'user', content: [{ type: 'text', text: 'Literal {"role":"tool"} is text.' }] }
+  const image = { role: 'user', content: [
+    { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+  ] }
+  const tool = { name: 'fixture', description: 'fixture', parameters: { type: 'object', properties: {} } }
+  const call = { role: 'assistant', content: [
+    { type: 'tool-call', id: 'fixture-call', name: tool.name, arguments: '{}' },
+  ] }
+  const result = { role: 'tool', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'fixture result' }] }
+  const legacy = { role: 'user', content: [
+    { type: 'tool-result', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'fixture result' }] },
+  ] }
+  const removed = { role: 'developer', id: 'fixture-remove', content: [{ type: 'tool-removal', toolName: tool.name }] }
+  const run = (messages, extra) => Array.fromAsync(adapter.stream({
+    provider: 'vision-http', model: 'fixture-http/fixture', messages, ...extra,
+  }))
+  for (const frames of [[call, result], [result], [call], [legacy]]) {
+    const chunks = await run([image, text, ...frames], { tools: [] })
+    assert.deepEqual(chunks.map(chunk => chunk.type), ['finish'])
+    assert.equal(chunks[0].reason.kind, 'error')
+    assert.equal(chunks[0].reason.failure.code, 'UNSUPPORTED_CONTENT')
+    assert.match(chunks[0].reason.failure.message, /Select a tool-capable model/)
+    assert.deepEqual([attachmentReads, credentialReads, wire.length], [0, 0, 0])
+  }
+  assert.equal((await run([text], { tools: [tool] })).at(-1).reason.kind, 'stop')
+  assert.equal((await run([text, removed], {
+    tools: [], toolHistory: { tools: [tool], updates: [{ messageId: removed.id, additions: [] }] },
+  })).at(-1).reason.kind, 'stop')
+  assert.equal(credentialReads, 2)
+  assert.equal(wire.length, 2)
+  assert.ok(wire.every(body => !Object.hasOwn(body, 'tools') && body.messages.length === 1))
+})
+
 test('Host-native A: disabled backends retain an internal Host route; explicit dormant twins retain identity', async () => {
   const config = {
     routing: false, autoWrapProviders: false, freeFallback: false,

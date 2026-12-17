@@ -66,3 +66,20 @@ export function visionHttpNativeHistoryFailure(format, messages) {
   }
   return undefined
 }
+
+/** A selected text/image adapter must not serialize an incomplete tool turn. */
+export function visionHttpHistoryFailure(format, messages, direct) {
+  const nativeFailure = visionHttpNativeHistoryFailure(format, messages)
+  if (nativeFailure !== undefined || !direct) return nativeFailure
+  for (const message of messages ?? []) {
+    if (message?.role === 'tool' || (Array.isArray(message?.content) && message.content.some((block) =>
+      block?.type === 'tool-result' || (message.role === 'assistant' && block?.type === 'tool-call')
+    ))) {
+      return {
+        code: 'UNSUPPORTED_CONTENT',
+        message: 'vision-http: this route cannot carry tool calls or results. Select a tool-capable model to continue.',
+      }
+    }
+  }
+  return undefined
+}

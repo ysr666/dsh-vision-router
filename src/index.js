@@ -154,7 +154,7 @@ import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
 import { legacySessionEvents } from './lib/session-event-history-compat.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
-import { authorizedDescribeCacheFor } from './lib/vision-tool-runtime-boundary.js'
+import { authorizedDescribeCacheFor, isDirectVisionHttpDispatch } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
@@ -194,7 +194,7 @@ import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
-  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpNativeHistoryFailure,
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -1065,9 +1065,9 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           return
         }
-        const nativeHistoryFailure = visionHttpNativeHistoryFailure(entry.provider.format, options.messages)
-        if (nativeHistoryFailure !== undefined) {
-          yield { type: 'finish', reason: { kind: 'error', failure: nativeHistoryFailure } }
+        const historyFailure = visionHttpHistoryFailure(entry.provider.format, options.messages, isDirectVisionHttpDispatch())
+        if (historyFailure !== undefined) {
+          yield { type: 'finish', reason: { kind: 'error', failure: historyFailure } }
           return
         }
         const sampling = resolveVisionHttpSampling(entry.provider.format, options)

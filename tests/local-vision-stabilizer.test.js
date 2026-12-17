@@ -404,6 +404,36 @@ test('LM Studio native Host wrapper rejects role loss and preserves adjacent use
   ])
 })
 
+test('local direct vision-http declines actual tool frames before the serializer or transport', async () => {
+  const image = { role: 'user', content: [
+    { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+  ] }
+  const history = [
+    { role: 'assistant', content: [{ type: 'tool-call', id: 'fixture-call', name: 'fixture', arguments: '{}' }] },
+    { role: 'tool', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'fixture result' }] },
+  ]
+  for (const format of ['openai', 'anthropic']) {
+    const harness = makeHarness({ localLmStudio: { enabled: true, model: 'fixture', format } })
+    const core = makeCore()
+    const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core)
+    installSettingsLikeCore(stabilized)
+    stabilized.llm.registerAdapter(['vision-http'], {
+      async *stream() { assert.fail('the local wrapper owns this route') },
+    })
+    const run = (messages) => Array.fromAsync(harness.adapters.get('vision-http').stream({
+      provider: 'vision-http', model: 'local-lmstudio/fixture', tools: [], messages,
+    }))
+    const rejected = await run([image, ...history])
+    assert.deepEqual(rejected.map(chunk => chunk.type), ['finish'], format)
+    assert.equal(rejected[0].reason.failure.code, 'UNSUPPORTED_CONTENT', format)
+    assert.equal(harness.attachmentReads(), 0, format)
+    assert.equal(core.calls.length, 0, format)
+    assert.equal((await run([image])).at(-1).reason.kind, 'stop', format)
+    assert.equal(harness.attachmentReads(), 1, format)
+    assert.equal(core.calls.length, 1, format)
+  }
+})
+
 test('local LM Studio native Host outcome is guarded without changing private strings', async () => {
   const base = { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' }
   const harness = makeHarness({ localLmStudio: base, downscale: false })

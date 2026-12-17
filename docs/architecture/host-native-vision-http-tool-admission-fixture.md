@@ -36,3 +36,30 @@ On the inspected DVR baseline `b0061ed`, one separate twin replay edge is visibl
 3. Preserve the original Host projection input and exact provider/model identity for native continuations. A safe design either selects an authorized exact native route **before** Host step preparation/attribution, or adds a generation-bound, owned nested-dispatch solution that can prove both pre-projection input provenance and successful exact native response ownership. Never rebind by composite ID, suffix, arbitrary replay payload, or current candidate order; do not edit durable history or erase schemas. Once any tool has run, do not replay its invocation against a second adapter. The minimal next acceptance case should include incremental schema update, real native call/result, signed same-candidate continuation, different-candidate state rejection, explicit direct route, and a no-eligible-native case. Extend to cold resume, image-bearing Chain and every supported Host version before replacing the baseline.
 
 The known corrected-direct Chain tool guard is already narrowly scoped; the observations above are why copying it verbatim to all HTTP or declaring fallback equivalent would be premature.
+
+## Direct adapter admission follow-up
+
+Explicit direct `vision-http` now returns `UNSUPPORTED_CONTENT` for
+actual Host tool call or result frames it cannot represent, before
+attachment reads, credential lookup, or provider dispatch. This covers
+both HTTP Core and the local registered adapter. It never changes the
+selected route or edits history. Merely offered declarations, stale
+declaration baselines, and a removal update without a call remain
+eligible, as does an ordinary prompt containing tool-shaped text.
+
+Synthetic real AgentLoop and prepared-request controls on pinned rc.5
+and shipped rc.2 backend confirmed the boundary, including no successful
+assistant publication on rejection and a healthy subsequent request.
+Separate pinned local OpenAI/Messages controls and the automated Core
+and local-stabilizer tests cover the same narrow rejection. Run the
+checked-in focused tests after building DVR:
+
+```sh
+pnpm build
+node --test tests/core.test.js tests/local-vision-stabilizer.test.js
+```
+
+The existing tools-first auxiliary lane and DVR-owned nested Chain
+route are unchanged. This does not repair the Chain's lossy tool history
+or authorize it to replay another adapter's private state. See the
+[separate replay authority evidence](host-native-chain-replay-authority.md).
