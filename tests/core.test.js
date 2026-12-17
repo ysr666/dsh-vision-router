@@ -5300,3 +5300,83 @@ test('Host-native B: Anthropic-compatible vision-http qualifies Messages stop, t
   fixture = { stop_reason: 'max_tokens', content: [], usage }
   await assert.rejects(callAnthropicCompatible(provider, [], { allowKeyless: true, providerTransport }), /no text content/)
 })
+
+test('Host-native B: corrected Messages outcomes respect Chain staging and fallback', async (t) => {
+  const correctedUsage = { type: 'usage', usage: {
+    inputTokens: 9, outputTokens: 4, cacheReadTokens: 2, cacheWriteTokens: 1, totalTokens: 16,
+  } }
+  const fallbackUsage = { type: 'usage', usage: { inputTokens: 21, outputTokens: 5, totalTokens: 26 } }
+  const nativeText = 'native fallback selected'
+  const content = (text) => [{ type: 'text', text }]
+  const response = (stop_reason, blocks) => Response.json({
+    type: 'message',
+    stop_reason,
+    content: blocks,
+    usage: { input_tokens: 9, output_tokens: 4, cache_read_input_tokens: 2, cache_creation_input_tokens: 1 },
+  })
+  const cases = [
+    ['staged stop', true, () => response('end_turn', content('accepted direct')), 'stop', 'accepted direct', correctedUsage, false],
+    ['staged truncation', true, () => response('max_tokens', content('accepted partial')), 'max-tokens', 'accepted partial', correctedUsage, false],
+    ['staged refusal', true, () => response('refusal', content('refused private output')), 'refusal', '', correctedUsage, false],
+    ['unbuffered refusal', false, () => response('refusal', content('refused private output')), 'refusal', '', correctedUsage, false],
+    ['empty visual truncation', true, () => response('max_tokens', []), 'stop', nativeText, fallbackUsage, true],
+    ['unbuffered unsupported response', false, () => response('max_tokens', [
+      ...content('unsupported private output'), { type: 'tool_use', id: 'probe', name: 'probe', input: {} },
+    ]), 'stop', nativeText, fallbackUsage, true],
+    ['corrected transport error', true, () => new Response('fixture unavailable', { status: 503 }),
+      'stop', nativeText, fallbackUsage, true],
+  ]
+  for (const [name, imageBearing, reply, kind, expectedText, expectedUsage, nativeRan] of cases) {
+    await t.test(name, async () => {
+      const config = {
+        ...opencodeGoChainConfig, freeFallback: false, downscale: false,
+        providers: [...opencodeGoChainConfig.providers, { provider: 'fixture-native', model: 'm' }],
+      }
+      const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+      ctx.llm.registerAdapter(['fixture-native'], {
+        async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } },
+      })
+      const nativeCalls = []
+      ctx.llm.stream = async function* (options) {
+        nativeCalls.push(options.provider)
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'text-delta', index: 0, text: nativeText }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: nativeText } }
+        yield fallbackUsage
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+      const owner = { id: 'fixture-corrected-outcome' }
+      const ref = { attachmentId: 'sha256:' + 'd'.repeat(64), mediaType: 'image/png' }
+      const store = createSessionVisionStateStore()
+      store.recordAttachments(owner, [ref])
+      const wire = []
+      const providerTransport = { async fetch(url, init) {
+        wire.push({ url, affinity: init.headers['x-opencode-session'] })
+        return reply()
+      } }
+      apply(ctx, Config(config), { providerTransport, sessionVision: { stateStore: store } })
+      const chunks = await Array.fromAsync(adapters.get('vision-chain').stream({
+        provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus',
+        sessionId: 'fixture-corrected-outcome',
+        messages: [{ role: 'user', content: [
+          ...(imageBearing ? [{ type: 'image', attachment: ref }] : []),
+          ...content('describe fixture'),
+        ] }],
+      }))
+      assert.deepEqual(wire, [{ url: 'https://opencode.ai/zen/go/v1/messages', affinity: 'fixture-corrected-outcome' }])
+      assert.deepEqual(nativeCalls, nativeRan ? ['fixture-native'] : [])
+      assert.equal(chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''), expectedText)
+      assert.deepEqual(chunks.filter((c) => c.type === 'usage' || c.type === 'finish'), chunks.slice(-2),
+        'exactly one selected or refused attempt usage entry, immediately before a single finish')
+      assert.deepEqual(chunks.at(-2), expectedUsage)
+      if (kind === 'refusal') {
+        assert.equal(chunks.at(-1).reason.failure.code, 'CONTENT_REFUSED')
+        assert.equal(chunks.length, 2, 'refusal does not publish a text block')
+        assert.equal(store.hasDescription(owner, ref.attachmentId), false, 'no refusal evidence enters image memory')
+      } else {
+        assert.deepEqual(chunks.at(-1), { type: 'finish', reason: { kind } })
+        if (imageBearing) assert.equal(store.getDescription(owner, ref.attachmentId), expectedText)
+      }
+    })
+  }
+})

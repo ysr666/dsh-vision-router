@@ -1898,7 +1898,7 @@ export function apply(ctx, config = {}, runtime = {}) {
    * the route's apiKeyEnv first, then the catalog provider's native auth
    * (process.env.OPENCODE_API_KEY for opencode-go).
    */
-  const correctedVisionAnswer = async (pair, messages, options = {}) => {
+  const correctedVisionAnswer = async (pair, messages, options = {}, onAnthropicCompletion) => {
     const correction = await routingCorrectionForPair(pair)
     if (correction?.api !== 'anthropic-messages') return undefined
     // Corrected direct transport currently produces text, not a Host tool
@@ -1962,6 +1962,7 @@ export function apply(ctx, config = {}, runtime = {}) {
         signal: options.signal,
         sessionId: options.sessionId,
         apiKey,
+        onAnthropicCompletion,
       },
     )
   }
@@ -2298,6 +2299,11 @@ export function apply(ctx, config = {}, runtime = {}) {
           let failed = false
           let failMessage = 'unknown error'
           let failCode
+          // Selected-candidate Host usage is not an itemized billing ledger.
+          // Keep corrected response counters provisional even on text-only
+          // turns; failed attempts may bill but must not pollute a fallback's
+          // published usage. A terminal refusal retains its known usage.
+          let correctedCompletion
           try {
             // In an image-bearing whole-turn chain, every candidate (remote
             // included) must leave a real share of the deadline for fallbacks.
@@ -2332,7 +2338,8 @@ export function apply(ctx, config = {}, runtime = {}) {
                 maxTokens: options.maxTokens ?? 65536,
                 signal: attemptSignal,
                 sessionId: options.sessionId,
-              })
+              }, (result) => { correctedCompletion = result })
+              throwIfVisionTaskAborted(attemptSignal)
               if (text === undefined) {
                 assertOpenCodeGoAffinityForPair(pair, options.sessionId)
                 yield* streamWithLegacyGlobalProxyScope(
@@ -2349,6 +2356,11 @@ export function apply(ctx, config = {}, runtime = {}) {
                 )
                 return
               }
+              if (correctedCompletion === undefined) {
+                throw Object.assign(new Error('corrected route returned no Messages outcome'), {
+                  code: 'MALFORMED_RESPONSE',
+                })
+              }
               if (text !== '') {
                 // Same chunk protocol as the vision-http route: a bare
                 // text-delta without block frames is dropped by assemblers.
@@ -2356,7 +2368,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 yield { type: 'text-delta', index: 0, text }
                 yield { type: 'block-end', index: 0, block: { type: 'text', text } }
               }
-              yield { type: 'finish', reason: { kind: 'stop' } }
+              yield { type: 'finish', reason: correctedCompletion.reason }
             }
             for await (const chunk of streamVisionWithAbort(streamPair(), attemptSignal)) {
               if (chunk && chunk.type === 'finish') {
@@ -2392,6 +2404,9 @@ export function apply(ctx, config = {}, runtime = {}) {
                 }
                 if (holdCandidateEvents) {
                   for (const event of heldEvents) yield event
+                }
+                if (correctedCompletion?.usage !== undefined) {
+                  yield { type: 'usage', usage: correctedCompletion.usage }
                 }
                 yield chunk
                 break
@@ -2437,7 +2452,9 @@ export function apply(ctx, config = {}, runtime = {}) {
             if (classification.kind === VISION_FAILURE_KINDS.CONTENT_REFUSED) {
               // A refusal is terminal for this request, not a failed provider.
               // Preserve billed usage but never publish staged partial evidence.
-              if (holdCandidateEvents) {
+              if (correctedCompletion?.usage !== undefined) {
+                yield { type: 'usage', usage: correctedCompletion.usage }
+              } else if (holdCandidateEvents) {
                 for (const event of heldEvents) {
                   if (event?.type === 'usage') yield event
                 }
