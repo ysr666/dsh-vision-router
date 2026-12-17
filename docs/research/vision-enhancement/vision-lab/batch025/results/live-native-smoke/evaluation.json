@@ -1,0 +1,219 @@
+{
+  "arm_coverage": {
+    "A0": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": 1.0,
+      "local_cpu_ms": 49.797999999999774,
+      "planned": 1,
+      "recorded": 1,
+      "setup_cost": {
+        "host_setup_local_cpu_ms": 237.3070000000007,
+        "host_setup_wall_ms": 4573.484584,
+        "mode": "live",
+        "peak_rss_process_bytes": 39612416,
+        "router_training_ms": 0.7930830000000277
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "ok": 1
+      },
+      "strict_correct": 1,
+      "unseen_composition_success": null,
+      "wall_p50_ms": 2319.3729160000007,
+      "wall_p95_ms": 2319.3729160000007
+    },
+    "A5": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": 1.0,
+      "local_cpu_ms": 137.7220000000002,
+      "planned": 1,
+      "recorded": 1,
+      "setup_cost": {
+        "host_setup_local_cpu_ms": 237.3070000000007,
+        "host_setup_wall_ms": 4573.484584,
+        "mode": "live",
+        "peak_rss_process_bytes": 39612416,
+        "router_training_ms": 0.7930830000000277
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "ok": 1
+      },
+      "strict_correct": 1,
+      "unseen_composition_success": null,
+      "wall_p50_ms": 2817.309708,
+      "wall_p95_ms": 2817.309708
+    },
+    "A6": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": 1.0,
+      "local_cpu_ms": 148.60899999999992,
+      "planned": 1,
+      "recorded": 1,
+      "setup_cost": {
+        "host_setup_local_cpu_ms": 237.3070000000007,
+        "host_setup_wall_ms": 4573.484584,
+        "mode": "live",
+        "peak_rss_process_bytes": 39612416,
+        "router_training_ms": 0.7930830000000277
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "ok": 1
+      },
+      "strict_correct": 1,
+      "unseen_composition_success": null,
+      "wall_p50_ms": 3542.3665,
+      "wall_p95_ms": 3542.3665
+    }
+  },
+  "attempt_records": 3,
+  "frontiers": [
+    {
+      "arms": [
+        "A0",
+        "A5",
+        "A6"
+      ],
+      "category": "ALL",
+      "n": 1,
+      "points": [
+        {
+          "accuracy": 1,
+          "accuracy_delta_pp": 0,
+          "arm": "A0",
+          "fixes": 0,
+          "mean_end_to_end_ms": 2319.3729160000007,
+          "mean_local_cpu_ms": 49.797999999999774,
+          "mean_model_requests": 1,
+          "mean_tokens": 954,
+          "n": 1,
+          "paired_accuracy_delta_95ci_pp": null,
+          "pareto_2d": true,
+          "pareto_3d": true,
+          "regressions": 0,
+          "token_delta_pct": 0.0
+        },
+        {
+          "accuracy": 1,
+          "accuracy_delta_pp": 0,
+          "arm": "A5",
+          "fixes": 0,
+          "mean_end_to_end_ms": 2817.309708,
+          "mean_local_cpu_ms": 137.7220000000002,
+          "mean_model_requests": 1,
+          "mean_tokens": 1162,
+          "n": 1,
+          "paired_accuracy_delta_95ci_pp": null,
+          "pareto_2d": false,
+          "pareto_3d": false,
+          "regressions": 0,
+          "token_delta_pct": 21.802935010482184
+        },
+        {
+          "accuracy": 1,
+          "accuracy_delta_pp": 0,
+          "arm": "A6",
+          "fixes": 0,
+          "mean_end_to_end_ms": 3542.3665,
+          "mean_local_cpu_ms": 148.60899999999992,
+          "mean_model_requests": 1,
+          "mean_tokens": 1160,
+          "n": 1,
+          "paired_accuracy_delta_95ci_pp": null,
+          "pareto_2d": false,
+          "pareto_3d": false,
+          "regressions": 0,
+          "token_delta_pct": 21.59329140461217
+        }
+      ]
+    },
+    {
+      "arms": [
+        "A0",
+        "A5",
+        "A6"
+      ],
+      "category": "geometry",
+      "n": 1,
+      "points": [
+        {
+          "accuracy": 1,
+          "accuracy_delta_pp": 0,
+          "arm": "A0",
+          "fixes": 0,
+          "mean_end_to_end_ms": 2319.3729160000007,
+          "mean_local_cpu_ms": 49.797999999999774,
+          "mean_model_requests": 1,
+          "mean_tokens": 954,
+          "n": 1,
+          "paired_accuracy_delta_95ci_pp": null,
+          "pareto_2d": true,
+          "pareto_3d": true,
+          "regressions": 0,
+          "token_delta_pct": 0.0
+        },
+        {
+          "accuracy": 1,
+          "accuracy_delta_pp": 0,
+          "arm": "A5",
+          "fixes": 0,
+          "mean_end_to_end_ms": 2817.309708,
+          "mean_local_cpu_ms": 137.7220000000002,
+          "mean_model_requests": 1,
+          "mean_tokens": 1162,
+          "n": 1,
+          "paired_accuracy_delta_95ci_pp": null,
+          "pareto_2d": false,
+          "pareto_3d": false,
+          "regressions": 0,
+          "token_delta_pct": 21.802935010482184
+        },
+        {
+          "accuracy": 1,
+          "accuracy_delta_pp": 0,
+          "arm": "A6",
+          "fixes": 0,
+          "mean_end_to_end_ms": 3542.3665,
+          "mean_local_cpu_ms": 148.60899999999992,
+          "mean_model_requests": 1,
+          "mean_tokens": 1160,
+          "n": 1,
+          "paired_accuracy_delta_95ci_pp": null,
+          "pareto_2d": false,
+          "pareto_3d": false,
+          "regressions": 0,
+          "token_delta_pct": 21.59329140461217
+        }
+      ]
+    }
+  ],
+  "known_usage_calls": 3,
+  "limitations": [
+    "Costs exclude unmeasured billing, GPU energy and external host CPU/RSS; those are null, not zero. Process peak RSS is cumulative, not isolated per-task peak.",
+    "Mock output does not estimate model efficacy, tokens or model cost.",
+    "Failed/unanswered and blocked cases reported separately; complete-pair front excludes them; intention-to-treat includes all planned jobs."
+  ],
+  "missing_usage_calls": 0,
+  "mode": "live",
+  "planned": 3,
+  "recorded": 3,
+  "response_records": 3,
+  "status": {
+    "ok": 3
+  },
+  "unrecorded": 0,
+  "unresolved": 0
+}

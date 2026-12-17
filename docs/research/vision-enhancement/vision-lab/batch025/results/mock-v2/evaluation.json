@@ -1,0 +1,191 @@
+{
+  "arm_coverage": {
+    "A0": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 187.70199999999886,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "simulated": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    },
+    "A1": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 182.12100000000032,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "blocked": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    },
+    "A2": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 2661.7160000000104,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "simulated": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    },
+    "A3": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 2649.0120000000165,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "simulated": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    },
+    "A4": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 2615.87399999999,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "simulated": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    },
+    "A5": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 3098.3140000000067,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "simulated": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    },
+    "A6": {
+      "billing": null,
+      "energy_j": null,
+      "evidence_precision_recall": null,
+      "gpu_ms": null,
+      "host_cpu_ms": null,
+      "itt_success": null,
+      "local_cpu_ms": 2624.6839999999993,
+      "planned": 24,
+      "recorded": 24,
+      "setup_cost": {
+        "mode": "mock",
+        "peak_rss_process_bytes": 36605952,
+        "router_training_ms": 0.6951249999999909
+      },
+      "stale_evidence_rate": null,
+      "status": {
+        "simulated": 24
+      },
+      "strict_correct": null,
+      "unseen_composition_success": null,
+      "wall_p50_ms": null,
+      "wall_p95_ms": null
+    }
+  },
+  "attempt_records": 259,
+  "frontiers": [],
+  "known_usage_calls": 0,
+  "limitations": [
+    "Costs exclude unmeasured billing, GPU energy and external host CPU/RSS; those are null, not zero. Process peak RSS is cumulative, not isolated per-task peak.",
+    "Mock output does not estimate model efficacy, tokens or model cost.",
+    "Failed/unanswered and blocked cases reported separately; complete-pair front excludes them; intention-to-treat includes all planned jobs."
+  ],
+  "missing_usage_calls": 259,
+  "mode": "mock",
+  "planned": 168,
+  "recorded": 168,
+  "response_records": 259,
+  "status": {
+    "blocked": 24,
+    "simulated": 144
+  },
+  "unrecorded": 0,
+  "unresolved": 0
+}

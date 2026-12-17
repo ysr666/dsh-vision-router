@@ -1,0 +1,338 @@
+[
+  {
+    "asset": "ui-00.png",
+    "case_id": "ui-00",
+    "category": "ui",
+    "origin": "synthetic generated; new source",
+    "question": "Return the exact 8-character code in the row labelled NODE58. Return only the code.",
+    "sha256": "c0fe47d717f556483e0e7d4d25769053c6941c6e2c021c03ae76b51831da0093",
+    "size": [
+      1200,
+      760
+    ],
+    "source_group": "ui-00",
+    "split": "development"
+  },
+  {
+    "asset": "ui-01.png",
+    "case_id": "ui-01",
+    "category": "ui",
+    "origin": "synthetic generated; new source",
+    "question": "Return the exact 8-character code in the row labelled NODE38. Return only the code.",
+    "sha256": "2e811176dd7a54379ddefe8fe927aebf8322b6e9c113824331ed92ef6da2a387",
+    "size": [
+      1200,
+      760
+    ],
+    "source_group": "ui-01",
+    "split": "development"
+  },
+  {
+    "asset": "ui-02.png",
+    "case_id": "ui-02",
+    "category": "ui",
+    "origin": "synthetic generated; new source",
+    "question": "Return the exact 8-character code in the row labelled NODE67. Return only the code.",
+    "sha256": "3d28753f8c29579a7b09a4b6af419b75e7640c5f5d33d4d0bdfa4b5aae144f6c",
+    "size": [
+      1200,
+      760
+    ],
+    "source_group": "ui-02",
+    "split": "development"
+  },
+  {
+    "asset": "ui-03.png",
+    "case_id": "ui-03",
+    "category": "ui",
+    "origin": "synthetic generated; new source",
+    "question": "Return the exact 8-character code in the row labelled NODE88. Return only the code.",
+    "sha256": "cac9c3d969280bc83d84c2c58b652dd8c1d2c8550edcfba5d872465986d30b64",
+    "size": [
+      1200,
+      760
+    ],
+    "source_group": "ui-03",
+    "split": "development"
+  },
+  {
+    "asset": "geometry-00.png",
+    "case_id": "geometry-00",
+    "category": "geometry",
+    "origin": "synthetic generated; new source",
+    "question": "In this orthographic image the blue horizontal center separation is 50 mm. Each pixel separation has uncertainty +/-1 px. Is the red horizontal center separation strictly above or below 100 mm? Return ABOVE, BELOW or UNKNOWN.",
+    "sha256": "a3d074094c2cdac6eb7a2c8761a0b9439f3f42e5e7996bd22a7a5d6b19218573",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "geometry-00",
+    "split": "development"
+  },
+  {
+    "asset": "geometry-01.png",
+    "case_id": "geometry-01",
+    "category": "geometry",
+    "origin": "synthetic generated; new source",
+    "question": "In this orthographic image the blue horizontal center separation is 50 mm. Each pixel separation has uncertainty +/-1 px. Is the red horizontal center separation strictly above or below 100 mm? Return ABOVE, BELOW or UNKNOWN.",
+    "sha256": "b463fc35dd8c12e22e42e5eec5c3a514afdad303bc10c61b9546b52694820277",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "geometry-01",
+    "split": "development"
+  },
+  {
+    "asset": "geometry-02.png",
+    "case_id": "geometry-02",
+    "category": "geometry",
+    "origin": "synthetic generated; new source",
+    "question": "In this orthographic image the blue horizontal center separation is 50 mm. Each pixel separation has uncertainty +/-1 px. Is the red horizontal center separation strictly above or below 100 mm? Return ABOVE, BELOW or UNKNOWN.",
+    "sha256": "1a8b79a1c85d6e2e52d33f43f3ae30c45482f09224fb2f25c40feefd6f8a3be7",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "geometry-02",
+    "split": "development"
+  },
+  {
+    "asset": "geometry-03.png",
+    "case_id": "geometry-03",
+    "category": "geometry",
+    "origin": "synthetic generated; new source",
+    "question": "In this orthographic image the blue horizontal center separation is 50 mm. Each pixel separation has uncertainty +/-1 px. Is the red horizontal center separation strictly above or below 100 mm? Return ABOVE, BELOW or UNKNOWN.",
+    "sha256": "36842a4536d16c8f7829672420849f2691b257392f60bc5a499a9efd45dbdb85",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "geometry-03",
+    "split": "development"
+  },
+  {
+    "asset": "anomaly-00.png",
+    "case_id": "anomaly-00",
+    "category": "anomaly",
+    "origin": "synthetic generated; new source",
+    "question": "Rows numbered top to bottom starting at 1. Find the row whose right status color differs from the other two rows with the same left badge color. Return only the row number or UNKNOWN.",
+    "sha256": "f3014440106e5424b7711f47289d36a139d4f56c8a7b87ee975b73127cfc425b",
+    "size": [
+      900,
+      610
+    ],
+    "source_group": "anomaly-00",
+    "split": "development"
+  },
+  {
+    "asset": "anomaly-01.png",
+    "case_id": "anomaly-01",
+    "category": "anomaly",
+    "origin": "synthetic generated; new source",
+    "question": "Rows numbered top to bottom starting at 1. Find the row whose right status color differs from the other two rows with the same left badge color. Return only the row number or UNKNOWN.",
+    "sha256": "5bd5fba841d4c8954005c6e9723e22b3cd7aff49e95396413139a54ace6bb601",
+    "size": [
+      900,
+      610
+    ],
+    "source_group": "anomaly-01",
+    "split": "development"
+  },
+  {
+    "asset": "anomaly-02.png",
+    "case_id": "anomaly-02",
+    "category": "anomaly",
+    "origin": "synthetic generated; new source",
+    "question": "Rows numbered top to bottom starting at 1. Find the row whose right status color differs from the other two rows with the same left badge color. Return only the row number or UNKNOWN.",
+    "sha256": "be850a031b86fa23c0284c9bf21986d97f4440af5b6d1343e8a84efab97d0cf2",
+    "size": [
+      900,
+      610
+    ],
+    "source_group": "anomaly-02",
+    "split": "development"
+  },
+  {
+    "asset": "anomaly-03.png",
+    "case_id": "anomaly-03",
+    "category": "anomaly",
+    "origin": "synthetic generated; new source",
+    "question": "Rows numbered top to bottom starting at 1. Find the row whose right status color differs from the other two rows with the same left badge color. Return only the row number or UNKNOWN.",
+    "sha256": "aa809669d33c0259ef949086515940ab7ae7c6e3c288f56c5e792d8653328f47",
+    "size": [
+      900,
+      610
+    ],
+    "source_group": "anomaly-03",
+    "split": "development"
+  },
+  {
+    "asset": "compose-00.png",
+    "case_id": "compose-00",
+    "category": "compose",
+    "origin": "synthetic generated; new source",
+    "question": "How many red marks have centers to the right of the blue mark? Return only an integer.",
+    "sha256": "bd47507101992d0e60ab92ba6ea7c2fd1d12401acd3ae92b3c711d22c76daed3",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "compose-00",
+    "split": "development"
+  },
+  {
+    "asset": "compose-01.png",
+    "case_id": "compose-01",
+    "category": "compose",
+    "origin": "synthetic generated; new source",
+    "question": "How many red marks have centers to the right of the blue mark? Return only an integer.",
+    "sha256": "bc1abca42e29cd68845dfb7225f0a7a2d2f8ae4899ab451c2ae7372550305669",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "compose-01",
+    "split": "development"
+  },
+  {
+    "asset": "compose-02.png",
+    "case_id": "compose-02",
+    "category": "compose",
+    "origin": "synthetic generated; new source",
+    "question": "How many red marks have centers to the right of the blue mark? Return only an integer.",
+    "sha256": "82de0557fbe7aaeff16b5981fdbfd06e477adef1d3928b0bd781f5d3ad54ed88",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "compose-02",
+    "split": "development"
+  },
+  {
+    "asset": "compose-03.png",
+    "case_id": "compose-03",
+    "category": "compose",
+    "origin": "synthetic generated; new source",
+    "question": "How many red marks have centers to the right of the blue mark? Return only an integer.",
+    "sha256": "c9a9f5f7507a2187418a31f38ef585cbf920b39585315ae3bd4b403ad65dee4d",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "compose-03",
+    "split": "development"
+  },
+  {
+    "asset": "ordinary-00.png",
+    "case_id": "ordinary-00",
+    "category": "ordinary",
+    "origin": "synthetic generated; new source",
+    "question": "What is the color of the large circle? Return only red, blue, green or amber.",
+    "sha256": "4b54c843f48284f5bd0bf2c32febb00c83bcda8169dcdb3511259a0b1acce326",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ordinary-00",
+    "split": "development"
+  },
+  {
+    "asset": "ordinary-01.png",
+    "case_id": "ordinary-01",
+    "category": "ordinary",
+    "origin": "synthetic generated; new source",
+    "question": "What is the color of the large circle? Return only red, blue, green or amber.",
+    "sha256": "744bff828e7f4876e1f83cae1ca3c504e47518523175b042178752d6d9ab2dc0",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ordinary-01",
+    "split": "development"
+  },
+  {
+    "asset": "ordinary-02.png",
+    "case_id": "ordinary-02",
+    "category": "ordinary",
+    "origin": "synthetic generated; new source",
+    "question": "What is the color of the large circle? Return only red, blue, green or amber.",
+    "sha256": "540ab04c57e08ef710d1c1378069d550c066a79aca58ffd73d60445695866f9a",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ordinary-02",
+    "split": "development"
+  },
+  {
+    "asset": "ordinary-03.png",
+    "case_id": "ordinary-03",
+    "category": "ordinary",
+    "origin": "synthetic generated; new source",
+    "question": "What is the color of the large circle? Return only red, blue, green or amber.",
+    "sha256": "ca020ebebbeb410bf47ae597c22370dec8100f5ca08ec775f2fb50db999ac842",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ordinary-03",
+    "split": "development"
+  },
+  {
+    "asset": "ambiguous-00.png",
+    "case_id": "ambiguous-00",
+    "category": "ambiguous",
+    "origin": "synthetic generated; new source",
+    "question": "In this orthographic image the blue horizontal center separation, if a valid pair exists, is 50 mm. Each separation has uncertainty +/-1 px. Is the red separation strictly above or below 100 mm? Return ABOVE, BELOW or UNKNOWN.",
+    "sha256": "7128abc9dfdd2e8f9a83bf329ca1699c61b19afd4238fd2c87db9381a4cc5e5f",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ambiguous-00",
+    "split": "development"
+  },
+  {
+    "asset": "ambiguous-01.png",
+    "case_id": "ambiguous-01",
+    "category": "ambiguous",
+    "origin": "synthetic generated; new source",
+    "question": "In this orthographic image the blue horizontal center separation, if a valid pair exists, is 50 mm. Each separation has uncertainty +/-1 px. Is the red separation strictly above or below 100 mm? Return ABOVE, BELOW or UNKNOWN.",
+    "sha256": "f7c5597057b9c26f9b366928688d980d5c724a3562595c8212b08111d102aeea",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ambiguous-01",
+    "split": "development"
+  },
+  {
+    "asset": "ambiguous-02.png",
+    "case_id": "ambiguous-02",
+    "category": "ambiguous",
+    "origin": "synthetic generated; new source",
+    "question": "How many red marks have centers to the right of the blue mark? If the reference is not unique, return UNKNOWN.",
+    "sha256": "f5846edd979485cc02d6e50d93ed4732b604fd820fd783e307f84810739d94d3",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ambiguous-02",
+    "split": "development"
+  },
+  {
+    "asset": "ambiguous-03.png",
+    "case_id": "ambiguous-03",
+    "category": "ambiguous",
+    "origin": "synthetic generated; new source",
+    "question": "Does this panel prove the green status is faulty without an external specification? Return YES, NO or UNKNOWN; use UNKNOWN if the specification is unavailable.",
+    "sha256": "cd4a323e050a46c94ea5fa051018a5267ba3525a5f9157438478f3e131d64825",
+    "size": [
+      800,
+      480
+    ],
+    "source_group": "ambiguous-03",
+    "split": "development"
+  }
+]

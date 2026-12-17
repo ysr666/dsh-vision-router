@@ -1,0 +1,13 @@
+- id: session-title-llm
+  disabled: true
+- id: preset-chat
+  config:
+    id: chat
+    order: 2
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: 该助手为DeepSeek，由深度求索公司创造。
+          complete: true
+          includeRuntimeContext: false

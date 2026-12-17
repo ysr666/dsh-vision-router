@@ -1,0 +1,24 @@
+{
+  "arms": [
+    "A0",
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6"
+  ],
+  "cases": 24,
+  "file_hashes": {
+    "cases.json": "86b2cc7fe282a07d04ba90ab6bc32a35f38e9fe112e3e484cc47155310ca3364",
+    "plan.json": "db3b7c47b051be50010077dd78c91f38db5d62316fd511fdfa665d50f799114c",
+    "truth.json": "ac060943424766528c4981f440456995783cee716cc56a0cab284330931c9822"
+  },
+  "font_name": "Arial.ttf",
+  "font_sha256": "525979822591a3447cfc49d943d6f7683508e25543407871c0ed8fed05fd2bd9",
+  "jobs": 168,
+  "pillow": "10.4.0",
+  "python": "3.8.6rc1",
+  "seed": 20261217,
+  "status": "frozen synthetic development; not confirmation"
+}

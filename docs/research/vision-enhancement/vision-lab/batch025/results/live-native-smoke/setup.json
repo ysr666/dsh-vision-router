@@ -1,0 +1,7 @@
+{
+  "host_setup_local_cpu_ms": 237.3070000000007,
+  "host_setup_wall_ms": 4573.484584,
+  "mode": "live",
+  "peak_rss_process_bytes": 39612416,
+  "router_training_ms": 0.7930830000000277
+}

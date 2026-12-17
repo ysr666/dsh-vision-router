@@ -1,0 +1,36 @@
+{
+  "arm_definitions": {
+    "A0": "native",
+    "A1": "stock_dvr",
+    "A2": "individual_tools",
+    "A3": "program_full",
+    "A4": "program_reduced",
+    "A5": "deterministic_preflight",
+    "A6": "learned_preflight"
+  },
+  "backend": "DSH_ACCOUNT_NATIVE",
+  "cache_state": "cold isolated per task",
+  "capabilities": [
+    "native"
+  ],
+  "jobs": [
+    {
+      "arm": "A6",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A0"
+    },
+    {
+      "arm": "A5",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A5"
+    }
+  ],
+  "mode": "live",
+  "plan_sha256": "db3b7c47b051be50010077dd78c91f38db5d62316fd511fdfa665d50f799114c",
+  "request_budget": 3
+}

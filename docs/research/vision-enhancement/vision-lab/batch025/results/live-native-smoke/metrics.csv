@@ -1,0 +1,7 @@
+category,accuracy,accuracy_delta_pp,arm,fixes,mean_end_to_end_ms,mean_local_cpu_ms,mean_model_requests,mean_tokens,n,paired_accuracy_delta_95ci_pp,pareto_2d,pareto_3d,regressions,token_delta_pct
+ALL,1,0,A0,0,2319.3729160000007,49.797999999999774,1,954,1,,True,True,0,0.0
+ALL,1,0,A5,0,2817.309708,137.7220000000002,1,1162,1,,False,False,0,21.802935010482184
+ALL,1,0,A6,0,3542.3665,148.60899999999992,1,1160,1,,False,False,0,21.59329140461217
+geometry,1,0,A0,0,2319.3729160000007,49.797999999999774,1,954,1,,True,True,0,0.0
+geometry,1,0,A5,0,2817.309708,137.7220000000002,1,1162,1,,False,False,0,21.802935010482184
+geometry,1,0,A6,0,3542.3665,148.60899999999992,1,1160,1,,False,False,0,21.59329140461217

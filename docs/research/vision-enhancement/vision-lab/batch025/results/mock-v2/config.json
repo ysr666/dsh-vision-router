@@ -1,0 +1,863 @@
+{
+  "arm_definitions": {
+    "A0": "native",
+    "A1": "stock_dvr",
+    "A2": "individual_tools",
+    "A3": "program_full",
+    "A4": "program_reduced",
+    "A5": "deterministic_preflight",
+    "A6": "learned_preflight"
+  },
+  "backend": "MOCK_NO_MODEL",
+  "cache_state": "cold isolated per task",
+  "capabilities": [
+    "individual",
+    "native",
+    "program"
+  ],
+  "jobs": [
+    {
+      "arm": "A5",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A5"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A1"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A4"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A0"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ui-00",
+      "job_id": "ui-00/A2"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A3"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A5"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A2"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A6"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ui-01",
+      "job_id": "ui-01/A1"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A6"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A5"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A2"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A1"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ui-02",
+      "job_id": "ui-02/A0"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A3"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A1"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A5"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A4"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A2"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ui-03",
+      "job_id": "ui-03/A6"
+    },
+    {
+      "arm": "A3",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A3"
+    },
+    {
+      "arm": "A1",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A1"
+    },
+    {
+      "arm": "A6",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A0"
+    },
+    {
+      "arm": "A5",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A5"
+    },
+    {
+      "arm": "A4",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A4"
+    },
+    {
+      "arm": "A2",
+      "case_id": "geometry-00",
+      "job_id": "geometry-00/A2"
+    },
+    {
+      "arm": "A5",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A5"
+    },
+    {
+      "arm": "A3",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A3"
+    },
+    {
+      "arm": "A4",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A4"
+    },
+    {
+      "arm": "A2",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A2"
+    },
+    {
+      "arm": "A6",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A0"
+    },
+    {
+      "arm": "A1",
+      "case_id": "geometry-01",
+      "job_id": "geometry-01/A1"
+    },
+    {
+      "arm": "A2",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A2"
+    },
+    {
+      "arm": "A0",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A0"
+    },
+    {
+      "arm": "A3",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A3"
+    },
+    {
+      "arm": "A1",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A1"
+    },
+    {
+      "arm": "A4",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A4"
+    },
+    {
+      "arm": "A5",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A5"
+    },
+    {
+      "arm": "A6",
+      "case_id": "geometry-02",
+      "job_id": "geometry-02/A6"
+    },
+    {
+      "arm": "A4",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A4"
+    },
+    {
+      "arm": "A5",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A5"
+    },
+    {
+      "arm": "A3",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A2"
+    },
+    {
+      "arm": "A1",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A1"
+    },
+    {
+      "arm": "A0",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "geometry-03",
+      "job_id": "geometry-03/A6"
+    },
+    {
+      "arm": "A1",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A1"
+    },
+    {
+      "arm": "A2",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A2"
+    },
+    {
+      "arm": "A5",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A5"
+    },
+    {
+      "arm": "A0",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A6"
+    },
+    {
+      "arm": "A4",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "anomaly-00",
+      "job_id": "anomaly-00/A3"
+    },
+    {
+      "arm": "A6",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A6"
+    },
+    {
+      "arm": "A4",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A4"
+    },
+    {
+      "arm": "A1",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A1"
+    },
+    {
+      "arm": "A2",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A2"
+    },
+    {
+      "arm": "A0",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A0"
+    },
+    {
+      "arm": "A5",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A5"
+    },
+    {
+      "arm": "A3",
+      "case_id": "anomaly-01",
+      "job_id": "anomaly-01/A3"
+    },
+    {
+      "arm": "A1",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A1"
+    },
+    {
+      "arm": "A6",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A6"
+    },
+    {
+      "arm": "A5",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A5"
+    },
+    {
+      "arm": "A4",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A2"
+    },
+    {
+      "arm": "A0",
+      "case_id": "anomaly-02",
+      "job_id": "anomaly-02/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A6"
+    },
+    {
+      "arm": "A4",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A2"
+    },
+    {
+      "arm": "A5",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A5"
+    },
+    {
+      "arm": "A0",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A0"
+    },
+    {
+      "arm": "A1",
+      "case_id": "anomaly-03",
+      "job_id": "anomaly-03/A1"
+    },
+    {
+      "arm": "A4",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A4"
+    },
+    {
+      "arm": "A5",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A5"
+    },
+    {
+      "arm": "A0",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A6"
+    },
+    {
+      "arm": "A3",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A2"
+    },
+    {
+      "arm": "A1",
+      "case_id": "compose-00",
+      "job_id": "compose-00/A1"
+    },
+    {
+      "arm": "A2",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A2"
+    },
+    {
+      "arm": "A4",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A3"
+    },
+    {
+      "arm": "A6",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A6"
+    },
+    {
+      "arm": "A1",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A1"
+    },
+    {
+      "arm": "A5",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A5"
+    },
+    {
+      "arm": "A0",
+      "case_id": "compose-01",
+      "job_id": "compose-01/A0"
+    },
+    {
+      "arm": "A0",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A0"
+    },
+    {
+      "arm": "A6",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A6"
+    },
+    {
+      "arm": "A1",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A1"
+    },
+    {
+      "arm": "A4",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A4"
+    },
+    {
+      "arm": "A2",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A2"
+    },
+    {
+      "arm": "A5",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A5"
+    },
+    {
+      "arm": "A3",
+      "case_id": "compose-02",
+      "job_id": "compose-02/A3"
+    },
+    {
+      "arm": "A4",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A4"
+    },
+    {
+      "arm": "A1",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A1"
+    },
+    {
+      "arm": "A5",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A5"
+    },
+    {
+      "arm": "A6",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A6"
+    },
+    {
+      "arm": "A2",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A2"
+    },
+    {
+      "arm": "A3",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A3"
+    },
+    {
+      "arm": "A0",
+      "case_id": "compose-03",
+      "job_id": "compose-03/A0"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A4"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A6"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A3"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A5"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A0"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A2"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ordinary-00",
+      "job_id": "ordinary-00/A1"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A1"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A2"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A5"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A6"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A4"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A0"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ordinary-01",
+      "job_id": "ordinary-01/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A2"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A0"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A4"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A5"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A3"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ordinary-02",
+      "job_id": "ordinary-02/A1"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A0"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A4"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A1"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A2"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A6"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A3"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ordinary-03",
+      "job_id": "ordinary-03/A5"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A2"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A5"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A0"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A1"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A4"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ambiguous-00",
+      "job_id": "ambiguous-00/A3"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A1"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A4"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A2"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A3"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A0"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ambiguous-01",
+      "job_id": "ambiguous-01/A5"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A1"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A5"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A3"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A2"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A6"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A0"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ambiguous-02",
+      "job_id": "ambiguous-02/A4"
+    },
+    {
+      "arm": "A2",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A2"
+    },
+    {
+      "arm": "A3",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A3"
+    },
+    {
+      "arm": "A6",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A6"
+    },
+    {
+      "arm": "A4",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A4"
+    },
+    {
+      "arm": "A1",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A1"
+    },
+    {
+      "arm": "A0",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A0"
+    },
+    {
+      "arm": "A5",
+      "case_id": "ambiguous-03",
+      "job_id": "ambiguous-03/A5"
+    }
+  ],
+  "mode": "mock",
+  "plan_sha256": "db3b7c47b051be50010077dd78c91f38db5d62316fd511fdfa665d50f799114c",
+  "request_budget": 1024
+}
