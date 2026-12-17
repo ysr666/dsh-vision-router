@@ -192,7 +192,7 @@ import { createCoalescingRunner } from './lib/adapter-update-coalescer.js'
 import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
-import { resolveVisionHttpMaxTokens, visionHttpSystemMessage } from './lib/vision-http-request-controls.js'
+import { resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpSystemMessage } from './lib/vision-http-request-controls.js'
 import { installPreStepModelRouting, explicitWholeTurnRoutingEnabled } from './lib/agent-prestep-model-routing.js'
 import { hasVisionAutoMountHistoryMarker } from './lib/auto-mount-prefix-guard.js'
 import { createSessionTurnResolver } from './lib/session-turn-resolver.js'
@@ -1060,6 +1060,11 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           return
         }
+        const sampling = resolveVisionHttpSampling(entry.provider.format, options)
+        if (sampling.failure !== undefined) {
+          yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
+          return
+        }
         let attachments
         // GenerateOptions.system is the one-shot system slot and precedes
         // any system-role messages already in Host-built conversation history.
@@ -1154,12 +1159,14 @@ export function apply(ctx, config = {}, runtime = {}) {
           text = await ((entry.provider.format === 'anthropic' || entry.provider.format === 'lmstudio')
             ? callLocalWithProviderTransport(entry.provider, openAIMessages, {
                 maxTokens,
+                ...sampling.controls,
                 signal: options.signal,
                 sessionId: options.sessionId,
                 resolveCredential,
               })
             : callOpenAIWithProviderTransport(entry.provider, openAIMessages, {
                 maxTokens,
+                ...sampling.controls,
                 signal: options.signal,
                 sessionId: options.sessionId,
                 resolveCredential,

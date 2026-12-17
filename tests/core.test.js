@@ -2250,10 +2250,10 @@ test('agent/request legacy routing keeps the config when already on the first pa
   assert.deepEqual(routed, config0)
 })
 
-// Run the actual Core adapter and capture the final outbound wire. Only the
-// system/budget contract changes in this slice; the remaining observations
-// are temporary characterization, not the intended tools/sampling contract.
-test('Host-native B: vision-http preserves system order and both output token limits', async () => {
+// Run the actual Core adapter and capture the final outbound wire. The
+// tools observation is still temporary characterization, not a supported
+// tool contract.
+test('Host-native B: vision-http preserves system, budget and sampling on the wire', async () => {
   const config = {
     freeFallback: false, routing: false, autoWrapProviders: false,
     wrappedProviders: [], providers: [],
@@ -2281,13 +2281,16 @@ test('Host-native B: vision-http preserves system order and both output token li
       ],
       signal: AbortSignal.timeout(5000),
     }
+    const stopSequences = ['  fixture stop  ', '\nnext sequence']
     const requests = [
       ['plain', {}],
       ['one-shot system', { system: 'fixture one-shot system' }],
       ['caller cap below backend cap', { maxTokens: 17 }],
       ['caller cap above backend cap', { maxTokens: 512 }],
       ['temperature', { temperature: 0.125 }],
-      ['stop', { stop: ['fixture stop'] }],
+      ['zero temperature', { temperature: 0 }],
+      ['stop', { stop: stopSequences }],
+      ['empty stop', { stop: [] }],
       ['tools', { tools: [{ name: 'fixture_tool', description: 'fixture', parameters: { type: 'object', properties: {} } }] }],
     ]
     for (const [field, extra] of requests) {
@@ -2297,7 +2300,7 @@ test('Host-native B: vision-http preserves system order and both output token li
       assert.equal(bodies.length, start + 1, field + ': baseline dispatches once')
       assert.equal(chunks.at(-1)?.reason?.kind, 'stop', field + ': baseline reports success')
     }
-    const [plain, system, smaller, larger, temperature, stop, tools] = bodies
+    const [plain, system, smaller, larger, temperature, zero, withStop, emptyStop, tools] = bodies
     const history = [
       { role: 'system', content: [{ type: 'text', text: 'fixture history system' }] },
       { role: 'user', content: [{ type: 'text', text: 'fixture question' }] },
@@ -2312,20 +2315,22 @@ test('Host-native B: vision-http preserves system order and both output token li
     assert.deepEqual(baseRequest.messages, history, 'Host history is not mutated')
     assert.equal(smaller.max_tokens, 17)
     assert.equal(larger.max_tokens, 321)
-    const observations = {
-      temperatureForwarded: temperature.temperature === 0.125,
-      stopForwarded: Array.isArray(stop.stop) && stop.stop.includes('fixture stop'),
-      toolsForwarded: Array.isArray(tools.tools) && tools.tools.length > 0,
-    }
-    // Intentionally capture the current gap, rather than marking these
-    // unsupported calls as good. Remove this negative baseline in Phase B.
-    assert.deepEqual(observations, {
-      temperatureForwarded: false, stopForwarded: false, toolsForwarded: false,
-    })
-    for (const maxTokens of [0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal('temperature' in plain, false, 'unspecified sampling stays provider-owned')
+    assert.equal(temperature.temperature, 0.125)
+    assert.equal(zero.temperature, 0, 'zero is a real temperature, not an omission')
+    assert.equal('stop' in plain, false)
+    assert.deepEqual(withStop.stop, stopSequences)
+    assert.equal('stop_sequences' in withStop, false)
+    assert.equal('stop' in emptyStop, false, 'an empty sequence list is a no-op')
+    assert.equal('tools' in tools, false, 'remaining Phase A characterization, not tool support')
+    const invalidRequests = [
+      ...[0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1].map(maxTokens => ({ maxTokens })),
+      { temperature: Number.NaN }, { stop: 'not a sequence list' }, { stop: [1] },
+    ]
+    for (const invalid of invalidRequests) {
       const chunks = []
-      for await (const chunk of http.stream({ ...baseRequest, maxTokens })) chunks.push(chunk)
-      assert.equal(bodies.length, requests.length, 'invalid cap must not dispatch')
+      for await (const chunk of http.stream({ ...baseRequest, ...invalid })) chunks.push(chunk)
+      assert.equal(bodies.length, requests.length, 'invalid request must not dispatch')
       assert.equal(chunks.length, 1)
       assert.equal(chunks[0].type, 'finish')
       assert.equal(chunks[0].reason?.kind, 'error')
@@ -4624,16 +4629,23 @@ test('vision-http chain routes format=lmstudio through the native local backend'
     }), { status: 200, headers: { 'content-type': 'application/json' } })
   }
   try {
-    const chunks = []
-    for await (const chunk of adapter.stream({
+    const request = {
       model: 'local-lmstudio/qwen2.5-vl',
       messages: [{ role: 'user', content: [{ type: 'text', text: '看这张图' }] }],
-    })) {
+      temperature: 0,
+    }
+    const rejected = await Array.fromAsync(adapter.stream({ ...request, stop: ['END'] }))
+    assert.equal(calls.length, 0, 'native stop must not be silently ignored')
+    assert.equal(rejected.length, 1)
+    assert.equal(rejected[0].reason?.failure?.code, 'UNSUPPORTED_OPTION')
+    const chunks = []
+    for await (const chunk of adapter.stream(request)) {
       chunks.push(chunk)
     }
     assert.equal(calls.length, 1)
     assert.ok(calls[0].url.endsWith('/api/v1/chat'), `native endpoint expected, got ${calls[0].url}`)
     assert.equal(calls[0].body.reasoning, 'off')
+    assert.equal(calls[0].body.temperature, 0)
     assert.equal(calls[0].body.max_output_tokens, 4096)
     const text = chunks
       .filter((chunk) => chunk.type === 'text-delta')

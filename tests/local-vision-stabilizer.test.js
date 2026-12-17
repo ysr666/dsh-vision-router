@@ -239,17 +239,17 @@ test('vision-http leaves non-local models on the original adapter unchanged', as
   assert.equal(core.calls.length, 0)
 })
 
-test('local vision-http wrapper carries Host system and token cap through each local wire format', async () => {
+test('local vision-http wrapper carries Host system, token cap and sampling through each local wire format', async () => {
   const history = [
     { role: 'system', content: [{ type: 'text', text: 'history system' }] },
     { role: 'user', content: [{ type: 'text', text: 'question' }] },
   ]
   for (const fixture of [
     { section: 'localOllama', provider: 'local-ollama', format: 'openai',
-      path: '/v1/chat/completions', limitField: 'max_tokens',
+      path: '/v1/chat/completions', limitField: 'max_tokens', stopField: 'stop',
       reply: { choices: [{ message: { content: 'answer' }, finish_reason: 'stop' }] } },
     { section: 'localOllama', provider: 'local-ollama', format: 'anthropic',
-      path: '/v1/messages', limitField: 'max_tokens',
+      path: '/v1/messages', limitField: 'max_tokens', stopField: 'stop_sequences',
       reply: { content: [{ type: 'text', text: 'answer' }] } },
     { section: 'localLmStudio', provider: 'local-lmstudio', format: 'lmstudio',
       path: '/api/v1/chat', limitField: 'max_output_tokens',
@@ -257,7 +257,7 @@ test('local vision-http wrapper carries Host system and token cap through each l
   ]) {
     const harness = makeHarness({
       [fixture.section]: { enabled: true, baseURL: 'http://127.0.0.1:9/v1',
-        model: 'vision-model', format: fixture.format, maxTokens: 321 },
+        model: 'vision-model', format: fixture.format, maxTokens: 321, temperature: 0.375, top_p: 0.81 },
     })
     const requests = []
     const providerTransport = {
@@ -277,18 +277,18 @@ test('local vision-http wrapper carries Host system and token cap through each l
       async *stream() { assert.fail('the local wrapper must handle this route itself') },
     })
     const adapter = harness.adapters.get('vision-http')
-    const stream = async (maxTokens) => {
+    const stream = async (controls) => {
       const chunks = []
       for await (const chunk of adapter.stream({
         model: fixture.provider + '/vision-model',
         system: 'one-shot system',
         messages: history,
-        maxTokens,
+        ...controls,
       })) chunks.push(chunk)
       return chunks
     }
-    for (const maxTokens of [undefined, 17, 512]) {
-      const chunks = await stream(maxTokens)
+    for (const controls of [{}, { maxTokens: 17, temperature: 0, stop: [] }, { maxTokens: 512, temperature: 0.125 }]) {
+      const chunks = await stream(controls)
       assert.ok(chunks.some(chunk => chunk.type === 'text-delta' && chunk.text === 'answer'), fixture.format)
       assert.equal(chunks.at(-1)?.reason?.kind, 'stop', fixture.format)
     }
@@ -312,12 +312,35 @@ test('local vision-http wrapper carries Host system and token cap through each l
     assert.equal(plain.body[fixture.limitField], 321)
     assert.equal(smaller.body[fixture.limitField], 17)
     assert.equal(larger.body[fixture.limitField], 321)
-    const rejected = await stream(0)
+    assert.equal(plain.body.temperature, 0.375, 'keep the configured temperature if caller omitted it')
+    assert.equal(smaller.body.temperature, 0)
+    assert.equal(larger.body.temperature, 0.125)
+    for (const { body } of requests) {
+      assert.equal(body.top_p, 0.81, 'keep the existing configured top_p')
+      assert.equal('stop' in body, false)
+      assert.equal('stop_sequences' in body, false)
+    }
+    const rejected = await stream({ maxTokens: 0 })
     assert.equal(rejected.length, 1)
     assert.equal(rejected[0].type, 'finish')
     assert.equal(rejected[0].reason?.kind, 'error')
     assert.equal(rejected[0].reason?.failure?.code, 'INVALID_REQUEST')
     assert.equal(requests.length, 3, 'invalid cap must not dispatch')
+
+    const stop = ['  first stop  ', '\nsecond stop']
+    const withStop = await stream({ stop })
+    if (fixture.stopField === undefined) {
+      assert.equal(withStop.length, 1)
+      assert.equal(withStop[0].type, 'finish')
+      assert.equal(withStop[0].reason?.kind, 'error')
+      assert.equal(withStop[0].reason?.failure?.code, 'UNSUPPORTED_OPTION')
+      assert.equal(requests.length, 3, 'native LM Studio stop must fail before dispatch')
+    } else {
+      assert.equal(withStop.at(-1)?.reason?.kind, 'stop')
+      assert.equal(requests.length, 4)
+      assert.deepEqual(requests[3].body[fixture.stopField], stop)
+      assert.equal(fixture.stopField === 'stop' ? 'stop_sequences' in requests[3].body : 'stop' in requests[3].body, false)
+    }
   }
 })
 

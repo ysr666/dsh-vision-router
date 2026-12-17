@@ -14,3 +14,31 @@ export function resolveVisionHttpMaxTokens(providerMaxTokens, requestedMaxTokens
   if (!valid(requestedMaxTokens)) return undefined
   return Math.min(providerLimit, requestedMaxTokens)
 }
+
+export function resolveVisionHttpSampling(format, { temperature, stop }) {
+  const invalid = (message) => ({ failure: { code: 'INVALID_REQUEST', message: 'vision-http: ' + message } })
+  if (temperature !== undefined && !Number.isFinite(temperature)) {
+    return invalid('temperature must be a finite number')
+  }
+  let stopSequences
+  if (stop !== undefined) {
+    if (!Array.isArray(stop)) return invalid('stop must be a list of strings')
+    stopSequences = []
+    for (const sequence of stop) {
+      if (typeof sequence !== 'string') return invalid('stop must be a list of strings')
+      stopSequences.push(sequence)
+    }
+    // The native LM Studio chat schema has temperature but no stop field.
+    // Do not silently ignore a stop request or switch the configured protocol.
+    if (format === 'lmstudio' && stopSequences.length > 0) {
+      return { failure: {
+        code: 'UNSUPPORTED_OPTION',
+        message: 'vision-http: LM Studio native chat has no stop-sequences option',
+      } }
+    }
+  }
+  return { controls: {
+    ...(temperature === undefined ? {} : { temperature }),
+    ...(stopSequences?.length > 0 ? { stop: stopSequences } : {}),
+  } }
+}

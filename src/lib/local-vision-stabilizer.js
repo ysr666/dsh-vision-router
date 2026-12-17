@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { sameOriginRequest } from './adversarial-hardening.js'
 import { objectRecord } from './core-primitives.js'
 import { normalizeRuntimeVisionConfig } from './runtime-config-normalizer.js'
-import { resolveVisionHttpMaxTokens, visionHttpSystemMessage } from './vision-http-request-controls.js'
+import { resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpSystemMessage } from './vision-http-request-controls.js'
 import { isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
 /**
@@ -321,6 +321,11 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             }
             return
           }
+          const sampling = resolveVisionHttpSampling(local.format, options)
+          if (sampling.failure !== undefined) {
+            yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
+            return
+          }
           try {
             options.signal?.throwIfAborted()
             const messages = await localMessages(options)
@@ -343,6 +348,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             // settings and the selected provider transport.
             const text = await core.callLocalBackend(local, messages, {
               maxTokens,
+              ...sampling.controls,
               signal: options.signal,
               providerTransport: installOptions?.providerTransport,
               resolveCredential,

@@ -278,7 +278,7 @@ export async function toAnthropicMessages(messages, bytesOf) {
  * @param provider - { name, baseURL, model, apiKeyEnv? }; baseURL without the
  *   /v1 suffix (the client appends /v1/messages).
  * @param messages - anthropic wire messages (see toAnthropicMessages).
- * @param options - { maxTokens, signal, apiKey, resolveCredential, system, allowKeyless }.
+ * @param options - { maxTokens, temperature, stop, signal, apiKey, resolveCredential, system, allowKeyless }.
  *   `allowKeyless` (default false) permits a missing key for local keyless
  *   servers (LM Studio / Ollama); when true and no key resolves, the
  *   x-api-key header is omitted instead of throwing.
@@ -311,10 +311,10 @@ export async function callAnthropicCompatible(provider, messages, options = {}) 
     messages,
     max_tokens: options.maxTokens ?? provider.maxTokens ?? 4096,
     stream: false,
-    // Local backends may carry explicit sampling options. Existing callers
-    // never pass them, so the wire body stays byte-identical for main paths.
+    // Explicit Host sampling or existing local backend defaults only.
     ...(typeof options.temperature === 'number' ? { temperature: options.temperature } : {}),
     ...(typeof options.top_p === 'number' ? { top_p: options.top_p } : {}),
+    ...(Array.isArray(options.stop) && options.stop.length > 0 ? { stop_sequences: options.stop } : {}),
   }
   const system = options.system && String(options.system).trim() !== '' ? options.system : undefined
   const url = `${stripTrailingSlashes(provider.baseURL)}/v1/messages`
