@@ -2167,10 +2167,10 @@ test('agent/request legacy routing keeps the config when already on the first pa
   assert.deepEqual(routed, config0)
 })
 
-// Phase A characterization, not a desired long-term contract. Phase B must
-// replace the known-loss observations with forward-or-explicit-reject tests.
-// The fixture runs the actual Core adapter and captures the outbound wire.
-test('Host-native A: characterize vision-http request semantics before contract repair', async () => {
+// Run the actual Core adapter and capture the final outbound wire. Only the
+// system/budget contract changes in this slice; the remaining observations
+// are temporary characterization, not the intended tools/sampling contract.
+test('Host-native B: vision-http preserves system order and both output token limits', async () => {
   const config = {
     freeFallback: false, routing: false, autoWrapProviders: false,
     wrappedProviders: [], providers: [],
@@ -2192,13 +2192,17 @@ test('Host-native A: characterize vision-http request semantics before contract 
   try {
     const baseRequest = {
       provider: 'vision-http', model: 'contract-fixture/vision-model',
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+      messages: [
+        { role: 'system', content: [{ type: 'text', text: 'fixture history system' }] },
+        { role: 'user', content: [{ type: 'text', text: 'fixture question' }] },
+      ],
       signal: AbortSignal.timeout(5000),
     }
     const requests = [
       ['plain', {}],
-      ['system', { system: 'fixture system' }],
-      ['maxTokens', { maxTokens: 17 }],
+      ['one-shot system', { system: 'fixture one-shot system' }],
+      ['caller cap below backend cap', { maxTokens: 17 }],
+      ['caller cap above backend cap', { maxTokens: 512 }],
       ['temperature', { temperature: 0.125 }],
       ['stop', { stop: ['fixture stop'] }],
       ['tools', { tools: [{ name: 'fixture_tool', description: 'fixture', parameters: { type: 'object', properties: {} } }] }],
@@ -2210,12 +2214,22 @@ test('Host-native A: characterize vision-http request semantics before contract 
       assert.equal(bodies.length, start + 1, field + ': baseline dispatches once')
       assert.equal(chunks.at(-1)?.reason?.kind, 'stop', field + ': baseline reports success')
     }
-    const [plain, system, limit, temperature, stop, tools] = bodies
+    const [plain, system, smaller, larger, temperature, stop, tools] = bodies
+    const history = [
+      { role: 'system', content: [{ type: 'text', text: 'fixture history system' }] },
+      { role: 'user', content: [{ type: 'text', text: 'fixture question' }] },
+    ]
     assert.equal(plain.model, 'vision-model')
     assert.equal(plain.max_tokens, 321)
+    assert.deepEqual(plain.messages, history)
+    assert.deepEqual(system.messages, [
+      { role: 'system', content: [{ type: 'text', text: 'fixture one-shot system' }] },
+      ...history,
+    ])
+    assert.deepEqual(baseRequest.messages, history, 'Host history is not mutated')
+    assert.equal(smaller.max_tokens, 17)
+    assert.equal(larger.max_tokens, 321)
     const observations = {
-      systemForwarded: system.messages.some(message => message.role === 'system'),
-      requestedLimitHonored: limit.max_tokens <= 17,
       temperatureForwarded: temperature.temperature === 0.125,
       stopForwarded: Array.isArray(stop.stop) && stop.stop.includes('fixture stop'),
       toolsForwarded: Array.isArray(tools.tools) && tools.tools.length > 0,
@@ -2223,10 +2237,17 @@ test('Host-native A: characterize vision-http request semantics before contract 
     // Intentionally capture the current gap, rather than marking these
     // unsupported calls as good. Remove this negative baseline in Phase B.
     assert.deepEqual(observations, {
-      systemForwarded: false, requestedLimitHonored: false,
       temperatureForwarded: false, stopForwarded: false, toolsForwarded: false,
     })
-    console.log('Host-native A wire baseline ' + JSON.stringify(observations))
+    for (const maxTokens of [0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      const chunks = []
+      for await (const chunk of http.stream({ ...baseRequest, maxTokens })) chunks.push(chunk)
+      assert.equal(bodies.length, requests.length, 'invalid cap must not dispatch')
+      assert.equal(chunks.length, 1)
+      assert.equal(chunks[0].type, 'finish')
+      assert.equal(chunks[0].reason?.kind, 'error')
+      assert.equal(chunks[0].reason?.failure?.code, 'INVALID_REQUEST')
+    }
   } finally {
     globalThis.fetch = originalFetch
   }
