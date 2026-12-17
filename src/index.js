@@ -2468,8 +2468,11 @@ export function apply(ctx, config = {}, runtime = {}) {
               }
               return
             }
-            // An unsupported setting is request-specific, not backend health.
-            if (failCode !== 'UNSUPPORTED_OPTION') {
+            // Unsupported options and corrected response frames are a
+            // mismatch for this dispatch, not evidence of an unhealthy model.
+            const correctedResponseUnsupported =
+              correctedCompletion !== undefined && failCode === 'UNSUPPORTED_CONTENT'
+            if (failCode !== 'UNSUPPORTED_OPTION' && !correctedResponseUnsupported) {
               visionBreaker.record(backendKey, fingerprint, classification, 'chain')
             }
             failures.push(`${pair.provider}/${pair.model}: ${failMessage}`)

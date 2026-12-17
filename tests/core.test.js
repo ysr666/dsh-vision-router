@@ -5350,19 +5350,22 @@ test('Host-native B: corrected Messages outcomes respect Chain staging and fallb
       const store = createSessionVisionStateStore()
       store.recordAttachments(owner, [ref])
       const wire = []
+      let replyForTurn = reply
       const providerTransport = { async fetch(url, init) {
         wire.push({ url, affinity: init.headers['x-opencode-session'] })
-        return reply()
+        return replyForTurn()
       } }
       apply(ctx, Config(config), { providerTransport, sessionVision: { stateStore: store } })
-      const chunks = await Array.fromAsync(adapters.get('vision-chain').stream({
+      const chain = adapters.get('vision-chain')
+      const request = {
         provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus',
         sessionId: 'fixture-corrected-outcome',
         messages: [{ role: 'user', content: [
           ...(imageBearing ? [{ type: 'image', attachment: ref }] : []),
           ...content('describe fixture'),
         ] }],
-      }))
+      }
+      const chunks = await Array.fromAsync(chain.stream(request))
       assert.deepEqual(wire, [{ url: 'https://opencode.ai/zen/go/v1/messages', affinity: 'fixture-corrected-outcome' }])
       assert.deepEqual(nativeCalls, nativeRan ? ['fixture-native'] : [])
       assert.equal(chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''), expectedText)
@@ -5376,6 +5379,14 @@ test('Host-native B: corrected Messages outcomes respect Chain staging and fallb
       } else {
         assert.deepEqual(chunks.at(-1), { type: 'finish', reason: { kind } })
         if (imageBearing) assert.equal(store.getDescription(owner, ref.attachmentId), expectedText)
+      }
+      if (name === 'unbuffered unsupported response') {
+        replyForTurn = () => response('end_turn', content('corrected route still available'))
+        const recovered = await Array.fromAsync(chain.stream(request))
+        assert.equal(wire.length, 2, 'response mismatch must not poison subsequent turns')
+        assert.equal(nativeCalls.length, 1, 'native fallback is not required for the valid response')
+        assert.equal(recovered.find((c) => c.type === 'text-delta')?.text, 'corrected route still available')
+        assert.deepEqual(recovered.slice(-2), [correctedUsage, { type: 'finish', reason: { kind: 'stop' } }])
       }
     })
   }
