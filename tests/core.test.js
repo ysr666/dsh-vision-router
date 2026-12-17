@@ -4451,56 +4451,57 @@ test('vision_describe stage trace covers the actual adapter request, not only im
   assert.ok(stages.every((row) => !JSON.stringify(row).includes('probe.png')))
 })
 
-test('vision-http fails closed if a retained image cannot be read, never sending an image-free model request', async () => {
-  const { ctx } = mockHarnessCtx({
-    config0: { localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } },
+for (const reader of ['unavailable', 'throws']) {
+  test('vision-http fails closed for retained images when the reader ' + reader, async () => {
+    const { ctx } = mockHarnessCtx({
+      config0: { localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } },
+    })
+    const originalGet = ctx.get
+    const seen = []
+    ctx.get = (name) => name === 'attachments'
+      ? (reader === 'unavailable' ? undefined : {
+        async readImage(_ref, signal) {
+          seen.push(signal)
+          throw new Error('simulated private store path should not leak')
+        },
+      })
+      : originalGet.call(ctx, name)
+    apply(ctx, Config({ localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } }))
+    const adapter = ctx.llm.registration('vision-http').adapter
+    const controller = new AbortController()
+    const originalFetch = globalThis.fetch
+    let calls = 0
+    globalThis.fetch = async () => {
+      calls++
+      throw new Error('text-only remote fallback must not happen')
+    }
+    try {
+      const result = []
+      for await (const chunk of adapter.stream({
+        model: 'local-lmstudio/qwen2.5-vl',
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64), mediaType: 'image/png' } },
+            { type: 'text', text: 'describe' },
+          ],
+        }],
+        signal: controller.signal,
+      })) {
+        result.push(chunk)
+      }
+      assert.deepEqual(seen, reader === 'throws' ? [controller.signal] : [])
+      assert.equal(calls, 0)
+      assert.equal(result.length, 1)
+      assert.equal(result[0].type, 'finish')
+      assert.equal(result[0].reason.kind, 'error')
+      assert.equal(result[0].reason.failure.code, 'VISION_IMAGE_DELIVERY_UNAVAILABLE')
+      assert.doesNotMatch(JSON.stringify(result), /private store path/)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
-  const originalGet = ctx.get
-  const seen = []
-  ctx.get = (name) => name === 'attachments'
-    ? {
-      async readImage(_ref, signal) {
-        seen.push(signal)
-        throw new Error('simulated private store path should not leak')
-      },
-    }
-    : originalGet.call(ctx, name)
-  apply(ctx, Config({ localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } }))
-  const adapter = ctx.llm.registration('vision-http').adapter
-  const controller = new AbortController()
-  const originalFetch = globalThis.fetch
-  let calls = 0
-  globalThis.fetch = async () => {
-    calls++
-    throw new Error('text-only remote fallback must not happen')
-  }
-  try {
-    const result = []
-    for await (const chunk of adapter.stream({
-      model: 'local-lmstudio/qwen2.5-vl',
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'image', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64), mediaType: 'image/png' } },
-          { type: 'text', text: 'describe' },
-        ],
-      }],
-      signal: controller.signal,
-    })) {
-      result.push(chunk)
-    }
-    assert.equal(seen.length, 1)
-    assert.equal(seen[0], controller.signal)
-    assert.equal(calls, 0)
-    assert.equal(result.length, 1)
-    assert.equal(result[0].type, 'finish')
-    assert.equal(result[0].reason.kind, 'error')
-    assert.equal(result[0].reason.failure.code, 'VISION_IMAGE_DELIVERY_UNAVAILABLE')
-    assert.doesNotMatch(JSON.stringify(result), /private store path/)
-  } finally {
-    globalThis.fetch = originalFetch
-  }
-})
+}
 
 test('vision-http chain routes format=lmstudio through the native local backend', async () => {
   const { ctx } = mockHarnessCtx()

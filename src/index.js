@@ -1056,9 +1056,11 @@ export function apply(ctx, config = {}, runtime = {}) {
                 content.push({ type: 'text', text: offloadedImagePlaceholder(block) })
                 continue
               }
-              if (attachments === undefined) continue
               try {
                 throwIfVisionTaskAborted(options.signal)
+                if (typeof attachments?.readImage !== 'function') {
+                  throw new Error('retained image reader unavailable')
+                }
                 const stored = await attachments.readImage(block.attachment, options.signal)
                 throwIfVisionTaskAborted(options.signal)
                 // Last-mile guard: never send oversized images to the vision
