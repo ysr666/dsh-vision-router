@@ -15,8 +15,8 @@ export function resolveVisionHttpMaxTokens(providerMaxTokens, requestedMaxTokens
   return Math.min(providerLimit, requestedMaxTokens)
 }
 
-export function resolveVisionHttpSampling(format, { temperature, stop }) {
-  const invalid = (message) => ({ failure: { code: 'INVALID_REQUEST', message: 'vision-http: ' + message } })
+export function resolveVisionHttpSampling(format, { temperature, stop }, route = 'vision-http') {
+  const invalid = (message) => ({ failure: { code: 'INVALID_REQUEST', message: route + ': ' + message } })
   if (temperature !== undefined && !Number.isFinite(temperature)) {
     return invalid('temperature must be a finite number')
   }

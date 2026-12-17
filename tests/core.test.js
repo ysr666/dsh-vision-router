@@ -1805,6 +1805,127 @@ test('catalog correction answers opencode-go/qwen3.6-plus on the Anthropic endpo
   }
 })
 
+test('catalog-corrected Chain sends one-shot system first and preserves explicit sampling only for that call', async () => {
+  const config = { ...opencodeGoChainConfig, freeFallback: false, downscale: false }
+  const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+  const origGet = ctx.get
+  let readCount = 0
+  ctx.get = (name) => {
+    const value = origGet(name)
+    if (name !== 'attachments') return value
+    return {
+      ...value,
+      async readImage(ref, signal) {
+        readCount++
+        return value.readImage(ref, signal)
+      },
+    }
+  }
+  const original = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    apply(ctx, Config(config))
+    const chain = adapters.get('vision-chain')
+    assert.ok(chain)
+    const messages = [
+      { role: 'system', content: [{ type: 'text', text: 'existing system history' }] },
+      { role: 'user', content: [
+        { type: 'image', attachment: { attachmentId: 'retained-fixture', mediaType: 'image/png' } },
+        { type: 'text', text: 'Describe the image.' },
+      ] },
+    ]
+    const request = {
+      provider: 'vision-chain',
+      model: 'opencode-go/qwen3.6-plus',
+      sessionId: 'fixture-corrected-controls',
+      messages,
+    }
+    const collect = async (extra) => Array.fromAsync(chain.stream({ ...request, ...extra }))
+    const system = '  explicit one-shot system  '
+    const stop = ['  first stop  ', '\nsecond stop']
+    const explicit = await collect({ system, temperature: 0, stop, maxTokens: 123 })
+    assert.equal(explicit.at(-1)?.reason?.kind, 'stop', JSON.stringify(explicit))
+    assert.equal(requests.length, 1)
+    assert.equal(readCount, 1)
+    assert.equal(requests[0].url, 'https://opencode.ai/zen/go/v1/messages')
+    assert.equal(requests[0].body.system, system + '\n\nexisting system history')
+    assert.equal(requests[0].body.temperature, 0)
+    assert.deepEqual(requests[0].body.stop_sequences, stop)
+    assert.equal('stop' in requests[0].body, false)
+    assert.equal(requests[0].body.max_tokens, 123)
+    assert.equal(messages[0].content[0].text, 'existing system history', 'the Host history is not rewritten')
+
+    for (const invalid of [{ system: 7 }, { temperature: Number.NaN }, { stop: 'END' }]) {
+      const rejected = await collect(invalid)
+      assert.equal(rejected.length, 1)
+      assert.equal(rejected[0]?.reason?.failure?.code, 'INVALID_REQUEST')
+    }
+    assert.equal(requests.length, 1, 'invalid Host controls must not dispatch')
+    assert.equal(readCount, 1, 'invalid Host controls must fail before reading private image bytes')
+
+    const defaults = await collect({})
+    assert.equal(defaults.at(-1)?.reason?.kind, 'stop')
+    assert.equal(requests.length, 2, 'request errors must not trip the provider circuit')
+    assert.equal(requests[1].body.system, 'existing system history')
+    assert.equal(requests[1].body.max_tokens, 65536, 'keep the Chain default cap')
+    assert.equal('temperature' in requests[1].body, false)
+    assert.equal('stop_sequences' in requests[1].body, false)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('corrected vision_describe still sends its own prompt and auxiliary token budget', async () => {
+  const config = {
+    ...opencodeGoChainConfig, progressiveTools: true, freeFallback: false,
+    downscale: false, cache: false,
+  }
+  const { ctx, captured } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+  const originalGet = ctx.get.bind(ctx)
+  ctx.get = (name) => name === 'fs'
+    ? {
+      resolve: async (value) => value,
+      readBytes: async () => Buffer.from('fake-png-bytes'),
+    }
+    : originalGet(name)
+  const original = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'fixture evidence' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    apply(ctx, Config(config))
+    const activate = captured.tools.find(entry => entry?.name === 'vision_activate')
+    assert.ok(activate)
+    await activate.execute({}, {})
+    const describe = captured.tools.find(entry => entry?.name === 'vision_describe')
+    assert.ok(describe)
+    const result = await describe.execute(
+      { paths: ['/tmp/fake.png'], question: 'Describe this fixture' },
+      { agent: { session: { header: { id: 'fixture-corrected-auxiliary' }, events: [] } } },
+    )
+    assert.equal(result, 'fixture evidence')
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'https://opencode.ai/zen/go/v1/messages')
+    assert.match(JSON.stringify(requests[0].body.messages), /Describe this fixture/)
+    assert.equal(requests[0].body.max_tokens, 4096)
+    assert.equal('system' in requests[0].body, false)
+    assert.equal('temperature' in requests[0].body, false)
+    assert.equal('stop_sequences' in requests[0].body, false)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('catalog-corrected Chain candidate declines Host tools before any HTTP dispatch', async () => {
   const { ctx, adapters } = mockHarnessCtx({
     opencodeGo: true, attachments: true, config0: opencodeGoChainConfig,

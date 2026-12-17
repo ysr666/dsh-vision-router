@@ -1881,6 +1881,8 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
 
+  class InvalidCorrectedVisionRequest extends Error {}
+
   /**
    * One vision-model answer through a corrected route, or undefined when the
    * pair has no active correction (callers then use the harness path). The
@@ -1890,7 +1892,7 @@ export function apply(ctx, config = {}, runtime = {}) {
    */
   const correctedVisionAnswer = async (pair, messages, options = {}) => {
     const correction = await routingCorrectionForPair(pair)
-    if (correction === undefined) return undefined
+    if (correction?.api !== 'anthropic-messages') return undefined
     // Corrected direct transport currently produces text, not a Host tool
     // stream. Decline this candidate before credentials or image bytes are
     // read; the Chain can still try a Host adapter with the original tools.
@@ -1899,6 +1901,16 @@ export function apply(ctx, config = {}, runtime = {}) {
         code: 'UNSUPPORTED_OPTION',
       })
     }
+    // Validate only the Chain's explicit whole-turn projection before
+    // resolving the transport credential or reading pixels. Auxiliary callers
+    // remain on their existing request shape.
+    const turnControls = options.wholeTurnControls ?? {}
+    const { system: oneShotSystem } = turnControls
+    if (oneShotSystem !== undefined && typeof oneShotSystem !== 'string') {
+      throw new InvalidCorrectedVisionRequest('corrected route: system must be a string')
+    }
+    const sampling = resolveVisionHttpSampling('anthropic', turnControls, 'corrected route')
+    if (sampling.failure !== undefined) throw new InvalidCorrectedVisionRequest(sampling.failure.message)
     const apiKey = await resolveChannelApiKey(correction.plan)
     if (apiKey === undefined || apiKey === '') {
       throw new Error(
@@ -1934,8 +1946,11 @@ export function apply(ctx, config = {}, runtime = {}) {
       { name: pair.provider, baseURL: correction.baseURL, model: pair.model, apiKeyEnv: '' },
       anthropic.messages,
       {
-        system: anthropic.system,
+        // Preserve the leading one-shot instruction before already projected
+        // system history, matching the Host's Messages ordering.
+        system: [oneShotSystem, anthropic.system].filter(Boolean).join('\n\n'),
         maxTokens: options.maxTokens ?? 4096,
+        ...sampling.controls,
         signal: options.signal,
         sessionId: options.sessionId,
         apiKey,
@@ -2299,6 +2314,11 @@ export function apply(ctx, config = {}, runtime = {}) {
               // points at the wrong wire protocol are answered directly over
               // the corrected endpoint instead of the harness adapter.
               const text = await correctedVisionAnswer(pair, messages, {
+                wholeTurnControls: {
+                  system: options.system,
+                  temperature: options.temperature,
+                  stop: options.stop,
+                },
                 tools: options.tools,
                 toolHistory: options.toolHistory,
                 maxTokens: options.maxTokens ?? 65536,
@@ -2390,6 +2410,14 @@ export function apply(ctx, config = {}, runtime = {}) {
               failMessage = 'vision chain backend ended without a finish event'
             }
           } catch (error) {
+            if (error instanceof InvalidCorrectedVisionRequest) {
+              // No backend ran: neither trip its circuit nor send malformed
+              // caller controls to the next candidate.
+              yield { type: 'finish', reason: {
+                kind: 'error', failure: { code: 'INVALID_REQUEST', message: error.message },
+              } }
+              return
+            }
             failed = true
             failCode = failCode ?? error?.code
             failMessage = error && error.message ? error.message : String(error)
