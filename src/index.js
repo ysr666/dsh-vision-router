@@ -1825,6 +1825,18 @@ export function apply(ctx, config = {}, runtime = {}) {
 
   class InvalidCorrectedVisionRequest extends Error {}
 
+  const correctedMaxTokensDiagnostic = 'corrected route: maxTokens must be a positive safe integer'
+  const correctedWholeTurnMaxTokens = (value) => {
+    if (value === undefined) return 65536
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  }
+  const correctedHostToolInput = ({ tools, toolHistory }) =>
+    Boolean(tools?.length || toolHistory?.tools?.length || toolHistory?.updates?.length)
+  const invalidCorrectedVisionFinish = (message) => ({
+    type: 'finish',
+    reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', message } },
+  })
+
   /**
    * One vision-model answer through a corrected route, or undefined when the
    * pair has no active correction (callers then use the harness path). The
@@ -1838,7 +1850,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     // Corrected direct transport currently produces text, not a Host tool
     // stream. Decline this candidate before credentials or image bytes are
     // read; the Chain can still try a Host adapter with the original tools.
-    if (options.tools?.length || options.toolHistory?.tools?.length || options.toolHistory?.updates?.length) {
+    if (correctedHostToolInput(options)) {
       throw Object.assign(new Error('corrected route cannot carry Host tool declarations or history'), {
         code: 'UNSUPPORTED_OPTION',
       })
@@ -1847,6 +1859,10 @@ export function apply(ctx, config = {}, runtime = {}) {
     // resolving the transport credential or reading pixels. Auxiliary callers
     // remain on their existing request shape.
     const turnControls = options.wholeTurnControls ?? {}
+    const maxTokens = options.wholeTurnControls == null
+      ? options.maxTokens ?? 4096
+      : correctedWholeTurnMaxTokens(turnControls.maxTokens)
+    if (maxTokens === undefined) throw new InvalidCorrectedVisionRequest(correctedMaxTokensDiagnostic)
     const { system: oneShotSystem } = turnControls
     if (oneShotSystem !== undefined && typeof oneShotSystem !== 'string') {
       throw new InvalidCorrectedVisionRequest('corrected route: system must be a string')
@@ -1891,7 +1907,7 @@ export function apply(ctx, config = {}, runtime = {}) {
         // Preserve the leading one-shot instruction before already projected
         // system history, matching the Host's Messages ordering.
         system: [oneShotSystem, anthropic.system].filter(Boolean).join('\n\n'),
-        maxTokens: options.maxTokens ?? 4096,
+        maxTokens,
         ...sampling.controls,
         signal: options.signal,
         sessionId: options.sessionId,
@@ -2160,6 +2176,8 @@ export function apply(ctx, config = {}, runtime = {}) {
         const holdCandidateEvents = imageIds.length > 0 && chainPairs.length > 1
         const maxHeldEventBytes = 8 * 1024 * 1024
         const maxHeldEvents = 32768
+        const invalidCorrectedCap = correctedWholeTurnMaxTokens(options.maxTokens) === undefined &&
+          !correctedHostToolInput(options)
         for (const pair of chainPairs) {
           // Keep result text isolated by candidate; a failed stream's partial
           // output must never count as recognition by the next backend.
@@ -2186,6 +2204,13 @@ export function apply(ctx, config = {}, runtime = {}) {
               pair.model,
             )
             continue
+          }
+          // A native target owns its own limit; only a confirmed direct
+          // correction consumes the Chain cap. Reject that malformed request
+          // before even reading a named credential for the breaker's key.
+          if (invalidCorrectedCap && (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
+            yield invalidCorrectedVisionFinish(correctedMaxTokensDiagnostic)
+            return
           }
           const backendKey = `${pair.provider}/${pair.model}`
           const fingerprint = await credentialFingerprintFor({ provider: pair.provider })
@@ -2267,10 +2292,10 @@ export function apply(ctx, config = {}, runtime = {}) {
                   system: options.system,
                   temperature: options.temperature,
                   stop: options.stop,
+                  maxTokens: options.maxTokens,
                 },
                 tools: options.tools,
                 toolHistory: options.toolHistory,
-                maxTokens: options.maxTokens ?? 65536,
                 signal: attemptSignal,
                 sessionId: options.sessionId,
               }, (result) => { correctedCompletion = result })
@@ -2372,11 +2397,9 @@ export function apply(ctx, config = {}, runtime = {}) {
             }
           } catch (error) {
             if (error instanceof InvalidCorrectedVisionRequest) {
-              // No backend ran: neither trip its circuit nor send malformed
-              // caller controls to the next candidate.
-              yield { type: 'finish', reason: {
-                kind: 'error', failure: { code: 'INVALID_REQUEST', message: error.message },
-              } }
+              // This corrected candidate didn't dispatch; do not trip its
+              // circuit or send malformed controls to the next candidate.
+              yield invalidCorrectedVisionFinish(error.message)
               return
             }
             failed = true

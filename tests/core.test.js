@@ -1809,9 +1809,22 @@ test('catalog correction answers opencode-go/qwen3.6-plus on the Anthropic endpo
 test('catalog-corrected Chain sends one-shot system first and preserves explicit sampling only for that call', async () => {
   const config = { ...opencodeGoChainConfig, freeFallback: false, downscale: false }
   const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+  // Materialized named credentials also participate in Chain's pre-dispatch
+  // circuit fingerprint. A malformed cap must not even trigger that read.
+  const catalog = ctx.llm.registration('opencode-go').adapter.config
+  const profile = {
+    ...catalog.profiles().get('opencode-go'), provider: 'opencode-go', apiKeyEnv: 'fixture-corrected-cap',
+  }
+  catalog.profiles = () => new Map([['opencode-go', profile]])
   const origGet = ctx.get
   let readCount = 0
+  let credentialReads = 0
   ctx.get = (name) => {
+    if (name === 'credentials') return { async resolve(ref) {
+      assert.equal(ref, profile.apiKeyEnv)
+      credentialReads++
+      return { value: 'fixture-only-key' }
+    } }
     const value = origGet(name)
     if (name !== 'attachments') return value
     return {
@@ -1854,6 +1867,7 @@ test('catalog-corrected Chain sends one-shot system first and preserves explicit
     assert.equal(explicit.at(-1)?.reason?.kind, 'stop', JSON.stringify(explicit))
     assert.equal(requests.length, 1)
     assert.equal(readCount, 1)
+    assert.equal(credentialReads, 2, 'the fingerprint and wire each use the named credential')
     assert.equal(requests[0].url, 'https://opencode.ai/zen/go/v1/messages')
     assert.equal(requests[0].body.system, system + '\n\nexisting system history')
     assert.equal(requests[0].body.temperature, 0)
@@ -1870,11 +1884,26 @@ test('catalog-corrected Chain sends one-shot system first and preserves explicit
     assert.equal(requests.length, 1, 'invalid Host controls must not dispatch')
     assert.equal(readCount, 1, 'invalid Host controls must fail before reading private image bytes')
 
+    const credentialReadsBeforeInvalidCaps = credentialReads
+    for (const maxTokens of [0, -5, 2.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN, '123', null]) {
+      assert.deepEqual(await collect({ maxTokens }), [
+        { type: 'finish', reason: { kind: 'error', failure: {
+          code: 'INVALID_REQUEST', message: 'corrected route: maxTokens must be a positive safe integer',
+        } } },
+      ])
+    }
+    assert.deepEqual([credentialReads, readCount, requests.length], [credentialReadsBeforeInvalidCaps, 1, 1],
+      'invalid caps must precede credential lookup, attachment access, wire dispatch, and fallback')
+
     const defaults = await collect({})
     assert.equal(defaults.at(-1)?.reason?.kind, 'stop')
     assert.equal(requests.length, 2, 'request errors must not trip the provider circuit')
     assert.equal(requests[1].body.system, 'existing system history')
     assert.equal(requests[1].body.max_tokens, 65536, 'keep the Chain default cap')
+    assert.equal((await collect({ maxTokens: 70000 })).at(-1)?.reason.kind, 'stop')
+    assert.equal(requests[2].body.max_tokens, 70000, 'do not invent a provider ceiling')
+    assert.equal(credentialReads, credentialReadsBeforeInvalidCaps + 4,
+      'subsequent valid caps still use the normal credential path')
     assert.equal('temperature' in requests[1].body, false)
     assert.equal('stop_sequences' in requests[1].body, false)
   } finally {
@@ -1996,6 +2025,7 @@ test("vision Chain can hand a corrected route's refused tools to a native candid
       model: 'opencode-go/qwen3.6-plus',
       sessionId: 'fixture-chain-native-tools',
       messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+      maxTokens: 0, // The corrected candidate is already ineligible; the native target owns its cap.
       tools,
       toolHistory,
     })) chunks.push(chunk)
@@ -2183,6 +2213,7 @@ test('the correction stands down once the catalog routes the pair correctly', as
       provider: 'vision-chain',
       model: 'opencode-go/qwen3.6-plus',
       sessionId: 'session-410-normal-chain',
+      maxTokens: 0, // An inactive correction must not reject a delegated cap.
       messages: [{ role: 'user', content: [{ type: 'text', text: 'What is this?' }] }],
     })) {
       chunks.push(chunk)
