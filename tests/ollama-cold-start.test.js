@@ -11,6 +11,7 @@ import {
   localOllamaIsPrimary,
   ollamaNativeApiUrl,
 } from '../lib/ollama-cold-start.js'
+import { VISION_ROUTER_ADAPTER_OWNER } from '../lib/adapter-ownership.js'
 
 async function startOllamaFake({ warmDelayMs = 0 } = {}) {
   const requests = []
@@ -278,6 +279,65 @@ test('primary Ollama pre-step handles cancellation just after its preload wait s
   ready.resolve({ ok: true })
   queueMicrotask(() => controller.abort(cause))
   await assert.rejects(pending, error => error === cause)
+})
+
+test('only a captured independent Host selection with routing and vision tools off skips the primary wait', async () => {
+  const foreign = { provider: 'fixture-native', model: 'fixture-picture' }
+  const plan = async (selection, flags, registration, modern = true, alreadyCancelled = false) => {
+    const settings = { ...flags, localOllama: { enabled: true, model: 'fixture' } }
+    const harness = makeGuardHarness(settings)
+    let registryLookups = 0
+    harness.ctx.llm.registration = id => {
+      registryLookups++
+      assert.equal(id, foreign.provider)
+      if (!registration) throw new Error('model route unavailable')
+      return registration
+    }
+    const calls = []
+    const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, {
+      manager: {
+        ensure(_provider, options) { calls.push(options.reason); return Promise.resolve({ ok: true }) },
+        background(_provider, options) { calls.push(options.reason) },
+        dispose() {},
+      },
+    })
+    guarded.on('agent/pre-step', (_payload, next) => {
+      calls.push('continued')
+      return next()
+    })
+    calls.length = 0 // independent composition warmup
+    const agent = modern ? { model: { current() { assert.fail('use the frozen payload selection') } } } : {}
+    const controller = new AbortController()
+    if (alreadyCancelled) controller.abort()
+    const pending = harness.handlers.get('agent/pre-step')({
+      agent, modelSelection: selection, signal: controller.signal,
+      messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }],
+    }, () => ({ kind: 'pass' }))
+    if (alreadyCancelled) await assert.rejects(pending, { name: 'AbortError' })
+    else assert.deepEqual(await pending, { kind: 'pass' })
+    return { calls, registryLookups }
+  }
+  const off = { routing: false, tool: false }
+  const registered = { provider: { id: foreign.provider }, adapter: { async *stream() {} } }
+  assert.deepEqual(await plan(foreign, off, registered), {
+    calls: ['image-pre-step-fallback', 'continued'], registryLookups: 1,
+  })
+  assert.deepEqual(await plan(foreign, off, registered, true, true), { calls: [], registryLookups: 0 })
+  for (const [selection, flags, registration, modern, registryLookups] of [
+    [{ provider: 'vision-http', model: 'local-ollama/fixture' }, off, registered, true, 0],
+    [undefined, off, registered, true, 0],
+    [foreign, off, registered, false, 0],
+    [foreign, off, undefined, true, 1],
+    [foreign, off, { ...registered, provider: { id: 'different' } }, true, 1],
+    [foreign, off, { ...registered, adapter: { ...registered.adapter, [VISION_ROUTER_ADAPTER_OWNER]: {} } }, true, 1],
+    [foreign, { routing: true, tool: false }, registered, true, 0],
+    [foreign, { routing: false, tool: true }, registered, true, 0],
+    [foreign, { routing: false }, registered, true, 0],
+  ]) {
+    assert.deepEqual(await plan(selection, flags, registration, modern), {
+      calls: ['image-pre-step-primary', 'continued'], registryLookups,
+    })
+  }
 })
 
 test('a native visual provider stays latency-primary while Ollama warms only in background', async () => {

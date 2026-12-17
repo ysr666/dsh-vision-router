@@ -1,3 +1,4 @@
+import { isVisionRouterOwnedAdapter } from './adapter-ownership.js'
 import { normalizeRuntimeVisionConfig } from './runtime-config-normalizer.js'
 import {
   METADATA_RESPONSE_MAX_BYTES,
@@ -331,6 +332,24 @@ export function localOllamaIsPrimary(config) {
   return !configuredRows(config).some((row) => row.provider !== 'vision-http')
 }
 
+function hasIndependentNativeSelection(config, payload, llm) {
+  if (config.routing !== false || config.tool !== false) return false
+  try {
+    // The modern Host freezes this selection for the step. Do not read a
+    // mutable next-turn selection, probe model metadata, or infer ownership
+    // from a provider suffix. Older/ambiguous payloads keep the same wait.
+    if (typeof payload.agent?.model?.current !== 'function') return false
+    const { provider, model } = payload.modelSelection ?? {}
+    if (typeof provider !== 'string' || provider === '' || provider === 'vision-http' ||
+        typeof model !== 'string' || model === '') return false
+    const registration = llm?.registration?.(provider)
+    return registration?.provider?.id === provider &&
+      typeof registration.adapter?.stream === 'function' && !isVisionRouterOwnedAdapter(registration.adapter)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Add cold-start handling around the existing local-vision stabilizer without
  * changing core routing semantics.
@@ -449,19 +468,21 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
           const provider = providerOf()
           const payload = args[0]
           if (provider && messagesContainImage(payload?.messages, core)) {
-            if (localOllamaIsPrimary(current)) {
+            const primary = localOllamaIsPrimary(current)
+            const signal = payload.signal
+            if (primary) signal?.throwIfAborted?.()
+            if (primary && !hasIndependentNativeSelection(current, payload, rawLlm)) {
               // This wait happens before the core pre-step handler starts the
               // visual task budget. A large cold model can therefore load once
               // instead of being misclassified as a 45s inference timeout.
               // Stop waiting with this Agent's turn, not with the shared
               // preload. Other turns and background preparation may need it.
-              const signal = payload.signal
-              signal?.throwIfAborted?.()
               await awaitAbortable(manager.ensure(provider, { reason: 'image-pre-step-primary' }), signal)
               signal?.throwIfAborted?.()
             } else {
-              // A user-selected native provider runs first. Warm Ollama in the
-              // background so it is ready if that provider falls through.
+              // An independent Host selection must not wait for Ollama.
+              // Preserve background preparation even when there is no
+              // enabled router/tool path on this turn.
               manager.background(provider, { reason: 'image-pre-step-fallback' })
             }
           }

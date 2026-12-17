@@ -86,7 +86,15 @@ preload open. Before the fix, cancelling one turn did not finish it until
 the preload completed. After the fix it finished as aborted while the
 preload remained open; the other waiter then completed and made the only
 inference call. The focused automated test covers shared waiting, the
-original cancellation reason, and already-cancelled turns:
+original cancellation reason, and already-cancelled turns.
+
+On both Hosts, an independent registered native model selected for a turn
+with whole-turn routing and vision tools both off now completes while the
+same synthetic Ollama preload body is held open. The native adapter gets
+the retained image and is the only inference call. The existing background
+warmup still runs; a selected DVR route, unknown registration, or older
+Host without the frozen selection proof keeps the existing wait policy.
+The focused suite also exercises those boundaries:
 
 ```sh
 pnpm build
