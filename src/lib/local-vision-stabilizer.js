@@ -346,12 +346,14 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             }
             // Keep the local dispatcher: it owns each protocol's sampling
             // settings and the selected provider transport.
+            let completion
             const text = await core.callLocalBackend(local, messages, {
               maxTokens,
               ...sampling.controls,
               signal: options.signal,
               providerTransport: installOptions?.providerTransport,
               resolveCredential,
+              onOpenAICompletion: (result) => { completion = result },
             })
             options.signal?.throwIfAborted()
             if (text !== '') {
@@ -359,7 +361,8 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               yield { type: 'text-delta', index: 0, text }
               yield { type: 'block-end', index: 0, block: { type: 'text', text } }
             }
-            yield { type: 'finish', reason: { kind: 'stop' } }
+            if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
+            yield { type: 'finish', reason: completion?.reason ?? { kind: 'stop' } }
           } catch (error) {
             options.signal?.throwIfAborted()
             const classification = core.classifyVisionFailure(error)

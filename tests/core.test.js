@@ -4965,3 +4965,86 @@ test('OpenCode Go current inference gateway receives only real scoped affinity',
     assert.deepEqual(directSessionAffinityHeaders({ baseURL }, 'must-not-leak'), {})
   }
 })
+
+test('Host-native B: OpenAI-compatible vision-http reports provider truncation and measured usage', async () => {
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false,
+    wrappedProviders: [], providers: [],
+    httpProviders: [{ name: 'completion-fixture', baseURL: 'https://example.test/v1',
+      model: 'vision-model', apiKeyEnv: '', maxTokens: 321 }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  let fixture
+  const wire = []
+  const providerTransport = {
+    async fetch(input, init) {
+      wire.push({ input, body: JSON.parse(init.body) })
+      return Response.json(fixture)
+    },
+  }
+  await apply(ctx, Config(config), { providerTransport })
+  const stream = adapters.get('vision-http').stream.bind(adapters.get('vision-http'))
+  const request = {
+    provider: 'vision-http', model: 'completion-fixture/vision-model', maxTokens: 5,
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+  }
+  const usage = {
+    prompt_tokens: 21, completion_tokens: 5, total_tokens: 26,
+    prompt_tokens_details: { cached_tokens: 10, cache_write_tokens: 3 },
+    completion_tokens_details: { reasoning_tokens: 2 },
+  }
+  const mapped = { inputTokens: 8, outputTokens: 5, totalTokens: 26,
+    cacheReadTokens: 10, cacheWriteTokens: 3, reasoningTokens: 2 }
+  const result = async (finish, content, observedUsage = undefined, extraMessage = {}) => {
+    fixture = { choices: [{ message: { content, ...extraMessage }, finish_reason: finish }], usage: observedUsage }
+    const before = wire.length
+    const chunks = await Array.fromAsync(stream(request))
+    assert.equal(wire.length, before + 1, 'one request per completion')
+    assert.equal(wire.at(-1).body.max_tokens, 5)
+    assert.deepEqual(chunks.filter((chunk) => chunk.type === 'finish'), chunks.slice(-1),
+      'terminal finish is emitted exactly once and no chunks follow it')
+    return chunks
+  }
+
+  const truncated = await result('length', ' partial ', usage)
+  assert.deepEqual(truncated.map((c) => c.type), ['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
+  assert.equal(truncated[1].text, 'partial')
+  assert.deepEqual(truncated.slice(-2), [
+    { type: 'usage', usage: mapped }, { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  const stopped = await result('stop', 'complete', usage)
+  assert.deepEqual(stopped.slice(-2), [
+    { type: 'usage', usage: mapped }, { type: 'finish', reason: { kind: 'stop' } },
+  ], 'a reported stop counts as stop even when usage reaches the requested output budget')
+  assert.deepEqual(await result('length', null, usage), [
+    { type: 'usage', usage: mapped }, { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  for (const unsupported of [
+    { tool_calls: [{ id: 'fixture', type: 'function', function: { name: 'probe', arguments: '{' } }] },
+    { function_call: { name: 'probe', arguments: '{' } },
+  ]) {
+    const chunks = await result('length', 'unexpected partial tool answer', usage, unsupported)
+    assert.deepEqual(chunks.map((c) => c.type), ['usage', 'finish'])
+    assert.equal(chunks.at(-1).reason.failure.code, 'UNSUPPORTED_CONTENT')
+  }
+  const refused = await result('content_filter', 'filtered partial text', usage)
+  assert.deepEqual(refused.map((c) => c.type), ['usage', 'finish'])
+  assert.equal(refused.at(-1).reason.failure.code, 'CONTENT_REFUSED')
+  for (const reason of ['tool_calls', 'unknown provider reason']) {
+    const chunks = await result(reason, null)
+    assert.equal(chunks.length, 1)
+    assert.equal(chunks[0].reason.kind, 'error')
+  }
+  for (const raw of [undefined, { ...usage, total_tokens: 99 }, { ...usage, prompt_cache_hit_tokens: 11 },
+    { ...usage, prompt_tokens_details: { cached_tokens: 25 } }]) {
+    const chunks = await result(undefined, 'legacy plain completion', raw)
+    assert.equal(chunks.some((c) => c.type === 'usage'), false)
+    assert.equal(chunks.at(-1).reason.kind, 'stop')
+  }
+
+  fixture = { choices: [{ message: { content: ' legacy partial ' }, finish_reason: 'length' }], usage }
+  const legacy = await callOpenAICompatible({
+    name: 'legacy', baseURL: 'https://example.test/v1', model: 'vision-model', apiKeyEnv: '',
+  }, request.messages, { providerTransport })
+  assert.equal(legacy, 'legacy partial', 'the private helper still returns text')
+})

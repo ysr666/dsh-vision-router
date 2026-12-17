@@ -1150,6 +1150,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           if (content.length > 0) openAIMessages.push({ role: message.role, content })
         }
         let text = ''
+        let completion
         try {
           // Local backends (format=anthropic etc.) go through their own
           // dispatcher; regular HTTP providers keep the plain OpenAI call.
@@ -1170,8 +1171,10 @@ export function apply(ctx, config = {}, runtime = {}) {
                 signal: options.signal,
                 sessionId: options.sessionId,
                 resolveCredential,
+                onOpenAICompletion: (result) => { completion = result },
               }))
         } catch (error) {
+          throwIfVisionTaskAborted(options.signal, error)
           // Classify the failure (AUTH / RATE_LIMIT / …) so downstream error
           // consumers and the agent see the machine-routable code, not prose.
           const classification = classifyVisionFailure(error)
@@ -1197,6 +1200,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           return
         }
+        throwIfVisionTaskAborted(options.signal)
         if (text !== '') {
           // Emit the full harness chunk protocol: block-start/text-delta/
           // block-end carry a block index, and assemblers (the vision_describe
@@ -1206,7 +1210,8 @@ export function apply(ctx, config = {}, runtime = {}) {
           yield { type: 'text-delta', index: 0, text }
           yield { type: 'block-end', index: 0, block: { type: 'text', text } }
         }
-        yield { type: 'finish', reason: { kind: 'stop' } }
+        if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
+        yield { type: 'finish', reason: completion?.reason ?? { kind: 'stop' } }
       },
     }
     ctx.llm.registerAdapter([HTTP_ROUTE], httpAdapter)

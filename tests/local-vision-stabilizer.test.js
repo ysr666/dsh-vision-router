@@ -713,3 +713,39 @@ test('mounted-tool ledger distinguishes conditional definitions from successful 
   dispose()
   assert.deepEqual(ctx.tools[names](), [])
 })
+
+test('local OpenAI wrapper forwards provider completion without changing private local text callers', async () => {
+  const { callLocalBackend } = await import('../lib/core-primitives.js')
+  const harness = makeHarness({ localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl' } })
+  const core = { ...makeCore(), callLocalBackend }
+  let content = 'partial'
+  let requests = 0
+  const providerTransport = { async fetch(url) {
+    requests += 1
+    assert.equal(url, 'http://ollama/v1/chat/completions')
+    return Response.json({
+      choices: [{ message: { content }, finish_reason: 'length' }],
+      usage: { prompt_tokens: 11, completion_tokens: 7, prompt_cache_hit_tokens: 3 },
+    })
+  } }
+  const { ctx } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(ctx)
+  ctx.llm.registerAdapter(['vision-http'], { async *stream() { throw new Error('unexpected delegation') } })
+  const chunks = await Array.fromAsync(harness.adapters.get('vision-http').stream({
+    provider: 'vision-http', model: 'local-ollama/vl',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }] }],
+  }))
+  assert.equal(requests, 1)
+  assert.equal(chunks[1].text, 'partial')
+  assert.deepEqual(chunks.slice(-2), [
+    { type: 'usage', usage: { inputTokens: 8, outputTokens: 7, totalTokens: 18, cacheReadTokens: 3 } },
+    { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  assert.equal(chunks.filter((chunk) => chunk.type === 'finish' || chunk.type === 'usage').length, 2)
+
+  content = ''
+  const provider = { name: 'local-ollama', baseURL: 'http://ollama/v1', model: 'vl', apiKeyEnv: '' }
+  await assert.rejects(callLocalBackend(provider, [], { providerTransport }),
+    (error) => error?.code === 'VISION_EMPTY_RESPONSE')
+  assert.equal(requests, 2)
+})

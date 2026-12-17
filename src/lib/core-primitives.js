@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { fetchWithOpenAICompatibility } from './http-compat.js'
+import { openAICompatibleHostCompletion } from './openai-compatible-host-completion.js'
 import { runIsolatedTraceProcess } from './trace-vtracer-process-runtime.js'
 import {
   directSessionAffinityHeaders,
@@ -2148,6 +2149,7 @@ export async function callLocalBackend(provider, messages, options = {}) {
       ? { reasoningEffort: provider.reasoningEffort }
       : {}),
     ...sampling,
+    onOpenAICompletion: options.onOpenAICompletion,
   })
 }
 
@@ -2377,6 +2379,13 @@ export async function callOpenAICompatible(provider, messages, options = {}) {
     MODEL_RESPONSE_MAX_BYTES,
     { label: `http provider \"${provider.name}\" response` },
   )
+  // Only the Host stream adapter needs provider outcome metadata. Private
+  // callers retain the original string return and legacy error handling.
+  if (typeof options.onOpenAICompletion === 'function') {
+    const completion = openAICompatibleHostCompletion(data)
+    options.onOpenAICompletion(completion)
+    return completion.text
+  }
   const choice = data && data.choices && data.choices[0] ? data.choices[0] : undefined
   const content = choice && choice.message ? choice.message.content : undefined
   if (typeof content !== 'string') throw new Error(`http provider "${provider.name}": unexpected response shape`)
