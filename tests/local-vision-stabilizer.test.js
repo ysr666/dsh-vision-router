@@ -749,3 +749,34 @@ test('local OpenAI wrapper forwards provider completion without changing private
     (error) => error?.code === 'VISION_EMPTY_RESPONSE')
   assert.equal(requests, 2)
 })
+
+test('local Messages wrapper forwards the Anthropic-compatible outcome to the Host stream', async () => {
+  const { callLocalBackend } = await import('../lib/core-primitives.js')
+  const config = { localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl', format: 'anthropic' } }
+  const harness = makeHarness(config)
+  const core = { ...makeCore(), callLocalBackend }
+  let requests = 0
+  const providerTransport = { async fetch(url) {
+    requests++
+    assert.equal(url, 'http://ollama/v1/messages')
+    return Response.json({
+      stop_reason: 'max_tokens',
+      content: [{ type: 'text', text: 'partial' }],
+      usage: { input_tokens: 4, output_tokens: 5, cache_read_input_tokens: 3, cache_creation_input_tokens: 1 },
+    })
+  } }
+  const { ctx } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(ctx)
+  ctx.llm.registerAdapter(['vision-http'], { async *stream() { throw new Error('unexpected delegation') } })
+  const chunks = await Array.fromAsync(harness.adapters.get('vision-http').stream({
+    provider: 'vision-http', model: 'local-ollama/vl',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }] }],
+  }))
+  assert.equal(requests, 1)
+  assert.equal(chunks[1].text, 'partial')
+  assert.deepEqual(chunks.map((chunk) => chunk.type), ['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
+  assert.deepEqual(chunks.slice(-2), [
+    { type: 'usage', usage: { inputTokens: 4, outputTokens: 5, cacheReadTokens: 3, cacheWriteTokens: 1, totalTokens: 13 } },
+    { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+})

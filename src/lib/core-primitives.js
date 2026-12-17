@@ -2131,6 +2131,7 @@ export async function callLocalBackend(provider, messages, options = {}) {
           ? { resolveCredential: options.resolveCredential }
           : {}),
         ...sampling,
+        onAnthropicCompletion: options.onAnthropicCompletion,
       },
     )
   }

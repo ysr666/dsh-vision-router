@@ -5169,3 +5169,92 @@ test('Host-native B: OpenAI-compatible vision-http reports provider truncation a
   }, request.messages, { providerTransport })
   assert.equal(legacy, 'legacy partial', 'the private helper still returns text')
 })
+
+test('Host-native B: Anthropic-compatible vision-http qualifies Messages stop, truncation, and usage', async () => {
+  const { callAnthropicCompatible } = await import('../lib/catalog-corrections.js')
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false, wrappedProviders: [],
+    providers: [], httpProviders: [],
+    localOllama: { enabled: true, baseURL: 'http://127.0.0.1:11434/v1', model: 'messages-fixture', format: 'anthropic' },
+  }
+  let fixture
+  const wire = []
+  const providerTransport = { async fetch(input, init) {
+    wire.push({ input, body: JSON.parse(init.body) })
+    return Response.json(fixture)
+  } }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  await apply(ctx, Config(config), { providerTransport })
+  const adapter = adapters.get('vision-http')
+  const request = {
+    provider: 'vision-http', model: 'local-ollama/messages-fixture', maxTokens: 5,
+    stop: ['fixture-stop'],
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+  }
+  const usage = {
+    input_tokens: 8, output_tokens: 5, cache_read_input_tokens: 11, cache_creation_input_tokens: 4,
+    output_tokens_details: { thinking_tokens: 2 },
+  }
+  const measured = { type: 'usage', usage: {
+    inputTokens: 8, outputTokens: 5, cacheReadTokens: 11, cacheWriteTokens: 4, totalTokens: 28, reasoningTokens: 2,
+  } }
+  const content = (text) => [{ type: 'text', text }]
+  const result = async (stopReason, blocks, rawUsage) => {
+    fixture = { type: 'message', role: 'assistant', stop_reason: stopReason, content: blocks, usage: rawUsage }
+    const before = wire.length
+    const chunks = await Array.fromAsync(adapter.stream(request))
+    assert.equal(wire.length, before + 1)
+    assert.equal(wire.at(-1).input, 'http://127.0.0.1:11434/v1/messages')
+    assert.equal(wire.at(-1).body.max_tokens, 5)
+    assert.deepEqual(wire.at(-1).body.stop_sequences, ['fixture-stop'])
+    assert.deepEqual(chunks.filter((c) => c.type === 'finish'), chunks.slice(-1))
+    return chunks
+  }
+
+  for (const finish of ['end_turn', 'stop_sequence']) {
+    const chunks = await result(finish, content('done'), usage)
+    assert.equal(chunks[1].text, 'done')
+    assert.deepEqual(chunks.slice(-2), [measured, { type: 'finish', reason: { kind: 'stop' } }])
+  }
+  const partial = await result('max_tokens', [
+    { type: 'thinking', thinking: 'private intermediate content' }, ...content(' partial '),
+  ], usage)
+  assert.deepEqual(partial.map((c) => c.type), ['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
+  assert.equal(partial[1].text, 'partial')
+  assert.deepEqual(partial.slice(-2), [measured, { type: 'finish', reason: { kind: 'max-tokens' } }])
+  assert.deepEqual(await result('max_tokens', [], usage),
+    [measured, { type: 'finish', reason: { kind: 'max-tokens' } }])
+
+  for (const [finish, blocks, code] of [
+    ['refusal', content('must not publish'), 'CONTENT_REFUSED'],
+    ['tool_use', content('must not publish'), 'UNSUPPORTED_CONTENT'],
+    ['max_tokens', [...content('must not publish'), { type: 'tool_use', id: 'probe', name: 'probe', input: {} }], 'UNSUPPORTED_CONTENT'],
+    ['max_tokens', [...content('must not publish'), { type: 'server_tool_use', id: 'probe', name: 'probe', input: {} }], 'UNSUPPORTED_CONTENT'],
+    ['pause_turn', content('must not publish'), 'UNSUPPORTED_CONTENT'],
+    ['max_tokens', null, 'MALFORMED_RESPONSE'],
+  ]) {
+    const chunks = await result(finish, blocks, usage)
+    assert.deepEqual(chunks.map((c) => c.type), ['usage', 'finish'])
+    assert.equal(chunks[1].reason.failure.code, code)
+  }
+
+  const unknownCache = await result(undefined, content('legacy'), {
+    input_tokens: 8, output_tokens: 5, cache_read_input_tokens: null,
+    prompt_cache_hit_tokens: 100, total_tokens: 999,
+  })
+  assert.deepEqual(unknownCache.slice(-2), [
+    { type: 'usage', usage: { inputTokens: 8, outputTokens: 5 } },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ])
+  for (const raw of [undefined, { ...usage, cache_creation_input_tokens: -1 }, { ...usage, output_tokens: '5' }]) {
+    const chunks = await result('end_turn', content('done'), raw)
+    assert.equal(chunks.some((c) => c.type === 'usage'), false)
+    assert.equal(chunks.at(-1).reason.kind, 'stop')
+  }
+
+  const provider = { name: 'legacy', baseURL: 'http://127.0.0.1:11434', model: 'messages-fixture' }
+  fixture = { stop_reason: 'max_tokens', content: content(' legacy partial '), usage }
+  assert.equal(await callAnthropicCompatible(provider, [], { allowKeyless: true, providerTransport }), 'legacy partial')
+  fixture = { stop_reason: 'max_tokens', content: [], usage }
+  await assert.rejects(callAnthropicCompatible(provider, [], { allowKeyless: true, providerTransport }), /no text content/)
+})

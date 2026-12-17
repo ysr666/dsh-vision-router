@@ -354,6 +354,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               providerTransport: installOptions?.providerTransport,
               resolveCredential,
               onOpenAICompletion: (result) => { completion = result },
+              onAnthropicCompletion: (result) => { completion = result },
             })
             options.signal?.throwIfAborted()
             if (text !== '') {

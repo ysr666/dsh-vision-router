@@ -8,6 +8,7 @@
 // when a gateway renames or adds an affected model, extend the table.
 
 import { kindForHttpStatus } from './vision-resilience.js'
+import { anthropicCompatibleHostCompletion } from './anthropic-compatible-host-completion.js'
 import {
   ERROR_RESPONSE_MAX_BYTES,
   MODEL_RESPONSE_MAX_BYTES,
@@ -282,6 +283,8 @@ export async function toAnthropicMessages(messages, bytesOf) {
  *   `allowKeyless` (default false) permits a missing key for local keyless
  *   servers (LM Studio / Ollama); when true and no key resolves, the
  *   x-api-key header is omitted instead of throwing.
+ *   onAnthropicCompletion is an optional observer for the Host stream, not
+ *   part of the request body; private callers do not opt into it.
  * @returns the joined assistant text content.
  */
 export async function callAnthropicCompatible(provider, messages, options = {}) {
@@ -364,6 +367,11 @@ export async function callAnthropicCompatible(provider, messages, options = {}) 
     .map((block) => block.text)
     .join('')
     .trim()
+  if (typeof options.onAnthropicCompletion === 'function') {
+    const completion = anthropicCompatibleHostCompletion(data, text)
+    options.onAnthropicCompletion(completion)
+    return completion.text
+  }
   if (text === '') {
     throw new Error(`anthropic provider "${provider.name}": response carried no text content`)
   }

@@ -1164,6 +1164,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 signal: options.signal,
                 sessionId: options.sessionId,
                 resolveCredential,
+                onAnthropicCompletion: (result) => { completion = result },
               })
             : callOpenAIWithProviderTransport(entry.provider, openAIMessages, {
                 maxTokens,
