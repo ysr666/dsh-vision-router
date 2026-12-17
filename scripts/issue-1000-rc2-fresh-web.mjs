@@ -56,41 +56,53 @@ function scrub(text) {
 
 const keylessPackage = 'dvr-fixture-keyless-host-native'
 const keylessRoute = 'fixture-native-keyless'
-async function installKeylessFixture(profile) {
-  // Catalog-positive control, not a real service: inference is deliberately impossible.
-  const dir = join(profile, 'node_modules', keylessPackage)
+const emptyPackage = 'dvr-fixture-empty-host-native'
+const emptyRoute = 'fixture-native-empty'
+async function installKeylessFixture(profile, empty) {
+  // Either catalog-positive or a dormant route with no models. Neither can infer.
+  const packageName = empty ? emptyPackage : keylessPackage
+  const route = empty ? emptyRoute : keylessRoute
+  const model = empty ? null : { provider: route, id: 'catalog-only', name: 'Catalog only', inputModalities: ['text'] }
+  const dir = join(profile, 'node_modules', packageName)
   await mkdir(dir)
   await writeFile(join(dir, 'package.json'), JSON.stringify({
-    name: keylessPackage,
+    name: packageName,
     version: '1.0.0',
     type: 'module',
     exports: './index.mjs',
     dsh: { bundle: { patch: './cordis.patch.yml' } },
   }))
   await writeFile(join(dir, 'cordis.patch.yml'), `- insert:
-    - name: ${keylessPackage}
-      id: ${keylessPackage}
+    - name: ${packageName}
+      id: ${packageName}
 `)
   await writeFile(join(dir, 'index.mjs'), `export const inject = ['llm']
 export function apply(ctx) {
-  const route = ${JSON.stringify(keylessRoute)}
-  const model = { provider: route, id: 'catalog-only', name: 'Catalog only', inputModalities: ['text'] }
+  const route = ${JSON.stringify(route)}
+  const model = ${JSON.stringify(model)}
+  const requireModel = () => {
+    if (model === null) throw new Error('Dormant fixture has no model')
+    return model
+  }
   const noInference = async function* () { throw new Error('Fixture forbids model inference') }
   ctx.llm.registerAdapter([route], {
-    providerInfo: id => ({ id, name: 'Fixture keyless provider' }),
+    providerInfo: id => ({ id, name: ${JSON.stringify(empty ? 'Fixture dormant native provider' : 'Fixture keyless provider')} }),
     providerRetryPolicy: () => undefined,
-    listModels: async () => [model],
-    resolveModel: async () => model,
-    prepareCall: async () => ({ model, stream: noInference }),
+    listModels: async () => model === null ? [] : [model],
+    resolveModel: async () => requireModel(),
+    prepareCall: async () => ({ model: requireModel(), stream: noInference }),
     imageRequestPricing: () => undefined,
     imageRequestTarget: (_p, _m, image) => ({ width: image.width, height: image.height, maxBytes: image.bytes }),
     stream: noInference,
   })
 }
 `)
+  return packageName
 }
 
-const cases = ['pure', 'dvr-default', 'dvr-disabled-backends', 'dvr-explicit-dormant', 'host-keyless-control']
+const cases = process.argv.includes('--empty-provider-control')
+  ? ['host-empty-provider-control']
+  : ['pure', 'dvr-default', 'dvr-disabled-backends', 'dvr-explicit-dormant', 'host-keyless-control']
 async function seedProfile(env, scenario) {
   if (scenario === 'pure') return
   const profile = join(env.DSH_HOME, 'profiles', 'web')
@@ -98,10 +110,10 @@ async function seedProfile(env, scenario) {
   await mkdir(modules, { recursive: true })
   const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
   const dependencies = {}
-  if (scenario === 'host-keyless-control') {
-    await installKeylessFixture(profile)
-    bundles.push(keylessPackage)
-    dependencies[keylessPackage] = '1.0.0'
+  if (scenario === 'host-keyless-control' || scenario === 'host-empty-provider-control') {
+    const bundle = await installKeylessFixture(profile, scenario === 'host-empty-provider-control')
+    bundles.push(bundle)
+    dependencies[bundle] = '1.0.0'
   } else {
     await symlink(dvrRoot, join(modules, 'dsh-vision-router'), 'junction')
     const dvr = JSON.parse(await readFile(join(dvrRoot, 'package.json'), 'utf8'))
@@ -257,6 +269,13 @@ async function runCase(scenario) {
     if (scenario === 'host-keyless-control') {
       assert.ok(!getStarted && catalog.some(([id, n]) => id === keylessRoute && n === 1),
         'Host should accept legitimate keyless catalog reachability')
+    }
+    if (scenario === 'host-empty-provider-control') {
+      // Measure the prompt, never require it to stay hidden if Host fixes readiness.
+      assert.ok(sawPreview, 'the real Preview Notice must render')
+      assert.deepEqual(routes, ['deepseek-account', 'deepseek-official', emptyRoute])
+      assert.deepEqual(catalog, [], 'dormant route must not contribute a selectable model')
+      assert.equal(unexpectedBrowserNetwork, 0)
     }
     if (scenario.startsWith('dvr-')) {
       assert.ok(routes.includes('vision-http') && routes.includes('deepseek-vision'), 'DVR must have actually mounted')
