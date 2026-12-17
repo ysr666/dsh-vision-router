@@ -192,7 +192,9 @@ import { createCoalescingRunner } from './lib/adapter-update-coalescer.js'
 import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
-import { resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpSystemMessage } from './lib/vision-http-request-controls.js'
+import {
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpNativeHistoryFailure, visionHttpSystemMessage,
+} from './lib/vision-http-request-controls.js'
 import { installPreStepModelRouting, explicitWholeTurnRoutingEnabled } from './lib/agent-prestep-model-routing.js'
 import { hasVisionAutoMountHistoryMarker } from './lib/auto-mount-prefix-guard.js'
 import { createSessionTurnResolver } from './lib/session-turn-resolver.js'
@@ -1058,6 +1060,11 @@ export function apply(ctx, config = {}, runtime = {}) {
               },
             },
           }
+          return
+        }
+        const nativeHistoryFailure = visionHttpNativeHistoryFailure(entry.provider.format, options.messages)
+        if (nativeHistoryFailure !== undefined) {
+          yield { type: 'finish', reason: { kind: 'error', failure: nativeHistoryFailure } }
           return
         }
         const sampling = resolveVisionHttpSampling(entry.provider.format, options)

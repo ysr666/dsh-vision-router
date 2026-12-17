@@ -2371,6 +2371,48 @@ test('agent/request legacy routing keeps the config when already on the first pa
   assert.deepEqual(routed, config0)
 })
 
+test('Host-native B: Core rejects LM Studio native history before image or wire I/O', async () => {
+  const config = {
+    routing: false, freeFallback: false, autoWrapProviders: false, downscale: false,
+    wrappedProviders: [], providers: [],
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  const get = ctx.get.bind(ctx)
+  let imageReads = 0
+  ctx.get = (name) => name === 'attachments' ? {
+    async readImage() { imageReads++; return { data: Buffer.from('fixture') } },
+  } : get(name)
+  await apply(ctx, Config(config))
+  const adapter = adapters.get('vision-http')
+  assert.ok(adapter)
+  const previousFetch = globalThis.fetch
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests++
+    return Response.json({ output: [{ type: 'message', content: 'should not see this' }] })
+  }
+  try {
+    const image = { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } }
+    const user = { role: 'user', content: [image] }
+    for (const role of ['assistant', 'tool', 'developer', 'system']) {
+      const chunks = []
+      for await (const chunk of adapter.stream({
+        provider: 'vision-http', model: 'local-lmstudio/fixture',
+        messages: [user, { role, content: [{ type: 'text', text: 'role-bearing history' }] }],
+      })) chunks.push(chunk)
+      assert.equal(chunks.length, 1, role)
+      assert.equal(chunks[0].type, 'finish', role)
+      assert.equal(chunks[0].reason?.kind, 'error', role)
+      assert.equal(chunks[0].reason?.failure?.code, 'UNSUPPORTED_CONTENT', role)
+      assert.equal(imageReads, 0, role)
+      assert.equal(requests, 0, role)
+    }
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+})
+
 // Run the actual Core adapter and capture the final outbound wire. The
 // tools observation is still temporary characterization, not a supported
 // tool contract.

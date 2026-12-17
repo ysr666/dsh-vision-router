@@ -42,3 +42,27 @@ export function resolveVisionHttpSampling(format, { temperature, stop }, route =
     ...(stopSequences?.length > 0 ? { stop: stopSequences } : {}),
   } }
 }
+
+/**
+ * The native LM Studio chat request is a system prompt followed by
+ * user text/image parts; it cannot represent an explicit assistant/tool turn.
+ * Adjacent user records are allowed and their content order is preserved.
+ * Do not change the private vision helper, opt into server-side persistence,
+ * or silently switch protocols to make an unsupported Host history fit.
+ * https://lmstudio.ai/docs/developer/rest (inference endpoint comparison)
+ */
+export function visionHttpNativeHistoryFailure(format, messages) {
+  if (format !== 'lmstudio') return undefined
+  let userSeen = false
+  for (const message of messages ?? []) {
+    if (message?.role === 'user') {
+      userSeen = true
+    } else if (message?.role !== 'system' || userSeen) {
+      return {
+        code: 'UNSUPPORTED_CONTENT',
+        message: 'vision-http: LM Studio native chat accepts only leading system prompts and user input, not role-bearing history',
+      }
+    }
+  }
+  return undefined
+}

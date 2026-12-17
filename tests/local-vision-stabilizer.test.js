@@ -344,6 +344,65 @@ test('local vision-http wrapper carries Host system, token cap and sampling thro
   }
 })
 
+test('LM Studio native Host wrapper rejects role loss and preserves adjacent user-image parts', async () => {
+  const harness = makeHarness({
+    downscale: false,
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  })
+  const requests = []
+  const providerTransport = {
+    async fetch(url, options) {
+      requests.push({ path: new URL(url).pathname, body: JSON.parse(options.body) })
+      return Response.json({ output: [{ type: 'message', content: 'fixture answer' }] })
+    },
+  }
+  const core = { ...makeCore(), callLocalBackend, localProvidersOf }
+  const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(stabilized)
+  stabilized.llm.registerAdapter(['vision-http'], {
+    async *stream() { assert.fail('the local wrapper must handle this route itself') },
+  })
+  const adapter = harness.adapters.get('vision-http')
+  const run = async (messages) => {
+    const chunks = []
+    for await (const chunk of adapter.stream({
+      provider: 'vision-http', model: 'local-lmstudio/fixture',
+      system: 'one-shot system', messages,
+    })) chunks.push(chunk)
+    return chunks
+  }
+  const text = (role, value) => ({ role, content: [{ type: 'text', text: value }] })
+  const image = { role: 'user', content: [
+    { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+  ] }
+  for (const role of ['assistant', 'tool', 'developer', 'system']) {
+    const chunks = await run([image, text(role, 'later history')])
+    assert.equal(chunks.length, 1, role)
+    assert.equal(chunks[0].type, 'finish', role)
+    assert.equal(chunks[0].reason?.kind, 'error', role)
+    assert.equal(chunks[0].reason?.failure?.code, 'UNSUPPORTED_CONTENT', role)
+    assert.equal(harness.attachmentReads(), 0, role)
+    assert.equal(requests.length, 0, role)
+  }
+  const accepted = await run([
+    text('system', 'leading Host system'), text('user', 'user text before'), image, text('user', 'user text after'),
+  ])
+  assert.deepEqual(accepted.at(-1), { type: 'finish', reason: { kind: 'stop' } })
+  assert.equal(harness.attachmentReads(), 1)
+  assert.equal(requests.length, 1)
+  const [{ path, body }] = requests
+  assert.equal(path, '/api/v1/chat')
+  assert.equal(body.model, 'fixture')
+  assert.equal(body.store, false)
+  assert.equal(body.previous_response_id, undefined)
+  assert.equal(body.system_prompt, 'one-shot system\nleading Host system')
+  assert.deepEqual(body.input, [
+    { type: 'text', content: 'user text before' },
+    { type: 'image', data_url: 'data:image/png;base64,cG5n' },
+    { type: 'text', content: 'user text after' },
+  ])
+})
+
 test('desktop screenshot tool follows the persisted setting and remains absent when disabled', () => {
   const harness = makeHarness({ desktopScreenshot: false })
   const core = makeCore()

@@ -6,7 +6,9 @@ import { promisify } from 'node:util'
 import { sameOriginRequest } from './adversarial-hardening.js'
 import { objectRecord } from './core-primitives.js'
 import { normalizeRuntimeVisionConfig } from './runtime-config-normalizer.js'
-import { resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpSystemMessage } from './vision-http-request-controls.js'
+import {
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpNativeHistoryFailure, visionHttpSystemMessage,
+} from './vision-http-request-controls.js'
 import { isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
 /**
@@ -319,6 +321,11 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
                 },
               },
             }
+            return
+          }
+          const nativeHistoryFailure = visionHttpNativeHistoryFailure(local.format, options.messages)
+          if (nativeHistoryFailure !== undefined) {
+            yield { type: 'finish', reason: { kind: 'error', failure: nativeHistoryFailure } }
             return
           }
           const sampling = resolveVisionHttpSampling(local.format, options)
