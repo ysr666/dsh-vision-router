@@ -5353,24 +5353,4 @@ ctx.logger?.info(
       stealthConfigured: stealthEnabled,
     },
   })
-
-  // Expose the namespace to the web configuration boundary. The API proxy
-  // serves settings describe/mutate ONLY for configurable-provider namespaces
-  // (plus a fixed product allowlist) — without this directory entry the Web
-  // card's settingsScope binder reports the namespace as unavailable.
-  try {
-    ctx.llm.registerConfigurableProviders([
-      {
-        provider: 'vision-router',
-        displayName: '视觉路由（自动识图）',
-        settingsNs: 'vision-router',
-        settingsPath: [],
-      },
-    ])
-  } catch (error) {
-    ctx.logger?.warn(
-      'vision-router: configurable provider registration failed: %s',
-      error && error.message ? error.message : String(error),
-    )
-  }
 }

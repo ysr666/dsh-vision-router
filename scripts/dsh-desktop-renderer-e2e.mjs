@@ -1426,6 +1426,55 @@ try {
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  // Check the actual Host registry and settings RPC, independently of UI
+  // projection. A provider alias must not be registered just to expose a
+  // settings namespace. Keep the source provider and actual wrapper routes.
+  const providerDirectoryProof = await page.evaluate(async () => {
+    const invoke = async (method, path = '/api/' + method, payload = { args: {} }) => {
+      const rpcId = crypto.randomUUID()
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'client-request', rpcId, method, payload }),
+      })
+      const envelope = await response.json()
+      if (!response.ok || envelope.type !== 'server-response' || envelope.rpcId !== rpcId || envelope.result?.ok !== true) {
+        throw new Error('Host RPC failed: ' + path)
+      }
+      return envelope.result.value
+    }
+    // Native SettingsForms exposes volatile Host form fields, not every
+    // ConfigEditor-owned plugin profile. DVR's authenticated owner channel
+    // uses its actual settings facade; it must remain readable independently
+    // of the LLM directory. Do not require a synthetic native form.
+    const [directory, providers, settings, dvrSettings] = await Promise.all([
+      invoke('llm/listConfigurableProviders'), invoke('llm/listProviders'), invoke('settings/describe'),
+      invoke('describe', '/vision-router-settings/describe', {}),
+    ])
+    return {
+      declared: directory.map(row => row.provider),
+      live: providers.map(row => row.id),
+      namespaces: settings.namespaces.map(row => row.ns),
+      sourceNamespace: directory.find(row => row.provider === 'desktop-e2e')?.settingsNs,
+      dvrSettings: {
+        enabled: dvrSettings?.enabled,
+        writable: dvrSettings?.writable,
+        reason: dvrSettings?.reason,
+        revision: dvrSettings?.view?.revision,
+        depth: dvrSettings?.view?.value?.visionDepth,
+      },
+    }
+  })
+  assert.ok(providerDirectoryProof.declared.includes('desktop-e2e'), 'source configuration must remain discoverable')
+  assert.ok(!providerDirectoryProof.declared.includes('deepseek-vision'), 'obsolete DeepSeek settings alias must be absent')
+  assert.ok(!providerDirectoryProof.declared.includes('vision-router'), 'obsolete plugin provider declaration must be absent')
+  assert.ok(providerDirectoryProof.live.includes('desktop-e2e-vision'), 'real twin must remain registered')
+  assert.ok(providerDirectoryProof.sourceNamespace && providerDirectoryProof.namespaces.includes(providerDirectoryProof.sourceNamespace), 'source provider native settings must remain exposed')
+  assert.equal(providerDirectoryProof.dvrSettings.enabled, true, 'authenticated DVR settings must be readable')
+  assert.equal(providerDirectoryProof.dvrSettings.writable, true, 'DVR settings must remain writable')
+  assert.ok(Number.isSafeInteger(providerDirectoryProof.dvrSettings.revision) && providerDirectoryProof.dvrSettings.revision >= 0, 'DVR settings must retain revision authority')
+  assert.ok(['fast', 'standard', 'deep', 'custom'].includes(providerDirectoryProof.dvrSettings.depth), 'DVR settings must expose actual product config')
+  reportPhase('internal-provider-directory-retirement')
   if (process.env.DVR_SETTINGS_SCROLL_EVIDENCE_PATH) {
     const reopenForScroll=async () => {
       if (!await page.getByRole('dialog', { name: /^(Settings|设置)$/ }).isVisible()) {
@@ -1446,6 +1495,9 @@ try {
     const modelsNav=page.getByRole('dialog',{name:/^(Settings|设置)$/}).locator('nav').getByRole('button',{name:/^(Models|模型)$/})
     await modelsNav.waitFor({state:'visible'})
     if(await modelsNav.getAttribute('aria-current')!=='true')throw new Error('Host Models navigation must select the actual Models section')
+    const settingsDialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ })
+    await settingsDialog.getByText('Desktop E2E', { exact: true }).first().waitFor({ state: 'visible' })
+    assert.equal(await settingsDialog.getByText(/^(DeepSeek(?: API)? \+ 自动识图|视觉路由（自动识图）)$/).count(), 0, 'no legacy DVR configuration row in native Models')
     await page.getByText('Vision Router',{exact:true}).last().click()
     await root.waitFor({state:'visible'})
     if(await root.getAttribute('data-vr-dirty')!=='0')throw new Error('Native Models navigation must not mutate DVR settings')

@@ -582,8 +582,8 @@ test('maintenance Web ownership is extracted from Core and composed after Core a
   assert.ok(settleSuccessAt > applyAt, 'maintenance ownership must be attached only to Core apply success settlement')
   assert.match(
     composition.slice(postCoreAt, postCoreEnd),
-    /installVisionMaintenanceRoutes\([\s\S]*?finishSchemaBootstrapOnce\(\)[\s\S]*?installWrapperDirectoryAlias\(/,
-    'post-Core settlement mounts maintenance before closing bootstrap and publishing the wrapper alias',
+    /installVisionMaintenanceRoutes\([\s\S]*?finishSchemaBootstrapOnce\(\)[\s\S]*?sessionVisionModeCompat\.reconcileExistingAgents\(/,
+    'post-Core settlement mounts maintenance before closing bootstrap and reconciling existing Agents',
   )
 })
 
