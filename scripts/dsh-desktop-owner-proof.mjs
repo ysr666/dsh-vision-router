@@ -56,3 +56,17 @@ export async function waitForDepthCapOwner(read, expectation, observe, timeoutMs
   } while (Date.now() < deadline)
   throw new Error('Desktop local Settings owner did not converge before the deadline')
 }
+
+// Self-contained for real Desktop page.evaluate/waitForFunction.
+export function strategySaveTransition(phase) {
+  const root = document.querySelector('[data-vr-settings-ia="1"]')
+  if (!root?.querySelector('[data-vr-settings-card="strategy"]')) return false
+  const dirty = root.getAttribute('data-vr-dirty')
+  const footer = root.querySelector('[data-vr-save-page="strategy"]')
+  if (phase === 'before') {
+    const save = footer?.querySelector('.vr-ia-save')
+    return dirty === '1' && Boolean(save && !save.disabled)
+  }
+  // A footer survives saving and failure even when pending becomes false.
+  return phase === 'after' && dirty === '0' && !footer
+}

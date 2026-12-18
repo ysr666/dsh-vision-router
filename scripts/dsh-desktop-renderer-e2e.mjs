@@ -5,6 +5,7 @@ import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import {
   LOCAL_SETTINGS_PATH, depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner,
+  strategySaveTransition,
 } from './dsh-desktop-owner-proof.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -1469,7 +1470,13 @@ try {
     // One real UI save. Poll only the authenticated Settings owner for
     // the intended cap on a strictly newer revision, not the provider list.
     // Do not rely on CDP surfacing custom-scheme POST bodies.
+    assert.equal(await page.evaluate(strategySaveTransition, 'before'), true,
+      'Desktop strategy save must start with a real dirty edit and an enabled save action')
     await save.click()
+    // The document-wide revision is not a receipt for this click. Wait for
+    // the card's actual accepted write/readback before the independent proof.
+    await page.waitForFunction(strategySaveTransition, 'after', { timeout: 10_000 })
+    observe(phase + '-card-settled', {})
     return readback(phase, { afterRevision: before.revision, previousCap: before.cap, cap: expectedCap }, 10_000)
   }
   await depthToggle.click()
