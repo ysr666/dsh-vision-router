@@ -18,7 +18,7 @@
 // a scoped compatibility wrapper, never configuration-wide process routing.
 
 import {
-  isPlainTextChainRequest, streamVisionWithAbort, throwIfVisionTaskAborted, trackChainTextPublication,
+  isChainTextPublicationRequest, streamVisionWithAbort, throwIfVisionTaskAborted, trackChainTextPublication,
 } from './lib/vision-chain-stream.js'
 
 /**
@@ -2128,7 +2128,7 @@ export function apply(ctx, config = {}, runtime = {}) {
         // second backend never appends to a broken first answer. Single-route
         // and legacy text-only streams keep their existing streaming UX.
         const holdCandidateEvents = imageIds.length > 0 && chainPairs.length > 1
-        const trackPlainText = !holdCandidateEvents && chainPairs.length > 1 && isPlainTextChainRequest(options)
+        const trackPlainText = !holdCandidateEvents && chainPairs.length > 1 && isChainTextPublicationRequest(options)
         const maxHeldEventBytes = 8 * 1024 * 1024
         const maxHeldEvents = 32768
         const invalidCorrectedCap = correctedWholeTurnMaxTokens(options.maxTokens) === undefined &&

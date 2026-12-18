@@ -1,3 +1,5 @@
+import { isOffloadedImageBlock } from './image-offload-compat.js'
+
 export function throwIfVisionTaskAborted(signal, error) {
   if (!signal?.aborted) return
   if (signal.reason instanceof Error) throw signal.reason
@@ -58,9 +60,7 @@ export async function* streamVisionWithAbort(source, signal) {
   }
 }
 
-// Ordinary text is the bounded unheld case. Auxiliary calls, tool semantics,
-// opaque replay and every kind of image/file history keep their old policy.
-export function isPlainTextChainRequest(options) {
+function isOrdinaryChainRequest(options, acceptsContent) {
   const empty = value => Array.isArray(value) && value.length === 0
   const history = options.toolHistory
   return options.purpose === undefined && (options.tools === undefined || empty(options.tools)) &&
@@ -68,7 +68,41 @@ export function isPlainTextChainRequest(options) {
     Array.isArray(options.messages) && options.messages.length > 0 && options.messages.every(message =>
       ['system', 'user', 'assistant'].includes(message?.role) &&
       message.source?.replayState === undefined &&
-      Array.isArray(message.content) && message.content.every(block => block?.type === 'text'))
+      Array.isArray(message.content) && acceptsContent(message))
+}
+
+export function isPlainTextChainRequest(options) {
+  return isOrdinaryChainRequest(options, message => message.content.every(block => block?.type === 'text'))
+}
+
+const nativeTextSources = { system: 'system-prompt', user: 'user', assistant: 'model' }
+
+function isOffloadedOnlyChainTextRequest(options) {
+  if (options.system !== undefined && typeof options.system !== 'string') return false
+  let hasOffload = false
+  return isOrdinaryChainRequest(options, message => {
+    const kind = message.source?.kind
+    if (kind !== nativeTextSources[message.role] && !(message.role === 'user' && message.source === undefined)) {
+      return false
+    }
+    return message.content.every(block => {
+      if (block?.type === 'text') return typeof block.text === 'string'
+      // Host ImageBlock.offloaded is a durable, text-only projection. Match
+      // only its top-level user occurrence; do not infer it from a label or
+      // widen tools, files, retained images, or opaque history.
+      if (message.role !== 'user' || kind !== 'user' ||
+          !isOffloadedImageBlock(block) || !Object.hasOwn(block, 'offloaded') ||
+          typeof block.attachment?.attachmentId !== 'string' || block.attachment.attachmentId.trim() === '') {
+        return false
+      }
+      hasOffload = true
+      return true
+    })
+  }) && hasOffload
+}
+
+export function isChainTextPublicationRequest(options) {
+  return isPlainTextChainRequest(options) || isOffloadedOnlyChainTextRequest(options)
 }
 
 export function trackChainTextPublication() {

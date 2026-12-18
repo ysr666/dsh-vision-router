@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installVisionToolRuntimeBoundary } from '../lib/vision-tool-runtime-boundary.js'
-import { isPlainTextChainRequest, trackChainTextPublication } from '../lib/vision-chain-stream.js'
+import { isChainTextPublicationRequest, isPlainTextChainRequest, trackChainTextPublication } from '../lib/vision-chain-stream.js'
 
 const CANCEL_PROBE_MS = 2500
 
@@ -237,6 +237,39 @@ test('Chain text publication guard is limited to ordinary text with no tool, ima
     { messages: [{ role: 'tool', content: [text] }, user([text])] },
     { messages: [{ role: 'assistant', content: [text], source: { replayState: {} } }, user([text])] },
   ]) assert.equal(isPlainTextChainRequest({ ...plain, ...fields }), false)
+})
+
+test('Chain publication guard additionally recognizes only a native offloaded user image occurrence', () => {
+  const text = { type: 'text', text: 'routine fixture request' }
+  const attachment = { attachmentId: 'fixture-image', mediaType: 'image/png', bytes: 60, width: 1, height: 1 }
+  const offloaded = { type: 'image', attachment, offloaded: true }
+  const user = (...blocks) => ({ role: 'user', source: { kind: 'user' }, content: blocks })
+  const request = { messages: [
+    { role: 'system', source: { kind: 'system-prompt' }, content: [text] },
+    user(text, offloaded),
+  ], tools: [], toolHistory: { tools: [], updates: [] } }
+  assert.equal(isPlainTextChainRequest(request), false, 'the existing pure text matcher stays unchanged')
+  assert.equal(isChainTextPublicationRequest(request), true)
+  assert.equal(isChainTextPublicationRequest({ messages: [user(text)] }), true)
+  for (const fields of [
+    { purpose: 'session-title' },
+    { system: [text] },
+    { tools: [{ name: 'fixture_echo' }] },
+    { toolHistory: { tools: [], updates: [{ messageId: 'fixture' }] } },
+    { toolHistory: { tools: [{ name: 'fixture_echo' }], updates: [] } },
+    { messages: [...request.messages, user({ type: 'image', attachment })] },
+    { messages: [user({ type: 'image', attachment }), ...request.messages] },
+    { messages: [user(text, { type: 'image', attachment, offloaded: false })] },
+    { messages: [user(text, { type: 'image', offloaded: true })] },
+    { messages: [{ role: 'user', content: [text, offloaded] }] },
+    { messages: [{ role: 'user', source: { kind: 'extension-context' }, content: [text, offloaded] }] },
+    { messages: [{ role: 'assistant', source: { kind: 'model' }, content: [offloaded] }, user(text)] },
+    { messages: [...request.messages, { role: 'tool', content: [text] }] },
+    { messages: [...request.messages, { role: 'developer', content: [{ type: 'tool-addition', toolName: 'fixture_echo' }] }] },
+    { messages: [...request.messages, { role: 'assistant', source: { kind: 'model', replayState: {} }, content: [text] }] },
+    { messages: [...request.messages, user({ type: 'file', attachment: { attachmentId: 'fixture-document' } })] },
+    { messages: [...request.messages, user({ type: 'other-data' })] },
+  ]) assert.equal(isChainTextPublicationRequest({ ...request, ...fields }), false)
 })
 
 test('Chain fails the visible text attempt once without changing its provisional or tool-bearing streams', () => {
