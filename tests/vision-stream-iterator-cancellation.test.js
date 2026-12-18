@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installVisionToolRuntimeBoundary } from '../lib/vision-tool-runtime-boundary.js'
+import { isPlainTextChainRequest, trackChainTextPublication } from '../lib/vision-chain-stream.js'
 
 const CANCEL_PROBE_MS = 2500
 
@@ -217,4 +218,43 @@ test('cancellation keeps AbortError when an adapter throws during cleanup', asyn
   const pending = iter.next()
   controller.abort()
   await assert.rejects(settlesWithin(pending), { name: 'AbortError' })
+})
+
+
+test('Chain text publication guard is limited to ordinary text with no tool, image, or opaque request history', () => {
+  const text = { type: 'text', text: 'routine request' }
+  const user = content => ({ role: 'user', content })
+  const plain = { messages: [user([text])] }
+  assert.equal(isPlainTextChainRequest(plain), true)
+  assert.equal(isPlainTextChainRequest({ ...plain, tools: [], toolHistory: { tools: [], updates: [] } }), true)
+  for (const fields of [
+    { purpose: 'session-title' },
+    { tools: [{ name: 'fixture' }] },
+    { toolHistory: { tools: [], updates: [{ messageId: 'fixture' }] } },
+    { toolHistory: { tools: [{ name: 'fixture' }], updates: [] } },
+    { messages: [user([text, { type: 'image' }])] },
+    { messages: [user([text, { type: 'image', offloaded: true }])] },
+    { messages: [{ role: 'tool', content: [text] }, user([text])] },
+    { messages: [{ role: 'assistant', content: [text], source: { replayState: {} } }, user([text])] },
+  ]) assert.equal(isPlainTextChainRequest({ ...plain, ...fields }), false)
+})
+
+test('Chain fails the visible text attempt once without changing its provisional or tool-bearing streams', () => {
+  const unfinished = trackChainTextPublication()
+  unfinished.observe({ type: 'reasoning-delta', index: 0, text: 'not a visible answer' })
+  unfinished.observe({ type: 'text-delta', index: 1, text: '  ' })
+  assert.equal(unfinished.finishFailure('error', 'SERVER', 'fixture ended'), undefined)
+
+  const expected = {
+    type: 'finish', reason: { kind: 'error', failure: { code: 'SERVER', message: 'fixture ended' } },
+  }
+  const visible = trackChainTextPublication()
+  visible.observe({ type: 'text-delta', index: 0, text: 'visible fixture text' })
+  assert.deepEqual(visible.finishFailure('error', 'SERVER', 'fixture ended'), expected)
+  visible.observe({ type: 'block-start', index: 1, blockType: 'tool-call' })
+  assert.equal(visible.finishFailure('error', 'SERVER', 'fixture ended'), undefined)
+
+  const wholeBlock = trackChainTextPublication()
+  wholeBlock.observe({ type: 'block-end', index: 0, block: { type: 'text', text: 'visible fixture block' } })
+  assert.deepEqual(wholeBlock.finishFailure('error', 'SERVER', 'fixture ended'), expected)
 })

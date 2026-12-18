@@ -17,65 +17,9 @@
 // advanced vision-only override for `proxyHosts`; Host-owned visual adapters use
 // a scoped compatibility wrapper, never configuration-wide process routing.
 
-function throwIfVisionTaskAborted(signal, error) {
-  if (!signal?.aborted) return
-  if (signal.reason instanceof Error) throw signal.reason
-  if (error instanceof Error) throw error
-  const aborted = new Error('vision task aborted')
-  aborted.name = 'AbortError'
-  aborted.code = 'ABORT_ERR'
-  throw aborted
-}
-
-// A provider may ignore AbortSignal and leave iterator.next() pending forever.
-// For whole-turn routing this adapter is the Agent stream itself (unlike
-// vision_describe, it is not protected by the tool execution timeout wrapper).
-// Race each next() with the task signal, and do not await a noncooperative
-// iterator's return() while unwinding: the user's turn must always settle.
-async function* streamVisionWithAbort(source, signal) {
-  const iterator = source?.[Symbol.asyncIterator]?.()
-  if (!iterator) throw new TypeError('vision chain expected an asynchronous stream')
-  let completed = false
-  try {
-    for (;;) {
-      throwIfVisionTaskAborted(signal)
-      let onAbort
-      const aborted = signal
-        ? new Promise((_, reject) => {
-            onAbort = () => reject(
-              signal.reason instanceof Error
-                ? signal.reason
-                : Object.assign(new Error('vision stream aborted'), { name: 'AbortError', code: 'ABORT_ERR' }),
-            )
-            signal.addEventListener('abort', onAbort, { once: true })
-            if (signal.aborted) onAbort()
-          })
-        : undefined
-      let step
-      try {
-        // A late rejection remains observed by Promise.race even if cancellation
-        // wins, avoiding unhandled rejection in a provider that later wakes.
-        const next = Promise.resolve().then(() => iterator.next())
-        step = await (aborted ? Promise.race([next, aborted]) : next)
-      } finally {
-        if (onAbort) signal.removeEventListener('abort', onAbort)
-      }
-      if (step.done) {
-        completed = true
-        return
-      }
-      yield step.value
-    }
-  } finally {
-    if (!completed && typeof iterator.return === 'function') {
-      try {
-        // The underlying adapter might never settle. Attempt cleanup, but
-        // never block the Agent waiting for a broken third-party stream.
-        void Promise.resolve(iterator.return()).catch(() => {})
-      } catch { /* noncooperative iterator; outer turn is already settling */ }
-    }
-  }
-}
+import {
+  isPlainTextChainRequest, streamVisionWithAbort, throwIfVisionTaskAborted, trackChainTextPublication,
+} from './lib/vision-chain-stream.js'
 
 /**
  * A third-party provider transport can ignore AbortSignal indefinitely.
@@ -2184,6 +2128,7 @@ export function apply(ctx, config = {}, runtime = {}) {
         // second backend never appends to a broken first answer. Single-route
         // and legacy text-only streams keep their existing streaming UX.
         const holdCandidateEvents = imageIds.length > 0 && chainPairs.length > 1
+        const trackPlainText = !holdCandidateEvents && chainPairs.length > 1 && isPlainTextChainRequest(options)
         const maxHeldEventBytes = 8 * 1024 * 1024
         const maxHeldEvents = 32768
         const invalidCorrectedCap = correctedWholeTurnMaxTokens(options.maxTokens) === undefined &&
@@ -2192,6 +2137,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           // Keep result text isolated by candidate; a failed stream's partial
           // output must never count as recognition by the next backend.
           let finalText = ''
+          const publication = trackPlainText ? trackChainTextPublication() : undefined
           const heldEvents = []
           let heldBytes = 0
           const candidateWeight = routingPairWeight(pair, chainHttpEntries)
@@ -2268,6 +2214,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           let failed = false
           let failMessage = 'unknown error'
           let failCode
+          let failKind = 'error'
           let ownedUnsupportedResponse = false
           // Selected-candidate Host usage is not an itemized billing ledger.
           // Keep corrected response counters provisional even on text-only
@@ -2345,6 +2292,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 const kind = chunk.reason && chunk.reason.kind
                 if (kind === 'error' || kind === 'aborted') {
                   const failure = chunk.reason?.failure
+                  failKind = kind
                   failCode = failure?.code
                   failMessage = failure?.message || kind
                   ownedUnsupportedResponse = pair.provider === HTTP_ROUTE &&
@@ -2396,6 +2344,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 heldEvents.push(chunk)
                 heldBytes += bytes
               } else {
+                publication?.observe(chunk)
                 yield chunk
               }
             }
@@ -2454,6 +2403,16 @@ export function apply(ctx, config = {}, runtime = {}) {
               correctedCompletion !== undefined && failCode === 'UNSUPPORTED_CONTENT'
             if (failCode !== 'UNSUPPORTED_OPTION' && !correctedResponseUnsupported && !ownedUnsupportedResponse) {
               visionBreaker.record(backendKey, fingerprint, classification, 'chain')
+            }
+            // An unheld native text prefix cannot be rolled back. A second
+            // answer would reuse the first candidate's frame indices.
+            const terminal = correctedCompletion === undefined
+              ? publication?.finishFailure(failKind, failCode, failMessage)
+              : undefined
+            if (terminal !== undefined) {
+              throwIfVisionTaskAborted(options.signal)
+              yield terminal
+              return
             }
             failures.push(`${pair.provider}/${pair.model}: ${failMessage}`)
             ctx.logger?.warn('vision-router: chain fallback (%s) -> %s', classification.kind, failMessage)
