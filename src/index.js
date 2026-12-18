@@ -143,6 +143,7 @@ import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
   resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure,
+  correctedMaxTokensDiagnostic, correctedWholeTurnMaxTokens, correctedHostToolInput, invalidCorrectedVisionFinish, correctedToolHistorySkip,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -1775,17 +1776,6 @@ export function apply(ctx, config = {}, runtime = {}) {
 
   class InvalidCorrectedVisionRequest extends Error {}
 
-  const correctedMaxTokensDiagnostic = 'corrected route: maxTokens must be a positive safe integer'
-  const correctedWholeTurnMaxTokens = (value) => {
-    if (value === undefined) return 65536
-    return Number.isSafeInteger(value) && value > 0 ? value : undefined
-  }
-  const correctedHostToolInput = ({ tools, toolHistory }) =>
-    Boolean(tools?.length || toolHistory?.tools?.length || toolHistory?.updates?.length)
-  const invalidCorrectedVisionFinish = (message) => ({
-    type: 'finish',
-    reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', message } },
-  })
 
   /**
    * One vision-model answer through a corrected route, or undefined when the
@@ -1800,7 +1790,8 @@ export function apply(ctx, config = {}, runtime = {}) {
     // Corrected direct transport currently produces text, not a Host tool
     // stream. Decline this candidate before credentials or image bytes are
     // read; the Chain can still try a Host adapter with the original tools.
-    if (correctedHostToolInput(options)) {
+    if (correctedHostToolInput(options) ||
+        (options.wholeTurnControls != null && visionHttpHistoryFailure('anthropic', messages, true))) {
       throw Object.assign(new Error('corrected route cannot carry Host tool declarations or history'), {
         code: 'UNSUPPORTED_OPTION',
       })
@@ -2136,8 +2127,9 @@ export function apply(ctx, config = {}, runtime = {}) {
         const trackPlainText = !holdCandidateEvents && chainPairs.length > 1 && isChainTextPublicationRequest(options)
         const maxHeldEventBytes = 8 * 1024 * 1024
         const maxHeldEvents = 32768
-        const invalidCorrectedCap = correctedWholeTurnMaxTokens(options.maxTokens) === undefined &&
-          !correctedHostToolInput(options)
+        const correctedToolFrames = visionHttpHistoryFailure('anthropic', options.messages, true) !== undefined
+        const invalidCorrectedCap = !correctedToolFrames &&
+          correctedWholeTurnMaxTokens(options.maxTokens) === undefined && !correctedHostToolInput(options)
         for (const pair of chainPairs) {
           // Keep result text isolated by candidate; a failed stream's partial
           // output must never count as recognition by the next backend.
@@ -2169,7 +2161,12 @@ export function apply(ctx, config = {}, runtime = {}) {
           // A native target owns its own limit; only a confirmed direct
           // correction consumes the Chain cap. Reject that malformed request
           // before even reading a named credential for the breaker's key.
-          if (invalidCorrectedCap && (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
+          if ((correctedToolFrames || invalidCorrectedCap) &&
+              (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
+            if (correctedToolFrames) {
+              failures.push(correctedToolHistorySkip(pair))
+              continue
+            }
             yield invalidCorrectedVisionFinish(correctedMaxTokensDiagnostic)
             return
           }

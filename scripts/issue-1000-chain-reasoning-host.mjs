@@ -247,6 +247,20 @@ try {
     assert.match(result[0].reason.failure.message, diagnostic)
     assert.equal(correctedWire.length, 2, 'invalid corrected controls never reach the Messages wire')
   }
+  const priorPair = [
+    { role: 'user', content: [{ type: 'text', text: 'Fixture.' }] },
+    { role: 'assistant', source: { kind: 'model', provider: 'vision-chain', model: correctedRoute.model }, id: 'fixture-assistant', content: [{ type: 'tool-call', id: 'fixture-call', name: 'fixture_echo', arguments: '{"x":"demo"}' }] },
+    { role: 'tool', source: { kind: 'tool', callId: 'fixture-call' }, id: 'fixture-tool', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'demo' }] },
+    { role: 'user', content: [{ type: 'text', text: 'Continue without tools.' }] },
+  ]
+  const refused = await dispatch(await ctx.llm.prepareCall({ ...correctedRoute, ...outer }), { messages: priorPair })
+  assert.equal(correctedWire.length, 2, 'history never reaches corrected Messages')
+  assert.equal(refused.at(-1)?.reason?.failure?.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.match(refused.at(-1)?.reason?.failure?.message, /corrected route cannot carry Host tool calls or results/)
+  const end = await dispatch(await ctx.llm.prepareCall({ ...correctedRoute, ...outer }))
+  assert.equal(end.at(-1)?.reason?.kind, 'stop')
+  assert.equal(correctedWire.length, 3, 'incompatibility must not poison provider health for ordinary path')
+  console.log(JSON.stringify({ correctedToolHistoryBeforeWire: true, ordinaryFollowupUnchanged: true }))
   assert.deepEqual(blockedFetches, [])
 
   console.log(JSON.stringify({
