@@ -491,6 +491,31 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
       }
     : undefined
 
+  // Shared acceptance logic. A private describe drain must acknowledge the
+  // same exact Ollama terminal as a public direct request; Chain still owns
+  // its separate accept/close decision.
+  const observeOllamaDispatch = async function* (source, options) {
+    const chainDispatch = isVisionChainDispatch()
+    let stop
+    const renew = (provider) => {
+      if (options?.signal?.aborted) return
+      const current = providerOf()
+      // A Settings replacement must not extend residence on a newly
+      // selected model or endpoint for a previous generation's result.
+      if (current?.model !== provider.model || current.baseURL !== provider.baseURL ||
+          current.format !== provider.format) return
+      manager.background(provider, { reason: 'post-success-renewal', forceKeepAlive: true })
+    }
+    for await (const chunk of source()) {
+      if (bindOllamaResidencyRenewal(chunk, renew)) stop = chunk
+      yield chunk
+    }
+    // Keep the usual direct full-drain behavior. Chain consumes one
+    // terminal then closes its candidate; it acknowledges that frame
+    // itself, without draining or waiting for residency I/O.
+    if (!chainDispatch) renewOllamaResidency(stop, options?.model)
+  }
+
   const wrapVisionHttpAdapter = (adapter) =>
     new Proxy(adapter, {
       get(target, property) {
@@ -498,27 +523,7 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
           const value = Reflect.get(target, property, target)
           return typeof value === 'function' ? value.bind(target) : value
         }
-        return async function* stream(options) {
-          const chainDispatch = isVisionChainDispatch()
-          let stop
-          const renew = (provider) => {
-            if (options?.signal?.aborted) return
-            const current = providerOf()
-            // A Settings replacement must not extend residence on a newly
-            // selected model or endpoint for a previous generation's result.
-            if (current?.model !== provider.model || current.baseURL !== provider.baseURL ||
-                current.format !== provider.format) return
-            manager.background(provider, { reason: 'post-success-renewal', forceKeepAlive: true })
-          }
-          for await (const chunk of target.stream(options)) {
-            if (bindOllamaResidencyRenewal(chunk, renew)) stop = chunk
-            yield chunk
-          }
-          // Keep the usual direct full-drain behavior. Chain consumes one
-          // terminal then closes its candidate; it acknowledges that frame
-          // itself, without draining or waiting for residency I/O.
-          if (!chainDispatch) renewOllamaResidency(stop, options?.model)
-        }
+        return (options) => observeOllamaDispatch(() => target.stream(options), options)
       },
     })
 
@@ -563,6 +568,7 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
   // Composition-level localOllama may already be enabled before Settings
   // mounts. Preload in the background; settings-ready coalesces with the same
   // route/model if it arrives while this is still running.
+  options.offerOwnedOllamaObserver?.(observeOllamaDispatch)
   backgroundWarm('plugin-start')
 
   return new Proxy(ctx, {

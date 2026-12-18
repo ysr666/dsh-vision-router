@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { runCoreApplyLifecycle } from '../lib/core-apply-lifecycle.js'
+import { stagedLocalVisionOptions } from '../lib/local-vision-stabilizer.js'
 
 test('P3-F keeps entry as a thin schema/export boundary', async () => {
   const entry = await readFile(new URL('../entry.js', import.meta.url), 'utf8')
@@ -75,7 +76,7 @@ test('P3-F composition remains bounded and preserves the mature runtime sequence
     source.split('\n').length < 500,
     'runtime composition must remain orchestration-sized rather than becoming a new monolith',
   )
-  assert.match(source, /function installHostAndSecurityBoundaries\(ctx, config, core, providerTransport\)/)
+  assert.match(source, /function installHostAndSecurityBoundaries\(ctx, config, core, providerTransport, trials\)/)
   assert.doesNotMatch(
     source,
     /configureAgentRequestRouteAuthority/,
@@ -92,15 +93,37 @@ test('P3-F composition remains bounded and preserves the mature runtime sequence
   )
   assert.match(
     source,
-    /installLocalVisionStabilizer\([\s\S]*?\{ providerTransport \},[\s\S]*?installBackgroundCapabilityProfiling\([\s\S]*?\{ logger: logging\.logger, providerTransport \},/,
-    'background and local direct callers must share the explicit ProviderTransport capability',
+    /installLocalVisionStabilizer\(ollamaColdStartCtx, hardenedConfig, core, \{\s*providerTransport, \.\.\.trials, observeOwnedOllama,\s*\}\)[\s\S]*?installBackgroundCapabilityProfiling\([\s\S]*?\{ logger: logging\.logger, providerTransport \},/,
+    'local dispatch receives the shared ProviderTransport and the narrow trial flags, never the runtime bag',
   )
   assert.match(
     source,
-    /export function applyVisionRuntimeComposition\(ctx, config = \{\}, core, runtime = \{\}\) \{\s*const providerTransport = runtime\?\.providerTransport\s*const host = installHostAndSecurityBoundaries\(ctx, config, core, providerTransport\)\s*const owners = createRuntimeOwners\(host\)\s*const routing = installRoutingAndHostProducts\(host, owners, core, providerTransport\)\s*const execution = installExecutionBoundaries\(host, owners, routing, core, providerTransport\)\s*return applyMatureCoreBridge\(host, owners, routing, execution, core, runtime\)\s*\}/s,
+    /export function applyVisionRuntimeComposition\(ctx, config = \{\}, core, runtime = \{\}\) \{\s*const providerTransport = runtime\?\.providerTransport\s*const host = installHostAndSecurityBoundaries\(ctx, config, core, providerTransport, stagedLocalVisionOptions\(runtime\)\)\s*const owners = createRuntimeOwners\(host\)\s*const routing = installRoutingAndHostProducts\(host, owners, core, providerTransport\)\s*const execution = installExecutionBoundaries\(host, owners, routing, core, providerTransport\)\s*return applyMatureCoreBridge\(host, owners, routing, execution, core, runtime\)\s*\}/s,
     'the public composition entry must expose the five lifecycle phases directly',
   )
   assert.doesNotMatch(source, /Config\.set\(|rankVisionCandidates\(|callOpenAICompatible\(|imageMemorySet\(/)
+})
+
+test('Phase C trials are internal, exact opt-ins and absent from the package entry', async () => {
+  const disabled = {
+    internalPhaseCDescribe: false,
+    internalPhaseCGround: false,
+    internalPhaseCDetect: false,
+    internalPhaseCStructuredDescribe: false,
+  }
+  assert.deepEqual(stagedLocalVisionOptions(), disabled)
+  assert.deepEqual(stagedLocalVisionOptions({
+    internalPhaseCDescribe: true,
+    internalPhaseCGround: 1,
+    internalPhaseCDetect: 'true',
+    internalPhaseCStructuredDescribe: true,
+    providerTransport: { fetch: () => assert.fail('the projection must not touch transport') },
+    settings: { internalPhaseCDetect: true },
+  }), { ...disabled, internalPhaseCDescribe: true, internalPhaseCStructuredDescribe: true })
+
+  const publicEntry = await readFile(new URL('../lib/public-entry.js', import.meta.url), 'utf8')
+  assert.match(publicEntry, /base\.apply\(runtimeCtx, hardening\.config, \{ providerTransport: transport \}\)/)
+  assert.doesNotMatch(publicEntry, /internalPhaseC|DVR_PHASE_C/)
 })
 
 test('Core apply lifecycle keeps synchronous success synchronous and completes once', () => {

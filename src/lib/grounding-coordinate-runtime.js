@@ -7,6 +7,7 @@ import {
   groundingFrameBoxToSource,
 } from './grounding-coordinate-frame.js'
 import { wrapVisionAttachmentHandleDefinition } from './vision-attachment-handle-runtime.js'
+import { preparePrivateLocalGrounding } from './vision-tool-runtime-boundary.js'
 
 const GROUNDING_TOOL_NAMES = new Set(['vision_ground', 'vision_detect'])
 let sharpPromise
@@ -120,8 +121,16 @@ async function executeInGroundingFrame({
   execute,
   args,
   exec,
+  selectPrivateLocalGround,
+  selectPrivateLocalDetect,
 }) {
   const source = String(args?.image ?? '')
+  // A captured next dispatch belongs to exactly this coordinate tool and its
+  // Session-resolved upload, not to an arbitrary path or sibling tool.
+  const select = def.name === 'vision_ground' ? selectPrivateLocalGround : selectPrivateLocalDetect
+  const runAdmitted = select && /^sha256:[0-9a-f]{64}$/i.test(source.trim())
+    ? preparePrivateLocalGrounding(exec, select, def.name)
+    : undefined
   const bytes = await readSourceBytes(ctx, core, sessionVisionIndex, exec, source)
   const { frame, framed, width, height } = await buildGroundingFrame(bytes)
   const workspace = workspaceOf(exec)
@@ -131,7 +140,7 @@ async function executeInGroundingFrame({
   const framePath = typeof publication === 'string' ? publication : publication.path
 
   try {
-    const raw = await execute(
+    const run = () => execute(
       {
         ...(args ?? {}),
         image: framePath,
@@ -151,6 +160,7 @@ async function executeInGroundingFrame({
       },
       exec,
     )
+    const raw = await (runAdmitted ? runAdmitted(run) : run())
     const delegated = parseToolResult(raw)
     if (!delegated || delegated.ok === false) return raw
 

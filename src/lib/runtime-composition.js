@@ -28,7 +28,7 @@ import { installLiveModelDiscovery } from './live-model-discovery.js'
 import { installVisionModelRegistry } from './vision-model-registry.js'
 import { installAdversarialHardening } from './adversarial-hardening.js'
 import { installOllamaColdStartGuard } from './ollama-cold-start.js'
-import { installLocalVisionStabilizer } from './local-vision-stabilizer.js'
+import { installLocalVisionStabilizer, stagedLocalVisionOptions } from './local-vision-stabilizer.js'
 import { contextWithCoalescedAdapterUpdates } from './adapter-update-coalescer.js'
 import { installTesseractExecFileCompat } from './tesseract-exec-compat.js'
 import { installLocalMutationRouteBoundary } from './web-capability-boundary.js'
@@ -99,7 +99,7 @@ function legacyCoreVisionSettings(ctx, fallback) {
   return { ...current, autoActivateOnImage: false }
 }
 
-function installHostAndSecurityBoundaries(ctx, config, core, providerTransport) {
+function installHostAndSecurityBoundaries(ctx, config, core, providerTransport, trials) {
   // SessionVisionIndex calls planGuardStopShadows before Core.apply. Keep that
   // one helper behind the live-locale facade; the final Core itself still gets
   // the ordinary composition identity and is localized by the scoped context.
@@ -112,10 +112,8 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport) 
   // webServer view privately so unrelated plugins never observe DVR's registrar.
   const localMutationCtx = installLocalMutationRouteBoundary(ctx)
 
-  // Normalize DSH 0.1.1's prepareCall contract at the deepest private LLM
-  // boundary. Higher Vision Router layers can finish wrapping adapter.stream
-  // before this boundary captures the final Host-visible adapter, so prepareCall
-  // cannot bypass local/runtime/replay stream behavior.
+  // Capture the final Host-visible prepareCall only after the DVR wrappers,
+  // so the native method cannot bypass local runtime or replay behavior.
   const adapterContractCtx = contextWithCoalescedAdapterUpdates(localMutationCtx)
   const logging = installVisionRouterFileLogging(adapterContractCtx)
   const capabilityStore = createCapabilityProfileStore({ logger: logging.logger })
@@ -138,15 +136,17 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport) 
     config,
     core,
   )
+  let observeOwnedOllama
   const ollamaColdStartCtx = installOllamaColdStartGuard(hardenedCtx, hardenedConfig, core, {
     logger: logging.logger,
+    ...(trials.internalPhaseCDescribe ? {
+      offerOwnedOllamaObserver(observer) { observeOwnedOllama = observer },
+    } : {}),
   })
-  const { ctx: stabilizedCtx, bootConfig } = installLocalVisionStabilizer(
-    ollamaColdStartCtx,
-    hardenedConfig,
-    core,
-    { providerTransport },
-  )
+  const local = installLocalVisionStabilizer(ollamaColdStartCtx, hardenedConfig, core, {
+    providerTransport, ...trials, observeOwnedOllama,
+  })
+  const { ctx: stabilizedCtx, bootConfig } = local
 
   const routingProduct = resolveVisionRoutingProduct(bootConfig)
   const runtimeConfig = {
@@ -194,6 +194,10 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport) 
     runtimeI18nCore,
     runtimeI18nCoreScope,
     runtimePerformanceStore,
+    selectPrivateLocalDescribe: trials.internalPhaseCDescribe && observeOwnedOllama ? local.selectPrivateLocalDescribe : undefined,
+    selectPrivateLocalGround: trials.internalPhaseCGround ? local.selectPrivateLocalGround : undefined,
+    selectPrivateLocalDetect: trials.internalPhaseCDetect ? local.selectPrivateLocalDetect : undefined,
+    selectPrivateLocalStructuredDescribe: trials.internalPhaseCStructuredDescribe ? local.selectPrivateLocalStructuredDescribe : undefined,
   }
 }
 
@@ -342,6 +346,8 @@ function installExecutionBoundaries(host, owners, routing, core, providerTranspo
     core,
     config: runtimeConfig,
     sessionVisionIndex: sessionVisionRuntime.index,
+    selectPrivateLocalGround: host.selectPrivateLocalGround,
+    selectPrivateLocalDetect: host.selectPrivateLocalDetect,
   })
 
   // Only real visual-tool adapter streams are timed, and only while live Auto
@@ -468,6 +474,8 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
             sessionEventTailReader,
             hostOwnsOfficialDeepSeek,
             providerTransport: runtime?.providerTransport,
+            selectPrivateLocalDescribe: host.selectPrivateLocalDescribe,
+            selectPrivateLocalStructuredDescribe: host.selectPrivateLocalStructuredDescribe,
           },
         ),
       ),
@@ -481,7 +489,7 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
 
 export function applyVisionRuntimeComposition(ctx, config = {}, core, runtime = {}) {
   const providerTransport = runtime?.providerTransport
-  const host = installHostAndSecurityBoundaries(ctx, config, core, providerTransport)
+  const host = installHostAndSecurityBoundaries(ctx, config, core, providerTransport, stagedLocalVisionOptions(runtime))
   const owners = createRuntimeOwners(host)
   const routing = installRoutingAndHostProducts(host, owners, core, providerTransport)
   const execution = installExecutionBoundaries(host, owners, routing, core, providerTransport)
