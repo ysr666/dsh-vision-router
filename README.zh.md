@@ -307,7 +307,11 @@ Vision Router 在默认配置下不是完全离线工具。具体边界取决于
 > [!IMPORTANT]
 > 这里的“视觉链”是 Vision Router 调用的**眼睛**：设置页里每一行只选一个用户视觉模型；聊天页右下角选择的是**脑子/会话模型**，两者完全分开。纯文本 DeepSeek / opencode 不会出现在视觉后端下拉里；内部 `Vision HTTP` 也不会再暴露给用户。
 
-> 在旧版 `routing: true` 模式下，整轮链只走 `provider + fallbacks`——`httpProviders`（含免费兜底）不参与。默认的 `routing: false`（工具优先）会尝试全部。
+> **默认是工具优先（`routing: false`）。** 聊天模型负责对话，需要看图时单独调用视觉工具。识图后端不会接管这段对话。
+>
+> **旧版整轮视觉（`routing: true`）。** 已启用的本地后端会加入配置的模型/兜底列表。其他 HTTP 端点只有匹配到已启用的配置行（包括已启用的 OVH 行）才参与，不会自动加入工具优先模式的全部 HTTP 后端。换兜底模型不保证接续工具调用、模型参数或供应商内部状态。[工具与接续边界](docs/architecture/host-native-vision-http-tool-admission-fixture.md)。
+>
+> **需要同一个模型原生看图并继续用它自己的工具？** 保持旧版整轮视觉关闭，在 DSH 原生模型选择器里选明确同时支持图片和工具的具体模型，确认选择生效再发下一条消息。只换模型并不会退出旧版整轮路由。[已验证的选择行为](docs/architecture/host-native-selection-transition.md#measured-transitions)。
 
 失败会分类（地区 / 风控 / 额度 / 限流 / 上下文 / 网络），最终报错附带建议；遇到 `429` 会立即尝试下一后端，并按 `Retry-After` 开启有上限的熔断冷却。超大上传图在调用前自动压缩（默认预算 400 万像素），保证工具调用不卡。
 
@@ -426,7 +430,7 @@ ollama pull qwen2.5vl
 - 开启后 `local-ollama` 排在 HTTP 视觉链前部。若要在不删除已保存云端配置的情况下硬阻止远程视觉出网，请开启 **常规 → 仅本地视觉**；策略开启期间只有回环地址上的视觉端点可执行。
 - 选中的本机 loopback Ollama 模型会通过原生 API 预热并保持 30 分钟驻留。如果模型在 Ollama 作为首个图片后端时已经冷却，加载会在正常视觉任务预算开始之前完成；短 `/api/ps` 探测保证服务未运行/挂死时仍快速进入 fallback。远程 Ollama URL 不会自动预热。
 - **LM Studio 同理**——开启 `localLmStudio`，填 OpenAI 兼容端点（默认 `http://localhost:1234/v1`），并使用 Developer 页或 `/v1/models` 返回的真实模型标识。它排在 `local-ollama` 之后、自定义/云 HTTP 后端之前。
-- 本地后端继续以 **OpenAI** 为兼容默认，也可选 **Anthropic**。LM Studio 额外提供 **LM Studio 原生**模式（`format: 'lmstudio'`，需 LM Studio 0.4+），走 `/api/v1/chat`；需要稳定关闭推理时推荐该模式，因为官方 API 明确支持 `reasoning: off`。`maxTokens` 可配置，默认 4096。
+- 本地后端继续以 **OpenAI** 为兼容默认，也可选 **Anthropic**。LM Studio 额外提供 **LM Studio 原生**模式（`format: 'lmstudio'`，需 LM Studio 0.4+），走 `/api/v1/chat`；需要稳定关闭推理时推荐该模式，因为官方 API 明确支持 `reasoning: off`。`maxTokens` 可配置，默认 4096。通过 Host 直连时，LM Studio 原生模式只接受开头的系统提示与用户输入，不接受显式助手/工具历史或非空的停止序列。遇到不兼容请求会拒绝，不会自行换协议。[兼容协议验收记录](docs/architecture/host-native-lmstudio-compatible.md)。
 - 任一本地后端未运行或调用超时时自动跳过。正常模式下可继续降级到云链；开启 **仅本地视觉** 后，所有远程兜底继续保持阻断，视觉调用会 fail closed。
 - `vision_screenshot` 默认关闭。单独开启「桌面截屏」隐私开关后，`identify=true` 使用同样的 Ollama → LM Studio 降级顺序。
 
