@@ -571,6 +571,19 @@ test('local provider drafts preserve protocol and optional sampling fields', () 
   )
 })
 
+test('Ollama draft round-trip preserves an explicit warmup preference only for that backend', () => {
+  const bundle = loadClientBundle()
+  const input = { enabled: true, model: 'before', autoWarmup: false }
+  for (const defaults of [{ autoWarmup: true }, {}]) {
+    const draft = bundle.normalizeLocalProviderDraft(input, defaults)
+    draft.model = 'after'
+    const saved = bundle.parseLocalProviderDraft(draft, defaults)
+    assert.equal(saved.model, 'after')
+    if (defaults.autoWarmup) assert.equal(saved.autoWarmup, false)
+    else assert.equal(Object.hasOwn(saved, 'autoWarmup'), false)
+  }
+})
+
 test('local vision settings expose backends only and keep 1+x as the sole first-pass switch', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.equal(source.includes("groupLocalOllama: '本地视觉 · Ollama / LM Studio'"), true)

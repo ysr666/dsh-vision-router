@@ -382,6 +382,7 @@ export const Config = z.object({
   localOllama: z
     .object({
       enabled: z.boolean().default(false),
+      autoWarmup: z.boolean().default(true),
       baseURL: z.string().default('http://127.0.0.1:11434/v1'),
       model: z.string().default('qwen2.5vl'),
       // 请求格式：'openai'（/chat/completions，默认）| 'anthropic'

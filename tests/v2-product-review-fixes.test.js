@@ -4,6 +4,7 @@ import {
   createBackgroundCapabilityProfiler,
   runExactVisionCheck,
 } from '../lib/vision-background-benchmark.js'
+import { localOllamaProvidersOf } from '../lib/core-primitives.js'
 import { readFileSync } from 'node:fs'
 const NATIVE_SETTINGS = readFileSync(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
 
@@ -206,6 +207,29 @@ test('exact image check forwards the Router-owned transport to direct HTTP probe
 
 // Behavioral routing / manual measurement gating is now exercised against the
 // native Settings component in vision-routing-settings-prelude.test.js.
+test('manual Test vision still makes exactly one on-demand Ollama call with autoWarmup off', async () => {
+  const config = { localOllama: { enabled: true, autoWarmup: false, model: 'vl' } }
+  let challenge
+  let calls = 0
+  const result = await runExactVisionCheck({
+    ctx: fakeCtx(config), config,
+    core: { ...fakeCore(), localProvidersOf: localOllamaProvidersOf, httpProvidersOf: () => [] },
+    store: { async get() {} }, provider: 'vision-http', model: 'local-ollama/vl',
+    invokerOptions: {
+      renderFixture(fixture) { challenge = fixture.visualProofChallenge; return Buffer.from('test image') },
+      callDirect(provider, messages) {
+        assert.equal(provider.name, 'local-ollama')
+        assert.equal(provider.model, 'vl')
+        assert.ok(messages.some((message) => message.content.some((block) => block.type === 'image_url')))
+        calls++
+        return challenge
+      },
+    },
+  })
+  assert.equal(result.verified, true)
+  assert.equal(calls, 1)
+})
+
 test('native exact check retains a bounded timeout message', () => {
   assert.match(NATIVE_SETTINGS, /测试超时，已自动结束/)
 })
