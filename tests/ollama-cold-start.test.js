@@ -181,6 +181,80 @@ function makeGuardHarness(settings) {
   return { ctx, core, handlers, adapters, settingsCtx }
 }
 
+test('autoWarmup opt-out gates all speculative paths, not inference or post-success renewal', async () => {
+  const settings = { localOllama: { enabled: true, autoWarmup: false }, providers: [] }
+  const harness = makeGuardHarness(settings)
+  let notify
+  let realStreams = 0
+  const admission = []
+  const manager = {
+    ensure(_provider, { reason }) { admission.push(reason); return Promise.resolve({ ok: true }) },
+    background(_provider, { reason }) { admission.push(reason) },
+    dispose() {},
+  }
+  harness.settingsCtx.settings.register = () => ({
+    get: () => settings,
+    watch(callback) { notify = callback; return () => {} },
+  })
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  guarded.inject(['settings'], ({ settings: service }) => service.register('vision-router', {}))
+  notify()
+  const image = { messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'x' } }] }] }
+  guarded.on('agent/pre-step', async () => 'next')
+  const step = harness.handlers.get('agent/pre-step')
+  assert.equal(await step(image), 'next')
+  settings.providers = [{ provider: 'other', model: 'vision' }]
+  assert.equal(await step(image), 'next')
+  assert.deepEqual(admission, [], 'no manager admission, including no ps probes or preload wait')
+
+  guarded.llm.registerAdapter(['vision-http'], {
+    async *stream() { realStreams++; yield { type: 'finish', reason: { kind: 'stop' } } },
+  })
+  const chunks = await Array.fromAsync(harness.adapters.get('vision-http').stream({ model: 'local-ollama/qwen2.5vl' }))
+  assert.equal(realStreams, 1)
+  assert.equal(chunks[0].reason.kind, 'stop')
+  assert.deepEqual(admission, ['post-success-renewal'])
+
+  settings.localOllama.autoWarmup = true
+  notify()
+  await step(image)
+  settings.localOllama.autoWarmup = false
+  notify()
+  await step(image)
+  assert.deepEqual(admission, ['post-success-renewal', 'settings-changed', 'image-pre-step-fallback'])
+})
+
+test('omitted or explicitly enabled autoWarmup preserves default startup and live Settings behavior', async () => {
+  for (const option of [{}, { autoWarmup: true }]) {
+    const base = { localOllama: { enabled: true, model: 'base', ...option } }
+    let current = { localOllama: { enabled: true, model: 'saved', ...option } }
+    let notify
+    const harness = makeGuardHarness(base)
+    harness.settingsCtx.settings.register = () => ({
+      get: () => current,
+      watch(callback) { notify = callback; return () => {} },
+    })
+    const calls = []
+    const record = (provider, { reason }) => { calls.push([reason, provider.model]) }
+    const guarded = installOllamaColdStartGuard(harness.ctx, base, harness.core, {
+      manager: { ensure: record, background: record, dispose() {} },
+    })
+    guarded.inject(['settings'], ({ settings }) => settings.register('vision-router', {}))
+    guarded.on('agent/pre-step', () => 'next')
+    const step = harness.handlers.get('agent/pre-step')
+    const image = { messages: [{ content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }] }
+    notify()
+    await step(image)
+    current = { localOllama: { enabled: true, model: 'new', autoWarmup: false } }
+    notify()
+    await step(image)
+    assert.deepEqual(calls, [
+      ['plugin-start', 'base'], ['settings-ready', 'saved'],
+      ['settings-changed', 'saved'], ['image-pre-step-primary', 'saved'],
+    ])
+  }
+})
+
 test('primary local Ollama cold load finishes in pre-step before the vision task starts', async () => {
   const settings = {
     localOllama: { enabled: true, model: 'qwen2.5vl' },

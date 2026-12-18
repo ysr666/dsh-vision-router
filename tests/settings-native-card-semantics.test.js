@@ -475,6 +475,22 @@ test('home local model connection uses the same explicit save transaction', asyn
   save.props.onClick();await new Promise(resolve=>setTimeout(resolve,0));assert.deepEqual([...harness.commits[0].map(item=>item.key)],['localOllama']);
 })
 
+test('editing the local Ollama model in Settings preserves its profile warmup opt-out', async () => {
+  const cardsOpen = { general: true, localModels: true, localKey: 'localOllama' }
+  const value = baseSettings({ localOllama: { enabled: true, autoWarmup: false, model: 'before' } })
+  const react = reactStub(stateValues({ cardsOpen }))
+  const first = createHarness(react, { value })
+  const input = findOne(first.registeredComponent({ scope: first.scope }), (node) => node.props?.id === 'vr-local-model-localOllama')
+  input.props.onChange({ target: { value: 'after' } })
+  const drafts = react.updates.find(([index]) => index === 1)[1]({})
+  const second = createHarness(reactStub(stateValues({ cardsOpen, drafts })), { value })
+  const tree = second.registeredComponent({ scope: second.scope })
+  findOne(tree, (node) => node.props?.['data-vr-local-editor-save'] === '1').props.onClick()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(second.commits[0][0].run.value.autoWarmup, false)
+  assert.equal(second.commits[0][0].run.value.model, 'after')
+})
+
 test('first-page add model opens explicit DSH or local source without writing configuration', () => {
   const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
   findOne(tree,node=>node.props?.['data-vr-home-add-model']==='1');
