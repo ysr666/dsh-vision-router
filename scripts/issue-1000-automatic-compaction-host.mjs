@@ -43,9 +43,11 @@ const coldStage = process.env.DVR_COLD_COMPACTION_STAGE
 const coldProfile = process.env.DVR_COLD_COMPACTION_PROFILE
 const args = process.argv.slice(2)
 const switchAfterCompaction = args.length === 1 && args[0] === '--model-switch'
-assert.ok(args.length === 0 || switchAfterCompaction, 'unexpected fixture arguments')
+const switchPressure = args.length === 1 && args[0] === '--switch-pressure'
+const modelSwitch = switchAfterCompaction || switchPressure
+assert.ok(args.length === 0 || modelSwitch, 'unexpected fixture arguments')
 if (coldStage !== undefined) {
-  assert.equal(switchAfterCompaction, false, 'model-switch and cold workers are separate fixtures')
+  assert.equal(modelSwitch, false, 'model-switch and cold workers are separate fixtures')
   assert.ok(coldStage === 'seed' || coldStage === 'resume')
   assert.equal(coldProfile, process.cwd())
   assert.equal(coldProfile, process.env.HOME)
@@ -129,7 +131,7 @@ function durableCheckpoint(session, summaryRoute) {
   const events = session.snapshotEvents()
   const [start, summary, end] = ['start', 'summary', 'end'].map(kind => {
     const hits = events.filter(event => event.type === 'compaction/' + kind)
-    assert.equal(hits.length, 1, 'resume must preserve one compaction transaction')
+    assert.equal(hits.length, 1, 'expected one compaction transaction')
     return hits[0]
   })
   assert.equal(start.data.compactionId, summary.data.compactionId)
@@ -153,11 +155,25 @@ function durableCheckpoint(session, summaryRoute) {
   ])).digest('hex')
 }
 
+async function resolveSwitchTarget(ctx, session, oldHeader) {
+  const selected = { provider: native, model: switchedModel, reasoningEffort: 'low' }
+  // Validate the advertised exact model and its controls before using the
+  // Session-only selector. The Web command would also attempt a default save.
+  const listed = await ctx.llm.listModels(selected.provider)
+  assert.equal(listed.filter(model => model.provider === selected.provider && model.id === selected.model).length, 1)
+  const resolved = await ctx.llm.resolveCallConfig(selected)
+  assert.deepEqual(resolved, { ...selected, maxTokens: switchedMax })
+  const info = await ctx.llm.resolveModelInfo(selected.provider, selected.model)
+  assert.equal(info.context?.contextWindow, switchedWindow)
+  const pressure = ctx.tokenMeter.measure(session, { ...oldHeader, config: resolved }).totalTokens
+  const destinationThreshold = Math.floor(Math.min(switchedWindow * thresholdRatio, switchedWindow - switchedMax))
+  return { selected, resolved, pressure, destinationThreshold }
+}
+
 /** Exercise a next-step model change on the Session which created the checkpoint. */
 async function verifyModelSwitch({ ctx, agent, state, chatRoute, summaryRoute, say }) {
   const { session } = agent
   const previous = { ...chatRoute, reasoningEffort: 'high' }
-  const selected = { provider: native, model: switchedModel, reasoningEffort: 'low' }
   const projection = () => ctx.sessionProjections.snapshot(session, ['modelSelection']).values.modelSelection
   const choices = () => session.snapshotEvents().filter(event => event.type === 'model/selection')
   const assistants = () => session.snapshotEvents().filter(event => event.type === 'assistant/message')
@@ -170,17 +186,7 @@ async function verifyModelSwitch({ ctx, agent, state, chatRoute, summaryRoute, s
   const oldHeader = structuredClone(session.requestHeader())
   const oldHeaderSeq = state.wire.at(-1).headerAtDispatch.seq
 
-  // Use the documented Session-only owner API after checking the exact
-  // advertised model and controls. The Web command additionally saves a
-  // deployment default and is not involved.
-  const listed = await ctx.llm.listModels(selected.provider)
-  assert.equal(listed.filter(model => model.provider === selected.provider && model.id === selected.model).length, 1)
-  const resolved = await ctx.llm.resolveCallConfig(selected)
-  assert.deepEqual(resolved, { ...selected, maxTokens: switchedMax })
-  const info = await ctx.llm.resolveModelInfo(selected.provider, selected.model)
-  assert.equal(info.context?.contextWindow, switchedWindow)
-  const pressure = ctx.tokenMeter.measure(session, { ...oldHeader, config: resolved }).totalTokens
-  const destinationThreshold = Math.floor(Math.min(switchedWindow * thresholdRatio, switchedWindow - switchedMax))
+  const { selected, resolved, pressure, destinationThreshold } = await resolveSwitchTarget(ctx, session, oldHeader)
   assert.ok(pressure < destinationThreshold, 'the existing checkpoint fits the target policy')
 
   agent.model.select(selected)
@@ -241,6 +247,98 @@ async function verifyModelSwitch({ ctx, agent, state, chatRoute, summaryRoute, s
   }
 }
 
+/** The same ordinary next turn qualifies only against the destination's smaller window. */
+async function verifySwitchPressure({ ctx, agent, state, chatRoute, first, beforePressure, say }) {
+  const { session } = agent
+  const oldHeader = structuredClone(session.requestHeader())
+  const originalAssistant = structuredClone(session.snapshotEvents().find(event => event.type === 'assistant/message'))
+  assert.deepEqual(routeOf(originalAssistant.data.message.source), chatRoute)
+  assert.deepEqual(routeOf(oldHeader.config), chatRoute)
+  assert.ok(beforePressure < threshold, 'ordinary pressure on the previous route must not qualify')
+  const { selected, resolved, pressure, destinationThreshold } = await resolveSwitchTarget(ctx, session, oldHeader)
+  assert.ok(pressure >= destinationThreshold, 'the Host meter must qualify destination pressure')
+  assert.ok(pressure + switchedMax < switchedWindow, 'even the destination is not at hard context overflow')
+
+  agent.model.select(selected)
+  await agent.whenIdle()
+  assert.equal(state.wire.length, 1, 'recording a model choice does not execute it')
+  assert.deepEqual(session.requestHeader(), oldHeader)
+  assert.deepEqual(agent.model.current(), selected)
+
+  await say(switchedPrompt)
+  const events = session.snapshotEvents()
+  const single = (predicate, label) => {
+    const found = events.filter(predicate)
+    assert.equal(found.length, 1, label)
+    return found[0]
+  }
+  const choice = single(event => event.type === 'model/selection', 'only the owner records a route choice')
+  assert.deepEqual(choice.data, selected)
+  const start = single(event => event.type === 'compaction/start', 'one compaction')
+  const summary = single(event => event.type === 'compaction/summary', 'one summary')
+  const end = single(event => event.type === 'compaction/end', 'one completed transaction')
+  const admitted = single(event => event.type === 'user/message' &&
+    event.data.content.some(block => block.type === 'text' && block.text === switchedPrompt), 'new prompt admitted once')
+  const notice = single(event => event.type === 'user/message' &&
+    event.data.source.kind === 'model-selection', 'one genuine scoped Host switch notice')
+  const checkpointFingerprint = durableCheckpoint(session, chatRoute)
+  assert.equal(start.data.turn, events.findLast(event => event.type === 'turn/start').data.turn)
+  assert.equal(summary.data.llmStreamCall, true)
+  assert.ok(summary.data.shadowedSeqs.includes(first.seq))
+
+  assert.deepEqual(state.wire.map(request => request.kind), ['chat', 'summary', 'chat'])
+  const [initial, auxiliary, next] = state.wire
+  assert.ok(initial.headerAtDispatch.seq < choice.seq && choice.seq < start.seq)
+  assert.equal(auxiliary.startAtDispatch.seq, start.seq)
+  assert.equal(auxiliary.endAtDispatch, undefined)
+  assert.equal(auxiliary.headerAtDispatch.seq, initial.headerAtDispatch.seq,
+    'the previous request is still committed when its wrapper summarizes')
+  assert.deepEqual(auxiliary.headerAtDispatch.data.header, oldHeader)
+  assert.equal(auxiliary.body.model, chatRoute.model)
+  assert.equal(auxiliary.body.max_tokens, summaryMax)
+  assert.equal(auxiliary.compactHeader, '1')
+  assert.equal(next.endAtDispatch.seq, end.seq)
+  assert.ok(end.seq < admitted.seq && admitted.seq < next.headerAtDispatch.seq)
+  assert.ok(end.seq < notice.seq && notice.seq < next.headerAtDispatch.seq)
+  assert.equal(next.headerAtDispatch.data.reason, 'change')
+  assert.deepEqual(next.headerAtDispatch.data.header.config, resolved)
+  assert.deepEqual(session.requestHeader(), next.headerAtDispatch.data.header)
+  assert.equal(next.body.model, selected.model)
+  assert.equal(next.body.max_tokens, switchedMax)
+  assert.equal(next.body.output_config?.effort, selected.reasoningEffort)
+  assert.equal(next.compactHeader, null)
+  assert.deepEqual(state.purposes, [
+    { model: chatModel, present: false, purpose: null },
+    { model: chatModel, present: true, purpose: 'compaction' },
+    { model: switchedModel, present: false, purpose: null },
+  ])
+
+  const summaryInput = JSON.stringify(auxiliary.body.messages)
+  assert.ok(summaryInput.includes(oldMarker) && !summaryInput.includes(switchedPrompt))
+  const nextInput = JSON.stringify(next.body.messages)
+  const noticeText = notice.data.content.find(block => block.type === 'text')?.text
+  assert.ok(typeof noticeText === 'string' && noticeText.includes(selected.provider + '/' + selected.model))
+  for (const text of [checkpointText, switchedPrompt, noticeText]) {
+    assert.ok(nextInput.includes(JSON.stringify(text).slice(1, -1)))
+  }
+  assert.ok(!nextInput.includes(oldMarker), 'the destination cannot resend the shadowed original')
+  const assistants = events.filter(event => event.type === 'assistant/message')
+  assert.equal(assistants.length, 2, 'the summary is not a conversation response')
+  assert.deepEqual(assistants[0], originalAssistant)
+  assert.deepEqual(routeOf(assistants[1].data.message.source), routeOf(selected))
+  const afterPressure = ctx.tokenMeter.measure(session).totalTokens
+  assert.ok(afterPressure < destinationThreshold)
+  assert.deepEqual(ctx.sessionProjections.snapshot(session, ['modelSelection']).values.modelSelection,
+    { lastUsed: selected, next: selected })
+  return {
+    mode: 'switch-pressure', chatRoute, destination: selected, summaryRoute: chatRoute,
+    sourcePressure: beforePressure, sourceThreshold: threshold, destinationPressure: pressure, destinationThreshold,
+    afterPressure, checkpointFingerprint, wireOrder: ['chat', 'summary', 'chat'],
+    summaryCap: summaryMax, chatCap: switchedMax, summaryPurpose: 'compaction', chatPurpose: 'absent',
+    previousRouteDuringSummary: true, checkpointBeforeDestinationAdmission: true,
+  }
+}
+
 try {
   const [{ Context }, llm, deepseek, { default: Typert }, { default: Remote },
     { default: Sessions }, { default: Projection }, { default: System }, { default: Tools },
@@ -251,7 +349,7 @@ try {
     import('../lib/public-entry.js'),
   ])
   const report = []
-  for (const mode of coldStage === undefined && !switchAfterCompaction
+  for (const mode of coldStage === undefined && !modelSwitch
     ? ['logged-route', 'explicit-override'] : ['logged-route']) {
     const ctx = new Context()
     const sessionId = 'fixture-' + mode
@@ -273,7 +371,7 @@ try {
         await ctx.plugin((await loadHost(id)).default)
 
       const models = [chatModel, summaryModel].map(id => ({ id, inputModalities: ['text'] }))
-      if (switchAfterCompaction) models.push({
+      if (modelSwitch) models.push({
         id: switchedModel, inputModalities: ['text'], contextWindow: switchedWindow, maxTokens: switchedMax,
       })
       const connection = deepseek.resolveAdapterOptions({
@@ -324,7 +422,7 @@ try {
         : await ctx.agents.create({
             sessionId, agentOptions: { ...chatRoute, reasoningEffort: 'high' },
             ...coldStage === 'seed' ? { meta: { cwd: coldProfile } } : {},
-            ...switchAfterCompaction ? { setup: agentCtx => { installModelSelection(agentCtx) } } : {},
+            ...modelSwitch ? { setup: agentCtx => { installModelSelection(agentCtx) } } : {},
           })
       const session = handle.agent.session
       const state = { session, wire: [], purposes: [] }
@@ -367,13 +465,17 @@ try {
         })
         continue
       }
-      await say(oldMarker.repeat(345))
+      await say(oldMarker.repeat(switchPressure ? 125 : 345))
       const initialLedger = session.snapshotEvents()
       const first = initialLedger.find(event => event.type === 'user/message' && event.data.source.kind === 'user')
       assert.ok(first)
       assert.equal(initialLedger.some(event => event.type === 'compaction/start'), false)
       assert.deepEqual(state.wire.map(request => request.kind), ['chat'])
       const beforePressure = ctx.tokenMeter.measure(session).totalTokens
+      if (switchPressure) {
+        report.push(await verifySwitchPressure({ ctx, agent: handle.agent, state, chatRoute, first, beforePressure, say }))
+        continue
+      }
       assert.ok(beforePressure >= threshold, 'real Host meter must qualify automatic pressure')
       assert.ok(beforePressure + chatMax < contextWindow, 'ordinary conversation has not exhausted the actual context window')
 
@@ -447,7 +549,8 @@ try {
   assert.deepEqual(blocked, [])
   console.log(JSON.stringify({
     host: release.version, packagedHost: Boolean(anchor), sourcePin: anchor ? undefined : pin.sha,
-    producer: 'compaction-basic/automatic-pressure', sessionIdPreserved: true, fixtureOnly: true,
+    producer: switchPressure ? 'compaction-basic/model-switch-pressure' : 'compaction-basic/automatic-pressure',
+    sessionIdPreserved: true, fixtureOnly: true,
     ...coldStage === undefined ? {} : { coldStage, pid: process.pid }, report,
   }))
 } finally {

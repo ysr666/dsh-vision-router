@@ -116,3 +116,34 @@ synthetic text and process-local fetch. This is a below-pressure transition
 with legacy routing disabled, not switch-triggered compaction, context
 overflow, cross-process migration, or tool replay. Append `--model-switch`
 to either warm fixture command above; the cold runner remains separate.
+
+## Explicit switch that requires destination-pressure compaction
+
+The opt-in `--switch-pressure` case at DVR
+`f0d17cdefadf1677e50ccfa52ab14c3a4e0f51cc` starts with one ordinary turn,
+not a pre-existing checkpoint. The Host estimates 713 tokens: below the
+previous model's 1,536-token threshold, above the destination's 512-token
+threshold, and below the destination's hard limit after output reservation.
+The fixture chooses the exact advertised native target through
+`agent.model.select` and sends a normal follow-up. It does not call the
+compaction service or change the already prepared route.
+
+- Recording the choice makes no request. The Host's
+  [model-switch preflight](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/compaction/compaction-basic/src/index.ts#L181-L202)
+  then opens a real compaction transaction. The previous
+  `deepseek-vision/fixture-chat` request remains committed during the
+  one native Messages summary: purpose `compaction`, compact header, cap 48.
+- The checkpoint commits before the new prompt and switch notice are
+  admitted and before the new request header. The summary sees the old input
+  but not the new prompt. The new `deepseek-official/fixture-switched` request
+  sees the checkpoint, notice and new prompt, not the shadowed old input.
+  It is one ordinary request with low effort and cap 128, no present purpose
+  or compact header, and no retry or fallback. The session identity and old
+  assistant attribution are preserved. The final meter estimates 223.
+
+Verified on pinned source 0.2.2-rc.5 and shipped 0.3.0-rc.2 in Node-only
+mode. Use the warm fixture commands above with `--switch-pressure`. This
+concerns successful switch-triggered pressure, not switch failure,
+provider-confirmed overflow, persisted reopen, image/tool history, live model
+behavior or cache economics. Inference and credentials are synthetic; there is
+no GUI or external inference.
