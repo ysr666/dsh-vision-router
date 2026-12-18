@@ -41,7 +41,11 @@ const loadHost = id => import(pathToFileURL(anchor ? requireHost.resolve('@deeps
   : join(resolve(source), sources[id])).href)
 const coldStage = process.env.DVR_COLD_COMPACTION_STAGE
 const coldProfile = process.env.DVR_COLD_COMPACTION_PROFILE
+const args = process.argv.slice(2)
+const switchAfterCompaction = args.length === 1 && args[0] === '--model-switch'
+assert.ok(args.length === 0 || switchAfterCompaction, 'unexpected fixture arguments')
 if (coldStage !== undefined) {
+  assert.equal(switchAfterCompaction, false, 'model-switch and cold workers are separate fixtures')
   assert.ok(coldStage === 'seed' || coldStage === 'resume')
   assert.equal(coldProfile, process.cwd())
   assert.equal(coldProfile, process.env.HOME)
@@ -57,6 +61,10 @@ const native = 'deepseek-official'
 const wrapper = 'deepseek-vision'
 const chatModel = 'fixture-chat'
 const summaryModel = 'fixture-summarizer'
+const switchedModel = 'fixture-switched'
+const switchedWindow = 1024
+const switchedMax = 128
+const switchedPrompt = 'Fixture follow-up after explicit model selection'
 const chatMax = 256
 const summaryMax = 48
 const baseSummaryMax = 64
@@ -144,17 +152,107 @@ function durableCheckpoint(session, summaryRoute) {
     summary.data.provider, summary.data.model, summary.data.maxTokens, summary.data.summary,
   ])).digest('hex')
 }
+
+/** Exercise a next-step model change on the Session which created the checkpoint. */
+async function verifyModelSwitch({ ctx, agent, state, chatRoute, summaryRoute, say }) {
+  const { session } = agent
+  const previous = { ...chatRoute, reasoningEffort: 'high' }
+  const selected = { provider: native, model: switchedModel, reasoningEffort: 'low' }
+  const projection = () => ctx.sessionProjections.snapshot(session, ['modelSelection']).values.modelSelection
+  const choices = () => session.snapshotEvents().filter(event => event.type === 'model/selection')
+  const assistants = () => session.snapshotEvents().filter(event => event.type === 'assistant/message')
+  const originalAssistants = structuredClone(assistants())
+  assert.deepEqual(originalAssistants.map(event => routeOf(event.data.message.source)), [chatRoute, chatRoute])
+  assert.deepEqual(agent.model.current(), previous)
+  assert.deepEqual(projection(), { lastUsed: previous, next: previous })
+  assert.deepEqual(choices(), [])
+  const checkpointFingerprint = durableCheckpoint(session, summaryRoute)
+  const oldHeader = structuredClone(session.requestHeader())
+  const oldHeaderSeq = state.wire.at(-1).headerAtDispatch.seq
+
+  // Use the documented Session-only owner API after checking the exact
+  // advertised model and controls. The Web command additionally saves a
+  // deployment default and is not involved.
+  const listed = await ctx.llm.listModels(selected.provider)
+  assert.equal(listed.filter(model => model.provider === selected.provider && model.id === selected.model).length, 1)
+  const resolved = await ctx.llm.resolveCallConfig(selected)
+  assert.deepEqual(resolved, { ...selected, maxTokens: switchedMax })
+  const info = await ctx.llm.resolveModelInfo(selected.provider, selected.model)
+  assert.equal(info.context?.contextWindow, switchedWindow)
+  const pressure = ctx.tokenMeter.measure(session, { ...oldHeader, config: resolved }).totalTokens
+  const destinationThreshold = Math.floor(Math.min(switchedWindow * thresholdRatio, switchedWindow - switchedMax))
+  assert.ok(pressure < destinationThreshold, 'the existing checkpoint fits the target policy')
+
+  agent.model.select(selected)
+  agent.model.select(selected) // identical recorded selection is a no-op
+  await agent.whenIdle()
+  assert.equal(state.wire.length, 3, 'selection by itself cannot invoke a model')
+  assert.equal(state.purposes.length, 3)
+  assert.deepEqual(session.requestHeader(), oldHeader, 'pending selection cannot rewrite the committed request')
+  assert.deepEqual(agent.model.current(), selected)
+  assert.deepEqual(projection(), { lastUsed: previous, next: selected })
+  assert.deepEqual(choices().map(event => event.data), [selected])
+  const [choice] = choices()
+  assert.ok(oldHeaderSeq < choice.seq)
+
+  await say(switchedPrompt)
+  assert.equal(state.wire.length, 4, 'one ordinary request: no auxiliary compaction, fallback, or retry')
+  assert.deepEqual(state.purposes.slice(3), [{ model: switchedModel, present: false, purpose: null }])
+  const [wire] = state.wire.slice(3)
+  assert.equal(wire.kind, 'chat')
+  assert.equal(wire.compactHeader, null)
+  const accepted = wire.headerAtDispatch
+  assert.equal(accepted.data.reason, 'change')
+  assert.deepEqual(accepted.data.header.config, resolved)
+  assert.deepEqual(session.requestHeader(), accepted.data.header)
+  assert.equal(wire.body.model, selected.model)
+  assert.equal(wire.body.max_tokens, switchedMax)
+  assert.equal(wire.body.output_config?.effort, selected.reasoningEffort)
+  assert.deepEqual(projection(), { lastUsed: selected, next: selected })
+  assert.deepEqual(agent.model.current(), selected)
+  assert.deepEqual(routeOf(agent.options), chatRoute, 'initial launcher options were not mutated')
+  assert.deepEqual(choices().map(event => event.data), [selected])
+
+  const notices = session.snapshotEvents().filter(event => event.type === 'user/message' &&
+    event.data.source.kind === 'model-selection')
+  assert.equal(notices.length, 1, 'scoped Host notice follows the single accepted route change')
+  const [notice] = notices
+  assert.ok(choice.seq < notice.seq && notice.seq < accepted.seq)
+  const noticeText = notice.data.content.find(block => block.type === 'text')?.text
+  assert.ok(noticeText?.includes(previous.provider + '/' + previous.model))
+  assert.ok(noticeText.includes(selected.provider + '/' + selected.model))
+  const conversation = JSON.stringify(wire.body.messages)
+  for (const text of [checkpointText, nextMarker, switchedPrompt, noticeText]) {
+    assert.ok(conversation.includes(JSON.stringify(text).slice(1, -1)))
+  }
+  assert.ok(!conversation.includes(oldMarker), 'switch cannot resend the shadowed original')
+  assert.ok(wire.body.messages.every(message => message.content.every(block => block.type === 'text')),
+    'this acceptance is deliberately text-only, with no tool replay')
+  assert.equal(durableCheckpoint(session, summaryRoute), checkpointFingerprint)
+  const acceptedAssistants = assistants()
+  assert.deepEqual(acceptedAssistants.slice(0, -1), originalAssistants)
+  const result = acceptedAssistants.at(-1)
+  assert.ok(accepted.seq < result.seq)
+  assert.deepEqual(routeOf(result.data.message.source), routeOf(selected))
+  return {
+    before: previous, after: selected, destinationPressure: pressure, destinationThreshold,
+    selectionInference: 0, subsequentInference: 1, pendingThenCommitted: true, checkpointUnchanged: true,
+    olderAttributionUntouched: true, nativeChatPurpose: 'absent', chatCap: switchedMax, scopedNotice: true,
+  }
+}
+
 try {
   const [{ Context }, llm, deepseek, { default: Typert }, { default: Remote },
     { default: Sessions }, { default: Projection }, { default: System }, { default: Tools },
-    NativeRegistry, { default: Agent }, { default: AgentLoop }, { default: Attachments },
+    NativeRegistry, { default: Agent, installModelSelection }, { default: AgentLoop }, { default: Attachments },
     { default: TokenMeter }, { default: BasicCompaction }, dvr] = await Promise.all([
     import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href),
     ...Object.keys(sources).filter(id => id !== 'dsh-session-persistence-jsonl').map(loadHost),
     import('../lib/public-entry.js'),
   ])
   const report = []
-  for (const mode of coldStage === undefined ? ['logged-route', 'explicit-override'] : ['logged-route']) {
+  for (const mode of coldStage === undefined && !switchAfterCompaction
+    ? ['logged-route', 'explicit-override'] : ['logged-route']) {
     const ctx = new Context()
     const sessionId = 'fixture-' + mode
     let handle
@@ -174,14 +272,16 @@ try {
       if (anchor) for (const id of ['dsh-commands', 'dsh-api-gateway'])
         await ctx.plugin((await loadHost(id)).default)
 
-      const modelIds = [chatModel, summaryModel]
+      const models = [chatModel, summaryModel].map(id => ({ id, inputModalities: ['text'] }))
+      if (switchAfterCompaction) models.push({
+        id: switchedModel, inputModalities: ['text'], contextWindow: switchedWindow, maxTokens: switchedMax,
+      })
       const connection = deepseek.resolveAdapterOptions({
-        baseURL: origin + '/v1', defaultContextWindow: contextWindow, maxTokens: chatMax,
-        models: modelIds.map(id => ({ id, inputModalities: ['text'] })),
+        baseURL: origin + '/v1', defaultContextWindow: contextWindow, maxTokens: chatMax, models,
       })
       const nativeAdapter = new deepseek.DeepSeekAdapter({
         options: () => connection,
-        discoverModels: async (provider) => modelIds.map(id => ({ provider, id, name: id, inputModalities: ['text'] })),
+        discoverModels: async (provider) => models.map(({ id }) => ({ provider, id, name: id, inputModalities: ['text'] })),
         resolveAuth: async () => ({ headers: {} }),
         resolveUserId: () => 'fixture-compaction-user',
         resolveAttachments: () => ctx.attachments,
@@ -224,6 +324,7 @@ try {
         : await ctx.agents.create({
             sessionId, agentOptions: { ...chatRoute, reasoningEffort: 'high' },
             ...coldStage === 'seed' ? { meta: { cwd: coldProfile } } : {},
+            ...switchAfterCompaction ? { setup: agentCtx => { installModelSelection(agentCtx) } } : {},
           })
       const session = handle.agent.session
       const state = { session, wire: [], purposes: [] }
@@ -329,11 +430,15 @@ try {
       const saved = coldStage === 'seed'
         ? { checkpointFingerprint: durableCheckpoint(session, summaryRoute) } : {}
       if (coldStage === 'seed') await ctx.sessions.flush(session)
+      const ownerModelSwitch = switchAfterCompaction
+        ? await verifyModelSwitch({ ctx, agent: handle.agent, state, chatRoute, summaryRoute, say })
+        : undefined
       report.push({
         mode, chatRoute, summaryRoute, beforePressure, threshold, afterPressure, ...saved,
-        wireOrder: ['chat', 'summary', 'chat'], summaryCap: summaryMax, chatCap: chatMax,
+        wireOrder: state.wire.map(request => request.kind), summaryCap: summaryMax, chatCap: chatMax,
         nativeSummaryPurpose: 'compaction', compactHeader: true, nativeChatPurpose: 'absent',
         autoLifecycleAndReplacement: true, conversationRouteRetained: true,
+        ...ownerModelSwitch === undefined ? {} : { ownerModelSwitch },
       })
     } finally {
       try { await handle?.dispose() } finally { await ctx.fiber.dispose() }

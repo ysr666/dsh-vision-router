@@ -85,3 +85,34 @@ The pinned source Host must have its real platform-native flock addon
 read-only source archive the addon and an identical entry module were
 staged in scratch from the exact pin's C/build sources; only that one test
 resolution path changed. No locking or persistence method was stubbed.
+
+## Explicit owner model switch after pressure compaction
+
+On DVR `885b0dc98f12fef489ada1c6ea9cbf1b15c94941`, the opt-in
+`--model-switch` case starts with the same real logged-route checkpoint.
+The compacted surface estimates 168 tokens against the new model's pressure
+threshold of 512. The fixture validates the advertised exact target and calls
+the [Host Session-only selector](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/core/agent/README.md#model-selection),
+`agent.model.select`. It does not use the Web command, which also attempts to
+save a default outside the Session.
+
+- The selector records one choice; selecting it again is a no-op. At idle no
+  model is called, the committed request remains
+  `deepseek-vision/fixture-chat`, and the Host `modelSelection` projection
+  keeps that `lastUsed` while exposing `deepseek-official/fixture-switched`
+  as `next`.
+- The next ordinary turn commits that explicit native route and uses it once.
+  The same Session ID reaches the native extension and Messages request.
+  The selected low effort and native model's 128-token cap replace the old
+  high effort and 256-token cap. The ordinary call has no purpose or compact
+  header; the earlier summary alone had them.
+- The Host's scoped switch notice and the accepted checkpoint reach the new
+  request, but the shadowed original input does not. The checkpoint
+  fingerprint and old assistant sources stay unchanged. Only the new
+  assistant is attributed to the newly committed native model.
+
+Verified on pinned 0.2.2-rc.5 and shipped 0.3.0-rc.2 in Node-only mode, using
+synthetic text and process-local fetch. This is a below-pressure transition
+with legacy routing disabled, not switch-triggered compaction, context
+overflow, cross-process migration, or tool replay. Append `--model-switch`
+to either warm fixture command above; the cold runner remains separate.
