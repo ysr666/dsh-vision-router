@@ -43,3 +43,37 @@ ELECTRON_RUN_AS_NODE=1 DSH_PACKAGED_ANCHOR="$ANCHOR" \
 `$H` is the dependency-installed immutable current Host source pin.
 `$ANCHOR` is the shipped `dsh-desktop-host/package.json` in rc.2 `app.asar`;
 the executable must run in Node mode, not as a Desktop app.
+
+## Ordinary model defaults, explicit controls and native counters
+
+On DVR `38868a0905ec3be4a7b150ab90c573db1bf4f42b`, the separate
+`--native-controls` mode compares the real native registration with
+`deepseek-vision` for ordinary prepared text calls. Each row makes one
+Messages request per route with identical parsed bodies.
+
+| Controls | Maximum output | Reasoning effort | Prepared context window |
+|---|---:|---|---:|
+| Connection defaults (model with no overrides) | 512 | low | 32,768 |
+| Exact model default | 97 | low | 16,384 |
+| Caller controls on the second model | 31 | high | 16,384 |
+
+The Host marks the omitted cap and effort as adapter defaults and leaves
+the explicit controls unmarked. The recorded one-shot system text precedes
+the saved system text; user, assistant and user stay in order. Explicit zero
+temperature and both ordered stop strings reach the native wire. Omitted
+sampling fields are not synthesized. The ordinary Session ID reaches both
+native extension and wire, without a purpose or compact header.
+
+Both routes retain the exact model’s context and update-mode metadata and
+the nondefault configured retry policy when prepared. The wrapper’s extra
+advertised image admission is intentional, not a native capability change.
+The same native parser reports one usage record per text response: without
+cache fields, total 5 and no cache fields; with the supplied cache read 11
+and write 5, total 21. These are fixture counters, not a measured cache hit
+or billing check.
+
+Append `--native-controls` to either command above. Both exact Hosts
+passed, with six in-process requests and no socket connect or listen
+attempts. There was no real provider, GUI or credential. This does not
+qualify dynamic update behavior, actual retries, tools/images, generated
+twins, source replacement, or live provider cost/cache behavior.
