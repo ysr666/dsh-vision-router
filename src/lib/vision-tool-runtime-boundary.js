@@ -14,6 +14,7 @@ import { projectDelegatedCallConfig } from './delegated-call-config.js'
 import { createVisionDescribeSingleFlight } from './vision-describe-singleflight.js'
 import { isVisionRouterOwnedAdapter } from './adapter-ownership.js'
 import { VISION_RESULT_CODES } from './vision-resilience.js'
+import { rawSessionIdentity } from './session-affinity.js'
 
 const toolRuntime = new AsyncLocalStorage()
 
@@ -68,6 +69,48 @@ export function privateLocalStructuredDescribeAuthority(exec, args) {
   // canonicalization. Core must still resolve/read/publish this actual upload.
   if (typeof id !== 'string' || !/^sha256:[0-9a-f]{64}$/i.test(id.trim())) return undefined
   return privateLocalToolAuthority(exec, 'vision_describe')
+}
+
+// Capture only the original plan, before the first asynchronous image read.
+// The core still proves attachment ownership before any I/O.
+export function captureStructuredLocalDescribe(runtime, exec, args) {
+  const authority = typeof runtime?.selectPrivateLocalStructuredDescribe === 'function'
+    ? privateLocalStructuredDescribeAuthority(exec, args) : undefined
+  return { authority, plan: authority && runtime.selectPrivateLocalStructuredDescribe(authority.assertOwner) }
+}
+
+export function selectLocalDescribe({
+  runtime, exec, pair, wantJson, usablePairs, httpFallbacks, httpRoute, structuredAuthority, structuredPlan,
+}) {
+  if (structuredPlan) return { authority: structuredAuthority, stream: structuredPlan.stream }
+  const authority = !wantJson && pair.provider === httpRoute && usablePairs.length === 1 && httpFallbacks.length === 0 &&
+      typeof runtime?.selectPrivateLocalDescribe === 'function' ? privateLocalDescribeAuthority(exec) : undefined
+  return { authority, stream: authority && runtime.selectPrivateLocalDescribe(pair.model, authority.assertOwner) }
+}
+
+export function rejectPrivateLocalToolCredential(privateKeyless) {
+  if (privateKeyless === true) {
+    throw Object.assign(new Error('an authenticated channel cannot join private local vision'), {
+      code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
+    })
+  }
+}
+
+export function assertPrivateLocalToolRoute(plan, pairs, fallbacks, httpRoute, tool) {
+  if (plan && (pairs.length !== 1 || fallbacks.length !== 0 ||
+      pairs[0].provider !== httpRoute || pairs[0].model !== plan.model)) {
+    throw Object.assign(new Error('private local ' + tool + ' route changed'), {
+      code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
+    })
+  }
+}
+
+export function answerPrivateLocalTool(visionAnswer, authority, stream, pair, messages, signal, rawId) {
+  const sessionId = rawSessionIdentity(rawId)
+  return visionAnswer({ stream: (options) => authority.stream(stream, options) }, {
+    provider: pair.provider, model: pair.model, messages, maxTokens: 4096, signal,
+    ...(sessionId === undefined ? {} : { sessionId }),
+  })
 }
 
 function stagedCoordinateTool(name) {

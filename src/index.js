@@ -99,8 +99,9 @@ import { createVisionImageInputReader } from './lib/vision-image-input-reader.js
 import { legacySessionEvents } from './lib/session-event-history-compat.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
 import {
-  authorizedDescribeCacheFor, isDirectVisionHttpDispatch, privateLocalDescribeAuthority, privateLocalGroundingFor,
-  privateLocalStructuredDescribeAuthority,
+  authorizedDescribeCacheFor, isDirectVisionHttpDispatch, privateLocalGroundingFor,
+  captureStructuredLocalDescribe, selectLocalDescribe, assertPrivateLocalToolRoute, answerPrivateLocalTool,
+  rejectPrivateLocalToolCredential,
 } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
@@ -857,11 +858,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
     const ref = resolveChannelBridgeTransport(rawProfile, resolvedProfile).apiKeyEnv
     if (!ref) return 'unresolved'
-    if (backend.privateKeyless === true) {
-      throw Object.assign(new Error('an authenticated channel cannot join private local vision'), {
-        code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
-      })
-    }
+    rejectPrivateLocalToolCredential(backend.privateKeyless)
     return credentialFingerprintOf((await resolveNamedProviderCredential(ctx, ref)).value)
   }
 
@@ -3037,13 +3034,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           throw new Error('vision_describe: provide 1-4 images via paths and/or attachmentIds')
         }
         const wantJson = args.json === true
-        // Capture the original plan before the first async read. It authorizes
-        // neither the image nor I/O: the existing Session proof below is still
-        // required, and an already admitted lane cannot silently change later.
-        const structuredAuthority = typeof runtime?.selectPrivateLocalStructuredDescribe === 'function'
-          ? privateLocalStructuredDescribeAuthority(exec, args) : undefined
-        const structuredPlan = structuredAuthority &&
-          runtime.selectPrivateLocalStructuredDescribe(structuredAuthority.assertOwner)
+        const { authority: structuredAuthority, plan: structuredPlan } = captureStructuredLocalDescribe(runtime, exec, args)
         // Both argument forms now use the exact same read -> normalize ->
         // downscale -> save path. The old attachmentIds-only path could retain
         // an oversized original ref after resize publication failed.
@@ -3124,12 +3115,7 @@ export function apply(ctx, config = {}, runtime = {}) {
         // Freeze this task's direct fallback list: settings changes take effect
         // on the next call, never halfway through one fallback walk.
         const httpFallbacks = httpProviders()
-        if (structuredPlan && (usablePairs.length !== 1 || httpFallbacks.length !== 0 ||
-            usablePairs[0].provider !== HTTP_ROUTE || usablePairs[0].model !== structuredPlan.model)) {
-          throw Object.assign(new Error('private local structured describe route changed'), {
-            code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
-          })
-        }
+        assertPrivateLocalToolRoute(structuredPlan, usablePairs, httpFallbacks, HTTP_ROUTE, 'structured describe')
         const key = cacheKeyFor({
           pairs: usablePairs,
           httpProviders: httpFallbacks,
@@ -3237,21 +3223,14 @@ export function apply(ctx, config = {}, runtime = {}) {
               deadline.signal(),
               AbortSignal.timeout(attemptBudgetMs),
             )
-            // One already-admitted structured plan serves both calls. The
-            // ordinary canary and all unadmitted modes retain their old policy.
-            const authority = structuredPlan ? structuredAuthority :
-              !wantJson && pair.provider === HTTP_ROUTE && usablePairs.length === 1 && httpFallbacks.length === 0 &&
-              typeof runtime?.selectPrivateLocalDescribe === 'function'
-                ? privateLocalDescribeAuthority(exec) : undefined
-            const privateStream = structuredPlan?.stream ??
-              (authority && runtime.selectPrivateLocalDescribe(pair.model, authority.assertOwner))
+            const { authority, stream: privateStream } = selectLocalDescribe({
+              runtime, exec, pair, wantJson, usablePairs, httpFallbacks, httpRoute: HTTP_ROUTE,
+              structuredAuthority, structuredPlan,
+            })
             const capability = privateStream ? undefined : await stage('adapter-capability-' + pairIndex, () =>
               resolveVisionBackendCapability(pair.provider, pair.model))
             const request = (nextMessages, bridgeInstruction) => privateStream
-              ? visionAnswer({ stream: (options) => authority.stream(privateStream, options) }, {
-                  provider: pair.provider, model: pair.model, messages: nextMessages, maxTokens: 4096, signal,
-                  ...(rawSessionIdentity(sessionId) === undefined ? {} : { sessionId: rawSessionIdentity(sessionId) }),
-                })
+              ? answerPrivateLocalTool(visionAnswer, authority, privateStream, pair, nextMessages, signal, sessionId)
               : callVisionPairWithOptionalBridge(pair, nextMessages, {
                   maxTokens: 4096, signal, sessionId, capability,
                   bridgeBlocks: blocks, bridgeInstruction,
@@ -3823,14 +3802,7 @@ ctx.logger?.info(
       // Freeze one fallback walk. Settings changes are observed by the next
       // task, never between two attempts in the current task.
       const httpFallbacks = httpProviders()
-      if (grounding && (usablePairs.length !== 1 || httpFallbacks.length !== 0 ||
-          usablePairs[0].provider !== HTTP_ROUTE || usablePairs[0].model !== grounding.plan.model)) {
-        // An admitted coordinate correction must not fall through to a new
-        // backend after the first attempt; the next tool can plan anew.
-        throw Object.assign(new Error('private local grounding route changed'), {
-          code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
-        })
-      }
+      assertPrivateLocalToolRoute(grounding?.plan, usablePairs, httpFallbacks, HTTP_ROUTE, 'grounding')
       const primaryWeight = DEFAULT_HTTP_PROVIDERS.length
       let remainingWeight =
         usablePairs.length * primaryWeight +
@@ -3890,11 +3862,8 @@ ctx.logger?.info(
         try {
           const messages = [{ role: 'user', content: [block, { type: 'text', text: instruction }] }]
           const text = grounding
-            ? await visionAnswer({ stream: (call) => grounding.authority.stream(grounding.plan.stream, call) }, {
-                provider: pair.provider, model: pair.model, messages, maxTokens: 4096, signal: attemptSignal,
-                ...(rawSessionIdentity(options.sessionId) === undefined
-                  ? {} : { sessionId: rawSessionIdentity(options.sessionId) }),
-              })
+            ? await answerPrivateLocalTool(visionAnswer, grounding.authority, grounding.plan.stream,
+                pair, messages, attemptSignal, options.sessionId)
             : await callVisionPairWithOptionalBridge(pair, messages, {
                 maxTokens: 4096,
                 signal: attemptSignal,

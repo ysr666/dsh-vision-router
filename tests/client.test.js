@@ -713,7 +713,7 @@ test('the vision capability override editor preserves staged string-array settin
 test('auto-discovered inferred vision models retain bridge capability state', () => {
   const source = [readFileSync(new URL('../index.js', import.meta.url), 'utf8'), readFileSync(new URL('../lib/core-primitives.js', import.meta.url), 'utf8')].join('\n')
   assert.equal(source.includes('const pairKey = `${pair.provider}/${pair.model}`'), true)
-  assert.match(source, /const pairCapability = await resolveVisionBackendCapability\(pair.provider, pair.model\)[\s\S]*?callVisionPairWithOptionalBridge\([\s\S]*?capability: pairCapability/)
+  assert.match(source, /const pairCapability = grounding \? undefined : await resolveVisionBackendCapability\(pair.provider, pair.model\)[\s\S]*?const text = grounding\s*\? await answerPrivateLocalTool\([\s\S]*?\)\s*:\s*await callVisionPairWithOptionalBridge\(pair, messages, \{[\s\S]*?capability: pairCapability,/)
   assert.equal(source.includes('resolvedPiAiProfileOf'), true)
   assert.equal(source.includes("transport.api !== 'openai-completions'"), true)
 })
