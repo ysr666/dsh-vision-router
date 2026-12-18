@@ -147,3 +147,34 @@ concerns successful switch-triggered pressure, not switch failure,
 provider-confirmed overflow, persisted reopen, image/tool history, live model
 behavior or cache economics. Inference and credentials are synthetic; there is
 no GUI or external inference.
+
+## Ordinary provider context-limit recovery through the official wrapper
+
+At DVR `d375915b4cf3d821ef62418958f2897dc9ddf026`, the opt-in
+`--overflow-recovery` case sends two ordinary synthetic turns through
+`deepseek-vision/fixture-chat`. The pre-step estimate (713) is below its
+1,536-token threshold, so there is no proactive summary. For the second
+request the in-process fixture returns the ordinary Messages HTTP 400
+`context_length_exceeded` error. The real native adapter records a Host
+`CONTEXT_WINDOW_EXCEEDED` finish on one assistant attempt, without output
+or usage. The initial two request bodies are identical under either policy.
+
+| Host overflow budget | Actual Messages calls | Second turn |
+|---|---|---|
+| 0 | First chat, rejected chat | Original error; no compaction or retry |
+| 1 | First chat, rejected chat, one summary, one rebuilt chat | Completed in the same step |
+
+With recovery allowed, only the summary has native purpose `compaction`,
+the compact header and cap 48. It uses the same committed wrapper model.
+After the replacement is recorded, the rebuilt ordinary request uses the
+same Session, model, high effort and cap 256, sees the checkpoint and the
+one already-admitted user follow-up, and excludes the shadowed history. The
+Host does not add a second step or duplicate the user's input. The meter
+drops to 160. No routing fallback or manually created Host error is involved.
+
+Verified on pinned 0.2.2-rc.5 and shipped 0.3.0-rc.2 in Node-only mode.
+Append `--overflow-recovery` to either warm fixture command above. This
+only qualifies pre-output ordinary context-error recovery for this wrapper,
+not partial-output retry, provider backoff or live context capacity, generic
+Chain, images/tools, persistent restart, or cost/cache behavior. No GUI,
+credentials, or real provider requests are used.

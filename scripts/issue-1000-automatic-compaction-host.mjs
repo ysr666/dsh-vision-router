@@ -45,9 +45,10 @@ const args = process.argv.slice(2)
 const switchAfterCompaction = args.length === 1 && args[0] === '--model-switch'
 const switchPressure = args.length === 1 && args[0] === '--switch-pressure'
 const modelSwitch = switchAfterCompaction || switchPressure
-assert.ok(args.length === 0 || modelSwitch, 'unexpected fixture arguments')
+const overflowRecovery = args.length === 1 && args[0] === '--overflow-recovery'
+assert.ok(args.length === 0 || modelSwitch || overflowRecovery, 'unexpected fixture arguments')
 if (coldStage !== undefined) {
-  assert.equal(modelSwitch, false, 'model-switch and cold workers are separate fixtures')
+  assert.equal(modelSwitch || overflowRecovery, false, 'cold workers do not accept a warm fixture flag')
   assert.ok(coldStage === 'seed' || coldStage === 'resume')
   assert.equal(coldProfile, process.cwd())
   assert.equal(coldProfile, process.env.HOME)
@@ -78,6 +79,8 @@ const oldMarker = 'Earlier fixture note.'
 const nextMarker = 'Fixture next request'
 const checkpointText = 'Earlier fixture context summarized.'
 const coldPrompt = 'Fixture follow-up after restart'
+const overflowPrompt = 'Fixture follow-up that should be retained'
+const overflowCode = 'CONTEXT_WINDOW_EXCEEDED'
 const blocked = []
 const seen = new Map()
 
@@ -109,10 +112,19 @@ globalThis.fetch = async (input, init) => {
     (endAtDispatch === undefined || startAtDispatch.seq > endAtDispatch.seq)
   const compactHeader = headers.get('x-deepseek-harness-compact')
   assert.equal(compactHeader, isSummary ? '1' : null)
+  const contextLimit = overflowRecovery && !isSummary && state.wire.length === 1
   state.wire.push({
-    kind: isSummary ? 'summary' : 'chat', body, compactHeader, startAtDispatch, endAtDispatch,
+    kind: isSummary ? 'summary' : contextLimit ? 'context-limit' : 'chat',
+    body, compactHeader, startAtDispatch, endAtDispatch,
     headerAtDispatch: ledger.findLast(event => event.type === 'request/header'),
   })
+  if (contextLimit) return Response.json({
+    error: {
+      type: 'invalid_request_error',
+      code: 'context_length_exceeded',
+      message: 'This model maximum context length is 3072 tokens; your input exceeds that limit.',
+    },
+  }, { status: 400 })
   const text = isSummary ? checkpointText : 'Fixture chat response'
   return new Response([
     { type: 'message_start', message: { usage: { input_tokens: 3 } } },
@@ -339,6 +351,90 @@ async function verifySwitchPressure({ ctx, agent, state, chatRoute, first, befor
   }
 }
 
+/** Observe native error normalization and Host-owned same-step recovery, without a route switch. */
+async function verifyOverflowRecovery({ ctx, agent, state, chatRoute, first, beforePressure, budget, say }) {
+  const { session } = agent
+  const oldHeader = structuredClone(session.requestHeader())
+  assert.ok(beforePressure < threshold, 'the ordinary pressure listener does not qualify')
+  const prior = structuredClone(session.snapshotEvents().find(event => event.type === 'assistant/message'))
+  const terminal = await say(overflowPrompt, budget === 0 ? 'error' : 'completed')
+  const events = session.snapshotEvents()
+  const user = events.filter(event => event.type === 'user/message' && event.data.source.kind === 'user')
+  assert.deepEqual(user.map(event => event.data.content[0]?.text), [first.data.content[0].text, overflowPrompt])
+  assert.equal(events.filter(event => event.type === 'model/selection').length, 0)
+  const attempts = events.filter(event => event.type === 'assistant/attempt')
+  assert.equal(attempts.length, 1, 'only the rejected attempt may settle without a message')
+  const [attempt] = attempts
+  assert.equal(attempt.data.stream.length, 1, 'no output or usage was published before the context error')
+  const [failure] = attempt.data.stream
+  assert.equal(failure.type, 'chunk')
+  assert.equal(failure.chunk.type, 'finish')
+  const reason = failure.chunk.reason
+  assert.equal(reason.kind, 'error')
+  assert.equal(reason.failure.code, overflowCode)
+  assert.equal(reason.failure.status, 400)
+  const [{ seq: stepStart }, { seq: stepEnd }] = ['start', 'end'].map(kind => {
+    const matching = events.filter(event => event.type === 'step/' + kind && event.data.turn === attempt.data.turn)
+    assert.equal(matching.length, 1, 'recovery must not open a second turn step')
+    assert.equal(matching[0].data.step, attempt.data.step)
+    return matching[0]
+  })
+  assert.ok(stepStart < user[1].seq && user[1].seq < attempt.seq && attempt.seq < stepEnd)
+  const assistants = events.filter(event => event.type === 'assistant/message')
+  assert.deepEqual(assistants[0], prior)
+  const originalWire = state.wire[1]
+  const original = JSON.stringify(originalWire.body.messages)
+  assert.ok(original.includes(oldMarker) && original.includes(overflowPrompt) && !original.includes(checkpointText))
+  assert.equal(originalWire.startAtDispatch, undefined)
+  assert.equal(originalWire.compactHeader, null)
+  assert.deepEqual(originalWire.headerAtDispatch.data.header, oldHeader)
+  assert.deepEqual(session.requestHeader(), oldHeader, 'the committed wrapper route and controls stay the same')
+  const wireOrder = state.wire.map(request => request.kind)
+  const ordinary = { model: chatModel, present: false, purpose: null }
+  const report = {
+    mode: budget === 0 ? 'recovery-disabled' : 'one-recovery', budget, chatRoute, beforePressure, threshold,
+    wireOrder, failure: reason.failure.code, finalTurn: terminal.kind, newUserMessages: 1, steps: 1,
+  }
+  if (budget === 0) {
+    assert.deepEqual(wireOrder, ['chat', 'context-limit'])
+    assert.deepEqual(state.purposes, [ordinary, ordinary])
+    assert.equal(terminal.error.code, overflowCode)
+    assert.equal(events.some(event => event.type === 'compaction/start'), false)
+    assert.equal(assistants.length, 1, 'an unrecovered error cannot count as output')
+    return { ...report, compactions: 0, rebuiltRequests: 0 }
+  }
+
+  const checkpointFingerprint = durableCheckpoint(session, chatRoute)
+  const summary = events.find(event => event.type === 'compaction/summary')
+  assert.ok(summary.data.llmStreamCall && summary.data.shadowedSeqs.includes(first.seq))
+  assert.ok(!summary.data.shadowedSeqs.includes(user[1].seq), 'retain the live user turn')
+  assert.deepEqual(wireOrder, ['chat', 'context-limit', 'summary', 'chat'])
+  assert.deepEqual(state.purposes, [ordinary, ordinary, { ...ordinary, present: true, purpose: 'compaction' }, ordinary])
+  const [, , auxiliary, retry] = state.wire
+  assert.ok(attempt.seq < auxiliary.startAtDispatch.seq)
+  assert.equal(auxiliary.startAtDispatch.data.turn, attempt.data.turn)
+  assert.equal(auxiliary.headerAtDispatch.seq, originalWire.headerAtDispatch.seq)
+  assert.equal(auxiliary.compactHeader, '1')
+  assert.equal(auxiliary.body.max_tokens, summaryMax)
+  assert.equal(retry.compactHeader, null)
+  assert.equal(retry.headerAtDispatch.data.reason, 'series')
+  assert.ok(summary.seq < retry.endAtDispatch.seq && retry.endAtDispatch.seq < retry.headerAtDispatch.seq)
+  assert.ok(retry.headerAtDispatch.seq < assistants[1].seq && assistants[1].seq < stepEnd)
+  const rebuilt = JSON.stringify(retry.body.messages)
+  assert.ok(rebuilt.includes(checkpointText) && rebuilt.includes(overflowPrompt) && !rebuilt.includes(oldMarker))
+  for (const wire of [originalWire, retry]) {
+    assert.equal(wire.body.model, chatModel)
+    assert.equal(wire.body.max_tokens, chatMax)
+    assert.equal(wire.body.output_config?.effort, 'high')
+  }
+  assert.equal(assistants.length, 2)
+  assert.deepEqual(routeOf(assistants[1].data.message.source), chatRoute)
+  assert.equal(assistants[1].data.turn, attempt.data.turn)
+  const afterPressure = ctx.tokenMeter.measure(session).totalTokens
+  assert.ok(afterPressure < beforePressure)
+  return { ...report, afterPressure, checkpointFingerprint, compactions: 1, rebuiltRequests: 1 }
+}
+
 try {
   const [{ Context }, llm, deepseek, { default: Typert }, { default: Remote },
     { default: Sessions }, { default: Projection }, { default: System }, { default: Tools },
@@ -349,8 +445,10 @@ try {
     import('../lib/public-entry.js'),
   ])
   const report = []
-  for (const mode of coldStage === undefined && !modelSwitch
-    ? ['logged-route', 'explicit-override'] : ['logged-route']) {
+  let beforeErrorControl
+  const modes = overflowRecovery ? ['recovery-disabled', 'one-recovery']
+    : coldStage === undefined && !modelSwitch ? ['logged-route', 'explicit-override'] : ['logged-route']
+  for (const mode of modes) {
     const ctx = new Context()
     const sessionId = 'fixture-' + mode
     let handle
@@ -406,10 +504,11 @@ try {
       assert.notEqual(ctx.llm.registration(wrapper).adapter, nativeAdapter)
 
       const chatRoute = { provider: wrapper, model: chatModel }
-      const summaryRoute = mode === 'logged-route' ? chatRoute : { provider: native, model: summaryModel }
+      const summaryRoute = mode === 'explicit-override' ? { provider: native, model: summaryModel } : chatRoute
+      const maxOverflowRetries = mode === 'one-recovery' ? 1 : 0
       await ctx.plugin(BasicCompaction, {
         auto: true, thresholdRatio, headroomTokens: 0, retainTokens: 0,
-        maxTokens: baseSummaryMax, compactionRetries: 0, maxOverflowRetries: 0,
+        maxTokens: baseSummaryMax, compactionRetries: 0, maxOverflowRetries,
         modelPolicies: [{
           ...chatRoute, maxTokens: summaryMax,
           ...mode === 'explicit-override' ? {
@@ -427,12 +526,14 @@ try {
       const session = handle.agent.session
       const state = { session, wire: [], purposes: [] }
       seen.set(sessionId, state)
-      const say = async text => {
+      const say = async (text, expected = 'completed') => {
         handle.agent.followup(llm.createUserMessage({
           source: { kind: 'user' }, content: [{ type: 'text', text }],
         }))
         await handle.agent.whenIdle()
-        assert.equal(session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data?.reason?.kind, 'completed')
+        const reason = session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data?.reason
+        assert.equal(reason?.kind, expected, JSON.stringify(reason))
+        return reason
       }
       if (coldStage === 'resume') {
         await handle.agent.whenIdle()
@@ -465,13 +566,22 @@ try {
         })
         continue
       }
-      await say(oldMarker.repeat(switchPressure ? 125 : 345))
+      await say(oldMarker.repeat(switchPressure || overflowRecovery ? 125 : 345))
       const initialLedger = session.snapshotEvents()
       const first = initialLedger.find(event => event.type === 'user/message' && event.data.source.kind === 'user')
       assert.ok(first)
       assert.equal(initialLedger.some(event => event.type === 'compaction/start'), false)
       assert.deepEqual(state.wire.map(request => request.kind), ['chat'])
       const beforePressure = ctx.tokenMeter.measure(session).totalTokens
+      if (overflowRecovery) {
+        report.push(await verifyOverflowRecovery({
+          ctx, agent: handle.agent, state, chatRoute, first, beforePressure, budget: maxOverflowRetries, say,
+        }))
+        const beforeError = state.wire.slice(0, 2).map(request => request.body)
+        if (maxOverflowRetries === 0) beforeErrorControl = beforeError
+        else assert.deepEqual(beforeError, beforeErrorControl, 'retry policy must not change the initial wire')
+        continue
+      }
       if (switchPressure) {
         report.push(await verifySwitchPressure({ ctx, agent: handle.agent, state, chatRoute, first, beforePressure, say }))
         continue
@@ -549,8 +659,10 @@ try {
   assert.deepEqual(blocked, [])
   console.log(JSON.stringify({
     host: release.version, packagedHost: Boolean(anchor), sourcePin: anchor ? undefined : pin.sha,
-    producer: switchPressure ? 'compaction-basic/model-switch-pressure' : 'compaction-basic/automatic-pressure',
+    producer: overflowRecovery ? 'compaction-basic/context-overflow'
+      : switchPressure ? 'compaction-basic/model-switch-pressure' : 'compaction-basic/automatic-pressure',
     sessionIdPreserved: true, fixtureOnly: true,
+    ...overflowRecovery ? { identicalBeforeErrorWire: true } : {},
     ...coldStage === undefined ? {} : { coldStage, pid: process.pid }, report,
   }))
 } finally {
