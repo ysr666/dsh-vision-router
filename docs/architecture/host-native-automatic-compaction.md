@@ -50,3 +50,38 @@ ELECTRON_RUN_AS_NODE=1 DSH_PACKAGED_ANCHOR="$ANCHOR" \
 `$H` is the immutable current source pin with installed dependencies.
 `$ANCHOR` is the shipped `dsh-desktop-host/package.json` inside rc.2
 `app.asar`, used only with the executable in Node mode.
+
+## Cold reopen after pressure compaction
+
+On DVR `2c490c47c515dace2574bee0c81a1a157a9d7aef`, a separate opt-in fixture
+seeds the logged-route case above and calls the Host's `sessions.flush`.
+The seed process exits before the test checks the nonempty store on disk
+and starts a second OS process. The second process mounts the same public
+DVR/Host composition and calls `agents.resume({resumeSessionId})` without
+any model or reasoning fallback override.
+
+- Pinned 0.2.2-rc.5: real uncompressed JSONL persistence and POSIX flock.
+- Shipped 0.3.0-rc.2: real packaged SQLite persistence in Node-only mode.
+- Both restored the same checkpoint fingerprint, original wrapper route,
+  and meter estimate of 168. Opening while idle made zero inference calls.
+  The next follow-up made exactly one ordinary native Messages call,
+  carrying the checkpoint and recent inputs, no compact header and no
+  shadowed original input. The original user event stayed in the durable
+  log; it was excluded from the model-visible surface rather than deleted.
+
+This is same-version reopening of one synthetic text conversation through
+the logged-route summary policy, not a JSONL-to-SQLite migration, manual or
+overflow compaction proof, Desktop restart, or live-cache/performance claim.
+
+```sh
+DSH_SOURCE_ROOT="$H" TSX_TSCONFIG_PATH="$H/tsconfig.json" \
+  "$H/node_modules/.bin/tsx" scripts/issue-1000-cold-compaction-host.mjs
+ELECTRON_RUN_AS_NODE=1 DSH_PACKAGED_ANCHOR="$ANCHOR" \
+  "$DESKTOP_EXECUTABLE" --expose-internals scripts/issue-1000-cold-compaction-host.mjs
+```
+
+The pinned source Host must have its real platform-native flock addon
+(`pnpm run build:native-system` in the Host source checkout). For this
+read-only source archive the addon and an identical entry module were
+staged in scratch from the exact pin's C/build sources; only that one test
+resolution path changed. No locking or persistence method was stubbed.

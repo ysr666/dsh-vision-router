@@ -1,10 +1,11 @@
 // #1000: actual automatic Host compaction through the public DVR
 // composition. All sessions and provider responses are isolated fixtures.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readCurrentHostPin } from './dsh-current-host-pin.mjs'
 
@@ -34,9 +35,18 @@ const sources = {
   'dsh-attachment-local': 'packages/attachment/attachment-local/src/index.ts',
   'dsh-token-meter': 'packages/llm/token-meter/src/index.ts',
   'dsh-compaction-basic': 'packages/compaction/compaction-basic/src/index.ts',
+  'dsh-session-persistence-jsonl': 'packages/session/session-persistence-jsonl/src/index.ts',
 }
 const loadHost = id => import(pathToFileURL(anchor ? requireHost.resolve('@deepseek-ai/' + id)
   : join(resolve(source), sources[id])).href)
+const coldStage = process.env.DVR_COLD_COMPACTION_STAGE
+const coldProfile = process.env.DVR_COLD_COMPACTION_PROFILE
+if (coldStage !== undefined) {
+  assert.ok(coldStage === 'seed' || coldStage === 'resume')
+  assert.equal(coldProfile, process.cwd())
+  assert.equal(coldProfile, process.env.HOME)
+  assert.match(basename(coldProfile), /^dvr-compaction-cold-/)
+}
 const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
 const home = await mkdtemp(join(tmpdir(), 'dvr-auto-compaction-'))
 process.env.DSH_HOME = join(home, 'dsh')
@@ -57,6 +67,7 @@ const origin = 'https://dvr-auto-compaction.test.invalid'
 const oldMarker = 'Earlier fixture note.'
 const nextMarker = 'Fixture next request'
 const checkpointText = 'Earlier fixture context summarized.'
+const coldPrompt = 'Fixture follow-up after restart'
 const blocked = []
 const seen = new Map()
 
@@ -105,23 +116,59 @@ globalThis.fetch = async (input, init) => {
 }
 
 const routeOf = ({ provider, model }) => ({ provider, model })
+
+function durableCheckpoint(session, summaryRoute) {
+  const events = session.snapshotEvents()
+  const [start, summary, end] = ['start', 'summary', 'end'].map(kind => {
+    const hits = events.filter(event => event.type === 'compaction/' + kind)
+    assert.equal(hits.length, 1, 'resume must preserve one compaction transaction')
+    return hits[0]
+  })
+  assert.equal(start.data.compactionId, summary.data.compactionId)
+  assert.equal(start.data.compactionId, end.data.compactionId)
+  assert.equal(end.data.error, undefined)
+  assert.deepEqual(routeOf(summary.data), summaryRoute)
+  assert.equal(summary.data.maxTokens, summaryMax)
+  const checkpoint = events.find(event => event.type === 'user/message' &&
+    event.data.source.kind === 'compact-checkpoint' &&
+    event.data.source.compactionId === summary.data.compactionId)
+  assert.ok(checkpoint && summary.seq < checkpoint.seq && checkpoint.seq < end.seq)
+  assert.ok(events.some(event => event.type === 'user/message' &&
+    event.data.content.some(block => block.type === 'text' && block.text.includes(oldMarker))),
+    'the append-only log must still retain the original user input')
+  const visible = JSON.stringify(session.deriveMessages())
+  assert.ok(visible.includes(checkpointText))
+  assert.ok(!visible.includes(oldMarker), 'restoring the log must not surface shadowed input')
+  return createHash('sha256').update(JSON.stringify([
+    start.data.compactionId, start.seq, summary.seq, checkpoint.seq, end.seq,
+    summary.data.provider, summary.data.model, summary.data.maxTokens, summary.data.summary,
+  ])).digest('hex')
+}
 try {
   const [{ Context }, llm, deepseek, { default: Typert }, { default: Remote },
     { default: Sessions }, { default: Projection }, { default: System }, { default: Tools },
     NativeRegistry, { default: Agent }, { default: AgentLoop }, { default: Attachments },
     { default: TokenMeter }, { default: BasicCompaction }, dvr] = await Promise.all([
     import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href),
-    ...Object.keys(sources).map(loadHost),
+    ...Object.keys(sources).filter(id => id !== 'dsh-session-persistence-jsonl').map(loadHost),
     import('../lib/public-entry.js'),
   ])
   const report = []
-  for (const mode of ['logged-route', 'explicit-override']) {
+  for (const mode of coldStage === undefined ? ['logged-route', 'explicit-override'] : ['logged-route']) {
     const ctx = new Context()
     const sessionId = 'fixture-' + mode
     let handle
     try {
       for (const plugin of [Typert, Remote, llm.default, Sessions]) await ctx.plugin(plugin)
       if (anchor) await ctx.plugin((await loadHost('dsh-session-data-persisted')).default)
+      if (coldStage !== undefined) {
+        const persistence = await loadHost(anchor ? 'dsh-session-persistence-sqlite' : 'dsh-session-persistence-jsonl')
+        await ctx.plugin(persistence, {
+          root: join(coldProfile, 'sessions'), listConcurrency: 1,
+          ...anchor ? {} : { compression: 'none' },
+        })
+        assert.ok(ctx.sessionPersistence)
+      }
       for (const plugin of [Projection, TokenMeter, System, Tools, NativeRegistry, Agent, AgentLoop]) await ctx.plugin(plugin)
       await ctx.plugin(Attachments, { dshHome: join(home, mode) })
       if (anchor) for (const id of ['dsh-commands', 'dsh-api-gateway'])
@@ -172,7 +219,12 @@ try {
           } : {},
         }],
       })
-      handle = await ctx.agents.create({ sessionId, agentOptions: { ...chatRoute, reasoningEffort: 'high' } })
+      handle = coldStage === 'resume'
+        ? await ctx.agents.resume({ resumeSessionId: sessionId })
+        : await ctx.agents.create({
+            sessionId, agentOptions: { ...chatRoute, reasoningEffort: 'high' },
+            ...coldStage === 'seed' ? { meta: { cwd: coldProfile } } : {},
+          })
       const session = handle.agent.session
       const state = { session, wire: [], purposes: [] }
       seen.set(sessionId, state)
@@ -182,6 +234,37 @@ try {
         }))
         await handle.agent.whenIdle()
         assert.equal(session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data?.reason?.kind, 'completed')
+      }
+      if (coldStage === 'resume') {
+        await handle.agent.whenIdle()
+        assert.deepEqual(state.wire, [], 'opening the saved Session must not invoke inference')
+        assert.deepEqual(routeOf(handle.agent.model.current()), chatRoute)
+        assert.deepEqual(routeOf(session.requestHeader().config), chatRoute)
+        const checkpointFingerprint = durableCheckpoint(session, summaryRoute)
+        const restoredPressure = ctx.tokenMeter.measure(session).totalTokens
+        assert.ok(restoredPressure < threshold, 'a fresh meter must rebuild the compacted surface')
+        await say(coldPrompt)
+        assert.deepEqual(state.wire.map(request => request.kind), ['chat'])
+        assert.deepEqual(state.purposes, [{ model: chatModel, present: false, purpose: null }])
+        const [wire] = state.wire
+        assert.equal(wire.compactHeader, null)
+        assert.equal(wire.body.model, chatModel)
+        assert.equal(wire.body.max_tokens, chatMax)
+        assert.equal(wire.body.output_config?.effort, 'high')
+        const conversation = JSON.stringify(wire.body.messages)
+        assert.ok(conversation.includes(checkpointText))
+        assert.ok(conversation.includes(nextMarker))
+        assert.ok(conversation.includes(coldPrompt))
+        assert.ok(!conversation.includes(oldMarker))
+        assert.equal(durableCheckpoint(session, summaryRoute), checkpointFingerprint)
+        const assistant = session.snapshotEvents().findLast(event => event.type === 'assistant/message')
+        assert.deepEqual(routeOf(assistant.data.message.source), chatRoute)
+        await ctx.sessions.flush(session)
+        report.push({
+          mode, chatRoute, checkpointFingerprint, restoredPressure, idleInference: 0,
+          resumedInference: 1, nativeChatPurpose: 'absent', retainedCheckpoint: true, resentShadowedInput: false,
+        })
+        continue
       }
       await say(oldMarker.repeat(345))
       const initialLedger = session.snapshotEvents()
@@ -243,8 +326,11 @@ try {
         { model: summaryRoute.model, present: true, purpose: 'compaction' },
         { model: chatModel, present: false, purpose: null },
       ])
+      const saved = coldStage === 'seed'
+        ? { checkpointFingerprint: durableCheckpoint(session, summaryRoute) } : {}
+      if (coldStage === 'seed') await ctx.sessions.flush(session)
       report.push({
-        mode, chatRoute, summaryRoute, beforePressure, threshold, afterPressure,
+        mode, chatRoute, summaryRoute, beforePressure, threshold, afterPressure, ...saved,
         wireOrder: ['chat', 'summary', 'chat'], summaryCap: summaryMax, chatCap: chatMax,
         nativeSummaryPurpose: 'compaction', compactHeader: true, nativeChatPurpose: 'absent',
         autoLifecycleAndReplacement: true, conversationRouteRetained: true,
@@ -256,7 +342,8 @@ try {
   assert.deepEqual(blocked, [])
   console.log(JSON.stringify({
     host: release.version, packagedHost: Boolean(anchor), sourcePin: anchor ? undefined : pin.sha,
-    producer: 'compaction-basic/automatic-pressure', sessionIdPreserved: true, fixtureOnly: true, report,
+    producer: 'compaction-basic/automatic-pressure', sessionIdPreserved: true, fixtureOnly: true,
+    ...coldStage === undefined ? {} : { coldStage, pid: process.pid }, report,
   }))
 } finally {
   globalThis.fetch = originalFetch
