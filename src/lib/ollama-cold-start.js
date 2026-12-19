@@ -378,16 +378,21 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
     }
   }
 
-  const providerOf = () => {
+  const providerOf = (current) => {
     try {
-      return core?.localOllamaProvidersOf?.(actualConfig())?.[0]
+      return core?.localOllamaProvidersOf?.(current)?.[0]
     } catch {
       return undefined
     }
   }
 
+  // The switch gates speculative work only, not routing or residency renewal
+  // after a successful real call. Pair each decision with one live snapshot.
+  const automaticProvider = (current) =>
+    current.localOllama?.autoWarmup === false ? undefined : providerOf(current)
+
   const backgroundWarm = (reason) => {
-    const provider = providerOf()
+    const provider = automaticProvider(actualConfig())
     if (provider) manager.background(provider, { reason })
   }
 
@@ -465,7 +470,7 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
         if (event !== 'agent/pre-step') return rawOn(event, handler)
         return rawOn(event, async (...args) => {
           const current = actualConfig()
-          const provider = providerOf()
+          const provider = automaticProvider(current)
           const payload = args[0]
           if (provider && messagesContainImage(payload?.messages, core)) {
             const primary = localOllamaIsPrimary(current)
@@ -503,7 +508,7 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
           let stop
           const renew = (provider) => {
             if (options?.signal?.aborted) return
-            const current = providerOf()
+            const current = providerOf(actualConfig())
             // A Settings replacement must not extend residence on a newly
             // selected model or endpoint for a previous generation's result.
             if (current?.model !== provider.model || current.baseURL !== provider.baseURL ||
