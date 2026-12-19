@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
+import { MIXED, UNKNOWN, mixedProviderPatchLines, assertMixedPhaseESelections, assertMixedPhaseEWire } from './dsh-desktop-phase-e-contract.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import {
   LOCAL_SETTINGS_PATH, depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner,
+  strategySaveTransition,
 } from './dsh-desktop-owner-proof.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer as createHttpServer } from 'node:http'
@@ -185,7 +187,7 @@ async function closeServer(server) {
   await new Promise((resolveClose) => server.close(() => resolveClose()))
 }
 
-function writeHostCoreProbeFixture(directory) {
+function writeHostCoreProbeFixture(directory, phaseE) {
   const name = 'dvr-desktop-core-probe'
   mkdirSync(directory, { recursive: true })
   writeFileSync(join(directory, 'package.json'), `${JSON.stringify({
@@ -201,7 +203,8 @@ function writeHostCoreProbeFixture(directory) {
     `      name: ${name}`,
     '',
   ].join('\n'))
-  writeFileSync(join(directory, 'index.js'), String.raw`const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
+  writeFileSync(join(directory, 'index.js'), 'const phaseE = ' + JSON.stringify(phaseE) + '\n' + String.raw`import { createHash } from 'node:crypto'
+const STATES = ['PENDING', 'LOADING', 'ACTIVE', 'FAILED', 'DISPOSED', 'UNLOADING']
 const SERVICE_NAMES = [
   'storage', 'storageDomain', 'sessionPersistence', 'workspaceRegistry',
   'workspaceController', 'sessionController', 'sessions', 'sessionQuery',
@@ -389,6 +392,65 @@ function installModelAdmissionAudit(scope) {
 }
 
 export function apply(ctx) {
+  let unknownStreamAttempts=0
+  let policyWrites=0
+  if (phaseE) ctx.inject(['storageDomain'], scope => {
+    // Observe only the disposable DVR sidecar writes. Preserve exact objects,
+    // receivers and exceptions. Native ON/OFF provides the positive witness.
+    const facility=scope.storageDomain
+    const originalOpen=facility.open
+    const wrappedDomains=new WeakSet(), wrappedTables=new WeakSet(), restorers=[]
+    const replace=(target,key,value)=>{
+      const descriptor=Object.getOwnPropertyDescriptor(target,key)
+      Object.defineProperty(target,key,{configurable:true,writable:true,value})
+      restorers.push(()=>{
+        if(target[key]!==value)return
+        if(descriptor)Object.defineProperty(target,key,descriptor)
+        else delete target[key]
+      })
+    }
+    replace(facility,'open',async function(spec,...args){
+      const domain=await Reflect.apply(originalOpen,this,[spec,...args])
+      if(spec?.name!=='vision_router_session_policy'||wrappedDomains.has(domain))return domain
+      wrappedDomains.add(domain)
+      const originalTable=domain.table
+      replace(domain,'table',function(name,...rest){
+        const table=Reflect.apply(originalTable,this,[name,...rest])
+        if(name!=='policies'||wrappedTables.has(table))return table
+        wrappedTables.add(table)
+        const originalPut=table.put
+        replace(table,'put',function(...params){
+          policyWrites++
+          return Reflect.apply(originalPut,this,params)
+        })
+        return table
+      })
+      return domain
+    })
+    scope.effect(()=>()=>{for(const restore of restorers.reverse())restore()},'Phase E fixture: restore policy counters')
+  })
+  if (phaseE) ctx.inject(['llm', 'loader'], async scope => {
+    const { LlmAdapter } = await scope.loader.import('@deepseek-ai/dsh-llm')
+    if (typeof LlmAdapter !== 'function') throw new Error('Phase E fixture requires the public LlmAdapter')
+    class Omitted extends LlmAdapter {
+      async listModels(provider) { return [await this.resolveModel(provider, phaseE.unknown.model)] }
+      async resolveModel(provider, model) {
+        if (provider !== phaseE.unknown.provider || model !== phaseE.unknown.model) throw new Error('unexpected Phase E fixture identity')
+        return {provider,id:model,name:'Phase E Metadata Omitted',context:{contextWindow:131072},defaultMaxTokens:128}
+      }
+      async *stream() { unknownStreamAttempts++; throw new Error('Phase E unknown catalog control has no inference') }
+    }
+    scope.llm.registerAdapter([phaseE.unknown.provider], new Omitted())
+  })
+  if (phaseE?.replay) ctx.inject(['tools', 'loader'], async scope => {
+    const { defineTool } = await scope.loader.import('@deepseek-ai/dsh-tools')
+    scope.tools.register(defineTool({
+      name:'phase_e_fixture_echo',description:'Fixture ordinary echo tool, no files or network',
+      parameters:{word:{type:'string',required:true}},
+      output:{schema:{type:'string'},render:(_arguments,value)=>[{type:'text',text:value}]},
+      execute:async ({word})=>word,
+    }))
+  })
   ctx.inject(['webServer', 'llm'], (scope) => {
     const admission = installModelAdmissionAudit(scope)
     scope.effect(() => scope.webServer.register({
@@ -454,6 +516,25 @@ export function apply(ctx) {
       },
     }), 'desktop-e2e: core service diagnostics')
   })
+  if (phaseE) ctx.inject(['webServer','llm'], scope => {
+    scope.effect(() => scope.webServer.register({
+      kind:'exact',path:'/dvr-e2e-phase-e-catalog',
+      async handler(_request,response) {
+        const rows = []
+        for (const [provider,model] of phaseE.catalog) {
+          const row = (await scope.llm.listModels(provider)).find(row=>row.id===model)
+          const resolved = await scope.llm.resolveModelInfo(provider,model)
+          if (!row) throw new Error('Phase E exact fixture absent from catalog')
+          const listed = row.inputModalities ?? null
+          const modalities = resolved.inputModalities ?? null
+          if (JSON.stringify(listed) !== JSON.stringify(modalities)) throw new Error('Phase E catalog and exact metadata differ')
+          rows.push({provider,model,modalities})
+        }
+        response.writeHead(200, {'content-type':'application/json','cache-control':'no-store'})
+        response.end(JSON.stringify({rows,unknownStreamAttempts,policyWrites}))
+      },
+    }), 'desktop-e2e: bounded synthetic Phase E catalog evidence')
+  })
   ctx.inject(['webServer', 'sessions'], (scope) => {
     scope.effect(() => scope.webServer.register({
       kind: 'exact',
@@ -497,10 +578,27 @@ export function apply(ctx) {
               lastUsed: modelSelectionSummary(state.lastUsed),
             }
           } catch {}
-          return { count: selections.length, latest: selections.slice(-8), projected: projected ?? null }
+          const sessionId = phaseE ? session.id ?? session.header?.id : undefined
+          const sessionTag = typeof sessionId === 'string' && sessionId
+            ? createHash('sha256').update(phaseE.salt + ':' + sessionId).digest('hex') : undefined
+          const originalPrompt = phaseE?.replay && typeof session.deriveMessages === 'function'
+            ? session.deriveMessages().find(message=>message.role==='user'&&Array.isArray(message.content)
+                && message.content.some(block=>block.type==='text'&&block.text.includes('PHASE_E_SEED_IMAGE'))) : undefined
+          const originalImage = originalPrompt?.content.find(block=>block.type==='image')
+          const imageHandle = originalImage?.attachment?.attachmentId
+          const imageHandleDigest = typeof imageHandle==='string'&&imageHandle
+            ? createHash('sha256').update(imageHandle).digest('hex') : undefined
+          const lastTerminal = phaseE?.replay ? events.findLast(event=>event.type==='turn/end') : undefined
+          const completedTurns = phaseE?.replay
+            ? events.filter(event=>event.type==='turn/end'&&event.data?.reason?.kind==='completed').length : undefined
+          return { count: selections.length, latest: selections.slice(-8), projected: projected ?? null,
+            ...(sessionTag ? {sessionTag} : {}),
+            ...(imageHandleDigest ? {imageHandleDigest} : {}),
+            ...(lastTerminal ? {lastTerminalKind:lastTerminal.data?.reason?.kind??null,completedTurns} : {}) }
         }).filter((session) => session.count > 0)
         response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        response.end(JSON.stringify({ sessions, defaultSelection: defaultSelection ?? null }))
+        response.end(JSON.stringify({ sessions, defaultSelection: defaultSelection ?? null,
+          ...(phaseE?.replay ? {hostProcessId:process.pid} : {}) }))
       },
     }), 'desktop-e2e: accepted model selection evidence')
   })
@@ -698,6 +796,7 @@ async function readHostModelSelections(authenticatedUrl) {
   return {
     sessions: payload.sessions.slice(0, 8),
     defaultSelection: payload.defaultSelection ?? null,
+    ...(Number.isSafeInteger(payload.hostProcessId) ? {hostProcessId:payload.hostProcessId} : {}),
   }
 }
 
@@ -893,9 +992,23 @@ let exactNativeToolError
 const checkWholeTurnRouting = process.env.DVR_DESKTOP_CHECK_WHOLE_TURN_ROUTING === '1'
 // The reviewed current Host, unlike the supported old floor, has Agent.model.current.
 const checkNativePolicy = dshVersion === '0.2.2-rc.5' && !checkWholeTurnRouting
+const checkPhaseE = process.env.DVR_DESKTOP_PHASE_E_PICKER === '1'
+const checkPhaseEReplay = process.env.DVR_DESKTOP_PHASE_E_COLD_REPLAY === '1'
+if (checkPhaseEReplay) assert.ok(checkPhaseE,'cold replay requires the isolated mixed-picker fixture')
+if (checkPhaseE) {
+  assert.ok(checkNativePolicy && !process.env.DVR_NATIVE_OCR_STAGE,
+    'Phase E picker fixture requires isolated current Host tool-only Desktop without OCR mode')
+}
 const textEvidence = { requests: 0, toolCalls: 0, attachmentId: undefined, sawVisionResult: false }
 const visionEvidence = { requests: 0, sawImage: false }
 const rendererErrors = []
+const PHASE_E_IMAGE = 'PHASE_E_SEED_IMAGE'
+const PHASE_E_NATIVE_AFTER = 'PHASE_E_NATIVE_AFTER_COLD'
+const PHASE_E_TWIN_AFTER = 'PHASE_E_TEXT_TWIN_AFTER_COLD'
+const PHASE_E_TOOL_ID = 'phase_e_ordinary_tool_seed'
+const PHASE_E_TOOL_MARKER = 'PHASE_E_ORDINARY_RESULT'
+const phaseEWire = { stage:null, seed:null, native:null, twin:null, ordinaryInvocations:0, error:null }
+
 
 try {
   reportPhase('initialize-fixture')
@@ -920,6 +1033,43 @@ try {
     const body = await readJsonBody(req)
     textEvidence.requests += 1
     const serialized = JSON.stringify(body)
+    if (phaseEWire.stage !== null) {
+      const answer = marker => sendSse(res, [
+        { choices: [{ delta: { content: marker } }] },
+        { choices: [{ finish_reason: 'stop', delta: {} }] },
+      ])
+      // Broad Host auxiliary traffic (e.g. title) is not counted as a Session
+      // continuation, and can never satisfy the exact fixture assertions.
+      const marked = [...(body.messages ?? [])].reverse().find(row=>row?.role==='user'
+        && [PHASE_E_IMAGE, PHASE_E_NATIVE_AFTER, PHASE_E_TWIN_AFTER].some(marker=>JSON.stringify(row.content).includes(marker)))
+      const expected = { seed:PHASE_E_IMAGE,native:PHASE_E_NATIVE_AFTER,twin:PHASE_E_TWIN_AFTER }[phaseEWire.stage]
+      if (!marked || !JSON.stringify(marked.content).includes(expected)) return answer('PHASE_E_AUXILIARY_ONLY')
+      try {
+        const snapshot=structuredClone(body)
+        const slot=phaseEWire.stage
+        const oldResult=(body.messages??[]).filter(row=>row.role==='tool'&&row.tool_call_id===PHASE_E_TOOL_ID)
+        if (slot==='seed' && oldResult.length===0) {
+          assert.equal(phaseEWire.ordinaryInvocations,0,'no duplicate ordinary fixture tool request')
+          assert.equal(body.model,MIXED.native)
+          assert.ok(body.tools?.some(tool=>tool.function?.name==='phase_e_fixture_echo'))
+          phaseEWire.ordinaryInvocations++
+          assert.equal(phaseEWire.seed,null);phaseEWire.seed=snapshot
+          sendSse(res,[
+            {choices:[{delta:{tool_calls:[{index:0,id:PHASE_E_TOOL_ID,type:'function',function:{name:'phase_e_fixture_echo'}}]}}]},
+            {choices:[{delta:{tool_calls:[{index:0,function:{arguments:JSON.stringify({word:PHASE_E_TOOL_MARKER})}}]}}]},
+            {choices:[{finish_reason:'tool_calls',delta:{}}]},
+          ])
+          return
+        }
+        assert.equal(oldResult.length,1,'the ordinary tool result must survive on the real provider wire')
+        assert.ok(JSON.stringify(oldResult[0].content).includes(PHASE_E_TOOL_MARKER))
+        if(slot!=='seed'){assert.equal(phaseEWire[slot],null,'unexpected duplicate continuation');phaseEWire[slot]=snapshot}
+        return answer('PHASE_E_DONE_' + slot.toUpperCase())
+      } catch(error) {
+        phaseEWire.error=String(error?.message??error).slice(0,180)
+        return answer('PHASE_E_FIXTURE_ERROR')
+      }
+    }
     if (exactNativeToolPhase) {
       const { OCR_TOOL_CALL_ID, OCR_PROMPT_MARKER, OCR_RENDERED_MARKER, readNativeOcrToolResult } = exactNativeOcrModule
       try {
@@ -1049,7 +1199,11 @@ try {
   const manager = new DesktopProjectManager(paths, { dsh: project })
   await manager.applyRelease()
 
-  const coreProbeFixture = writeHostCoreProbeFixture(join(root, 'core-probe-fixture'))
+  const phaseEConfig = checkPhaseE ? { salt: randomUUID(), unknown: UNKNOWN, replay:checkPhaseEReplay, catalog: [
+    [MIXED.provider,MIXED.native],[MIXED.provider,MIXED.text],
+    [MIXED.provider + '-vision',MIXED.text],[UNKNOWN.provider,UNKNOWN.model],
+  ] } : null
+  const coreProbeFixture = writeHostCoreProbeFixture(join(root, 'core-probe-fixture'), phaseEConfig)
   const manifestPath = join(paths.profile, 'package.json')
   const manifest = readJson(manifestPath)
   manifest.dependencies['dsh-vision-router'] = `file:${exactNativeOcr?.copied ?? dvrRoot}`
@@ -1101,6 +1255,7 @@ try {
       '            contextWindow: 131072',
       '            maxTokens: 2048',
     ] : []),
+    ...(checkPhaseE ? mixedProviderPatchLines(textServer.url + '/v1') : []),
     '- id: agent-default-model',
     '  config:',
     '    provider: desktop-e2e',
@@ -1292,6 +1447,7 @@ try {
       pressed: node.getAttribute('aria-pressed'),
       busy: node.getAttribute('aria-busy'),
       disabled: node.disabled === true,
+      ariaDisabled: node.getAttribute('aria-disabled'),
       label: node.getAttribute('aria-label'),
       title: node.title,
       nativeState: node.getAttribute('data-native-vision-state'),
@@ -1469,7 +1625,13 @@ try {
     // One real UI save. Poll only the authenticated Settings owner for
     // the intended cap on a strictly newer revision, not the provider list.
     // Do not rely on CDP surfacing custom-scheme POST bodies.
+    assert.equal(await page.evaluate(strategySaveTransition, 'before'), true,
+      'Desktop strategy save must start with a real dirty edit and an enabled save action')
     await save.click()
+    // The document-wide revision is not a receipt for this click. Wait for
+    // the card's actual accepted write/readback before the independent proof.
+    await page.waitForFunction(strategySaveTransition, 'after', { timeout: 10_000 })
+    observe(phase + '-card-settled', {})
     return readback(phase, { afterRevision: before.revision, previousCap: before.cap, cap: expectedCap }, 10_000)
   }
   await depthToggle.click()
@@ -1869,6 +2031,236 @@ try {
       selectionEventsAdded: 0, modelRequestsAdded: 0, restored: true }
     reportPhase('native-policy-toggle-verified')
   }
+  let phaseEPicker
+  let phaseEReplay
+  if (checkPhaseE) {
+    const hostRows = await readHostModelSelections(authenticatedHostUrl)
+    const selected = (row,provider,model) => row.projected?.next?.provider===provider
+      && row.projected?.next?.model===model
+    const starting = hostRows.sessions.filter(row=>selected(row,'desktop-native-e2e','desktop-native'))
+    assert.equal(starting.length,1,'initial real native positive control is unambiguous')
+    const initial=starting[0]
+    const readPhaseECatalog=async hostUrl=>{
+      const target = new URL(hostUrl)
+      const cookie = await exchangeHostCookie(hostUrl)
+      target.pathname = '/dvr-e2e-phase-e-catalog'
+      target.search = ''
+      const response = await fetchHostProbe(target,{headers:{cookie},redirect:'manual'})
+      assert.ok(response.ok,'synthetic Phase E catalog probe did not complete')
+      return response.json()
+    }
+    const baseline=await readPhaseECatalog(authenticatedHostUrl)
+    const {rows:catalog}=baseline
+    assert.equal(baseline.unknownStreamAttempts,0,'inert custom route must not be called during setup')
+    assert.ok(baseline.policyWrites>=2,'positive control: observe the earlier real native ON/OFF policy writes')
+    const exact=(provider,model)=>catalog.find(row=>row.provider===provider&&row.model===model)
+    assert.deepEqual(exact(MIXED.provider,MIXED.native)?.modalities,['text','image'])
+    assert.deepEqual(exact(MIXED.provider,MIXED.text)?.modalities,['text'])
+    const dispatchBefore = textEvidence.requests + visionEvidence.requests
+    const selectedRows=[]
+    const mixedTwinProvider=MIXED.provider+'-vision'
+    const phaseEVisionToggle='[data-vision-router-mode-toggle="true"]'
+    const visiblePhaseEModelRow=(provider,model)=>page.locator('button[role="menuitemradio"]').filter({
+      has:page.locator('[data-provider-id="' + provider + '"][data-model-id="' + model + '"]'),
+    })
+    const selectPhaseEVisibleModel=async(provider,model)=>{
+      const trigger=page.getByRole('button',{name:/^(?:Select model|选择模型)/i}).last()
+      await trigger.click()
+      await page.getByRole('menuitem',{name:/^(?:Model|模型)/i}).first().click()
+      const row=visiblePhaseEModelRow(provider,model)
+      await row.waitFor({state:'visible',timeout:30_000})
+      if(provider===MIXED.provider&&model===MIXED.text){
+        // The stock picker projects the generated twin back onto its real text
+        // source. Do not bypass that intentional UI contract with an internal
+        // provider ID: switch through the actual public composer affordance.
+        assert.equal(await visiblePhaseEModelRow(mixedTwinProvider,model).count(),0,
+          'the annotated twin must not leak a duplicate public picker item')
+      }
+      await row.click({timeout:30_000})
+    }
+    const waitPhaseECommitted=async(hostUrl, previous, expected)=>{
+      const deadline=Date.now()+30_000
+      do{
+        const snapshot=await readHostModelSelections(hostUrl)
+        const row=snapshot.sessions.find(candidate=>candidate.sessionTag===previous.sessionTag &&
+          candidate.count>previous.count&&selected(candidate,expected.provider,expected.model))
+        const toggleState=await inspectToggleState()
+        if(row && toggleState.nativeState===expected.state &&
+          (expected.pressed===undefined||toggleState.pressed===expected.pressed) &&
+          (expected.ariaDisabled===undefined||toggleState.ariaDisabled===expected.ariaDisabled) &&
+          toggleState.busy==='false')return {row,toggleState}
+        await new Promise(accept=>setTimeout(accept,250))
+      }while(Date.now()<deadline)
+      assert.fail('Phase E did not freshly commit '+expected.provider+'/'+expected.model+
+        ' in the same Host Session and settle as '+expected.state)
+    }
+    const textSelection={provider:MIXED.provider,model:MIXED.text,state:'text-only',pressed:'false',ariaDisabled:'false',action:'picker'}
+    const twinSelection={provider:mixedTwinProvider,model:MIXED.text,state:'dvr-wrapper',pressed:'true',ariaDisabled:'false',action:'vision-toggle'}
+    const nativeSelection={provider:MIXED.provider,model:MIXED.native,state:'native',action:'picker'}
+    const unknownSelection={provider:UNKNOWN.provider,model:UNKNOWN.model,state:'metadata-unavailable',pressed:'false',ariaDisabled:'true',action:'picker'}
+    const drivePhaseESelection=async(hostUrl,previous,expected)=>{
+      if(expected.action==='vision-toggle')await page.locator(phaseEVisionToggle).click({timeout:30_000})
+      else await selectPhaseEVisibleModel(expected.provider,expected.model)
+      return waitPhaseECommitted(hostUrl,previous,expected)
+    }
+    let unknownMutationRejected=false
+    let previousSelection=initial
+    for(const expected of [nativeSelection,textSelection,twinSelection,unknownSelection,nativeSelection]){
+      const {provider,model,action}=expected
+      const {row,toggleState}=await drivePhaseESelection(authenticatedHostUrl,previousSelection,expected)
+      previousSelection=row
+      if(provider===UNKNOWN.provider){
+        assert.equal(toggleState.ariaDisabled,'true','unavailable controls remain focusable but cannot grant')
+        const sidebar=page.locator('[role="treeitem"][aria-selected="true"][data-row-key^="session:"]')
+        assert.equal(await sidebar.count(),1)
+        const agentId=(await sidebar.getAttribute('data-row-key'))?.slice('session:'.length)
+        assert.match(agentId??'',/^[0-9A-Za-z_-]{1,100}$/)
+        assert.equal(createHash('sha256').update(phaseEConfig.salt+':'+agentId).digest('hex'),initial.sessionTag)
+        const before=await readPhaseECatalog(authenticatedHostUrl)
+        const target=new URL(authenticatedHostUrl)
+        const method='dvrNativeVision/set', rpcId='phase-e-'+randomUUID()
+        target.pathname='/api/'+method;target.search=''
+        const cookie=await exchangeHostCookie(authenticatedHostUrl)
+        const response=await fetchHostProbe(target,{method:'POST',headers:{'content-type':'application/json',cookie},
+          body:JSON.stringify({type:'client-request',rpcId,method,payload:{args:{agentId,request:{enabled:true,selection:{provider,model}}}}})})
+        const message=await response.json()
+        assert.ok(response.ok&&message.type==='server-response'&&message.rpcId===rpcId&&message.result?.ok===true,
+          'one-shot invocation must reach the actual policy owner, not fail in transport')
+        assert.equal(message.result?.value?.kind,'error')
+        assert.match(message.result?.value?.text??'',/Cannot validate the current native model/i)
+        const after=await readPhaseECatalog(authenticatedHostUrl)
+        assert.equal(after.policyWrites,before.policyWrites,'unsupported metadata caused a durable policy write')
+        assert.equal(after.unknownStreamAttempts,0)
+        unknownMutationRejected=true
+      }
+      selectedRows.push({provider,model,action,sessionTag:row.sessionTag,count:row.count,
+        modalities:exact(provider,model)?.modalities,nativeState:toggleState.nativeState,pressed:toggleState.pressed,
+        ariaDisabled:toggleState.ariaDisabled})
+    }
+    assert.equal(textEvidence.requests + visionEvidence.requests,dispatchBefore,'picker may not launch external fixture inference')
+    assert.equal((await readPhaseECatalog(authenticatedHostUrl)).unknownStreamAttempts,0)
+    assert.equal(unknownMutationRejected,true)
+    phaseEPicker={...assertMixedPhaseESelections(selectedRows,initial),unknownGrantRejected:true,unknownPolicyWrites:0,unknownStreamAttempts:0}
+    reportPhase('phase-e-same-session-mixed-and-unknown-picker')
+    if(checkPhaseEReplay){
+      const sessionTag=initial.sessionTag
+      const sendPrompt=async (targetPage, phrase, phase, png)=>{
+        const input=targetPage.locator('[data-composer-input][contenteditable="true"]').first()
+        await input.waitFor({state:'visible',timeout:30_000})
+        if(png) {
+          const upload=targetPage.locator('[data-composer-card] input[type="file"]').first()
+          await upload.setInputFiles({name:'phase-e-synthetic.png',mimeType:'image/png',buffer:png})
+          await targetPage.locator('img[alt="phase-e-synthetic.png"]').waitFor({state:'visible',timeout:30_000})
+        }
+        await input.fill(phrase)
+        const button=targetPage.getByRole('button',{name:/^(?:Send message|发送消息)$/i}).last()
+        phaseEWire.stage=phase
+        await button.click({timeout:30_000})
+        await targetPage.getByRole('paragraph').filter({hasText:new RegExp('^PHASE_E_DONE_'+phase.toUpperCase()+'$')})
+          .last().waitFor({state:'visible',timeout:45_000})
+        await targetPage.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).some(
+          node=>/^(?:Stop generating|停止生成)$/i.test(node.getAttribute('aria-label')??'')&&!node.disabled
+        ),{},{timeout:30_000})
+        assert.equal(phaseEWire.error,null,'Phase E replay transport must complete correctly')
+      }
+      const selectedRow=page.locator('[role="treeitem"][aria-selected="true"][data-row-key^="session:"]')
+      assert.equal(await selectedRow.count(),1,'exact active synthetic Desktop sidebar row required')
+      const rowKey=await selectedRow.getAttribute('data-row-key')
+      const rawSessionId=rowKey?.slice('session:'.length)
+      assert.match(rawSessionId??'',/^[0-9A-Za-z_-]{1,100}$/)
+      assert.equal(createHash('sha256').update(phaseEConfig.salt+':'+rawSessionId).digest('hex'),sessionTag,
+        'the sidebar row must come from the same independently witnessed Host Session')
+      const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')
+      await sendPrompt(page,PHASE_E_IMAGE,'seed',png)
+      assert.equal(phaseEWire.ordinaryInvocations,1)
+      const seedBody=phaseEWire.seed
+      const sourceImage=seedBody?.messages?.find(row=>row.role==='user'&&JSON.stringify(row.content).includes(PHASE_E_IMAGE))
+        ?.content?.find(block=>block.type==='image_url')?.image_url?.url
+      assert.match(sourceImage??'',/^data:image\/png;base64,/,'seed must contain the actual original admitted PNG')
+      // Snapshot the wire's canonical image, not a guess at original file bytes:
+      // Host can legitimately normalize the initial upload before the first request.
+      const expectedPng=Buffer.from(sourceImage.slice(sourceImage.indexOf(',')+1),'base64')
+      assert.ok(expectedPng.length>0)
+      const bootA=await readHostModelSelections(authenticatedHostUrl)
+      assert.ok(Number.isSafeInteger(bootA.hostProcessId))
+      const seedSession=bootA.sessions.find(row=>row.sessionTag===sessionTag)
+      assert.equal(seedSession?.lastTerminalKind,'completed')
+      assert.match(seedSession?.imageHandleDigest??'',/^[a-f0-9]{64}$/)
+      assert.ok(Number.isSafeInteger(seedSession?.completedTurns)&&seedSession.completedTurns>0)
+      const firstProcess=child
+      const firstPid=firstProcess.pid
+      await browser.close()
+      await stopProcess(firstProcess)
+      const exitedAt=Date.now()+10_000
+      while(firstProcess.exitCode===null&&firstProcess.signalCode===null&&Date.now()<exitedAt)
+        await new Promise(accept=>setTimeout(accept,100))
+      assert.ok(firstProcess.exitCode!==null||firstProcess.signalCode!==null,'first Electron never exited')
+      phaseEWire.stage=null
+      // Reuse only this exact disposable profile; obtain new loopback credentials
+      // directly from the new Host process and never expose them in diagnostics.
+      child=spawn(executable,args,{cwd:join(dshRoot,'apps/desktop'),env:environment,stdio:['ignore','pipe','pipe']})
+      assert.ok(child.pid && child.pid!==firstPid,'expected a second Electron process')
+      const coldUrl=new Promise((accept,reject)=>{
+        let buffer=''
+        const receipt=(chunk)=>{
+          buffer=(buffer+String(chunk)).slice(-16384)
+          const found=/dsh web:\s*(https?:\/\/[^\s]+)/i.exec(buffer)
+          if(found)accept(found[1])
+        }
+        child.stdout.on('data',receipt);child.stderr.on('data',receipt)
+        child.once('exit',()=>reject(new Error('cold Desktop exited before its Host URL')))
+        child.once('error',reject)
+      })
+      void coldUrl.catch(()=>{})
+      browser=await waitForCdp(rendererPort)
+      page=await waitForAppPage(browser)
+      page.on('pageerror',error=>rendererErrors.push(String(error?.stack||error)))
+      await page.evaluate(async()=>await window.dshDesktopBoot.ready())
+      const coldHost=await Promise.race([coldUrl,new Promise((_,reject)=>setTimeout(()=>reject(new Error('cold Host URL was not reported')),30_000))])
+      const currentRow=page.locator('[data-row-key="'+rowKey+'"]')
+      if(!await currentRow.isVisible()){
+        const sidebar=page.locator('[data-sidebar-opener]').first()
+        if(await sidebar.isVisible())await sidebar.click()
+      }
+      await currentRow.click({timeout:30_000})
+      await page.getByRole('paragraph').filter({hasText:/^PHASE_E_DONE_SEED$/}).last().waitFor({state:'visible',timeout:30_000})
+      const selectedCold=async(provider,model)=>{
+        const until=Date.now()+30_000
+        do{
+          const state=await readHostModelSelections(coldHost)
+          assert.ok(Number.isSafeInteger(state.hostProcessId)&&state.hostProcessId!==bootA.hostProcessId,'requires a distinct Host process')
+          const exactRow=state.sessions.find(row=>row.sessionTag===sessionTag&&selected(row,provider,model))
+          if(exactRow)return exactRow
+          await new Promise(accept=>setTimeout(accept,250))
+        }while(Date.now()<until)
+        assert.fail('cold renderer did not reopen the original Host Session and route')
+      }
+      const restored=await selectedCold(MIXED.provider,MIXED.native)
+      assert.equal(restored.imageHandleDigest,seedSession.imageHandleDigest)
+      assert.equal(restored.completedTurns,seedSession.completedTurns,'opening a cold Session must not infer or fabricate replay')
+      await sendPrompt(page,PHASE_E_NATIVE_AFTER,'native')
+      const afterNative=await selectedCold(MIXED.provider,MIXED.native)
+      assert.equal(afterNative.lastTerminalKind,'completed')
+      assert.equal(afterNative.completedTurns,seedSession.completedTurns+1)
+      const {row:coldText}=await drivePhaseESelection(coldHost,afterNative,textSelection)
+      await drivePhaseESelection(coldHost,coldText,twinSelection)
+      await sendPrompt(page,PHASE_E_TWIN_AFTER,'twin')
+      const afterTwin=await selectedCold(MIXED.provider+'-vision',MIXED.text)
+      assert.equal(afterTwin.lastTerminalKind,'completed')
+      assert.equal(afterTwin.completedTurns,seedSession.completedTurns+2)
+      assert.equal(afterTwin.imageHandleDigest,seedSession.imageHandleDigest)
+      // The OpenAI-compatible fixture body has no Session identity contract.
+      // Do not graft an identity onto captured wire: the separately obtained
+      // sidebar + live Host snapshots prove the same saved Session and reopen.
+      phaseEReplay={
+        wire:assertMixedPhaseEWire({seed:seedBody,native:phaseEWire.native,
+          twin:phaseEWire.twin,expectedPng,expectedImageHandleDigest:seedSession.imageHandleDigest,userMarker:PHASE_E_IMAGE,
+          toolId:PHASE_E_TOOL_ID,toolMarker:PHASE_E_TOOL_MARKER}),
+        hostAndRenderer:{distinctElectronAndHost:true,sameSavedSession:true,secondUpload:false},
+      }
+      reportPhase('phase-e-cold-native-image-and-ordinary-tool-replay')
+    }
+  }
   await assertDesktopHtmlRendering('after vision turn')
   if (rendererErrors.length > 0) throw new Error(`Desktop renderer errors:\n${rendererErrors.join('\n---\n')}`)
   const result = {
@@ -1880,6 +2272,8 @@ try {
     structuredMarkers: markers.length,
     toggle: { initial: initialPressed, exercised: true, restored: true },
     ...(nativePolicyToggle ? { nativePolicyToggle } : {}),
+    ...(phaseEPicker ? {phaseEPicker} : {}),
+    ...(phaseEReplay ? {phaseEReplay} : {}),
     onboarding: { settingsPath: true },
     settings: { remoteWarning: false, saved: expectedChecked, reloadReadback: expectedChecked, restored: originalChecked },
     settingsOwnerEvidence,
@@ -1901,6 +2295,8 @@ try {
       structuredMarkers: markers.length,
       toggle: result.toggle,
       ...(nativePolicyToggle ? { nativePolicyToggle } : {}),
+      ...(phaseEPicker ? {phaseEPicker} : {}),
+      ...(phaseEReplay ? {phaseEReplay} : {}),
       settings: result.settings,
       settingsOwnerEvidence,
       functionalVisionTurn: { ...fileSafeTurnEvidence(textEvidence, visionEvidence), rendered: 'DESKTOP_VISION_E2E_OK' },

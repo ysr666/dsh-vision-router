@@ -83,3 +83,17 @@ export function visionHttpHistoryFailure(format, messages, direct) {
   }
   return undefined
 }
+
+export const correctedMaxTokensDiagnostic = 'corrected route: maxTokens must be a positive safe integer'
+export const correctedWholeTurnMaxTokens = (value) => {
+  if (value === undefined) return 65536
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+export const correctedHostToolInput = ({ tools, toolHistory }) =>
+  Boolean(tools?.length || toolHistory?.tools?.length || toolHistory?.updates?.length)
+export const invalidCorrectedVisionFinish = (message) => ({
+  type: 'finish',
+  reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', message } },
+})
+export const correctedToolHistorySkip = (pair) =>
+  `${pair.provider}/${pair.model}: corrected route cannot carry Host tool calls or results; select a tool-capable model`
