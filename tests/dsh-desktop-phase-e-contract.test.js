@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import { MIXED, UNKNOWN, mixedModels, mixedProviderPatchLines, assertMixedPhaseESelections, assertMixedPhaseEWire } from '../scripts/dsh-desktop-phase-e-contract.mjs'
+import { projectVisionModeDirectoryState, mapVisionPresentationSelection } from '../src/lib/vision-model-visibility-boundary-main.js'
+import { resolveVisionModePair } from '../src/lib/client-presentation-boundary-main.js'
 const expectedPng=Buffer.from('offline fixture bytes')
 const userMarker='original-user', toolId='original-tool', toolMarker='original-result'
 const text={type:'text',text:userMarker}
@@ -13,6 +15,23 @@ const wire=()=>({expectedPng,expectedImageHandleDigest:createHash('sha256').upda
 test('Phase E fixture declares both models in the same synthetic provider',()=>{
   assert.equal(MIXED.provider,'fixture-phase-e-mixed')
   assert.deepEqual(mixedModels().map(m=>m.input),[['text','image'],['text']])
+})
+test('the stock picker hides the verified twin and the public Vision control reaches it',()=>{
+  const display='Phase E Mixed Fixture'
+  const native={provider:MIXED.provider,model:MIXED.native}
+  const plain={provider:MIXED.provider,model:MIXED.text}
+  const twin={provider:MIXED.provider+'-vision',model:MIXED.text}
+  const groups=[
+    {id:MIXED.provider,name:display,models:mixedModels()},
+    {id:twin.provider,name:display+' + 自动识图',models:[{id:MIXED.text,input:['text','image']}]},
+  ]
+  const config={autoWrapProviders:true}
+  assert.deepEqual(projectVisionModeDirectoryState({groups,current:native},config).groups.map(g=>g.id),[MIXED.provider])
+  assert.deepEqual(mapVisionPresentationSelection({groups,current:native},plain,config),plain)
+  assert.deepEqual(resolveVisionModePair(groups,plain,config),{mode:'off',target:twin})
+  assert.deepEqual(resolveVisionModePair(groups,twin,config),{mode:'on',target:plain})
+  assert.deepEqual(projectVisionModeDirectoryState({groups,current:twin},config).current,plain)
+  assert.deepEqual(mapVisionPresentationSelection({groups,current:twin},native,config),native)
 })
 test('raw Phase E wire without a session field proves bytes, handle-only, and exact tool correlation',()=>{
   assert.ok(['seed','native','twin'].every(key=>!Object.hasOwn(wire()[key],'sessionId')))
@@ -34,19 +53,23 @@ test('mixed and unknown picker cannot pass by model label, wrong Session, guesse
   const tag='a'.repeat(64), initial={sessionTag:tag,count:4}
   function rows() {
     return [
-      [MIXED.provider,MIXED.native,['text','image'],'native'],
-      [MIXED.provider+'-vision',MIXED.text,['text','image'],'dvr-wrapper'],
-      [UNKNOWN.provider,UNKNOWN.model,null,'metadata-unavailable'],
-      [MIXED.provider,MIXED.native,['text','image'],'native'],
-    ].map(([provider,model,modalities,nativeState],i)=>({provider,model,modalities,nativeState,
-      pressed:'false',ariaDisabled:i===2?'true':'false',sessionTag:tag,count:5+i}))
+      [MIXED.provider,MIXED.native,['text','image'],'native','picker','false','false'],
+      [MIXED.provider,MIXED.text,['text'],'text-only','picker','false','false'],
+      [MIXED.provider+'-vision',MIXED.text,['text','image'],'dvr-wrapper','vision-toggle','true','false'],
+      [UNKNOWN.provider,UNKNOWN.model,null,'metadata-unavailable','picker','false','true'],
+      [MIXED.provider,MIXED.native,['text','image'],'native','picker','false','false'],
+    ].map(([provider,model,modalities,nativeState,action,pressed,ariaDisabled],i)=>({provider,model,modalities,nativeState,
+      action,pressed,ariaDisabled,sessionTag:tag,count:5+i}))
   }
   assert.equal(assertMixedPhaseESelections(rows(),initial).sameSession,true)
+  assert.equal(assertMixedPhaseESelections(rows(),initial).hiddenTwinViaVisionToggle,true)
   assert.equal(assertMixedPhaseESelections(rows(),initial).coldReloadTested,false)
-  const wrong=rows();wrong[1].provider=MIXED.provider;assert.throws(()=>assertMixedPhaseESelections(wrong,initial))
-  const switched=rows();switched[1].sessionTag='b'.repeat(64);assert.throws(()=>assertMixedPhaseESelections(switched,initial),/same Host Session/)
-  const stale=rows();stale[1].count=5;assert.throws(()=>assertMixedPhaseESelections(stale,initial),/same Host Session/)
-  const guessed=rows();guessed[2].modalities=['text'];assert.throws(()=>assertMixedPhaseESelections(guessed,initial))
-  const actionable=rows();actionable[2].ariaDisabled='false';assert.throws(()=>assertMixedPhaseESelections(actionable,initial))
-  const enabled=rows();enabled[2].pressed='true';assert.throws(()=>assertMixedPhaseESelections(enabled,initial))
+  const wrong=rows();wrong[2].provider=MIXED.provider;assert.throws(()=>assertMixedPhaseESelections(wrong,initial))
+  const internalPicker=rows();internalPicker[2].action='picker';assert.throws(()=>assertMixedPhaseESelections(internalPicker,initial))
+  const failedEnable=rows();failedEnable[2].pressed='false';assert.throws(()=>assertMixedPhaseESelections(failedEnable,initial))
+  const switched=rows();switched[2].sessionTag='b'.repeat(64);assert.throws(()=>assertMixedPhaseESelections(switched,initial),/same Host Session/)
+  const stale=rows();stale[2].count=6;assert.throws(()=>assertMixedPhaseESelections(stale,initial),/same Host Session/)
+  const guessed=rows();guessed[3].modalities=['text'];assert.throws(()=>assertMixedPhaseESelections(guessed,initial))
+  const actionable=rows();actionable[3].ariaDisabled='false';assert.throws(()=>assertMixedPhaseESelections(actionable,initial))
+  const enabled=rows();enabled[3].pressed='true';assert.throws(()=>assertMixedPhaseESelections(enabled,initial))
 })

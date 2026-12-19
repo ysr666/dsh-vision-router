@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 const required = {
   phaseEPicker: {
-    exactPickerPath: true, sameSession: true, unknownNotPromoted: true,
+    exactPickerPath: true, hiddenTwinViaVisionToggle: true, sameSession: true, unknownNotPromoted: true,
     unknownGrantRejected: true, unknownPolicyWrites: 0, unknownStreamAttempts: 0,
   },
   'phaseEReplay.wire': {

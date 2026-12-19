@@ -31,19 +31,21 @@ export function mixedProviderPatchLines(endpoint) {
 
 export function assertMixedPhaseESelections(rows, initial) {
   assert.match(initial.sessionTag,/^[a-f0-9]{64}$/)
-  assert.deepEqual(rows.map(({provider,model})=>[provider,model]),[
-    [MIXED.provider,MIXED.native],
-    [MIXED.provider + '-vision',MIXED.text],
-    [UNKNOWN.provider,UNKNOWN.model],
-    [MIXED.provider,MIXED.native],
+  assert.deepEqual(rows.map(({provider,model,action})=>[provider,model,action]),[
+    [MIXED.provider,MIXED.native,'picker'],
+    [MIXED.provider,MIXED.text,'picker'],
+    [MIXED.provider + '-vision',MIXED.text,'vision-toggle'],
+    [UNKNOWN.provider,UNKNOWN.model,'picker'],
+    [MIXED.provider,MIXED.native,'picker'],
   ])
   assert.ok(rows.every((row,i) => row.sessionTag === initial.sessionTag &&
     row.count > (rows[i-1]?.count ?? initial.count)), 'each selection must commit to the same Host Session')
-  assert.deepEqual(rows.map(({modalities})=>modalities),[['text','image'],['text','image'],null,['text','image']])
-  assert.equal(rows[2].nativeState,'metadata-unavailable')
-  assert.equal(rows[2].pressed,'false')
-  assert.equal(rows[2].ariaDisabled,'true')
-  return { exactPickerPath:true, sameSession:true, unknownNotPromoted:true,
+  assert.deepEqual(rows.map(({modalities})=>modalities),[['text','image'],['text'],['text','image'],null,['text','image']])
+  assert.deepEqual(rows.map(({nativeState})=>nativeState),['native','text-only','dvr-wrapper','metadata-unavailable','native'])
+  assert.deepEqual(rows.slice(1,4).map(({pressed,ariaDisabled})=>[pressed,ariaDisabled]),[
+    ['false','false'],['true','false'],['false','true'],
+  ])
+  return { exactPickerPath:true, hiddenTwinViaVisionToggle:true, sameSession:true, unknownNotPromoted:true,
     modelRequestsAdded:0, coldReloadTested:false, imageToolReplayTested:false }
 }
 

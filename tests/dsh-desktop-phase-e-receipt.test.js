@@ -6,7 +6,7 @@ const scope = { version: '0.2.2-rc.5', platform: 'win32' }
 const valid = () => ({
   ok: true, dsh: scope.version, platform: scope.platform, unrelated: 'not for upload',
   phaseEPicker: {
-    exactPickerPath:true, sameSession:true, unknownNotPromoted:true,
+    exactPickerPath:true, hiddenTwinViaVisionToggle:true, sameSession:true, unknownNotPromoted:true,
     unknownGrantRejected:true, unknownPolicyWrites:0, unknownStreamAttempts:0,
   },
   phaseEReplay: {
@@ -33,6 +33,7 @@ test('reject missing independent witness, wrong version/platform and altered neg
   assert.throws(() => verifyPhaseEReceipt(valid(),{...scope,version:'signed-rc2'}),/Host version/)
   assert.throws(() => verifyPhaseEReceipt(valid(),{...scope,platform:'darwin'}),/platform/)
   for (const [path,key,value] of [
+    [['phaseEPicker'],'hiddenTwinViaVisionToggle',false],
     [['phaseEPicker'],'unknownStreamAttempts',1],
     [['phaseEPicker'],'unknownPolicyWrites','0'],
     [['phaseEReplay','hostAndRenderer'],'secondUpload',true],

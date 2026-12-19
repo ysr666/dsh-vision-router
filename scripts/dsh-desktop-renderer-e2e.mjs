@@ -2058,28 +2058,57 @@ try {
     assert.deepEqual(exact(MIXED.provider,MIXED.text)?.modalities,['text'])
     const dispatchBefore = textEvidence.requests + visionEvidence.requests
     const selectedRows=[]
-    let unknownMutationRejected=false
-    for (const [provider,model] of [phaseEConfig.catalog[0], ...phaseEConfig.catalog.slice(2),phaseEConfig.catalog[0]]) {
+    const mixedTwinProvider=MIXED.provider+'-vision'
+    const phaseEVisionToggle='[data-vision-router-mode-toggle="true"]'
+    const visiblePhaseEModelRow=(provider,model)=>page.locator('button[role="menuitemradio"]').filter({
+      has:page.locator('[data-provider-id="' + provider + '"][data-model-id="' + model + '"]'),
+    })
+    const selectPhaseEVisibleModel=async(provider,model)=>{
       const trigger=page.getByRole('button',{name:/^(?:Select model|选择模型)/i}).last()
       await trigger.click()
       await page.getByRole('menuitem',{name:/^(?:Model|模型)/i}).first().click()
-      await page.locator('button[role="menuitemradio"]').filter({
-        has: page.locator('[data-provider-id="' + provider + '"][data-model-id="' + model + '"]'),
-      }).click({timeout:30_000})
+      const row=visiblePhaseEModelRow(provider,model)
+      await row.waitFor({state:'visible',timeout:30_000})
+      if(provider===MIXED.provider&&model===MIXED.text){
+        // The stock picker projects the generated twin back onto its real text
+        // source. Do not bypass that intentional UI contract with an internal
+        // provider ID: switch through the actual public composer affordance.
+        assert.equal(await visiblePhaseEModelRow(mixedTwinProvider,model).count(),0,
+          'the annotated twin must not leak a duplicate public picker item')
+      }
+      await row.click({timeout:30_000})
+    }
+    const waitPhaseECommitted=async(hostUrl, previous, expected)=>{
       const deadline=Date.now()+30_000
-      let row
-      let toggleState
-      do {
-        const snapshot=await readHostModelSelections(authenticatedHostUrl)
-        row=snapshot.sessions.find(candidate=>candidate.sessionTag===initial.sessionTag&&selected(candidate,provider,model))
-        toggleState=await inspectToggleState()
-        if (row && toggleState.nativeState===(provider===UNKNOWN.provider ? 'metadata-unavailable'
-          : provider===MIXED.provider ? 'native' : 'dvr-wrapper')) break
+      do{
+        const snapshot=await readHostModelSelections(hostUrl)
+        const row=snapshot.sessions.find(candidate=>candidate.sessionTag===previous.sessionTag &&
+          candidate.count>previous.count&&selected(candidate,expected.provider,expected.model))
+        const toggleState=await inspectToggleState()
+        if(row && toggleState.nativeState===expected.state &&
+          (expected.pressed===undefined||toggleState.pressed===expected.pressed) &&
+          (expected.ariaDisabled===undefined||toggleState.ariaDisabled===expected.ariaDisabled) &&
+          toggleState.busy==='false')return {row,toggleState}
         await new Promise(accept=>setTimeout(accept,250))
-      } while(Date.now()<deadline)
-      assert.ok(row,'picker did not commit the exact model on its original Host Session')
-      assert.equal(toggleState.nativeState,provider===UNKNOWN.provider ? 'metadata-unavailable'
-        : provider===MIXED.provider ? 'native' : 'dvr-wrapper')
+      }while(Date.now()<deadline)
+      assert.fail('Phase E did not freshly commit '+expected.provider+'/'+expected.model+
+        ' in the same Host Session and settle as '+expected.state)
+    }
+    const textSelection={provider:MIXED.provider,model:MIXED.text,state:'text-only',pressed:'false',ariaDisabled:'false',action:'picker'}
+    const twinSelection={provider:mixedTwinProvider,model:MIXED.text,state:'dvr-wrapper',pressed:'true',ariaDisabled:'false',action:'vision-toggle'}
+    const nativeSelection={provider:MIXED.provider,model:MIXED.native,state:'native',action:'picker'}
+    const unknownSelection={provider:UNKNOWN.provider,model:UNKNOWN.model,state:'metadata-unavailable',pressed:'false',ariaDisabled:'true',action:'picker'}
+    const drivePhaseESelection=async(hostUrl,previous,expected)=>{
+      if(expected.action==='vision-toggle')await page.locator(phaseEVisionToggle).click({timeout:30_000})
+      else await selectPhaseEVisibleModel(expected.provider,expected.model)
+      return waitPhaseECommitted(hostUrl,previous,expected)
+    }
+    let unknownMutationRejected=false
+    let previousSelection=initial
+    for(const expected of [nativeSelection,textSelection,twinSelection,unknownSelection,nativeSelection]){
+      const {provider,model,action}=expected
+      const {row,toggleState}=await drivePhaseESelection(authenticatedHostUrl,previousSelection,expected)
+      previousSelection=row
       if(provider===UNKNOWN.provider){
         assert.equal(toggleState.ariaDisabled,'true','unavailable controls remain focusable but cannot grant')
         const sidebar=page.locator('[role="treeitem"][aria-selected="true"][data-row-key^="session:"]')
@@ -2104,7 +2133,7 @@ try {
         assert.equal(after.unknownStreamAttempts,0)
         unknownMutationRejected=true
       }
-      selectedRows.push({provider,model,sessionTag:row.sessionTag,count:row.count,
+      selectedRows.push({provider,model,action,sessionTag:row.sessionTag,count:row.count,
         modalities:exact(provider,model)?.modalities,nativeState:toggleState.nativeState,pressed:toggleState.pressed,
         ariaDisabled:toggleState.ariaDisabled})
     }
@@ -2213,13 +2242,8 @@ try {
       const afterNative=await selectedCold(MIXED.provider,MIXED.native)
       assert.equal(afterNative.lastTerminalKind,'completed')
       assert.equal(afterNative.completedTurns,seedSession.completedTurns+1)
-      const trigger=page.getByRole('button',{name:/^(?:Select model|选择模型)/i}).last()
-      await trigger.click()
-      await page.getByRole('menuitem',{name:/^(?:Model|模型)/i}).first().click()
-      await page.locator('button[role="menuitemradio"]').filter({
-        has:page.locator('[data-provider-id="'+MIXED.provider+'-vision"][data-model-id="'+MIXED.text+'"]'),
-      }).click({timeout:30_000})
-      await selectedCold(MIXED.provider+'-vision',MIXED.text)
+      const {row:coldText}=await drivePhaseESelection(coldHost,afterNative,textSelection)
+      await drivePhaseESelection(coldHost,coldText,twinSelection)
       await sendPrompt(page,PHASE_E_TWIN_AFTER,'twin')
       const afterTwin=await selectedCold(MIXED.provider+'-vision',MIXED.text)
       assert.equal(afterTwin.lastTerminalKind,'completed')
