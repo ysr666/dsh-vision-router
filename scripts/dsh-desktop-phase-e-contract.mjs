@@ -77,7 +77,32 @@ export function assertMixedPhaseEWire({
   const twinUser=singleUser(twin)
   assert.equal(twin.messages.flatMap(images).length,0,'no pixels anywhere on the text twin wire')
   const handle=/\[attached image:\s*([^\]]+)\]/i.exec(JSON.stringify(twinUser.content))?.[1]
-  assert.ok(handle,'missing durable image handle on twin wire')
+  if (!handle) {
+    // Fail as before. Summarize only structural evidence, never provider content,
+    // attachment IDs, prompt/tool text, or credentials.
+    const shape = twin.messages.map(row => {
+      const counts = { markers:0, bracketMatch:0, exactDigest:0, typedDigest:0 }
+      function visit(value) {
+        if (typeof value === 'string') {
+          if (value.includes(userMarker)) counts.markers++
+          for (const match of value.matchAll(/\[attached image:\s*([^\]]+)\]/gi)) {
+            if (digest(match[1].trim()) === expectedImageHandleDigest) counts.bracketMatch++
+          }
+          if (digest(value.trim()) === expectedImageHandleDigest) counts.exactDigest++
+          for (const match of value.matchAll(/\bsha256:[a-f0-9]{64}\b/gi)) {
+            if (digest(match[0]) === expectedImageHandleDigest) counts.typedDigest++
+          }
+        } else if (value && typeof value === 'object') {
+          for (const child of Object.values(value)) visit(child)
+        }
+      }
+      visit(row.content)
+      const role = ['user','assistant','system','tool','developer'].includes(row.role) ? row.role : 'other'
+      return {role, content:typeof row.content === 'string' ? 'string'
+        : Array.isArray(row.content) ? 'array' : 'other', ...counts}
+    })
+    assert.fail('missing durable image handle on twin wire; redacted structure=' + JSON.stringify(shape))
+  }
   assert.match(expectedImageHandleDigest,/^[a-f0-9]{64}$/)
   assert.equal(digest(handle.trim()),expectedImageHandleDigest,'text twin did not receive the original retained handle')
   const calls = packet => packet.messages.flatMap(row => row.role==='assistant' ? row.tool_calls ?? [] : []).filter(row=>row.id===toolId)
