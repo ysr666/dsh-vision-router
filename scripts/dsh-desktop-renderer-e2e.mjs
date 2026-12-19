@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
+import {
+  LOCAL_SETTINGS_PATH, depthCapOwnerView,
+  assertSameDepthCapCommit, waitForDepthCapOwner,
+} from './dsh-desktop-owner-proof.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -759,6 +763,45 @@ async function callHostRemote(authenticatedUrl, method, args = {}, deadlineMs = 
   throw lastFailure ?? new Error(`Host Remote ${method} did not become available`)
 }
 
+// Diagnostics only: keep the primary one-shot exact registry assertion. If
+// it fails, independently observe whether the fixture actually remounts.
+async function probeDesktopTwinGap(authenticatedUrl, proof) {
+  const bits = (rows) => ({
+    source: rows.includes('desktop-e2e'),
+    twin: rows.includes('desktop-e2e-vision'),
+  })
+  const diagnostic = {
+    initial: bits(proof.live),
+    settings: {
+      readable: proof.dvrSettings.enabled === true,
+      writable: proof.dvrSettings.writable === true,
+      validRevision: Number.isSafeInteger(proof.dvrSettings.revision) && proof.dvrSettings.revision >= 0,
+    },
+    after: [],
+  }
+  const deadline = Date.now() + 1500
+  do {
+    try {
+      const rows = await callHostRemote(authenticatedUrl, 'llm/listProviders', {},
+        Math.max(1, deadline - Date.now()))
+      const snapshot = { elapsedMs: Date.now() - proof.registryObservedAt, ...bits(rows.map(row => row.id)) }
+      diagnostic.after.push(snapshot)
+      if (snapshot.twin) break
+    } catch {
+      diagnostic.after.push({ elapsedMs: Date.now() - proof.registryObservedAt, unavailable: true })
+      break
+    }
+    await new Promise(accept => setTimeout(accept, 100))
+  } while (Date.now() < deadline)
+  const trace = await readHostModelAdmission(authenticatedUrl).catch(() => undefined)
+  if (trace) {
+    diagnostic.topology = trace.filter(row => row.kind === 'topology-change').slice(-24)
+      .map(row => ({ seq: row.seq, elapsedMs: row.ms - proof.registryObservedAt,
+        source: row.source === true, twin: row.twin === true }))
+  }
+  return diagnostic
+}
+
 async function waitForVisionToggle(page, authenticatedUrl) {
   const toggle = page.locator('[data-vision-router-mode-toggle="true"]')
   try {
@@ -838,6 +881,8 @@ const authenticatedHostUrlPromise = new Promise((resolve, reject) => {
 let desktopOutputBuffer = ''
 let lastCoreProbe
 let runtimePackageEvidence
+let settingsOwnerEvidence
+let providerDirectoryFailure
 let exactNativeOcr
 let exactNativeOcrModule
 let exactNativeRecognition
@@ -1395,10 +1440,41 @@ try {
   const depthToggle = strategyCard.locator('[data-vr-depth-cap-toggle="1"]')
   await depthToggle.waitFor({ state: 'visible', timeout: 5000 })
   const originalChecked = await depthToggle.isChecked()
+  const proofStart = Date.now()
+  settingsOwnerEvidence = { observations: [] }
+  const observe = (phase, facts) => {
+    if (settingsOwnerEvidence.observations.length < 48) {
+      settingsOwnerEvidence.observations.push({ phase, elapsedMs: Date.now() - proofStart, ...facts })
+    }
+  }
+  const readOwner = (timeoutMs = 3000) => page.evaluate(async ({ path, timeoutMs }) => {
+    const response = await fetch(path, {
+      method: 'GET', cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(timeoutMs),
+    })
+    const body = await response.json().catch(() => undefined)
+    // Do not bring credentials, full settings or the raw error across the browser boundary.
+    return { status: response.status, body: {
+      ok: body?.ok === true,
+      error: body?.error?.code === 'settings-unavailable' ? { code: 'settings-unavailable' } : undefined,
+      value: { revision: body?.value?.revision, writable: body?.value?.writable === true,
+        value: { visionDepthMaxCalls: body?.value?.value?.visionDepthMaxCalls } },
+    } }
+  }, { path: LOCAL_SETTINGS_PATH, timeoutMs })
+  const readback = (phase, expectation, timeoutMs) =>
+    waitForDepthCapOwner(readOwner, expectation, view => observe(phase, view), timeoutMs)
+  const originalOwner = await readback('initial')
+  assert.equal(originalChecked, originalOwner.cap > 0, 'Desktop cap must agree with the owner before editing')
+  const save = page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save')
+  const saveCap = async (phase, before, expectedCap) => {
+    // One real UI save. Poll only the authenticated Settings owner for
+    // the intended cap on a strictly newer revision, not the provider list.
+    // Do not rely on CDP surfacing custom-scheme POST bodies.
+    await save.click()
+    return readback(phase, { afterRevision: before.revision, previousCap: before.cap, cap: expectedCap }, 10_000)
+  }
   await depthToggle.click()
   const expectedChecked = !originalChecked
-  const save = page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save')
-  await save.click()
+  const savedOwner = await saveCap('save-committed', originalOwner, expectedChecked ? 4 : 0)
   await strategyCard.locator('.vr-ia-plugin-card-header').waitFor({ state: 'visible' })
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
 
@@ -1416,16 +1492,24 @@ try {
   const reopenedToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await reopenedToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await reopenedToggle.isChecked() !== expectedChecked) throw new Error('Desktop Settings save did not survive reopen')
+  await readback('save-readback', savedOwner)
 
-  // Restore the fixture's original value and require the same durable save path.
+  // Restore the exact numeric cap, not just the checked state. Re-enabling an
+  // originally enabled non-default cap pre-fills four in the UI.
   await reopenedToggle.click()
-  await page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save').click()
+  if (originalChecked && originalOwner.cap !== 4) {
+    await reopenedCard.locator('[data-vr-depth-cap-value="1"]').fill(String(originalOwner.cap))
+  }
+  const restoredOwner = await saveCap('restore-committed', savedOwner, originalOwner.cap)
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
   // Re-open once more to verify the restoration survived the same save path.
   await exposeDepthCap(reopenedCard)
   const restoredToggle = reopenedCard.locator('[data-vr-depth-cap-toggle="1"]')
   await restoredToggle.waitFor({ state: 'visible', timeout: 5000 })
   if (await restoredToggle.isChecked() !== originalChecked) throw new Error('Desktop Settings restore did not survive save readback')
+  // Prove the written revision at the owner before checking the actual
+  // registry. This does not wait for the twin to appear.
+  await readback('before-registry', restoredOwner)
   // Check the actual Host registry and settings RPC, independently of UI
   // projection. A provider alias must not be registered just to expose a
   // settings namespace. Keep the source provider and actual wrapper routes.
@@ -1447,13 +1531,15 @@ try {
     // ConfigEditor-owned plugin profile. DVR's authenticated owner channel
     // uses its actual settings facade; it must remain readable independently
     // of the LLM directory. Do not require a synthetic native form.
-    const [directory, providers, settings, dvrSettings] = await Promise.all([
-      invoke('llm/listConfigurableProviders'), invoke('llm/listProviders'), invoke('settings/describe'),
-      invoke('describe', '/vision-router-settings/describe', {}),
+    const [directory, registry, settings, dvrSettings] = await Promise.all([
+      invoke('llm/listConfigurableProviders'),
+      invoke('llm/listProviders').then(providers => ({ providers, at: Date.now() })),
+      invoke('settings/describe'), invoke('describe', '/vision-router-settings/describe', {}),
     ])
     return {
       declared: directory.map(row => row.provider),
-      live: providers.map(row => row.id),
+      live: registry.providers.map(row => row.id),
+      registryObservedAt: registry.at,
       namespaces: settings.namespaces.map(row => row.ns),
       sourceNamespace: directory.find(row => row.provider === 'desktop-e2e')?.settingsNs,
       dvrSettings: {
@@ -1461,13 +1547,29 @@ try {
         writable: dvrSettings?.writable,
         reason: dvrSettings?.reason,
         revision: dvrSettings?.view?.revision,
+        cap: dvrSettings?.view?.value?.visionDepthMaxCalls,
         depth: dvrSettings?.view?.value?.visionDepth,
       },
     }
   })
+  settingsOwnerEvidence.registry = {
+    sourceDeclared: providerDirectoryProof.declared.includes('desktop-e2e'),
+    sourceLive: providerDirectoryProof.live.includes('desktop-e2e'),
+    twinLive: providerDirectoryProof.live.includes('desktop-e2e-vision'),
+    revision: Number.isSafeInteger(providerDirectoryProof.dvrSettings.revision) ? providerDirectoryProof.dvrSettings.revision : null,
+    cap: Number.isSafeInteger(providerDirectoryProof.dvrSettings.cap) ? providerDirectoryProof.dvrSettings.cap : null,
+  }
+  const afterRegistry = depthCapOwnerView(await readOwner())
+  observe('after-registry', afterRegistry)
+  assertSameDepthCapCommit(afterRegistry, restoredOwner)
+  assertSameDepthCapCommit(providerDirectoryProof.dvrSettings, restoredOwner)
   assert.ok(providerDirectoryProof.declared.includes('desktop-e2e'), 'source configuration must remain discoverable')
   assert.ok(!providerDirectoryProof.declared.includes('deepseek-vision'), 'obsolete DeepSeek settings alias must be absent')
   assert.ok(!providerDirectoryProof.declared.includes('vision-router'), 'obsolete plugin provider declaration must be absent')
+  if (!providerDirectoryProof.live.includes('desktop-e2e-vision')) {
+    providerDirectoryFailure = await probeDesktopTwinGap(authenticatedHostUrl, providerDirectoryProof)
+      .catch(() => ({ unavailable: true }))
+  }
   assert.ok(providerDirectoryProof.live.includes('desktop-e2e-vision'), 'real twin must remain registered')
   assert.ok(providerDirectoryProof.sourceNamespace && providerDirectoryProof.namespaces.includes(providerDirectoryProof.sourceNamespace), 'source provider native settings must remain exposed')
   assert.equal(providerDirectoryProof.dvrSettings.enabled, true, 'authenticated DVR settings must be readable')
@@ -1780,6 +1882,7 @@ try {
     ...(nativePolicyToggle ? { nativePolicyToggle } : {}),
     onboarding: { settingsPath: true },
     settings: { remoteWarning: false, saved: expectedChecked, reloadReadback: expectedChecked, restored: originalChecked },
+    settingsOwnerEvidence,
     functionalVisionTurn: {
       mode: checkWholeTurnRouting ? 'whole-turn' : 'tool-only',
       textEvidence, visionEvidence,
@@ -1799,6 +1902,7 @@ try {
       toggle: result.toggle,
       ...(nativePolicyToggle ? { nativePolicyToggle } : {}),
       settings: result.settings,
+      settingsOwnerEvidence,
       functionalVisionTurn: { ...fileSafeTurnEvidence(textEvidence, visionEvidence), rendered: 'DESKTOP_VISION_E2E_OK' },
     }
     writeFileSync(diagnosticPath, `${JSON.stringify(fileResult, undefined, 2)}\n`)
@@ -1823,6 +1927,8 @@ try {
     visionEvidence,
     coreProbe: lastCoreProbe,
     runtimePackageEvidence,
+    settingsOwnerEvidence,
+    providerDirectoryFailure,
     failureState,
   }
   console.error(JSON.stringify(failure, undefined, 2))
@@ -1838,6 +1944,8 @@ try {
       functionalVisionTurn: fileSafeTurnEvidence(textEvidence, visionEvidence),
       coreProbe: fileSafeCoreProbe(lastCoreProbe),
       runtimePackageEvidence: fileSafeRuntimePackageEvidence(runtimePackageEvidence),
+      settingsOwnerEvidence,
+      providerDirectoryFailure,
       failureState: fileSafeFailureState(failureState),
     }
     try { writeFileSync(diagnosticPath, `${JSON.stringify(fileFailure, undefined, 2)}\n`) } catch {}

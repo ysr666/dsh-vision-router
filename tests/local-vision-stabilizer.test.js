@@ -1,6 +1,8 @@
 import test from 'node:test'
+import { lmStudioNativeOutcomeCases } from './fixtures/vision-http-lmstudio-native-outcomes.mjs'
 import assert from 'node:assert/strict'
 import { installLocalVisionStabilizer, triggerDesktopScreenshotPermission } from '../lib/local-vision-stabilizer.js'
+import { callLocalBackend, localProvidersOf } from '../lib/core-primitives.js'
 
 function makeCore() {
   const calls = []
@@ -238,6 +240,243 @@ test('vision-http leaves non-local models on the original adapter unchanged', as
   assert.equal(core.calls.length, 0)
 })
 
+test('local vision-http wrapper carries Host system, token cap and sampling through each local wire format', async () => {
+  const history = [
+    { role: 'system', content: [{ type: 'text', text: 'history system' }] },
+    { role: 'user', content: [{ type: 'text', text: 'question' }] },
+  ]
+  for (const fixture of [
+    { section: 'localOllama', provider: 'local-ollama', format: 'openai',
+      path: '/v1/chat/completions', limitField: 'max_tokens', stopField: 'stop',
+      reply: { choices: [{ message: { content: 'answer' }, finish_reason: 'stop' }] } },
+    { section: 'localOllama', provider: 'local-ollama', format: 'anthropic',
+      path: '/v1/messages', limitField: 'max_tokens', stopField: 'stop_sequences',
+      reply: { content: [{ type: 'text', text: 'answer' }] } },
+    { section: 'localLmStudio', provider: 'local-lmstudio', format: 'lmstudio',
+      path: '/api/v1/chat', limitField: 'max_output_tokens',
+      reply: { output: [{ type: 'message', content: 'answer' }] } },
+  ]) {
+    const harness = makeHarness({
+      [fixture.section]: { enabled: true, baseURL: 'http://127.0.0.1:9/v1',
+        model: 'vision-model', format: fixture.format, maxTokens: 321, temperature: 0.375, top_p: 0.81 },
+    })
+    const requests = []
+    const providerTransport = {
+      async fetch(url, options) {
+        requests.push({ path: new URL(url).pathname, body: JSON.parse(options.body) })
+        return new Response(JSON.stringify(fixture.reply), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        })
+      },
+    }
+    // Production registration wrapper and protocol serializers; only the
+    // enclosing Host context and provider response are fixtures.
+    const core = { ...makeCore(), callLocalBackend, localProvidersOf }
+    const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+    installSettingsLikeCore(stabilized)
+    stabilized.llm.registerAdapter(['vision-http'], {
+      async *stream() { assert.fail('the local wrapper must handle this route itself') },
+    })
+    const adapter = harness.adapters.get('vision-http')
+    const stream = async (controls) => {
+      const chunks = []
+      for await (const chunk of adapter.stream({
+        model: fixture.provider + '/vision-model',
+        system: 'one-shot system',
+        messages: history,
+        ...controls,
+      })) chunks.push(chunk)
+      return chunks
+    }
+    for (const controls of [{}, { maxTokens: 17, temperature: 0, stop: [] }, { maxTokens: 512, temperature: 0.125 }]) {
+      const chunks = await stream(controls)
+      assert.ok(chunks.some(chunk => chunk.type === 'text-delta' && chunk.text === 'answer'), fixture.format)
+      assert.equal(chunks.at(-1)?.reason?.kind, 'stop', fixture.format)
+    }
+    assert.equal(requests.length, 3, fixture.format)
+    const [plain, smaller, larger] = requests
+    for (const { path, body } of requests) {
+      assert.equal(path, fixture.path)
+      if (fixture.format === 'openai') {
+        assert.deepEqual(body.messages, [
+          { role: 'system', content: [{ type: 'text', text: 'one-shot system' }] },
+          ...history,
+        ])
+      } else if (fixture.format === 'anthropic') {
+        assert.equal(body.system, 'one-shot system\nhistory system')
+        assert.deepEqual(body.messages, [history[1]])
+      } else {
+        assert.equal(body.system_prompt, 'one-shot system\nhistory system')
+        assert.deepEqual(body.input, [{ type: 'text', content: 'question' }])
+      }
+    }
+    assert.equal(plain.body[fixture.limitField], 321)
+    assert.equal(smaller.body[fixture.limitField], 17)
+    assert.equal(larger.body[fixture.limitField], 321)
+    assert.equal(plain.body.temperature, 0.375, 'keep the configured temperature if caller omitted it')
+    assert.equal(smaller.body.temperature, 0)
+    assert.equal(larger.body.temperature, 0.125)
+    for (const { body } of requests) {
+      assert.equal(body.top_p, 0.81, 'keep the existing configured top_p')
+      assert.equal('stop' in body, false)
+      assert.equal('stop_sequences' in body, false)
+    }
+    const rejected = await stream({ maxTokens: 0 })
+    assert.equal(rejected.length, 1)
+    assert.equal(rejected[0].type, 'finish')
+    assert.equal(rejected[0].reason?.kind, 'error')
+    assert.equal(rejected[0].reason?.failure?.code, 'INVALID_REQUEST')
+    assert.equal(requests.length, 3, 'invalid cap must not dispatch')
+
+    const stop = ['  first stop  ', '\nsecond stop']
+    const withStop = await stream({ stop })
+    if (fixture.stopField === undefined) {
+      assert.equal(withStop.length, 1)
+      assert.equal(withStop[0].type, 'finish')
+      assert.equal(withStop[0].reason?.kind, 'error')
+      assert.equal(withStop[0].reason?.failure?.code, 'UNSUPPORTED_OPTION')
+      assert.equal(requests.length, 3, 'native LM Studio stop must fail before dispatch')
+    } else {
+      assert.equal(withStop.at(-1)?.reason?.kind, 'stop')
+      assert.equal(requests.length, 4)
+      assert.deepEqual(requests[3].body[fixture.stopField], stop)
+      assert.equal(fixture.stopField === 'stop' ? 'stop_sequences' in requests[3].body : 'stop' in requests[3].body, false)
+    }
+  }
+})
+
+test('LM Studio native Host wrapper rejects role loss and preserves adjacent user-image parts', async () => {
+  const harness = makeHarness({
+    downscale: false,
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  })
+  const requests = []
+  const providerTransport = {
+    async fetch(url, options) {
+      requests.push({ path: new URL(url).pathname, body: JSON.parse(options.body) })
+      return Response.json({ output: [{ type: 'message', content: 'fixture answer' }] })
+    },
+  }
+  const core = { ...makeCore(), callLocalBackend, localProvidersOf }
+  const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(stabilized)
+  stabilized.llm.registerAdapter(['vision-http'], {
+    async *stream() { assert.fail('the local wrapper must handle this route itself') },
+  })
+  const adapter = harness.adapters.get('vision-http')
+  const run = async (messages) => {
+    const chunks = []
+    for await (const chunk of adapter.stream({
+      provider: 'vision-http', model: 'local-lmstudio/fixture',
+      system: 'one-shot system', messages,
+    })) chunks.push(chunk)
+    return chunks
+  }
+  const text = (role, value) => ({ role, content: [{ type: 'text', text: value }] })
+  const image = { role: 'user', content: [
+    { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+  ] }
+  for (const role of ['assistant', 'tool', 'developer', 'system']) {
+    const chunks = await run([image, text(role, 'later history')])
+    assert.equal(chunks.length, 1, role)
+    assert.equal(chunks[0].type, 'finish', role)
+    assert.equal(chunks[0].reason?.kind, 'error', role)
+    assert.equal(chunks[0].reason?.failure?.code, 'UNSUPPORTED_CONTENT', role)
+    assert.equal(harness.attachmentReads(), 0, role)
+    assert.equal(requests.length, 0, role)
+  }
+  const accepted = await run([
+    text('system', 'leading Host system'), text('user', 'user text before'), image, text('user', 'user text after'),
+  ])
+  assert.deepEqual(accepted.at(-1), { type: 'finish', reason: { kind: 'stop' } })
+  assert.equal(harness.attachmentReads(), 1)
+  assert.equal(requests.length, 1)
+  const [{ path, body }] = requests
+  assert.equal(path, '/api/v1/chat')
+  assert.equal(body.model, 'fixture')
+  assert.equal(body.store, false)
+  assert.equal(body.previous_response_id, undefined)
+  assert.equal(body.system_prompt, 'one-shot system\nleading Host system')
+  assert.deepEqual(body.input, [
+    { type: 'text', content: 'user text before' },
+    { type: 'image', data_url: 'data:image/png;base64,cG5n' },
+    { type: 'text', content: 'user text after' },
+  ])
+})
+
+test('local direct vision-http declines actual tool frames before the serializer or transport', async () => {
+  const image = { role: 'user', content: [
+    { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+  ] }
+  const history = [
+    { role: 'assistant', content: [{ type: 'tool-call', id: 'fixture-call', name: 'fixture', arguments: '{}' }] },
+    { role: 'tool', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'fixture result' }] },
+  ]
+  for (const format of ['openai', 'anthropic']) {
+    const harness = makeHarness({ localLmStudio: { enabled: true, model: 'fixture', format } })
+    const core = makeCore()
+    const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core)
+    installSettingsLikeCore(stabilized)
+    stabilized.llm.registerAdapter(['vision-http'], {
+      async *stream() { assert.fail('the local wrapper owns this route') },
+    })
+    const run = (messages) => Array.fromAsync(harness.adapters.get('vision-http').stream({
+      provider: 'vision-http', model: 'local-lmstudio/fixture', tools: [], messages,
+    }))
+    const rejected = await run([image, ...history])
+    assert.deepEqual(rejected.map(chunk => chunk.type), ['finish'], format)
+    assert.equal(rejected[0].reason.failure.code, 'UNSUPPORTED_CONTENT', format)
+    assert.equal(harness.attachmentReads(), 0, format)
+    assert.equal(core.calls.length, 0, format)
+    assert.equal((await run([image])).at(-1).reason.kind, 'stop', format)
+    assert.equal(harness.attachmentReads(), 1, format)
+    assert.equal(core.calls.length, 1, format)
+  }
+})
+
+test('local LM Studio native Host outcome is guarded without changing private strings', async () => {
+  const base = { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' }
+  const harness = makeHarness({ localLmStudio: base, downscale: false })
+  const requests = []
+  let fixture
+  const providerTransport = {
+    async fetch(url, options) {
+      requests.push({ path: new URL(url).pathname, body: options.body })
+      return new Response(fixture.body, { headers: { 'content-type': 'application/json' } })
+    },
+  }
+  const core = { ...makeCore(), callLocalBackend, localProvidersOf }
+  const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(stabilized)
+  stabilized.llm.registerAdapter(['vision-http'], {
+    async *stream() { assert.fail('the local wrapper must handle this route itself') },
+  })
+  const adapter = harness.adapters.get('vision-http')
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }]
+  for (fixture of lmStudioNativeOutcomeCases) {
+    const chunks = []
+    for await (const chunk of adapter.stream({
+      provider: 'vision-http', model: 'local-lmstudio/fixture', maxTokens: 17, messages,
+    })) chunks.push(chunk)
+    assert.equal(chunks.at(-1)?.type, 'finish', fixture.name)
+    assert.equal(chunks.at(-1)?.reason?.kind, fixture.expected.kind, fixture.name)
+    assert.equal(chunks.at(-1)?.reason?.failure?.code, fixture.expected.code, fixture.name)
+    assert.equal(chunks.filter((chunk) => chunk.type === 'text-delta').map((chunk) => chunk.text).join(''),
+      fixture.expected.text ?? '', fixture.name)
+    assert.ok(!chunks.some((chunk) => chunk.type === 'usage'), fixture.name)
+  }
+  assert.equal(requests.length, lmStudioNativeOutcomeCases.length)
+  const privateProvider = localProvidersOf({ localLmStudio: base })[0]
+  const legacy = () => callLocalBackend(privateProvider, messages, { maxTokens: 17, providerTransport })
+  fixture = lmStudioNativeOutcomeCases[0]
+  assert.equal(await legacy(), fixture.expected.text)
+  assert.deepEqual(requests.at(-1), requests[0], 'Host observation never changes request bytes')
+  fixture = lmStudioNativeOutcomeCases.find(({ name }) => name === 'empty output')
+  assert.equal(await legacy(), '', 'legacy empty string is unchanged')
+  fixture = lmStudioNativeOutcomeCases.find(({ name }) => name === 'reasoning only at cap')
+  await assert.rejects(legacy(), { code: 'VISION_EMPTY_RESPONSE' })
+})
+
 test('desktop screenshot tool follows the persisted setting and remains absent when disabled', () => {
   const harness = makeHarness({ desktopScreenshot: false })
   const core = makeCore()
@@ -436,7 +675,7 @@ test('local stabilizer rolls back admitted routes when parent lifecycle ownershi
   )
 })
 
-test('local vision treats a throwing optional attachment probe as unavailable instead of failing the turn', async () => {
+function localImageFixture() {
   const harness = makeHarness({
     localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl' },
   })
@@ -444,25 +683,105 @@ test('local vision treats a throwing optional attachment probe as unavailable in
   const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core)
   installSettingsLikeCore(stabilized)
   stabilized.llm.registerAdapter(['vision-http'], {
-    async *stream() { yield { type: 'finish', reason: { kind: 'stop' } } },
+    async *stream() { throw new Error('unexpected delegation') },
   })
-  harness.ctx.get = () => { throw new Error('Host service graph unavailable') }
-
-  for await (const _chunk of harness.adapters.get('vision-http').stream({
+  const image = { type: 'image', attachment: { attachmentId: 'retained', mediaType: 'image/png' } }
+  const prompt = { type: 'text', text: 'describe' }
+  const collect = (content, signal) => Array.fromAsync(harness.adapters.get('vision-http').stream({
+    provider: 'vision-http',
     model: 'local-ollama/vl',
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'image', attachment: { attachmentId: 'x' } },
-        { type: 'text', text: 'continue without image bytes' },
-      ],
-    }],
-  })) {
-    // drain
+    messages: [{ role: 'user', content }],
+    signal,
+  }))
+  return { harness, core, image, prompt, collect }
+}
+
+test('local vision fails closed on retained image delivery failures', async (t) => {
+  for (const [label, attachmentService] of [
+    ['unmounted service', () => undefined],
+    ['throwing lookup', () => { throw new Error('private service path') }],
+    ['throwing read', () => ({ async readImage() { throw new Error('private image path') } })],
+    ['empty bytes', () => ({ async readImage() { return { data: Buffer.alloc(0) } } })],
+  ]) {
+    await t.test(label, async () => {
+      const { harness, core, image, prompt, collect } = localImageFixture()
+      const get = harness.ctx.get
+      harness.ctx.get = (name) => name === 'attachments' ? attachmentService() : get(name)
+      const warnings = []
+      harness.ctx.logger.warn = (...args) => warnings.push(args)
+      const chunks = await collect([image, prompt])
+      assert.deepEqual(chunks, [{
+        type: 'finish',
+        reason: {
+          kind: 'error',
+          failure: {
+            code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
+            message: 'vision-http: retained image could not be delivered to the model',
+          },
+        },
+      }])
+      assert.equal(core.calls.length, 0, 'a retained image failure must prevent backend dispatch')
+      assert.doesNotMatch(JSON.stringify(warnings), /private /)
+    })
+  }
+})
+
+test('local vision attachment service is optional for text and offload, and can mount later', async () => {
+  const { harness, core, image, prompt, collect } = localImageFixture()
+  const get = harness.ctx.get
+  let service
+  let lookups = 0
+  harness.ctx.get = (name) => {
+    if (name !== 'attachments') return get(name)
+    lookups += 1
+    return service
   }
 
-  assert.equal(core.calls.length, 1)
-  assert.equal(core.calls[0].messages[0].content.some((block) => block.type === 'image_url'), false)
+  assert.equal((await collect([prompt])).at(-1)?.reason.kind, 'stop')
+  assert.equal((await collect([{ ...image, offloaded: true }, prompt])).at(-1)?.reason.kind, 'stop')
+  assert.equal(lookups, 0, 'neither text nor offloaded images need the service')
+  assert.match(core.calls[1].messages[0].content[0].text, /image omitted to fit request image limits/)
+  assert.equal((await collect([image, prompt])).at(-1)?.reason.failure.code, 'VISION_IMAGE_DELIVERY_UNAVAILABLE')
+  assert.equal(core.calls.length, 2)
+
+  const { signal } = new AbortController()
+  const reads = []
+  service = { async readImage(ref, readSignal) {
+    reads.push({ ref, readSignal })
+    return { data: Buffer.from('png') }
+  } }
+  assert.equal((await collect([image, prompt], signal)).at(-1)?.reason.kind, 'stop')
+  assert.equal(lookups, 2, 'the later request reads the newly mounted service')
+  assert.deepEqual(reads, [{ ref: image.attachment, readSignal: signal }])
+  assert.equal(core.calls.length, 3)
+  assert.equal(core.calls[2].options.signal, signal)
+  assert.equal(core.calls[2].messages[0].content[0].type, 'image_url')
+})
+
+test('local vision does not dispatch if an attachment read returns after cancellation', { timeout: 5000 }, async () => {
+  const { harness, core, image, prompt, collect } = localImageFixture()
+  const get = harness.ctx.get
+  const started = Promise.withResolvers()
+  const stored = Promise.withResolvers()
+  const controller = new AbortController()
+  const reads = []
+  harness.ctx.get = (name) => name === 'attachments' ? {
+    readImage(ref, signal) {
+      reads.push({ ref, signal })
+      started.resolve()
+      return stored.promise
+    },
+  } : get(name)
+  const chunks = collect([image, prompt], controller.signal)
+  await started.promise
+  const expectAborted = assert.rejects(chunks, (error) => error === controller.signal.reason)
+  controller.abort()
+  stored.resolve({ data: Buffer.from('png') })
+  await expectAborted
+
+  await assert.rejects(collect([image, prompt], controller.signal), (error) => error === controller.signal.reason)
+  assert.deepEqual(reads, [{ ref: image.attachment, signal: controller.signal }])
+  assert.equal(core.calls.length, 0)
 })
 
 test('local stabilizer does not retain a Settings scope whose child lifecycle owner is rejected', () => {
@@ -526,4 +845,71 @@ test('mounted-tool ledger distinguishes conditional definitions from successful 
   disposeScreenshot()
   dispose()
   assert.deepEqual(ctx.tools[names](), [])
+})
+
+test('local OpenAI wrapper forwards provider completion without changing private local text callers', async () => {
+  const { callLocalBackend } = await import('../lib/core-primitives.js')
+  const harness = makeHarness({ localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl' } })
+  const core = { ...makeCore(), callLocalBackend }
+  let content = 'partial'
+  let requests = 0
+  const providerTransport = { async fetch(url) {
+    requests += 1
+    assert.equal(url, 'http://ollama/v1/chat/completions')
+    return Response.json({
+      choices: [{ message: { content }, finish_reason: 'length' }],
+      usage: { prompt_tokens: 11, completion_tokens: 7, prompt_cache_hit_tokens: 3 },
+    })
+  } }
+  const { ctx } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(ctx)
+  ctx.llm.registerAdapter(['vision-http'], { async *stream() { throw new Error('unexpected delegation') } })
+  const chunks = await Array.fromAsync(harness.adapters.get('vision-http').stream({
+    provider: 'vision-http', model: 'local-ollama/vl',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }] }],
+  }))
+  assert.equal(requests, 1)
+  assert.equal(chunks[1].text, 'partial')
+  assert.deepEqual(chunks.slice(-2), [
+    { type: 'usage', usage: { inputTokens: 8, outputTokens: 7, totalTokens: 18, cacheReadTokens: 3 } },
+    { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  assert.equal(chunks.filter((chunk) => chunk.type === 'finish' || chunk.type === 'usage').length, 2)
+
+  content = ''
+  const provider = { name: 'local-ollama', baseURL: 'http://ollama/v1', model: 'vl', apiKeyEnv: '' }
+  await assert.rejects(callLocalBackend(provider, [], { providerTransport }),
+    (error) => error?.code === 'VISION_EMPTY_RESPONSE')
+  assert.equal(requests, 2)
+})
+
+test('local Messages wrapper forwards the Anthropic-compatible outcome to the Host stream', async () => {
+  const { callLocalBackend } = await import('../lib/core-primitives.js')
+  const config = { localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl', format: 'anthropic' } }
+  const harness = makeHarness(config)
+  const core = { ...makeCore(), callLocalBackend }
+  let requests = 0
+  const providerTransport = { async fetch(url) {
+    requests++
+    assert.equal(url, 'http://ollama/v1/messages')
+    return Response.json({
+      stop_reason: 'max_tokens',
+      content: [{ type: 'text', text: 'partial' }],
+      usage: { input_tokens: 4, output_tokens: 5, cache_read_input_tokens: 3, cache_creation_input_tokens: 1 },
+    })
+  } }
+  const { ctx } = installLocalVisionStabilizer(harness.ctx, {}, core, { providerTransport })
+  installSettingsLikeCore(ctx)
+  ctx.llm.registerAdapter(['vision-http'], { async *stream() { throw new Error('unexpected delegation') } })
+  const chunks = await Array.fromAsync(harness.adapters.get('vision-http').stream({
+    provider: 'vision-http', model: 'local-ollama/vl',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }] }],
+  }))
+  assert.equal(requests, 1)
+  assert.equal(chunks[1].text, 'partial')
+  assert.deepEqual(chunks.map((chunk) => chunk.type), ['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
+  assert.deepEqual(chunks.slice(-2), [
+    { type: 'usage', usage: { inputTokens: 4, outputTokens: 5, cacheReadTokens: 3, cacheWriteTokens: 1, totalTokens: 13 } },
+    { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
 })

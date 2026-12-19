@@ -7,6 +7,8 @@ import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { fetchWithOpenAICompatibility } from './http-compat.js'
+import { openAICompatibleHostCompletion } from './openai-compatible-host-completion.js'
+import { lmStudioNativeHostCompletion } from './lmstudio-native-host-completion.js'
 import { runIsolatedTraceProcess } from './trace-vtracer-process-runtime.js'
 import {
   directSessionAffinityHeaders,
@@ -1968,8 +1970,8 @@ export function localProvidersOf(config) {
  *   wire，复用 toAnthropicContent）+ callAnthropicCompatible()，带
  *   allowKeyless（本地服务无 Key），baseURL 按该 transport 约定去掉 /v1
  *   （它自己拼 /v1/messages）。
- * temperature/top_p 仅显式配置时透传（两个 transport 的显式可选参数，
- * 现有调用不传，wire 保持 main 原样）。
+ * 显式调用 temperature 优先；未指定时继续使用配置中的 temperature/top_p。
+ * 有协议支持时按原顺序转发 stop，空列表不改变 wire。
  */
 function lmStudioNativeContent(messages) {
   const system = []
@@ -2043,11 +2045,20 @@ async function callLmStudioNative(provider, messages, options = {}) {
     error.code = kindForHttpStatus(response.status) ?? 'HTTP_PROVIDER_FAILED'
     throw error
   }
+  const onHostCompletion = options.onLmStudioNativeCompletion
   const data = await readResponseJsonBounded(
     response,
     MODEL_RESPONSE_MAX_BYTES,
     { label: 'LM Studio native response' },
-  )
+  ).catch((error) => {
+    if (typeof onHostCompletion === 'function' && error?.code === 'HTTP_RESPONSE_INVALID_JSON') return undefined
+    throw error
+  })
+  if (typeof onHostCompletion === 'function') {
+    const completion = lmStudioNativeHostCompletion(data)
+    onHostCompletion(completion)
+    return completion.text
+  }
   const text = Array.isArray(data?.output)
     ? data.output
         .filter((item) => item?.type === 'message' && typeof item.content === 'string')
@@ -2065,8 +2076,9 @@ async function callLmStudioNative(provider, messages, options = {}) {
 
 export async function callLocalBackend(provider, messages, options = {}) {
   const maxTokens = options.maxTokens ?? provider.maxTokens ?? 2048
+  const temperature = typeof options.temperature === 'number' ? options.temperature : provider.temperature
   const sampling = {
-    ...(typeof provider.temperature === 'number' ? { temperature: provider.temperature } : {}),
+    ...(typeof temperature === 'number' ? { temperature } : {}),
     ...(typeof provider.top_p === 'number' ? { top_p: provider.top_p } : {}),
   }
   if (provider.format === 'lmstudio') {
@@ -2076,6 +2088,7 @@ export async function callLocalBackend(provider, messages, options = {}) {
       // The native LM Studio transport is a provider leg like the openai/anthropic
       // ones: it must use the Router-owned transport so proxy/proxyHosts apply.
       providerTransport: options.providerTransport,
+      onLmStudioNativeCompletion: options.onLmStudioNativeCompletion,
       ...(typeof provider.reasoningEffort === 'string' ? { reasoningEffort: provider.reasoningEffort } : {}),
       ...sampling,
     })
@@ -2121,6 +2134,7 @@ export async function callLocalBackend(provider, messages, options = {}) {
         allowKeyless: true,
         providerTransport: options.providerTransport,
         system: system.join('\n').trim(),
+        stop: options.stop,
         ...(rawSessionIdentity(options.sessionId) === undefined
           ? {}
           : { sessionId: rawSessionIdentity(options.sessionId) }),
@@ -2128,11 +2142,13 @@ export async function callLocalBackend(provider, messages, options = {}) {
           ? { resolveCredential: options.resolveCredential }
           : {}),
         ...sampling,
+        onAnthropicCompletion: options.onAnthropicCompletion,
       },
     )
   }
   return callOpenAICompatible(provider, messages, {
     maxTokens,
+    stop: options.stop,
     providerTransport: options.providerTransport,
     signal: options.signal,
     ...(rawSessionIdentity(options.sessionId) === undefined
@@ -2145,6 +2161,7 @@ export async function callLocalBackend(provider, messages, options = {}) {
       ? { reasoningEffort: provider.reasoningEffort }
       : {}),
     ...sampling,
+    onOpenAICompletion: options.onOpenAICompletion,
   })
 }
 
@@ -2326,10 +2343,10 @@ export async function callOpenAICompatible(provider, messages, options = {}) {
     messages,
     max_tokens: options.maxTokens ?? provider.maxTokens ?? 4096,
     stream: false,
-    // Local backends may carry explicit sampling options. Existing callers
-    // never pass them, so the wire body stays byte-identical for main paths.
+    // Explicit Host sampling or existing local backend defaults only.
     ...(typeof options.temperature === 'number' ? { temperature: options.temperature } : {}),
     ...(typeof options.top_p === 'number' ? { top_p: options.top_p } : {}),
+    ...(Array.isArray(options.stop) && options.stop.length > 0 ? { stop: options.stop } : {}),
     ...(['none', 'low', 'medium', 'high', 'max'].includes(reasoningEffort)
       ? { reasoning_effort: reasoningEffort }
       : {}),
@@ -2374,6 +2391,13 @@ export async function callOpenAICompatible(provider, messages, options = {}) {
     MODEL_RESPONSE_MAX_BYTES,
     { label: `http provider \"${provider.name}\" response` },
   )
+  // Only the Host stream adapter needs provider outcome metadata. Private
+  // callers retain the original string return and legacy error handling.
+  if (typeof options.onOpenAICompletion === 'function') {
+    const completion = openAICompatibleHostCompletion(data)
+    options.onOpenAICompletion(completion)
+    return completion.text
+  }
   const choice = data && data.choices && data.choices[0] ? data.choices[0] : undefined
   const content = choice && choice.message ? choice.message.content : undefined
   if (typeof content !== 'string') throw new Error(`http provider "${provider.name}": unexpected response shape`)
@@ -2745,8 +2769,12 @@ export function createWrapperStreamBody(ctx, { imageMemory, delegateProvider, pr
       // metadata. Preserve the delegate provenance observed at this trusted
       // stream boundary so a future twin-authored answer can safely be rebound
       // to its actual source adapter without inventing a signature.
+      const ownedTwin = typeof ownedTwinProvider === 'string' && ownedTwinProvider !== '' &&
+        options.provider === ownedTwinProvider
       for await (const chunk of delegated) {
-        yield stampDelegatedDeepSeekReplayChunk(chunk, currentDelegateProvider, options.model)
+        yield stampDelegatedDeepSeekReplayChunk(
+          chunk, currentDelegateProvider, options.model, ownedTwin && !options.signal?.aborted,
+        )
       }
     },
   }

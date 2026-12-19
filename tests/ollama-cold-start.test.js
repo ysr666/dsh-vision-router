@@ -2,12 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import {
+  bindOllamaResidencyRenewal, renewOllamaResidency, visionHttpCompletionFinish,
+} from '../lib/vision-http-completion-boundary.js'
+import {
   OLLAMA_WARMUP_KEEP_ALIVE,
   createOllamaWarmupManager,
   installOllamaColdStartGuard,
   localOllamaIsPrimary,
   ollamaNativeApiUrl,
 } from '../lib/ollama-cold-start.js'
+import { VISION_ROUTER_ADAPTER_OWNER } from '../lib/adapter-ownership.js'
 
 async function startOllamaFake({ warmDelayMs = 0 } = {}) {
   const requests = []
@@ -208,7 +212,11 @@ test('autoWarmup opt-out gates all speculative paths, not inference or post-succ
   assert.deepEqual(admission, [], 'no manager admission, including no ps probes or preload wait')
 
   guarded.llm.registerAdapter(['vision-http'], {
-    async *stream() { realStreams++; yield { type: 'finish', reason: { kind: 'stop' } } },
+    async *stream() {
+      realStreams++
+      yield visionHttpCompletionFinish({ text: 'fixture', reason: { kind: 'stop' } },
+        harness.core.localOllamaProvidersOf(settings)[0])
+    },
   })
   const chunks = await Array.fromAsync(harness.adapters.get('vision-http').stream({ model: 'local-ollama/qwen2.5vl' }))
   assert.equal(realStreams, 1)
@@ -286,6 +294,130 @@ test('primary local Ollama cold load finishes in pre-step before the vision task
   assert.equal(handlerCalled, true)
 })
 
+test('primary Ollama pre-step cancellation detaches one waiter without aborting a shared load', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture' } }
+  const harness = makeGuardHarness(settings)
+  const shared = Promise.withResolvers()
+  const ensureOptions = []
+  const manager = {
+    ensure(_provider, options) {
+      ensureOptions.push(options)
+      return shared.promise
+    },
+    background() {},
+    dispose() {},
+  }
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  const handled = []
+  guarded.on('agent/pre-step', (payload, next) => {
+    handled.push([payload, next])
+    return next()
+  })
+  const controller = new AbortController()
+  const other = new AbortController()
+  const messages = [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }]
+  const cancelled = { messages, signal: controller.signal }
+  const survivor = { messages, signal: other.signal }
+  const next = () => Promise.resolve({ kind: 'pass' })
+  const hook = harness.handlers.get('agent/pre-step')
+  const first = hook(cancelled, next)
+  let survivorSettled = false
+  const second = hook(survivor, next).then(result => { survivorSettled = true; return result })
+
+  const cause = new Error('fixture cancel')
+  controller.abort(cause)
+  await assert.rejects(first, error => error === cause)
+  assert.equal(survivorSettled, false)
+  assert.equal(other.signal.aborted, false)
+  assert.deepEqual(handled, [])
+  assert.deepEqual(ensureOptions, [
+    { reason: 'image-pre-step-primary' }, { reason: 'image-pre-step-primary' },
+  ], 'neither turn signal may be given to the shared preload manager')
+  await assert.rejects(hook(cancelled, next), error => error === cause)
+  assert.equal(ensureOptions.length, 2, 'a pre-cancelled waiter starts no new load')
+
+  shared.resolve({ ok: true })
+  assert.deepEqual(await second, { kind: 'pass' })
+  assert.deepEqual(handled, [[survivor, next]], 'Host callback receives the unchanged second argument')
+})
+
+test('primary Ollama pre-step handles cancellation just after its preload wait settles', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture' } }
+  const harness = makeGuardHarness(settings)
+  const ready = Promise.withResolvers()
+  const manager = { ensure: () => ready.promise, background() {}, dispose() {} }
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  guarded.on('agent/pre-step', () => assert.fail('a cancelled turn must not call the next handler'))
+  const controller = new AbortController()
+  const cause = new Error('fixture cancel')
+  const pending = harness.handlers.get('agent/pre-step')({
+    signal: controller.signal,
+    messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }],
+  }, () => Promise.resolve({ kind: 'pass' }))
+  ready.resolve({ ok: true })
+  queueMicrotask(() => controller.abort(cause))
+  await assert.rejects(pending, error => error === cause)
+})
+
+test('only a captured independent Host selection with routing and vision tools off skips the primary wait', async () => {
+  const foreign = { provider: 'fixture-native', model: 'fixture-picture' }
+  const plan = async (selection, flags, registration, modern = true, alreadyCancelled = false) => {
+    const settings = { ...flags, localOllama: { enabled: true, model: 'fixture' } }
+    const harness = makeGuardHarness(settings)
+    let registryLookups = 0
+    harness.ctx.llm.registration = id => {
+      registryLookups++
+      assert.equal(id, foreign.provider)
+      if (!registration) throw new Error('model route unavailable')
+      return registration
+    }
+    const calls = []
+    const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, {
+      manager: {
+        ensure(_provider, options) { calls.push(options.reason); return Promise.resolve({ ok: true }) },
+        background(_provider, options) { calls.push(options.reason) },
+        dispose() {},
+      },
+    })
+    guarded.on('agent/pre-step', (_payload, next) => {
+      calls.push('continued')
+      return next()
+    })
+    calls.length = 0 // independent composition warmup
+    const agent = modern ? { model: { current() { assert.fail('use the frozen payload selection') } } } : {}
+    const controller = new AbortController()
+    if (alreadyCancelled) controller.abort()
+    const pending = harness.handlers.get('agent/pre-step')({
+      agent, modelSelection: selection, signal: controller.signal,
+      messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'fixture' } }] }],
+    }, () => ({ kind: 'pass' }))
+    if (alreadyCancelled) await assert.rejects(pending, { name: 'AbortError' })
+    else assert.deepEqual(await pending, { kind: 'pass' })
+    return { calls, registryLookups }
+  }
+  const off = { routing: false, tool: false }
+  const registered = { provider: { id: foreign.provider }, adapter: { async *stream() {} } }
+  assert.deepEqual(await plan(foreign, off, registered), {
+    calls: ['image-pre-step-fallback', 'continued'], registryLookups: 1,
+  })
+  assert.deepEqual(await plan(foreign, off, registered, true, true), { calls: [], registryLookups: 0 })
+  for (const [selection, flags, registration, modern, registryLookups] of [
+    [{ provider: 'vision-http', model: 'local-ollama/fixture' }, off, registered, true, 0],
+    [undefined, off, registered, true, 0],
+    [foreign, off, registered, false, 0],
+    [foreign, off, undefined, true, 1],
+    [foreign, off, { ...registered, provider: { id: 'different' } }, true, 1],
+    [foreign, off, { ...registered, adapter: { ...registered.adapter, [VISION_ROUTER_ADAPTER_OWNER]: {} } }, true, 1],
+    [foreign, { routing: true, tool: false }, registered, true, 0],
+    [foreign, { routing: false, tool: true }, registered, true, 0],
+    [foreign, { routing: false }, registered, true, 0],
+  ]) {
+    assert.deepEqual(await plan(selection, flags, registration, modern), {
+      calls: ['image-pre-step-primary', 'continued'], registryLookups,
+    })
+  }
+})
+
 test('a native visual provider stays latency-primary while Ollama warms only in background', async () => {
   const settings = {
     localOllama: { enabled: true, model: 'qwen2.5vl' },
@@ -353,7 +485,8 @@ test('successful local Ollama adapter calls renew residency without delaying the
   guarded.llm.registerAdapter(['vision-http'], {
     async *stream() {
       yield { type: 'block-start', index: 0, blockType: 'text' }
-      yield { type: 'finish', reason: { kind: 'stop' } }
+      yield visionHttpCompletionFinish({ text: 'fixture', reason: { kind: 'stop' } },
+        harness.core.localOllamaProvidersOf(settings)[0])
     },
   })
   calls.length = 0
@@ -365,6 +498,63 @@ test('successful local Ollama adapter calls renew residency without delaying the
   assert.deepEqual(calls, ['post-success-renewal'])
 })
 
+
+test('the owned local Ollama completion can renew at most once, not for a copied or changed finish', () => {
+  const provider = { name: 'local-ollama', model: 'fixture' }
+  const completion = { text: 'visible', reason: { kind: 'stop' } }
+  const frame = visionHttpCompletionFinish(completion, provider)
+  const kept = []
+  assert.equal(bindOllamaResidencyRenewal({ ...frame }, value => kept.push(value)), false)
+  assert.equal(bindOllamaResidencyRenewal(frame, value => kept.push(value)), true)
+  renewOllamaResidency(frame, 'local-ollama/different')
+  assert.deepEqual(kept, [], 'the exact frame is not authority for a different selected model')
+  renewOllamaResidency(frame, 'local-ollama/fixture')
+  renewOllamaResidency(frame, 'local-ollama/fixture')
+  assert.deepEqual(kept, [provider])
+
+  const changed = visionHttpCompletionFinish(completion, provider)
+  assert.equal(bindOllamaResidencyRenewal(changed, value => kept.push(value)), true)
+  changed.reason = { kind: 'max-tokens' }
+  renewOllamaResidency(changed, 'local-ollama/fixture')
+  assert.deepEqual(kept, [provider])
+  for (const value of [
+    visionHttpCompletionFinish(completion),
+    visionHttpCompletionFinish(completion, { ...provider, format: 'foreign' }),
+    visionHttpCompletionFinish({ ...completion, text: '' }, provider),
+  ]) {
+    assert.equal(bindOllamaResidencyRenewal(value, () => assert.fail('unowned terminal')), false)
+  }
+})
+
+test('Ollama does not renew an old completion for a changed Settings endpoint', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture' } }
+  const harness = makeGuardHarness(settings)
+  const calls = []
+  const manager = {
+    background(provider, options) { calls.push([provider, options]) },
+    dispose() {},
+  }
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, { manager })
+  guarded.inject(['settings'], (child) => child.settings.register('vision-router', {}))
+  guarded.llm.registerAdapter(['vision-http'], {
+    async *stream() {
+      yield visionHttpCompletionFinish({ text: 'fixture', reason: { kind: 'stop' } },
+        harness.core.localOllamaProvidersOf(settings)[0])
+    },
+  })
+  calls.length = 0
+  const stream = () => harness.adapters.get('vision-http').stream({ model: 'local-ollama/fixture' })
+  const iterator = stream()
+  assert.equal((await iterator.next()).value.reason.kind, 'stop')
+  settings.localOllama.baseURL = 'http://127.0.0.1:13000/v1'
+  assert.equal((await iterator.next()).done, true)
+  assert.deepEqual(calls, [], 'an old completion must not renew the new or old endpoint')
+
+  await Array.fromAsync(stream())
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0].baseURL, settings.localOllama.baseURL)
+  assert.deepEqual(calls[0][1], { reason: 'post-success-renewal', forceKeepAlive: true })
+})
 
 test('Ollama manager disposal does not hang on a fetch that ignores AbortSignal', async () => {
   let releaseFetch

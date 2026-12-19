@@ -42,6 +42,51 @@ test('issue #865: stamp delegated DeepSeek native finish only, with no synthetic
   } }, 'account', 'deepseek-flash').replayState.response.provider, 'foreign')
 })
 
+test('issue #865: successful native tool-call replay requires a matching owned twin', async () => {
+  const native = success()
+  const toolFinish = {
+    ...native, reason: { kind: 'tool-calls' },
+    replayState: { ...native.replayState, blocks: [...native.replayState.blocks, { type: 'tool-call' }] },
+  }
+  const foreign = {
+    ...toolFinish, replayState: {
+      ...toolFinish.replayState, response: { ...toolFinish.replayState.response, provider: 'other-account' },
+    },
+  }
+  const sourceFinish = (fin) => ({
+    llm: { async *stream(options) { assert.equal(options.sessionId, 'fixture-session'); yield fin } },
+  })
+  const run = async (fin, { owned = true, selected = 'account-vision', signal } = {}) => {
+    const adapter = createWrapperStreamBody(sourceFinish(fin), {
+      imageMemory: new Map(), delegateProvider: 'account', preserveImageInput: true,
+      ...owned ? { ownedTwinProvider: 'account-vision' } : {},
+    })
+    const chunks = []
+    for await (const chunk of adapter.stream({
+      provider: selected, model: 'deepseek-flash', messages: [], sessionId: 'fixture-session', signal,
+    })) chunks.push(chunk)
+    assert.equal(chunks.length, 1)
+    return chunks[0]
+  }
+  const stamped = await run(toolFinish)
+  assert.equal(stamped.replayState.response.provider, 'account')
+  assert.equal(stamped.reason, toolFinish.reason)
+  assert.equal(stamped.replayState.blocks, toolFinish.replayState.blocks, 'keep opaque signature and block order')
+  assert.equal(toolFinish.replayState.response.provider, undefined, 'do not edit the source finish')
+  assert.equal(await run(toolFinish, { owned: false }), toolFinish, 'main/ordinary wrapper behavior stays unchanged')
+  assert.equal(await run(toolFinish, { selected: 'unowned-vision' }), toolFinish, 'a suffix is not ownership')
+  assert.equal(await run(foreign), foreign, 'never overwrite explicit foreign replay provenance')
+  const aborted = new AbortController()
+  aborted.abort()
+  assert.equal(await run(toolFinish, { signal: aborted.signal }), toolFinish, 'a cancelled source may not gain replay provenance')
+  assert.equal(await run({ ...native, reason: toolFinish.reason }).then(chunk => chunk.replayState.response.provider), undefined,
+    'tool-calls label without a replay tool block does not establish provenance')
+  for (const kind of ['aborted', 'error', 'max-tokens']) {
+    const nonSuccess = { ...toolFinish, reason: { kind } }
+    assert.equal(await run(nonSuccess), nonSuccess, kind)
+  }
+})
+
 test('issue #865: only a provider-stamped native twin replay may rebind its source', () => {
   const native = nativeReplay()
   const stamped = stampDelegatedDeepSeekReplayChunk(success(), 'account', 'deepseek-flash').replayState
