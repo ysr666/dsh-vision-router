@@ -2167,6 +2167,89 @@ test('agent/request legacy routing keeps the config when already on the first pa
   assert.deepEqual(routed, config0)
 })
 
+// Phase A characterization, not a desired long-term contract. Phase B must
+// replace the known-loss observations with forward-or-explicit-reject tests.
+// The fixture runs the actual Core adapter and captures the outbound wire.
+test('Host-native A: characterize vision-http request semantics before contract repair', async () => {
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false,
+    wrappedProviders: [], providers: [],
+    httpProviders: [{ name: 'contract-fixture', baseURL: 'https://example.test/v1',
+      model: 'vision-model', apiKeyEnv: '', maxTokens: 321 }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  await apply(ctx, Config(config))
+  const http = adapters.get('vision-http')
+  assert.ok(http)
+  const bodies = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (_url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'fixture answer' }, finish_reason: 'stop' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    const baseRequest = {
+      provider: 'vision-http', model: 'contract-fixture/vision-model',
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+      signal: AbortSignal.timeout(5000),
+    }
+    const requests = [
+      ['plain', {}],
+      ['system', { system: 'fixture system' }],
+      ['maxTokens', { maxTokens: 17 }],
+      ['temperature', { temperature: 0.125 }],
+      ['stop', { stop: ['fixture stop'] }],
+      ['tools', { tools: [{ name: 'fixture_tool', description: 'fixture', parameters: { type: 'object', properties: {} } }] }],
+    ]
+    for (const [field, extra] of requests) {
+      const start = bodies.length
+      const chunks = []
+      for await (const chunk of http.stream({ ...baseRequest, ...extra })) chunks.push(chunk)
+      assert.equal(bodies.length, start + 1, field + ': baseline dispatches once')
+      assert.equal(chunks.at(-1)?.reason?.kind, 'stop', field + ': baseline reports success')
+    }
+    const [plain, system, limit, temperature, stop, tools] = bodies
+    assert.equal(plain.model, 'vision-model')
+    assert.equal(plain.max_tokens, 321)
+    const observations = {
+      systemForwarded: system.messages.some(message => message.role === 'system'),
+      requestedLimitHonored: limit.max_tokens <= 17,
+      temperatureForwarded: temperature.temperature === 0.125,
+      stopForwarded: Array.isArray(stop.stop) && stop.stop.includes('fixture stop'),
+      toolsForwarded: Array.isArray(tools.tools) && tools.tools.length > 0,
+    }
+    // Intentionally capture the current gap, rather than marking these
+    // unsupported calls as good. Remove this negative baseline in Phase B.
+    assert.deepEqual(observations, {
+      systemForwarded: false, requestedLimitHonored: false,
+      temperatureForwarded: false, stopForwarded: false, toolsForwarded: false,
+    })
+    console.log('Host-native A wire baseline ' + JSON.stringify(observations))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('Host-native A: disabled backends retain an internal Host route; explicit dormant twins retain identity', async () => {
+  const config = {
+    routing: false, autoWrapProviders: false, freeFallback: false,
+    providers: [], httpProviders: [],
+    wrappedProviders: [{ provider: 'fixture-absent-source', models: ['m'] }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  await apply(ctx, Config(config))
+  assert.ok(adapters.has('vision-http'), 'A baseline: HTTP route is mounted even without backends')
+  assert.deepEqual(await ctx.llm.listModels('vision-http'), [])
+  assert.ok(!adapters.has('vision-chain'), 'whole-turn routing remains opt-in')
+  const dormant = adapters.get('fixture-absent-source-vision')
+  assert.ok(dormant, '#983: explicit identity must survive absent source')
+  assert.deepEqual(await dormant.listModels(), [])
+  await assert.rejects(() => dormant.resolveModel('fixture-absent-source-vision', 'm'), /no adapter registered yet/)
+  assert.equal(ctx.llm.listConfigurableProviders().some(row => row.provider === 'vision-http' || row.provider === 'fixture-absent-source-vision'), false)
+})
+
 test('vision-http resolveModel returns exact id metadata (llm service contract)', async () => {
   const { ctx, adapters } = mockHarnessCtx()
   apply(ctx, Config({}))

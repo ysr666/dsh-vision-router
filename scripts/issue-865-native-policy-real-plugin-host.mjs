@@ -75,6 +75,10 @@ await ctx.plugin(AgentRegistry)
 await ctx.plugin(AgentLoop, {})
 await ctx.plugin(Commands)
 await ctx.plugin(Gateway)
+// Capture the real Host registry before adding the existing synthetic native
+// provider. The readiness projection below uses only DVR's measured delta,
+// not a claim that this fixture is a full no-credential Web boot.
+const beforeDvrRoutes = new Set(ctx.llm.listProviders().map(row => row.id))
 const adapter = ctx.llm.registerAdapter(['native-proof'], new NativeImageModel())
 let handle, observer
 const carrier = new AbortController()
@@ -89,6 +93,40 @@ try {
       providers: [], freeFallback: false, downscale: false, cache: false,
     }))
   } })
+  // Host-native Phase A: exact production apply + real Host registry.
+  const actualDvrRoutes = ctx.llm.listProviders().filter(row =>
+    !beforeDvrRoutes.has(row.id) && row.id !== 'native-proof')
+  const httpRoute = actualDvrRoutes.find(row => row.id === 'vision-http')
+  assert.ok(httpRoute, 'A baseline: disabled HTTP backend still has an actual registration')
+  assert.deepEqual(await ctx.llm.listModels(httpRoute.id), [], 'internal route offers no selectable models')
+  const declared = ctx.llm.listConfigurableProviders()
+  assert.ok(!declared.some(row => row.provider === httpRoute.id))
+  const { joinProviderDirectory, providerUsable, onboardingReadiness } =
+    await host('packages/client/ui-settings-models/src/client/store.ts')
+  const source = { provider: 'deepseek-official', displayName: 'Fixture DeepSeek',
+    settingsNs: 'llm-deepseek', settingsPath: [] }
+  const sourceLive = { id: source.provider, name: source.displayName }
+  // Credential state is synthetic and deliberately missing. The Host join
+  // and readiness functions are not reimplemented. The HTTP route comes
+  // from the real runtime above; the existing native-proof fixture is omitted.
+  const project = live => joinProviderDirectory(live, [source]).map(entry => ({
+    entry, configured: entry.provider === source.provider, removable: false,
+    adapterNs: entry.settingsNs,
+    apiKeyEnv: entry.provider === source.provider ? 'DVR_BASELINE_MISSING_KEY' : undefined,
+    credential: entry.provider === source.provider ? { configured: false, writable: true } : undefined,
+  }))
+  const state = rows => ({ status: 'ready', error: null, credentialError: null,
+    writable: true, rows, namespaces: new Map() })
+  const beforeRows = project([sourceLive])
+  const afterRows = project([sourceLive, httpRoute])
+  assert.equal(onboardingReadiness(state(beforeRows)).kind, 'credential-missing')
+  assert.equal(providerUsable(afterRows.find(row => row.entry.provider === httpRoute.id)), true)
+  assert.equal(onboardingReadiness(state(afterRows)).kind, 'provider-ready')
+  console.log('Host-native A registry/readiness baseline ' + JSON.stringify({
+    actualDvrRoutes: actualDvrRoutes.map(row => row.id).sort(),
+    httpCatalog: [], missingKeyFixtureBefore: 'credential-missing',
+    missingKeyFixtureAfter: 'provider-ready', fullWebOnboarding: false,
+  }))
   // Real Host PromptContext experiment. This deliberately does not replace
   // DVR policy, tool restrictions or the executor. A separate synthetic
   // operational fact can change while the actual Vision permission is OFF.
