@@ -19,6 +19,14 @@ import {
 } from '../index.js'
 import { callOpenAICompatible } from '../lib/core-primitives.js'
 
+test('autoWarmup is an opt-out; the flag never becomes a provider or request parameter', () => {
+  for (const value of [undefined, null, true, false]) {
+    const config = Config({ localOllama: { enabled: true, autoWarmup: value } })
+    assert.equal(config.localOllama.autoWarmup, value !== false)
+    assert.deepEqual(localOllamaProvidersOf(config), localOllamaProvidersOf({ localOllama: { enabled: true } }))
+  }
+})
+
 test('localOllamaProvidersOf returns [] when unset or disabled', () => {
   assert.deepEqual(localOllamaProvidersOf({}), [])
   assert.deepEqual(localOllamaProvidersOf({ localOllama: {} }), [])
@@ -479,6 +487,7 @@ test('callLocalBackend openai format stays on the pure OpenAI transport', async 
       localOllamaProvidersOf({
         localOllama: {
           enabled: true,
+          autoWarmup: false,
           baseURL: 'http://127.0.0.1:11434/v1',
           model: 'qwen2.5vl',
         },

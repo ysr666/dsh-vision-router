@@ -748,6 +748,7 @@ window.__ModuleLoader__.load({
       const input = value && typeof value === 'object' ? value : {}
       return {
         enabled: input.enabled === true,
+        ...(defaults.autoWarmup === true && typeof input.autoWarmup === 'boolean' ? { autoWarmup: input.autoWarmup } : {}),
         baseURL:
           typeof input.baseURL === 'string' && input.baseURL !== ''
             ? input.baseURL
@@ -796,6 +797,7 @@ window.__ModuleLoader__.load({
         : defaults.reasoningEffort
       return {
         enabled: input.enabled === true,
+        ...(defaults.autoWarmup === true && typeof input.autoWarmup === 'boolean' ? { autoWarmup: input.autoWarmup } : {}),
         baseURL:
           typeof input.baseURL === 'string' && input.baseURL.trim() !== ''
             ? input.baseURL.trim()
