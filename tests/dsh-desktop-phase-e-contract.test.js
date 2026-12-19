@@ -8,10 +8,11 @@ const expectedPng=Buffer.from('offline fixture bytes')
 const userMarker='original-user', toolId='original-tool', toolMarker='original-result'
 const text={type:'text',text:userMarker}
 const image={type:'image_url',image_url:{url:'data:image/png;base64,'+expectedPng.toString('base64')}}
-const handle={type:'text',text:'[attached image: sha256:fixture]'}
+const handle='sha256:'+'a'.repeat(64)
+const stockTwinText=id=>userMarker+'\nImage attachment: '+id+'\nAvailable attachment IDs: ["'+id+'"]'
 const tool=[{role:'assistant',tool_calls:[{id:toolId,name:'echo'}]},{role:'tool',tool_call_id:toolId,content:toolMarker}]
 const pkt=(model,block,sentTools)=>({model,messages:[{role:'user',content:[text,block]},...(sentTools?tool:[])]})
-const wire=()=>({expectedPng,expectedImageHandleDigest:createHash('sha256').update('sha256:fixture').digest('hex'),userMarker,toolId,toolMarker,seed:pkt(MIXED.native,image,false),native:pkt(MIXED.native,image,true),twin:pkt(MIXED.text,handle,true)})
+const wire=()=>({expectedPng,expectedImageHandleDigest:createHash('sha256').update(handle).digest('hex'),userMarker,toolId,toolMarker,seed:pkt(MIXED.native,image,false),native:pkt(MIXED.native,image,true),twin:{model:MIXED.text,messages:[{role:'user',content:stockTwinText(handle)},...tool]}})
 test('Phase E fixture declares both models in the same synthetic provider',()=>{
   assert.equal(MIXED.provider,'fixture-phase-e-mixed')
   assert.deepEqual(mixedModels().map(m=>m.input),[['text','image'],['text']])
@@ -37,7 +38,15 @@ test('raw Phase E wire without a session field proves bytes, handle-only, and ex
   assert.ok(['seed','native','twin'].every(key=>!Object.hasOwn(wire()[key],'sessionId')))
   assert.deepEqual(assertMixedPhaseEWire(wire()),{originalPixelsPreserved:true,textTwinHandleOnly:true,ordinaryCorrelationPreserved:true})
   const leak=wire(); leak.twin.messages=[...leak.twin.messages,{role:'user',content:[image]}]; assert.throws(()=>assertMixedPhaseEWire(leak),/no pixels/)
-  const wrongHandle=wire(); wrongHandle.twin=pkt(MIXED.text,{type:'text',text:'[attached image: different]'},true); assert.throws(()=>assertMixedPhaseEWire(wrongHandle),/original retained handle/)
+  for(const invalid of ['missing', 'sha256:'+'b'.repeat(64), handle.slice(7),
+    'prefix'+handle, handle+'a', 'https://fixture.invalid/'+handle]) {
+    const bad=wire(); bad.twin.messages[0].content=stockTwinText(invalid)
+    assert.throws(()=>assertMixedPhaseEWire(bad),/original retained handle/)
+  }
+  const wrongRow=wire()
+  wrongRow.twin.messages[0].content=userMarker
+  wrongRow.twin.messages.push({role:'user',content:'other prompt '+handle})
+  assert.throws(()=>assertMixedPhaseEWire(wrongRow),/original retained handle/)
   const lost=wire(); lost.twin.messages=lost.twin.messages.slice(0,-1); assert.throws(()=>assertMixedPhaseEWire(lost),/result omitted/)
   const wrong=wire(); wrong.expectedPng=Buffer.from('different'); assert.throws(()=>assertMixedPhaseEWire(wrong))
 })
