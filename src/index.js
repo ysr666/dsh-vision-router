@@ -2150,6 +2150,13 @@ export function apply(ctx, config = {}, runtime = {}) {
             failures.push('deadline: the vision task budget was exhausted before this backend ran')
             break
           }
+          // Optional Host tool declarations are not a demand to use a tool.
+          // A retained exchange, however, cannot be flattened to text or continued
+          // by this adapter. Refuse only this candidate before preparing it.
+          if (pair.provider === HTTP_ROUTE && correctedToolFrames) {
+            failures.push(`${pair.provider}/${pair.model}: vision-http cannot carry Host tool calls or results; select a tool-capable model`)
+            continue
+          }
           // Skip providers without a registered adapter up front: the failure
           // is deterministic, and skipping keeps the exhaust message readable
           // instead of interleaving stream errors with adapter noise.
