@@ -13,6 +13,11 @@ name: Current DSH Exact-source Host Gate
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      phase_e_dvr_sha:
+        description: 'Optional: exact reviewed DVR commit SHA for extra Phase E test; blank leaves default gate unchanged'
+        required: false
+        type: string
 permissions:
   contents: read
 
@@ -388,6 +393,16 @@ jobs:
         with:
           persist-credentials: false
           path: dvr
+      - name: Require the reviewed DVR commit for explicit Phase E
+        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        working-directory: dvr
+        shell: pwsh
+        env:
+          REVIEWED_DVR_SHA: ${{ inputs.phase_e_dvr_sha }}
+        run: |
+          if ($env:REVIEWED_DVR_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Supply the full reviewed DVR commit SHA' }
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_DVR_SHA) { throw 'Selected workflow ref does not match reviewed DVR commit' }
       - name: Resolve reviewed current-host pin
         id: pin
         run: node dvr/scripts/dsh-current-host-pin.mjs read
@@ -455,6 +470,35 @@ jobs:
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/dsh-current-host-windows-desktop-renderer.json
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/dsh-current-host-windows-desktop-renderer.png
         run: node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
+      # Exact-source Desktop only, not signed Desktop. Fixtures use loopback;
+      # standard hosted Windows does not assert that all external egress is denied.
+      - name: Run opted-in Phase E picker and cold replay (source Desktop)
+        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        working-directory: dsh-current-host
+        shell: pwsh
+        timeout-minutes: 20
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+          DSH_EXPECTED_VERSION: ${{ steps.pin.outputs.version }}
+          DVR_DESKTOP_PHASE_E_PICKER: '1'
+          DVR_DESKTOP_PHASE_E_COLD_REPLAY: '1'
+          DVR_DESKTOP_CHECK_WHOLE_TURN_ROUTING: '0'
+          DVR_DESKTOP_BASE_PORT: '19710'
+          SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/dsh-current-host-windows-phase-e.json
+        run: |
+          if (Test-Path -LiteralPath $env:SMOKE_DIAGNOSTIC_PATH) { throw 'Phase E diagnostic already exists; refusing stale evidence' }
+          node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
+          if ($LASTEXITCODE -ne 0) { throw "Phase E Desktop runner failed ($LASTEXITCODE)" }
+          node ../dvr/scripts/dsh-desktop-phase-e-receipt.mjs $env:SMOKE_DIAGNOSTIC_PATH $env:DSH_EXPECTED_VERSION win32 ($env:SMOKE_DIAGNOSTIC_PATH -replace '\.json$','.verified.json')
+          if ($LASTEXITCODE -ne 0) { throw "Phase E receipt did not qualify ($LASTEXITCODE)" }
+      - name: Upload verified bounded Phase E receipt
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-current-host-windows-phase-e-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dsh-current-host-windows-phase-e.verified.json
+          if-no-files-found: error
       - name: Run Node 24 multi-plugin ordering adversary
         if: matrix.node == '24.21.0'
         working-directory: dsh-current-host

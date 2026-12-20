@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   depthCapOwnerView,
-  assertSameDepthCapCommit, waitForDepthCapOwner,
+  assertSameDepthCapCommit, waitForDepthCapOwner, strategySaveTransition,
 } from '../scripts/dsh-desktop-owner-proof.mjs'
 
 const view = (revision, cap) => ({
@@ -45,4 +45,30 @@ test('only an unavailable or older owner view can precede readback; a coherent m
     /not on the committed cap/)
   assert.equal(reads, 1)
   assert.throws(() => assertSameDepthCapCommit({ revision: 6, cap: 0 }, committed), /committed Settings revision/)
+})
+
+test('strategy save starts dirty and settles only with the active clean card and no error or saving footer', () => {
+  const previous = globalThis.document
+  const state = { active: true, dirty: '0', footer: false, save: undefined }
+  const root = {
+    getAttribute: () => state.dirty,
+    querySelector: selector => selector.includes('settings-card') ? state.active :
+      state.footer ? { querySelector: () => state.save } : null,
+  }
+  globalThis.document = { querySelector: () => root }
+  try {
+    assert.equal(strategySaveTransition('before'), false, 'clean no-op cannot start the proof')
+    Object.assign(state, { dirty: '1', footer: true, save: { disabled: false } })
+    assert.equal(strategySaveTransition('before'), true)
+    assert.equal(strategySaveTransition('after'), false, 'unsubmitted dirty edit')
+    Object.assign(state, { dirty: '0', save: undefined })
+    assert.equal(strategySaveTransition('after'), false, 'saving with pending false still has the footer')
+    assert.equal(strategySaveTransition('after'), false, 'failure with pending false still has the footer')
+    Object.assign(state, { footer: false, active: false })
+    assert.equal(strategySaveTransition('after'), false, 'unmounted card is not an acknowledgement')
+    Object.assign(state, { active: true })
+    assert.equal(strategySaveTransition('after'), true, 'accepted readback removes the footer')
+  } finally {
+    globalThis.document = previous
+  }
 })
