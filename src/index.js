@@ -144,6 +144,7 @@ import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlacehold
 import {
   resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure,
   correctedMaxTokensDiagnostic, correctedWholeTurnMaxTokens, correctedHostToolInput, invalidCorrectedVisionFinish, correctedToolHistorySkip,
+  InvalidCorrectedVisionRequest, resolveCorrectedVisionRequestControls,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -1775,9 +1776,6 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
 
-  class InvalidCorrectedVisionRequest extends Error {}
-
-
   /**
    * One vision-model answer through a corrected route, or undefined when the
    * pair has no active correction (callers then use the harness path). The
@@ -1788,30 +1786,8 @@ export function apply(ctx, config = {}, runtime = {}) {
   const correctedVisionAnswer = async (pair, messages, options = {}, onAnthropicCompletion) => {
     const correction = await routingCorrectionForPair(pair)
     if (correction?.api !== 'anthropic-messages') return undefined
-    // Corrected direct transport currently produces text, not a Host tool
-    // stream. Decline this candidate before credentials or image bytes are
-    // read; the Chain can still try a Host adapter with the original tools.
-    if (correctedHostToolInput(options) ||
-        (options.wholeTurnControls != null && visionHttpHistoryFailure('anthropic', messages, true))) {
-      throw Object.assign(new Error('corrected route cannot carry Host tool declarations or history'), {
-        code: 'UNSUPPORTED_OPTION',
-      })
-    }
-    // Validate only the Chain's explicit whole-turn projection before
-    // resolving the transport credential or reading pixels. Auxiliary callers
-    // remain on their existing request shape.
-    const wholeTurn = options.wholeTurnControls != null
-    const turnControls = options.wholeTurnControls ?? {}
-    const maxTokens = wholeTurn
-      ? correctedWholeTurnMaxTokens(turnControls.maxTokens)
-      : options.maxTokens ?? 4096
-    if (maxTokens === undefined) throw new InvalidCorrectedVisionRequest(correctedMaxTokensDiagnostic)
-    const { system: oneShotSystem } = turnControls
-    if (oneShotSystem !== undefined && typeof oneShotSystem !== 'string') {
-      throw new InvalidCorrectedVisionRequest('corrected route: system must be a string')
-    }
-    const sampling = resolveVisionHttpSampling('anthropic', turnControls, 'corrected route')
-    if (sampling.failure !== undefined) throw new InvalidCorrectedVisionRequest(sampling.failure.message)
+    const { wholeTurn, oneShotSystem, maxTokens, sampling } =
+      resolveCorrectedVisionRequestControls(messages, options)
     const apiKey = await resolveChannelApiKey(correction.plan)
     if (apiKey === undefined || apiKey === '') {
       throw new Error(
