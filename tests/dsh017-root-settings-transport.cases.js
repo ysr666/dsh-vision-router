@@ -4,6 +4,7 @@ import { Readable } from 'node:stream'
 
 import {
   DSH_017_SETTINGS_COMPAT_MARK,
+  installDsh017SettingsCompatibility,
   LOCAL_SETTINGS_PATH,
 } from '../lib/dsh-settings-017-compat.js'
 import { installDsh017RootLocalSettingsTransport } from '../lib/web/dsh-settings-017-root-transport.js'
@@ -548,4 +549,55 @@ test('#881: deprecated requestRejection denial still wins over a supplied Peer',
   const res = response()
   await harness.routes[0].handler(req, res, { principal: { kind: 'owner' } })
   assert.equal(res.snapshot().status, 401)
+})
+
+test('real DVR root transport rejects a stale owner revision after a successful cap commit', async () => {
+  let cap = 0
+  let editorWrites = 0
+  const entry = { options: { id: 'vision-router', config: { visionDepthMaxCalls: cap } } }
+  const editor = {
+    configuration: () => [{ entry, inherited: {} }],
+    async edit(received, update) {
+      assert.equal(received, entry)
+      editorWrites++
+      entry.options.config = update(entry.options.config, {})
+      cap = entry.options.config.visionDepthMaxCalls
+    },
+  }
+  const settings = installDsh017SettingsCompatibility({
+    get(name) {
+      return name === 'settings' ? { describe: () => [] } : name === 'configEditor' ? editor : undefined
+    },
+  }, { visionDepthMaxCalls: 0 }).settings
+  const harness = makeHarness()
+  installDsh017RootLocalSettingsTransport(harness.generation(settings).ctx)
+  assert.equal(harness.routes.length, 1)
+  const handler = harness.routes[0].handler
+  async function call(method, payload) {
+    const res = response()
+    await handler(request(method, payload), res)
+    return res.snapshot()
+  }
+  const before = await call('GET')
+  assert.equal(before.status, 200)
+  const pos = before.json.value.revision
+  const setCap = (expectedRevision, value) => ({
+    expectedRevision, ops: [{ op: 'set', path: ['visionDepthMaxCalls'], value }],
+  })
+  const saved = await call('POST', setCap(pos, 4))
+  assert.equal(saved.status, 200)
+  assert.equal(saved.json.value.value.visionDepthMaxCalls, 4)
+  const latest = saved.json.value.revision
+  assert.ok(latest > pos)
+  const stale = await call('POST', setCap(pos, 5))
+  assert.equal(stale.status, 409)
+  assert.equal(stale.json.ok, false)
+  assert.equal(stale.json.error.code, 'settings-conflict')
+  assert.deepEqual(stale.json.error.details, { expected: pos, actual: latest })
+  const after = await call('GET')
+  assert.equal(after.status, 200)
+  assert.equal(after.json.value.revision, latest)
+  assert.equal(after.json.value.value.visionDepthMaxCalls, 4)
+  assert.equal(cap, 4)
+  assert.equal(editorWrites, 1)
 })

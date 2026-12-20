@@ -1637,6 +1637,24 @@ try {
   await depthToggle.click()
   const expectedChecked = !originalChecked
   const savedOwner = await saveCap('save-committed', originalOwner, expectedChecked ? 4 : 0)
+  // A successful ConfigEditor-owned commit must reject a write using the old revision.
+  const staleOwnerWrite = await page.evaluate(async ({ path, expectedRevision, cap }) => {
+    const response = await fetch(path, {
+      method: 'POST', cache: 'no-store', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(3000),
+      body: JSON.stringify({ expectedRevision, ops: [{ op: 'set', path: ['visionDepthMaxCalls'], value: cap }] }),
+    })
+    const body = await response.json().catch(() => undefined)
+    return { status: response.status, ok: body?.ok, code: body?.error?.code,
+      expected: body?.error?.details?.expected, actual: body?.error?.details?.actual }
+  }, { path: LOCAL_SETTINGS_PATH, expectedRevision: originalOwner.revision,
+    cap: savedOwner.cap === 5 ? 6 : 5 })
+  assert.deepEqual(staleOwnerWrite, {
+    status: 409, ok: false, code: 'settings-conflict',
+    expected: originalOwner.revision, actual: savedOwner.revision,
+  })
+  assertSameDepthCapCommit(depthCapOwnerView(await readOwner()), savedOwner)
+  observe('stale-owner-write-rejected', staleOwnerWrite)
   await strategyCard.locator('.vr-ia-plugin-card-header').waitFor({ state: 'visible' })
   await page.waitForFunction(() => document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty') === '0')
 
