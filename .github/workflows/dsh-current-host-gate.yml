@@ -104,6 +104,12 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-865-plugin-host-integration.mjs
+      - name: 'Verify #1000 native Chain fallback and terminal ownership on exact Host'
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1000-chain-text-terminal-host.mjs
       - name: Verify #865 append-only image evidence on real Host across cold resume
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
@@ -114,6 +120,20 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
         run: pnpm run build:native-system
+      - name: 'Characterize #1000 real Agent tool schema and replay projection'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1000-vision-http-tool-admission-host.mjs
+      - name: 'Verify #1000 corrected Chain refusal before transport'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1000-chain-reasoning-host.mjs
       - name: Probe real PTC SDK prefix and actual DVR permission transitions
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
