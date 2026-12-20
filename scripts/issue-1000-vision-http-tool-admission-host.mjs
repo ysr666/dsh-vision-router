@@ -1,4 +1,4 @@
-// #1000 Phase B tool admission and remaining replay boundaries. Run against the
+// #1000 Phase B characterization, not an admission change. Run against the
 // exact current Host source pin with its dependencies and built DVR runtime.
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -111,7 +111,7 @@ try {
     return handle.agent
   }
 
-  const start = async (name, routing, options, providerConfig) => {
+  const start = async (name, routing, options) => {
     const ctx = new Context()
     contexts.push(ctx)
     for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions, Projection, SystemPrompt, Tools,
@@ -139,7 +139,7 @@ try {
           tool: !routing, progressiveTools: false, autoWrapProviders: false,
           wrappedProviders: routing ? [] : [{ provider: textRoute.provider, models: [textRoute.model] }],
           backgroundBenchmarking: 'off', freeFallback: false, downscale: false, cache: false,
-          providers: providerConfig ?? (routing ? [httpRoute, nativeRoute] : [httpRoute]),
+          providers: routing ? [httpRoute, nativeRoute] : [httpRoute],
           httpProviders: [{ name: 'fixture-eye', model: 'eye-v1', baseURL: fixtureOrigin + '/vision/v1' }],
         }))
       },
@@ -213,7 +213,8 @@ try {
   assert.equal(defaultMessages[1].source.replayState.blocks[0].signature, signature)
   assert.equal(toolsFirst.agent.session.toolHistory().tools.some(tool => tool.name === 'vision_describe'), true)
 
-  // The Chain must only admit text/image-only requests to its legacy HTTP candidate.
+  // The HTTP candidate can currently erase schema semantics, finish with
+  // normal text, and prevent the enabled native candidate from ever running.
   const chain = await start('dvr-http-chain-tools', true, chainRoute)
   assert.ok((await chain.ctx.llm.listModels(chainRoute.provider))
     .some(model => model.id === nativeRoute.provider + '/' + nativeRoute.model))
@@ -225,71 +226,18 @@ try {
     }
     return next()
   })
-  const plain = await chain.ctx.llm.prepareCall(chainRoute)
-  const plainMessage = llm.createUserMessage({ content: [{ type: 'text', text: 'Plain Chain control.' }] })
-  respond = () => openAI('Plain Chain control.')
-  const plainChunks = await withVisionExecutionOrder([httpRoute, nativeRoute], () =>
-    Array.fromAsync(plain.stream({ ...plain.config, messages: [plainMessage], tools: [] })))
-  assert.equal(plainChunks.at(-1)?.reason?.kind, 'stop')
-  assert.deepEqual(requests.splice(0).map(row => row.path), ['/vision/v1/chat/completions'])
-
-  const only = await start('dvr-http-chain-only', true, chainRoute, [httpRoute])
-  const onlyHandle = await only.ctx.llm.prepareCall(chainRoute)
-  const retained = [
-    plainMessage,
-    { role: 'assistant', source: { kind: 'model', provider: chainRoute.provider, model: chainRoute.model },
-      id: 'fixture-history-assistant', content: [{ type: 'tool-call', id: 'fixture-history-call',
-        name: 'fixture_base', arguments: '{"token":"blue"}' }] },
-    { role: 'tool', source: { kind: 'tool', callId: 'fixture-history-call' }, id: 'fixture-history-result',
-      toolCallId: 'fixture-history-call', content: [{ type: 'text', text: 'portable result' }] },
-    llm.createUserMessage({ content: [{ type: 'text', text: 'Continue with no active tools.' }] }),
-  ]
-  for (const messages of [retained]) {
-    const events = await Array.fromAsync(onlyHandle.stream({ ...onlyHandle.config, messages, tools: [] }))
-    assert.equal(events.at(-1)?.reason?.failure?.code, 'VISION_CHAIN_EXHAUSTED')
-    assert.match(events.at(-1).reason.failure.message, /vision-http cannot carry Host tool declarations or history/)
-    assert.equal(events.some(chunk => chunk.type === 'usage'), false)
-    assert.deepEqual(requests, [])
-  }
-
   noteTool(chain.ctx, 'fixture_base')
   const chainTurn = text => withVisionExecutionOrder([httpRoute, nativeRoute], () => runTurn(chain.agent, text))
-  respond = () => messagesSse(nativeText('Native preserves the declared schema.'))
+  respond = () => openAI('Whole-turn HTTP answer despite losing schema.')
   await chainTurn('Answer casually. Do not assert any tool was invoked.')
-  assert.deepEqual(requests.map(x => x.path), ['/native/v1/messages'])
-  assert.deepEqual(toolNames(requests[0].body.tools), ['fixture_base'])
+  assert.deepEqual(requests.map(x => x.path), ['/vision/v1/chat/completions'])
+  assert.ok(!Object.hasOwn(requests[0].body, 'tools'))
   assert.deepEqual(toolNames(chain.agent.session.requestHeader().tools), ['fixture_base'])
   assert.deepEqual(toolNames(incoming[0].tools), ['fixture_base'])
   assert.ok(incoming[0].toolHistory && Object.isFrozen(incoming[0].toolHistory))
+  assert.equal(assistant(chain.agent).at(-1).source.replayState, undefined)
   assert.deepEqual(currentAttribution(assistant(chain.agent).at(-1)), chainRoute)
   requests.length = 0
-  // Feed the real AgentLoop declaration history into a separate prepared
-  // whole-turn control with zero current schemas and no retained tool frames.
-  const capturedHistory = incoming[0].toolHistory
-  assert.ok(Object.isFrozen(capturedHistory) && capturedHistory.tools.length > 0)
-  let capturedAtHttpOnlyChain = false
-  const stopObserving = only.ctx.on('llm/stream', (options, next) => {
-    if (options.provider === chainRoute.provider && options.toolHistory === capturedHistory) {
-      assert.deepEqual(options.tools, [])
-      assert.deepEqual(options.messages, [plainMessage])
-      capturedAtHttpOnlyChain = true
-    }
-    return next()
-  })
-  try {
-    const historyOnly = await only.ctx.llm.prepareCall(chainRoute)
-    const events = await Array.fromAsync(historyOnly.stream({
-      ...historyOnly.config, messages: [plainMessage], tools: [], toolHistory: capturedHistory,
-    }))
-    assert.equal(capturedAtHttpOnlyChain, true, 'stock Host must pass genuine declaration history to the Chain')
-    assert.equal(events.at(-1)?.reason?.failure?.code, 'VISION_CHAIN_EXHAUSTED')
-    assert.match(events.at(-1).reason.failure.message, /vision-http cannot carry Host tool declarations or history/)
-    assert.equal(events.some(chunk => chunk.type === 'usage'), false)
-    assert.deepEqual(requests, [])
-  } finally {
-    stopObserving()
-  }
-
 
   // Control: direct, exact native route using the same tools and transport.
   // Its own Agent log and subsequent message should authorize native replay.
@@ -298,25 +246,25 @@ try {
   await runTurn(direct, 'Say hello without invoking a tool.')
   assert.deepEqual(requests.splice(0).map(x => x.path), ['/native/v1/messages'])
 
-  // The native candidate receives the tool-bearing turn without a lossy HTTP
-  // attempt. Opaque replay and declaration updates still encounter the
-  // intermediate Chain's stock Host boundary.
+  // A forced HTTP failure reaches the real native candidate; active schemas
+  // survive. The successful fallback's opaque replay and declaration updates
+  // do not reliably survive the intermediate Chain's current Host boundary.
   let executed = 0
   noteTool(chain.ctx, 'fixture_added', async ({ token }) => {
     executed++
     return 'Native fixture used ' + token
   })
   respond = ({ path, body }) => {
-    assert.equal(path, '/native/v1/messages', 'tool-bearing Chain must not attempt HTTP')
+    if (path === '/vision/v1/chat/completions') return openAI(null, 'tool_calls')
     if (hasWireBlocks(body, 'tool_result')) return messagesSse(nativeText('Native fallback continuation.'))
     return messagesSse(nativeCall('fixture_added', { token: 'blue' }), 'tool_use')
   }
   const fallbackTurn = await chainTurn('Use the registered fixture tool.')
   assert.equal(executed, 1, JSON.stringify(fallbackTurn))
   assert.deepEqual(requests.map(x => x.path), [
-    '/native/v1/messages', '/native/v1/messages',
+    '/vision/v1/chat/completions', '/native/v1/messages', '/vision/v1/chat/completions', '/native/v1/messages',
   ])
-  const [fallbackFirst, fallbackNext] = requests.map(x => x.body)
+  const [, fallbackFirst, httpContinuation, fallbackNext] = requests.map(x => x.body)
   assert.deepEqual(toolNames(fallbackFirst.tools), ['fixture_added', 'fixture_base'])
   assert.deepEqual(fallbackFirst.tools.find(tool => tool.name === 'fixture_added').input_schema, {
     type: 'object', properties: { token: { type: 'string' } }, required: ['token'],
@@ -329,6 +277,11 @@ try {
   assert.ok(wireBlocks(fallbackNext).some(block => block.type === 'tool_use' && block.id === 'fixture_call_1'))
   assert.ok(wireBlocks(fallbackNext).some(block => block.type === 'tool_result' &&
     block.tool_use_id === 'fixture_call_1' && JSON.stringify(block.content).includes('Native fixture used blue')))
+  assert.equal(hasWireBlocks(httpContinuation, 'tool_use'), false)
+  assert.equal(hasWireBlocks(httpContinuation, 'tool_result'), false)
+  assert.ok(httpContinuation.messages.some(message => message.role === 'tool' &&
+    !Object.hasOwn(message, 'tool_call_id') && JSON.stringify(message.content).includes('Native fixture used blue')))
+  assert.ok(httpContinuation.messages.every(message => !Object.hasOwn(message, 'tool_calls')))
   const saved = assistant(chain.agent).find(message => message.content.some(block => block.type === 'tool-call'))
   assert.deepEqual(currentAttribution(saved), chainRoute)
   assert.deepEqual(saved.source.replayState.response, {
@@ -366,9 +319,10 @@ try {
   console.log(JSON.stringify({
     hostVersion: pkg.version, expectedHostPin: pin.sha, network: 'fixture-only', interceptedUpdateReads: updateReads,
     defaultToolsFirst: { chatRoute: toolsFirstRoute, upstreamChat: textRoute, auxiliaryReceivedPixels: true, auxiliaryReceivedSchemas: false, signedStopReplayPreserved: true, signedToolCallReplayOnContinuation: twinToolReplayPreserved },
-    chainToolAdmission: { plainHttpPreserved: true, historyOnlyHttpBlocked: true, hostDeclaredTools: toolNames(incoming[0].tools), httpDispatchesWithTools: 0 },
-    nativeFallback: {
+    healthyHttpChainCandidate: { hostDeclaredTools: toolNames(incoming[0].tools), wireDeclaredTools: false, nativeCandidateInvoked: false },
+    httpFailureNativeFallback: {
       schemas: toolNames(fallbackFirst.tools), executedTools: 1, toolCallAndResultPreserved: true,
+      httpFollowupToolResultHasCallId: false,
       rawUpdates: incoming[1].toolHistory.updates.length, nativeWireUpdates: 0,
       storedSource: currentAttribution(saved), storedReplayModel: saved.source.replayState.response.model,
       nativeSignatureOnContinuation: false, durableReplayUnmodified: true,
