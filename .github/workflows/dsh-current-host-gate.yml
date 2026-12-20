@@ -129,6 +129,13 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-1000-chain-reasoning-host.mjs
+      - name: 'Characterize #1000 retained image projection across exact Host Chain candidates'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1000-chain-retained-candidate-modality-host.mjs
       - name: Probe real PTC SDK prefix and actual DVR permission transitions
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
