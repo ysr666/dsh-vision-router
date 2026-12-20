@@ -99,6 +99,12 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-865-plugin-host-integration.mjs
+      - name: 'Verify #1000 native Chain fallback and terminal ownership on exact Host'
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1000-chain-text-terminal-host.mjs
       - name: Verify #865 append-only image evidence on real Host across cold resume
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host

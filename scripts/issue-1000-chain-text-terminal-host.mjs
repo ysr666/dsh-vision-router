@@ -28,7 +28,7 @@ process.env.DSH_AGENTS_HOME = join(home, 'agents')
 process.env.npm_config_registry = 'https://fixture.invalid'
 const abortReason = new DOMException('fixture caller stopped', 'AbortError')
 const primary = { provider: 'fixture-first', model: 'fixture-text' }
-const fallback = { provider: 'fixture-second', model: 'fixture-text' }
+const fallback = { provider: 'fixture-second', model: 'fixture-backup-text' }
 const route = { provider: 'vision-chain', model: 'fixture-first/fixture-text' }
 const prompt = 'A normal synthetic text request.'
 const primaryText = 'First draft.'
@@ -76,6 +76,7 @@ try {
   async function exercise(scenario) {
     const ctx = new Context()
     const requests = []
+    const dispatched = []
     let primaryReachedTerminal = false
     let sawPrimaryWhileOpen = false
     let cleanupCount = 0
@@ -110,6 +111,7 @@ try {
           assert.deepEqual(options.messages.flatMap(message => message.content), [{ type: 'text', text: prompt }])
           assert.equal(options.tools?.length ?? 0, 0)
           assert.equal(options.toolHistory, undefined)
+          dispatched.push({ provider: options.provider, model: options.model })
           requests.push(this.pair.provider)
           try {
             if (isPrimary && scenario === 'error-before-output') {
@@ -164,7 +166,7 @@ try {
       const rawUsage = chunks.filter(chunk => chunk.type === 'usage').map(chunk => chunk.usage)
       const assembledText = recorder.blocks().map(block => block.text)
       return {
-        scenario, requests, sawPrimaryWhileOpen, primaryReachedTerminal, cleanupCount, rawText, assembledText,
+        scenario, requests, dispatched, sawPrimaryWhileOpen, primaryReachedTerminal, cleanupCount, rawText, assembledText,
         rawUsage, assembledUsage: recorder.usage,
         terminal: finishes[0].reason.kind, code: finishes[0].reason.failure?.code,
       }
@@ -178,6 +180,9 @@ try {
     cases.push(await exercise(name))
   }
   const [success, early, late, disconnected, abort] = cases
+  assert.deepEqual(success.dispatched, [primary])
+  assert.deepEqual(early.dispatched, [primary, fallback])
+  for (const row of [late, disconnected, abort]) assert.deepEqual(row.dispatched, [primary])
   assert.deepEqual(success.requests, [primary.provider])
   assert.deepEqual(success.rawText, [primaryText])
   assert.deepEqual(success.assembledText, [primaryText])
