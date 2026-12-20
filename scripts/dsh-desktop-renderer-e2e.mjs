@@ -5,6 +5,7 @@ import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
 import {
   LOCAL_SETTINGS_PATH, depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner,
+  installDepthCapSaveObserver, assertDepthCapSaveAck,
 } from './dsh-desktop-owner-proof.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -1465,12 +1466,38 @@ try {
   const originalOwner = await readback('initial')
   assert.equal(originalChecked, originalOwner.cap > 0, 'Desktop cap must agree with the owner before editing')
   const save = page.locator('[data-vr-settings-ia] [data-vr-save-page="strategy"] .vr-ia-save')
+  const correlateSaveAck = process.platform === 'win32' && expectedVersion === '0.2.1-rc.5'
   const saveCap = async (phase, before, expectedCap) => {
-    // One real UI save. Poll only the authenticated Settings owner for
-    // the intended cap on a strictly newer revision, not the provider list.
-    // Do not rely on CDP surfacing custom-scheme POST bodies.
-    await save.click()
-    return readback(phase, { afterRevision: before.revision, previousCap: before.cap, cap: expectedCap }, 10_000)
+    // Keep the existing proof in other Host lanes. The minimum Windows Host
+    // can advance an unrelated owner revision before the page's own Save ACK.
+    if (!correlateSaveAck) {
+      await save.click()
+      return readback(phase, { afterRevision: before.revision, previousCap: before.cap, cap: expectedCap }, 10_000)
+    }
+    const collectAck = () => page.evaluate(() => {
+      const observer = globalThis.__dvrDepthCapSaveObserver
+      return observer ? { attempts: observer.attempts, rows: observer.rows } : { attempts: 0, rows: [] }
+    })
+    await page.evaluate(installDepthCapSaveObserver, LOCAL_SETTINGS_PATH)
+    let evidenceRecorded = false
+    try {
+      await save.click()
+      await page.waitForFunction(() => globalThis.__dvrDepthCapSaveObserver?.rows.some(row => row.ack),
+        null, { timeout: 10_000 })
+      const evidence = await collectAck()
+      observe(phase + '-own-ack', evidence)
+      evidenceRecorded = true
+      const commit = assertDepthCapSaveAck(evidence, before, expectedCap)
+      const persisted = await readback(phase, commit)
+      assertDepthCapSaveAck(await collectAck(), before, expectedCap)
+      return persisted
+    } finally {
+      if (!evidenceRecorded) {
+        const evidence = await collectAck().catch(() => ({ attempts: 0, rows: [] }))
+        observe(phase + '-own-ack', evidence)
+      }
+      await page.evaluate(() => globalThis.__dvrDepthCapSaveObserver?.dispose()).catch(() => {})
+    }
   }
   await depthToggle.click()
   const expectedChecked = !originalChecked

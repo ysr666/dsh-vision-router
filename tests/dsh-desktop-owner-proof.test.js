@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
 import {
   depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner,
+  installDepthCapSaveObserver, assertDepthCapSaveAck,
 } from '../scripts/dsh-desktop-owner-proof.mjs'
 
 const view = (revision, cap) => ({
@@ -45,4 +47,59 @@ test('only an unavailable or older owner view can precede readback; a coherent m
     /not on the committed cap/)
   assert.equal(reads, 1)
   assert.throws(() => assertSameDepthCapCommit({ revision: 6, cap: 0 }, committed), /committed Settings revision/)
+})
+
+test('minimum desktop save is proven by the one intent ACK before exact owner readback', async () => {
+  const unrelated = { revision: 3, cap: 0 }
+  const intended = { revision: 4, cap: 4 }
+  const before = { revision: 2, cap: 0 }
+  const posts = []
+  const initialFetch = (_path, _init) => posts.at(-1)
+  const target = '/_dsh/vision-router/local-settings'
+  const location = { href: 'dsh-app://app/settings' }
+  const renderer = { fetch: initialFetch, URL, location }
+  const install = runInNewContext('(' + installDepthCapSaveObserver.toString() + ')', renderer)
+  install(target)
+  const observer = renderer.__dvrDepthCapSaveObserver
+  const issue = (ops, ack, url = target) => {
+    const pending = Promise.resolve(ack)
+    posts.push(pending)
+    const returned = renderer.fetch(url, { method: 'POST',
+      body: JSON.stringify({ expectedRevision: unrelated.revision, ops, unrelatedFixtureField: 'ignore fixture body' }) })
+    assert.equal(returned, pending, 'fetch observer preserves original Promise')
+  }
+  const set = { op: 'set', path: ['visionDepthMaxCalls'], value: 4 }
+  const ok = () => ({ status: 200, clone: () => ({ json: async () => ({
+    ok: true, value: { revision: 4, writable: true,
+      value: { visionDepthMaxCalls: 4, extraFixtureField: 'do not keep this' } },
+  }) }) })
+  issue([set], ok(), 'dsh-app://other' + target)
+  issue([set], ok())
+  await new Promise(resolve => setImmediate(resolve))
+  const { attempts, rows } = observer
+  assert.equal(attempts, 1)
+  assert.doesNotMatch(JSON.stringify(rows), /fixture body|do not keep/)
+  const committed = assertDepthCapSaveAck({ attempts, rows }, before, 4)
+  assert.deepEqual(committed, intended)
+  const readbacks = [view(unrelated.revision, unrelated.cap), view(intended.revision, intended.cap)]
+  assert.deepEqual(await waitForDepthCapOwner(() => readbacks.shift(), committed, () => {}), intended)
+  assert.throws(() => assertDepthCapSaveAck({ attempts: 2, rows }, before, 4), /one Desktop/)
+  assert.throws(() => assertDepthCapSaveAck({ attempts, rows: [{ ...rows[0], expectedRevision: 1 }] },
+    before, 4), /older Settings revision/)
+  assert.throws(() => assertDepthCapSaveAck({ attempts, rows: [{ ...rows[0], requestedCap: 0 }] },
+    before, 4), /requested the wrong cap/)
+  assert.throws(() => assertDepthCapSaveAck({ attempts, rows: [{ ...rows[0], ack: { status: 409 } }] },
+    before, 4), /not acknowledged/)
+  assert.throws(() => assertDepthCapSaveAck({ attempts, rows: [{ ...rows[0], ack: { ...rows[0].ack, cap: 0 } }] },
+    before, 4), /returned the wrong cap/)
+  observer.dispose()
+  assert.equal(renderer.fetch, initialFetch)
+  install(target)
+  const duplicateObserver = renderer.__dvrDepthCapSaveObserver
+  issue([{ op: 'set', path: ['unrelated'], value: 9 }], ok())
+  issue([set], ok())
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(duplicateObserver.attempts, 2, 'an additional same-endpoint POST cannot be hidden')
+  assert.throws(() => assertDepthCapSaveAck(duplicateObserver, before, 4), /one Desktop/)
+  duplicateObserver.dispose()
 })
