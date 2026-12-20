@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,6 +14,8 @@ const root = resolve(process.env.DSH_SOURCE_ROOT)
 const host = file => import(pathToFileURL(join(root, file)).href)
 const requireHost = createRequire(join(root, 'packages/llm/llm/package.json'))
 const pin = readCurrentHostPin()
+const observedHostCommit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+assert.equal(observedHostCommit, pin.sha, 'checkout the immutable exact Host source pin')
 const pkg = JSON.parse(await readFile(join(root, 'packages/llm/llm/package.json'), 'utf8'))
 assert.equal(pkg.version, pin.version, 'use the Host pin, not latest master')
 const dvrPkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -124,13 +127,14 @@ try {
         { id: nativeRoute.model, inputModalities: ['text', 'image'], toolUpdate: 'in-history' },
       ],
     })
-    ctx.llm.registerAdapter([nativeRoute.provider], new deepseek.DeepSeekAdapter({
+    const adapter = new deepseek.DeepSeekAdapter({
       options: () => connection,
       resolveAuth: () => Promise.resolve({ headers: {} }),
       resolveUserId: () => 'dvr-http-tools-fixture',
       resolveAttachments: () => ctx.attachments,
       prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
-    }))
+    })
+    ctx.llm.registerAdapter([nativeRoute.provider], adapter)
     await ctx.plugin({
       inject: dvr.inject,
       apply(scope) {
@@ -144,7 +148,7 @@ try {
         }))
       },
     })
-    return { ctx, agent: await createAgent(ctx, name, options) }
+    return { ctx, adapter, agent: await createAgent(ctx, name, options) }
   }
 
   const runTurn = async (agent, text, attachment) => {
@@ -349,6 +353,158 @@ try {
   assert.equal(Object.hasOwn(requests[0].body, 'tools'), false)
   assert.deepEqual(currentAttribution(assistant(directHttp).at(-1)), httpRoute)
   assert.deepEqual(blocked, [])
+
+  // Test-only parity prototype: intercept exactly the nested native candidate
+  // with its real Agent inputs. No production branch or candidate-admission rule changes.
+  async function nativePrepareParity(mode) {
+    const target = { provider: chainRoute.provider, model: nativeRoute.provider + '/' + nativeRoute.model }
+    const { ctx, adapter, agent } = await start('dvr-native-prepare-parity-' + mode, true,
+      { ...target, maxTokens: 17 }, [nativeRoute])
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    const attachment = await ctx.attachments.saveImage({ data: png, mediaType: 'image/png' })
+    const imageTarget = adapter.imageRequestTarget(nativeRoute.provider, nativeRoute.model, attachment)
+    const expectedBytes = Buffer.from((await ctx.attachments.readImageRequest(attachment, imageTarget)).data).toString('base64')
+    requests.splice(0)
+    let executions = 0
+    noteTool(ctx, 'fixture_parity', async ({ token }) => { executions++; return 'parity fixture: ' + token })
+    const controls = value => Object.fromEntries(['maxTokens', 'temperature', 'stop', 'reasoningEffort']
+      .filter(field => Object.hasOwn(value, field)).map(field => [field, value[field]]))
+    const frames = []
+    const outer = []
+    const preparedReceipt = []
+    const emitted = []
+    const reentries = []
+    let nestedInput
+    const stopObserver = ctx.on('llm/stream', (options, next) => {
+      if (options.provider === target.provider) {
+        outer.push({ ...currentAttribution({ source: options }), maxTokens: options.maxTokens,
+          agentLoop: llm.isAgentLoopRequest(options) })
+      }
+      if (options.provider !== nativeRoute.provider || options.model !== nativeRoute.model) return next()
+      if (nestedInput !== undefined) {
+        reentries.push({
+          sameRequest: options === nestedInput,
+          sameSignal: options.signal === nestedInput.signal,
+          agentLoop: llm.isAgentLoopRequest(options),
+          frozen: Object.isFrozen(options),
+        })
+        return next()
+      }
+      const saw = {
+        ...currentAttribution({ source: options }),
+        controls: controls(options),
+        tools: toolNames(options.tools),
+        historyPresent: options.toolHistory !== undefined,
+        historyTools: toolNames(options.toolHistory?.tools),
+        updates: (options.toolHistory?.updates ?? []).map(update => toolNames(update.additions)),
+        hasToolResult: options.messages.some(message => message.role === 'tool'),
+        hasImage: options.messages.some(message => message.content.some(block => block.type === 'image' && block.offloaded !== true)),
+        signalPresent: options.signal instanceof AbortSignal,
+        agentLoop: llm.isAgentLoopRequest(options),
+        frozen: Object.isFrozen(options),
+        purpose: options.purpose,
+      }
+      frames.push(saw)
+      return (async function* () {
+        let stream
+        if (mode === 'current') stream = next()
+        else {
+          assert.equal(nestedInput, undefined)
+          nestedInput = options
+          try {
+            if (mode === 'reentered') {
+              // Run the extra waterfall with exactly the original input.
+              // This controls for observer/middleware interference separately
+              // from capturing the candidate with prepareCall.
+              stream = ctx.llm.stream(options)
+            } else {
+              assert.equal(mode, 'prepared')
+              const candidate = await ctx.llm.prepareCall({ ...nativeRoute, ...controls(options) }, options.signal)
+              preparedReceipt.push({ config: candidate.config, defaults: candidate.adapterDefaults,
+                inputModalities: candidate.inputModalities })
+              stream = candidate.stream({ ...options, ...candidate.config })
+            }
+          } catch (error) {
+            nestedInput = undefined
+            throw error
+          }
+        }
+        const trace = []
+        try {
+          for await (const chunk of stream) {
+            if (chunk.type === 'usage') trace.push({ type: 'usage', usage: chunk.usage })
+            if (chunk.type === 'finish') trace.push({ type: 'finish', kind: chunk.reason.kind, code: chunk.reason.failure?.code })
+            yield chunk
+          }
+        } finally {
+          nestedInput = undefined
+          emitted.push(trace)
+        }
+      })()
+    })
+    respond = ({ path, body }) => {
+      assert.equal(path, '/native/v1/messages', 'parity probe never uses other transport')
+      if (hasWireBlocks(body, 'tool_result')) return messagesSse(nativeText('Native parity continuation.'))
+      return messagesSse(nativeCall('fixture_parity', { token: 'blue' }), 'tool_use')
+    }
+    try {
+      await withVisionExecutionOrder([nativeRoute], () => runTurn(agent, 'Use fixture parity tool for this image.', attachment))
+      assert.equal(executions, 1)
+      assert.equal(outer.length, 2)
+      assert.ok(outer.every(row => row.agentLoop && row.maxTokens === 17 &&
+        row.provider === target.provider && row.model === target.model))
+      assert.equal(frames.length, 2)
+      assert.equal(frames[0].hasToolResult, false)
+      assert.equal(frames[1].hasToolResult, true)
+      assert.ok(frames.every(row => row.hasImage && row.signalPresent && row.tools.includes('fixture_parity')))
+      assert.deepEqual(requests.map(row => row.path), ['/native/v1/messages', '/native/v1/messages'])
+      const wire = requests.splice(0).map(({ body }) => ({
+        model: body.model,
+        maxTokens: body.max_tokens,
+        temperature: body.temperature,
+        stop: body.stop_sequences,
+        thinking: body.thinking,
+        toolNames: toolNames(body.tools),
+        toolCalls: wireBlocks(body).filter(block => block.type === 'tool_use').map(block => block.id),
+        toolResults: wireBlocks(body).filter(block => block.type === 'tool_result').map(block => block.tool_use_id),
+        pixels: wireBlocks(body).filter(block => block.type === 'image').map(block => block.source?.data === expectedBytes),
+        signatures: thinkingSignatures(body),
+      }))
+      assert.ok(wire[0].pixels.includes(true) && wire[1].pixels.includes(true))
+      assert.deepEqual(wire[1].toolCalls, ['fixture_call_1'])
+      assert.deepEqual(wire[1].toolResults, ['fixture_call_1'])
+      assert.equal(emitted.length, 2)
+      assert.deepEqual(emitted.map(trace => trace.filter(entry => entry.type === 'finish').map(entry => entry.kind)),
+        [['tool-calls'], ['stop']])
+      assert.ok(emitted.every(row => row.some(entry => entry.type === 'usage' &&
+        (entry.usage?.inputTokens > 0 || entry.usage?.outputTokens > 0 || entry.usage?.totalTokens > 0))))
+      const attribution = assistant(agent).map(currentAttribution)
+      assert.deepEqual(attribution, [target, target])
+      return { outer, frames, emitted, wire, attribution, preparedReceipt, reentries }
+    } finally { stopObserver() }
+  }
+  const parity = {
+    current: await nativePrepareParity('current'),
+    reentered: await nativePrepareParity('reentered'),
+    prepared: await nativePrepareParity('prepared'),
+  }
+  assert.deepEqual(blocked, [], 'all parity variants must stay fixture-only')
+  function nativeShape({ preparedReceipt, reentries, ...value }) { return value }
+  console.log(JSON.stringify({ nativeCandidatePrepareParity: parity, actualStockHostCommit: observedHostCommit }))
+  assert.equal(parity.current.reentries.length, 0)
+  assert.equal(parity.reentered.reentries.length, 2)
+  assert.equal(parity.prepared.reentries.length, 2)
+  assert.ok(parity.reentered.reentries.every(row => row.sameRequest && row.sameSignal))
+  assert.ok(parity.prepared.reentries.every(row => !row.sameRequest && row.sameSignal))
+  assert.deepEqual(parity.prepared.reentries.map(({ agentLoop, frozen }) => ({ agentLoop, frozen })),
+    parity.reentered.reentries.map(({ agentLoop, frozen }) => ({ agentLoop, frozen })),
+    'prepared prototype changed nested Agent identity or freeze state relative to reentry control')
+  assert.equal(parity.prepared.preparedReceipt.length, 2)
+  assert.ok(parity.prepared.preparedReceipt.every(row => row.inputModalities.includes('image')))
+  assert.deepEqual(nativeShape(parity.reentered), nativeShape(parity.current),
+    'the extra waterfall alone changes this fixture; do not attribute those differences to preparation')
+  assert.deepEqual(nativeShape(parity.prepared), nativeShape(parity.reentered),
+    'candidate preparation changes actual native dispatch with the waterfall count controlled')
 
   console.log(JSON.stringify({
     hostVersion: pkg.version, expectedHostPin: pin.sha, network: 'fixture-only', interceptedUpdateReads: updateReads,
