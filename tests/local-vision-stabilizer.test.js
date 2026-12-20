@@ -3,6 +3,8 @@ import { lmStudioNativeOutcomeCases } from './fixtures/vision-http-lmstudio-nati
 import assert from 'node:assert/strict'
 import { installLocalVisionStabilizer, triggerDesktopScreenshotPermission } from '../lib/local-vision-stabilizer.js'
 import { callLocalBackend, localProvidersOf } from '../lib/core-primitives.js'
+import { ImageResourceGovernor } from '../lib/image-resource-governor.js'
+import { serializeVisionHttpMessages } from '../lib/vision-http-message-wire.js'
 
 function makeCore() {
   const calls = []
@@ -782,6 +784,70 @@ test('local vision does not dispatch if an attachment read returns after cancell
   await assert.rejects(collect([image, prompt], controller.signal), (error) => error === controller.signal.reason)
   assert.deepEqual(reads, [{ ref: image.attachment, signal: controller.signal }])
   assert.equal(core.calls.length, 0)
+})
+
+test('public HTTP image projection cancels queued resize before transport', { timeout: 5000 }, async (t) => {
+  for (const path of ['Core serializer', 'local registered wrapper']) {
+    await t.test(path, async () => {
+      const governor = new ImageResourceGovernor({ maxBytes: 100, maxConcurrent: 1 })
+      const controller = new AbortController()
+      const release = await governor.acquire(40)
+      const queued = Promise.withResolvers()
+      const { core, image, prompt, collect } = localImageFixture()
+      let resized = 0
+      const seenSignals = []
+      core.downscaleImage = (bytes, _cap, options) => {
+        seenSignals.push(options?.signal)
+        const pending = governor.withBudget(40, options, () => {
+          resized += 1
+          return bytes
+        })
+        queued.resolve()
+        return pending
+      }
+      const run = async (signal) => {
+        if (path === 'local registered wrapper') return collect([image, prompt], signal)
+        return serializeVisionHttpMessages({
+          options: { messages: [{ role: 'user', content: [image, prompt] }], signal },
+          getAttachments: () => ({ readImage: async () => ({ data: Buffer.from('png') }) }),
+          throwIfVisionTaskAborted: (currentSignal) => currentSignal.throwIfAborted(),
+          downscaleEnabled: () => true,
+          downscaleImage: core.downscaleImage,
+          downscaleMaxPixels: () => 4_000_000,
+          toOpenAIContent: core.toOpenAIContent,
+        })
+      }
+      const attempt = run(controller.signal)
+      const observed = attempt.then(() => undefined, (error) => error)
+      try {
+        await queued.promise
+        assert.equal(governor.stats().queued, 1)
+        assert.deepEqual(seenSignals, [controller.signal])
+        controller.abort()
+        assert.equal(await observed, controller.signal.reason)
+        assert.equal(governor.stats().queued, 0)
+        assert.equal(governor.stats().activeCount, 1, 'unrelated reservation stays held')
+        assert.equal(resized, 0)
+        assert.equal(core.calls.length, 0)
+      } finally {
+        controller.abort()
+        release()
+        await observed
+      }
+      const healthySignal = new AbortController().signal
+      const healthy = await run(healthySignal)
+      assert.deepEqual(seenSignals, [controller.signal, healthySignal])
+      assert.equal(resized, 1)
+      assert.equal(governor.stats().activeCount, 0)
+      if (path === 'local registered wrapper') {
+        assert.equal(healthy.at(-1)?.reason.kind, 'stop')
+        assert.equal(core.calls.length, 1)
+        assert.equal(core.calls[0].messages[0].content[0].type, 'image_url')
+      } else {
+        assert.equal(healthy[0].content[0].type, 'image_url')
+      }
+    })
+  }
 })
 
 test('local stabilizer does not retain a Settings scope whose child lifecycle owner is rejected', () => {

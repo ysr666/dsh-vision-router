@@ -38,7 +38,7 @@ export async function serializeVisionHttpMessages({
             throw new Error('retained image has no data')
           }
           if (downscaleEnabled()) {
-            bytes = await downscaleImage(bytes, downscaleMaxPixels())
+            bytes = await downscaleImage(bytes, downscaleMaxPixels(), { signal: options.signal })
             throwIfVisionTaskAborted(options.signal)
           }
           content.push(...toOpenAIContent([block], () => bytes))
