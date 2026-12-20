@@ -270,6 +270,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               bytes = await core.downscaleImage(
                 bytes,
                 positive(current.downscaleMaxPixels, 4000000),
+                { signal },
               )
               signal?.throwIfAborted()
             }
