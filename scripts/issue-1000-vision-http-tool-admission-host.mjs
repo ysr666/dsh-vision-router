@@ -338,13 +338,18 @@ try {
     } : message)
     const runBudget = async (scope, messages, routes) => {
       const prepared = await scope.ctx.llm.prepareCall(chainRoute)
-      respond = () => messagesSse(nativeText('Native tool pair fixture.'))
-      const events = await withVisionExecutionOrder(routes, () => Array.fromAsync(prepared.stream({
-        ...prepared.config, messages, tools: [],
-      })))
-      assert.equal(events.at(-1)?.type, 'finish')
-      const wire = requests.splice(0)
-      return { events, wire }
+      const previousRespond = respond
+      try {
+        respond = () => messagesSse(nativeText('Native tool pair fixture.'))
+        const events = await withVisionExecutionOrder(routes, () => Array.fromAsync(prepared.stream({
+          ...prepared.config, messages, tools: [],
+        })))
+        assert.equal(events.at(-1)?.type, 'finish')
+        const wire = requests.splice(0)
+        return { events, wire }
+      } finally {
+        respond = previousRespond
+      }
     }
     const assertPair = ({ events, wire }, model = nativeRoute.model) => {
       assert.deepEqual(wire.map(row => [row.path, row.body.model]), [['/native/v1/messages', model]])
