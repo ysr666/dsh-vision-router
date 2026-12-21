@@ -160,6 +160,80 @@ test('macOS screenshot permission probe runs screencapture once and removes its 
   assert.equal(call[1][2], removed)
 })
 
+test('local registered vision HTTP cancels image preparation without dispatch', { timeout: 5000 }, async (t) => {
+  for (const phase of ['pre', 'read', 'resize', 'healthy', 'provider-error']) {
+    await t.test(phase, async () => {
+      const harness = makeHarness({ localOllama: { enabled: true, model: 'vl' } })
+      const core = makeCore()
+      const controller = new AbortController()
+      const reached = Promise.withResolvers()
+      const pending = Promise.withResolvers()
+      const resizeSignals = []
+      let reads = 0
+      let resized = 0
+      const get = harness.ctx.get.bind(harness.ctx)
+      harness.ctx.get = (name) => name === 'attachments' ? {
+        async readImage() {
+          reads++
+          if (phase === 'read') {
+            reached.resolve()
+            await pending.promise
+          }
+          return { data: Buffer.from('png') }
+        },
+      } : get(name)
+      core.downscaleImage = async (bytes, _cap, options) => {
+        resizeSignals.push(options?.signal)
+        if (phase === 'resize') {
+          options?.signal?.addEventListener('abort', () => pending.reject(options.signal.reason), { once: true })
+          reached.resolve()
+          await pending.promise
+        }
+        resized++
+        return bytes
+      }
+      if (phase === 'provider-error') core.callLocalBackend = async () => { throw new Error('fixture provider failed') }
+      const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core)
+      installSettingsLikeCore(stabilized)
+      stabilized.llm.registerAdapter(['vision-http'], { async *stream() { assert.fail('must use local transport') } })
+      const adapter = harness.adapters.get('vision-http')
+      if (phase === 'pre') controller.abort()
+      const attempt = Array.fromAsync(adapter.stream({
+        model: 'local-ollama/vl', signal: controller.signal,
+        messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'x' } }] }],
+      }))
+      if (phase === 'read' || phase === 'resize') {
+        try {
+          await reached.promise
+          if (phase === 'resize') assert.deepEqual(resizeSignals, [controller.signal])
+          controller.abort()
+        } finally {
+          pending.resolve()
+          await attempt
+        }
+      }
+      const chunks = await attempt
+      if (phase === 'pre' || phase === 'read' || phase === 'resize') {
+        assert.deepEqual(chunks, [{ type: 'finish', reason: { kind: 'aborted' } }])
+        assert.equal(core.calls.length, 0)
+        assert.equal(resized, 0)
+        assert.equal(reads, phase === 'pre' ? 0 : 1)
+        assert.deepEqual(resizeSignals, phase === 'resize' ? [controller.signal] : [])
+      } else if (phase === 'healthy') {
+        assert.equal(core.calls.length, 1)
+        assert.equal(resized, 1)
+        assert.deepEqual(resizeSignals, [controller.signal])
+        assert.equal(core.calls[0].messages[0].content[0].image_url.url, 'data:image/png;base64,cG5n')
+        assert.equal(chunks.find(chunk => chunk.type === 'text-delta')?.text, 'local answer')
+        assert.deepEqual(chunks.filter(chunk => chunk.type === 'finish'), [{ type: 'finish', reason: { kind: 'stop' } }])
+      } else {
+        assert.deepEqual(chunks, [{ type: 'finish', reason: { kind: 'error',
+          failure: { message: 'fixture provider failed', code: 'HTTP_PROVIDER_FAILED' } } }])
+      }
+    })
+  }
+})
+
 test('vision-http dispatches OpenAI local providers through callLocalBackend so sampling is preserved', async () => {
   const harness = makeHarness({
     localOllama: { enabled: true, baseURL: 'http://ollama/v1', model: 'vl', temperature: 0.3, top_p: 0.7 },

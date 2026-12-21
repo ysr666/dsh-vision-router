@@ -220,6 +220,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
   }
 
   const localMessages = async (options) => {
+    const signal = options.signal
     let attachments
     try {
       attachments = typeof ctx?.get === 'function' ? ctx.get('attachments') : undefined
@@ -239,16 +240,21 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
           }
           if (!attachments || typeof attachments.readImage !== 'function') continue
           try {
+            signal?.throwIfAborted()
             const stored = await attachments.readImage(block.attachment)
+            signal?.throwIfAborted()
             let bytes = stored.data
             if (current.downscale !== false && bytes && bytes.length > 0) {
               bytes = await core.downscaleImage(
                 bytes,
                 positive(current.downscaleMaxPixels, 4000000),
+                { signal },
               )
+              signal?.throwIfAborted()
             }
             content.push(...core.toOpenAIContent([block], () => bytes))
           } catch (error) {
+            signal?.throwIfAborted()
             ctx.logger?.warn(
               'vision-http: failed to read image attachment: %s',
               error && error.message ? error.message : String(error),
@@ -307,12 +313,16 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             // Both local protocols go through the same local dispatcher. This
             // is what preserves explicit temperature/top_p in the default
             // OpenAI route as well as the Anthropic route.
-            const text = await core.callLocalBackend(local, await localMessages(options), {
+            options.signal?.throwIfAborted()
+            const messages = await localMessages(options)
+            options.signal?.throwIfAborted()
+            const text = await core.callLocalBackend(local, messages, {
               maxTokens: local.maxTokens ?? 4096,
               signal: options.signal,
               providerTransport: installOptions?.providerTransport,
               resolveCredential,
             })
+            options.signal?.throwIfAborted()
             if (text !== '') {
               yield { type: 'block-start', index: 0, blockType: 'text' }
               yield { type: 'text-delta', index: 0, text }
@@ -320,6 +330,10 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             }
             yield { type: 'finish', reason: { kind: 'stop' } }
           } catch (error) {
+            if (options.signal?.aborted) {
+              yield { type: 'finish', reason: { kind: 'aborted' } }
+              return
+            }
             const classification = core.classifyVisionFailure(error)
             const kinds = core.VISION_FAILURE_KINDS || {}
             const code =
