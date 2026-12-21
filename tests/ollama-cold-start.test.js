@@ -556,6 +556,37 @@ test('Ollama does not renew an old completion for a changed Settings endpoint', 
   assert.deepEqual(calls[0][1], { reason: 'post-success-renewal', forceKeepAlive: true })
 })
 
+test('private admitted Ollama observer renews only an unchanged Settings endpoint', async () => {
+  const settings = { localOllama: { enabled: true, model: 'fixture', autoWarmup: false } }
+  const harness = makeGuardHarness(settings)
+  const renewals = []
+  let observe
+  const guarded = installOllamaColdStartGuard(harness.ctx, settings, harness.core, {
+    manager: {
+      background(provider, options) { renewals.push([provider.baseURL, options]) },
+      dispose() {},
+    },
+    offerOwnedOllamaObserver(observer) { observe = observer },
+  })
+  guarded.inject(['settings'], (child) => child.settings.register('vision-router', {}))
+  assert.equal(typeof observe, 'function')
+  const options = { model: 'local-ollama/fixture' }
+  const privateDrain = () => observe(async function* () {
+    yield visionHttpCompletionFinish({ text: 'fixture', reason: { kind: 'stop' } },
+      harness.core.localOllamaProvidersOf(settings)[0])
+  }, options)
+  const stale = privateDrain()
+  assert.equal((await stale.next()).value.reason.kind, 'stop')
+  settings.localOllama.baseURL = 'http://127.0.0.1:13000/v1'
+  assert.equal((await stale.next()).done, true)
+  assert.deepEqual(renewals, [], 'a private completion from the old endpoint must not renew either endpoint')
+
+  await Array.fromAsync(privateDrain())
+  assert.deepEqual(renewals, [
+    [settings.localOllama.baseURL, { reason: 'post-success-renewal', forceKeepAlive: true }],
+  ], 'an unchanged private completion must renew exactly once even with speculative warmup disabled')
+})
+
 test('Ollama manager disposal does not hang on a fetch that ignores AbortSignal', async () => {
   let releaseFetch
   let markStarted

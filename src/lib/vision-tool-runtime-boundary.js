@@ -14,6 +14,7 @@ import { projectDelegatedCallConfig } from './delegated-call-config.js'
 import { createVisionDescribeSingleFlight } from './vision-describe-singleflight.js'
 import { isVisionRouterOwnedAdapter } from './adapter-ownership.js'
 import { VISION_RESULT_CODES } from './vision-resilience.js'
+import { rawSessionIdentity } from './session-affinity.js'
 
 const toolRuntime = new AsyncLocalStorage()
 
@@ -27,6 +28,116 @@ export function isDirectVisionHttpDispatch() {
 export function isVisionChainDispatch() {
   return toolRuntime.getStore()?.delegationOwner === 'vision-chain'
 }
+/** Staged private dispatcher authority: exact currently executing owned tool. */
+function privateLocalToolAuthority(exec, name) {
+  const state = toolRuntime.getStore()
+  const runtime = state?.ownedVisionRuntime
+  if (state?.name !== name || !runtime || !state.session ||
+      state.session !== exec?.agent?.session || state.ownedVisionAgent !== exec?.agent) return undefined
+  const assertOwner = () => {
+    state.signal?.throwIfAborted?.()
+    const active = toolRuntime.getStore()
+    if ((active !== state && active?.privateLocalToolOwner !== state) || state.finished ||
+        runtime.revision() !== state.ownedVisionRevision || runtime.config()?.tool === false) {
+      throw Object.assign(new Error('private local Vision tool authority changed'),
+        { code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED' })
+    }
+  }
+  return {
+    assertOwner,
+    stream(open, options) {
+      assertOwner()
+      const projected = projectDelegatedCallConfig(options)
+      const signal = combineSignals(state.signal, projected?.signal)
+      const call = signal === projected?.signal ? projected : { ...projected, signal }
+      const nested = { ...state, signal, privateLocalToolOwner: state }
+      const iterable = iterateUnderRuntimeState(toolRuntime.run(nested, () => open(call)), nested)
+      return runtime.visionSubcallAudit?.observe(state.session, iterable) ?? iterable
+    },
+  }
+}
+
+export function privateLocalDescribeAuthority(exec) {
+  return privateLocalToolAuthority(exec, 'vision_describe')
+}
+
+export function privateLocalStructuredDescribeAuthority(exec, args) {
+  if (args?.json !== true || !Array.isArray(args.attachmentIds) || args.attachmentIds.length !== 1 ||
+      (args.paths !== undefined && (!Array.isArray(args.paths) || args.paths.length !== 0))) return undefined
+  const id = args.attachmentIds[0]
+  // Projected text-only handles have already used the original Session
+  // canonicalization. Core must still resolve/read/publish this actual upload.
+  if (typeof id !== 'string' || !/^sha256:[0-9a-f]{64}$/i.test(id.trim())) return undefined
+  return privateLocalToolAuthority(exec, 'vision_describe')
+}
+
+// Capture only the original plan, before the first asynchronous image read.
+// The core still proves attachment ownership before any I/O.
+export function captureStructuredLocalDescribe(runtime, exec, args) {
+  const authority = typeof runtime?.selectPrivateLocalStructuredDescribe === 'function'
+    ? privateLocalStructuredDescribeAuthority(exec, args) : undefined
+  return { authority, plan: authority && runtime.selectPrivateLocalStructuredDescribe(authority.assertOwner) }
+}
+
+export function selectLocalDescribe({
+  runtime, exec, pair, wantJson, usablePairs, httpFallbacks, httpRoute, structuredAuthority, structuredPlan,
+}) {
+  if (structuredPlan) return { authority: structuredAuthority, stream: structuredPlan.stream }
+  const authority = !wantJson && pair.provider === httpRoute && usablePairs.length === 1 && httpFallbacks.length === 0 &&
+      typeof runtime?.selectPrivateLocalDescribe === 'function' ? privateLocalDescribeAuthority(exec) : undefined
+  return { authority, stream: authority && runtime.selectPrivateLocalDescribe(pair.model, authority.assertOwner) }
+}
+
+export function rejectPrivateLocalToolCredential(privateKeyless) {
+  if (privateKeyless === true) {
+    throw Object.assign(new Error('an authenticated channel cannot join private local vision'), {
+      code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
+    })
+  }
+}
+
+export function assertPrivateLocalToolRoute(plan, pairs, fallbacks, httpRoute, tool) {
+  if (plan && (pairs.length !== 1 || fallbacks.length !== 0 ||
+      pairs[0].provider !== httpRoute || pairs[0].model !== plan.model)) {
+    throw Object.assign(new Error('private local ' + tool + ' route changed'), {
+      code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED',
+    })
+  }
+}
+
+export function answerPrivateLocalTool(visionAnswer, authority, stream, pair, messages, signal, rawId) {
+  const sessionId = rawSessionIdentity(rawId)
+  return visionAnswer({ stream: (options) => authority.stream(stream, options) }, {
+    provider: pair.provider, model: pair.model, messages, maxTokens: 4096, signal,
+    ...(sessionId === undefined ? {} : { sessionId }),
+  })
+}
+
+function stagedCoordinateTool(name) {
+  return name === 'vision_ground' || name === 'vision_detect'
+}
+
+/** The coordinate-frame owner selects before the first asynchronous source read;
+ * only its successfully authorized and framed upload carries the captured plan. */
+export function preparePrivateLocalGrounding(exec, select, name = 'vision_ground') {
+  if (typeof select !== 'function' || !stagedCoordinateTool(name)) return undefined
+  const state = toolRuntime.getStore()
+  const authority = privateLocalToolAuthority(exec, name)
+  const plan = authority && select(authority.assertOwner)
+  if (!plan) return undefined
+  return (invoke) => {
+    authority.assertOwner()
+    const nested = { ...state, privateLocalToolOwner: state, privateGrounding: { plan, authority } }
+    return toolRuntime.run(nested, invoke)
+  }
+}
+
+export function privateLocalGroundingFor(exec, name = 'vision_ground') {
+  const state = toolRuntime.getStore()
+  return stagedCoordinateTool(name) && state?.name === name && state.session === exec?.agent?.session &&
+    state.ownedVisionAgent === exec?.agent ? state.privateGrounding : undefined
+}
+
 const wrappedContexts = new WeakMap()
 const runtimeStates = new WeakMap()
 const wrappedFileSystems = new WeakMap()
@@ -694,11 +805,11 @@ export function authorizedDescribeCacheFor(exec, taskSignal) {
   const state = toolRuntime.getStore()
   const session = exec?.agent?.session
   const agent = exec?.agent
-  if (state?.name !== 'vision_describe' || !state.describeRuntime ||
-      state.session !== session || state.describeAgent !== agent ||
+  if (state?.name !== 'vision_describe' || !state.ownedVisionRuntime ||
+      state.session !== session || state.ownedVisionAgent !== agent ||
       !session || typeof session !== 'object' || !agent || typeof agent !== 'object') return undefined
-  const runtime = state.describeRuntime
-  const revision = state.describeRevision
+  const runtime = state.ownedVisionRuntime
+  const revision = state.ownedVisionRevision
   const valid = () => runtime.config().cache !== false &&
     runtime.revision() === revision && !state.finished && !state.signal?.aborted && !taskSignal?.aborted
   if (!valid()) return undefined
@@ -718,10 +829,10 @@ async function executeVisionTool(def, args, exec, execute, wrappedCtx, runtimeSt
   if (liveConfig?.tool === false) throw toolDisabledError(def.name)
 
   const state = stateFor(def.name, exec, liveConfig)
-  if (def.name === 'vision_describe') {
-    state.describeRuntime = runtimeState
-    state.describeRevision = runtimeState.revision()
-    state.describeAgent = exec?.agent
+  if (def.name === 'vision_describe' || stagedCoordinateTool(def.name)) {
+    state.ownedVisionRuntime = runtimeState
+    state.ownedVisionRevision = runtimeState.revision()
+    state.ownedVisionAgent = exec?.agent
   }
   const releaseArtifactRun = retainArtifactRun(state.artifactRunId)
   try {

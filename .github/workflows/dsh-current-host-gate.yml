@@ -13,6 +13,11 @@ name: Current DSH Exact-source Host Gate
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      phase_e_dvr_sha:
+        description: 'Optional: exact reviewed DVR commit SHA for extra Phase E test; blank leaves default gate unchanged'
+        required: false
+        type: string
 permissions:
   contents: read
 
@@ -135,6 +140,59 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
         run: pnpm run build:native-system
+      - name: 'Characterize #1000 explicit twin withdrawal and return across cold source Sessions'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1000-cold-explicit-twin-return-host.mjs
+      - name: 'Verify #1000 Phase C structured correction parity on exact Host'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        shell: bash
+        run: |
+          set -euo pipefail
+          dvr="$(cd ../dvr && pwd -P)"
+          host="$(pwd -P)"
+          scratch="$(mktemp -d "${RUNNER_TEMP}/dvr-c-paired.XXXXXX")"
+          fixture=''
+          trap 'if [[ -n "$fixture" ]]; then rm -f -- "$fixture"; fi; rm -rf -- "$scratch"' EXIT
+          fixture="$(mktemp "$host/packages/settings/settings/tests/dvr-c-paired.XXXXXX")"
+          mv -- "$fixture" "$fixture.spec.ts"
+          fixture="$fixture.spec.ts"
+          cp "$dvr/scripts/issue-1000-phase-c-structured-paired.spec.ts" "$fixture"
+          version="$(node -p 'require(process.argv[1]).version' "$dvr/package.json")"
+          for arm in default private; do
+            profile="$scratch/$arm"
+            mkdir -p "$profile"/{home,dsh,agents,tmp,cache,data,config,state}
+            env -i PATH="$PATH" HOME="$profile/home" DSH_HOME="$profile/dsh" \
+              DSH_AGENTS_HOME="$profile/agents" TMPDIR="$profile/tmp" CI=1 \
+              XDG_CACHE_HOME="$profile/cache" XDG_DATA_HOME="$profile/data" \
+              XDG_CONFIG_HOME="$profile/config" XDG_STATE_HOME="$profile/state" \
+              DVR_ENTRY="$dvr/entry.js" DVR_PHASE_C_ARM="$arm" \
+              DVR_FIXTURE_PACKAGE_VERSION="$version" DVR_PHASE_C_OUT="$scratch/$arm.json" \
+              ./node_modules/.bin/vitest run "$fixture"
+          done
+          node --input-type=module - "$scratch" <<'JS'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          import { join } from 'node:path'
+          const receipt = arm => JSON.parse(readFileSync(join(process.argv[2], arm + '.json'), 'utf8'))
+          const {publicAttempts: a, ...defaultArm} = receipt('default')
+          const {publicAttempts: b, ...privateArm} = receipt('private')
+          assert.deepEqual(a, ['vision-http', 'vision-http'])
+          assert.deepEqual(b, [])
+          assert.deepEqual(privateArm, defaultArm)
+          assert.equal(privateArm.posts.length, 2)
+          assert.equal(privateArm.wire.length, 2)
+          assert.equal(privateArm.mainSessionUnchanged, true)
+          assert.equal(privateArm.commandAudit.length, 2)
+          assert.match(privateArm.commandAudit[0], /seen=2, finished=2, failed=0, incomplete=0, with-usage=2/)
+          assert.match(privateArm.commandAudit[1], /16\/6\/\?\/14\/36$/)
+          console.log('Phase C correction parity: 2 identical POST bodies, same current Session and counters; public route 2 against private route 0.')
+          JS
       - name: 'Characterize #1000 real Agent tool schema and replay projection'
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 5
@@ -438,6 +496,16 @@ jobs:
         with:
           persist-credentials: false
           path: dvr
+      - name: Require the reviewed DVR commit for explicit Phase E
+        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        working-directory: dvr
+        shell: pwsh
+        env:
+          REVIEWED_DVR_SHA: ${{ inputs.phase_e_dvr_sha }}
+        run: |
+          if ($env:REVIEWED_DVR_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Supply the full reviewed DVR commit SHA' }
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_DVR_SHA) { throw 'Selected workflow ref does not match reviewed DVR commit' }
       - name: Resolve reviewed current-host pin
         id: pin
         run: node dvr/scripts/dsh-current-host-pin.mjs read
@@ -505,6 +573,35 @@ jobs:
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/dsh-current-host-windows-desktop-renderer.json
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/dsh-current-host-windows-desktop-renderer.png
         run: node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
+      # Exact-source Desktop only, not signed Desktop. Fixtures use loopback;
+      # standard hosted Windows does not assert that all external egress is denied.
+      - name: Run opted-in Phase E picker and cold replay (source Desktop)
+        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        working-directory: dsh-current-host
+        shell: pwsh
+        timeout-minutes: 20
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+          DSH_EXPECTED_VERSION: ${{ steps.pin.outputs.version }}
+          DVR_DESKTOP_PHASE_E_PICKER: '1'
+          DVR_DESKTOP_PHASE_E_COLD_REPLAY: '1'
+          DVR_DESKTOP_CHECK_WHOLE_TURN_ROUTING: '0'
+          DVR_DESKTOP_BASE_PORT: '19710'
+          SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/dsh-current-host-windows-phase-e.json
+        run: |
+          if (Test-Path -LiteralPath $env:SMOKE_DIAGNOSTIC_PATH) { throw 'Phase E diagnostic already exists; refusing stale evidence' }
+          node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
+          if ($LASTEXITCODE -ne 0) { throw "Phase E Desktop runner failed ($LASTEXITCODE)" }
+          node ../dvr/scripts/dsh-desktop-phase-e-receipt.mjs $env:SMOKE_DIAGNOSTIC_PATH $env:DSH_EXPECTED_VERSION win32 ($env:SMOKE_DIAGNOSTIC_PATH -replace '\.json$','.verified.json')
+          if ($LASTEXITCODE -ne 0) { throw "Phase E receipt did not qualify ($LASTEXITCODE)" }
+      - name: Upload verified bounded Phase E receipt
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-current-host-windows-phase-e-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dsh-current-host-windows-phase-e.verified.json
+          if-no-files-found: error
       - name: Run Node 24 multi-plugin ordering adversary
         if: matrix.node == '24.21.0'
         working-directory: dsh-current-host

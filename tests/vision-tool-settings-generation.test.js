@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { installVisionToolRuntimeBoundary } from '../lib/vision-tool-runtime-boundary.js'
+import {
+  installVisionToolRuntimeBoundary,
+  privateLocalStructuredDescribeAuthority,
+} from '../lib/vision-tool-runtime-boundary.js'
 
 /**
  * R11 regression: the settings-generation token must not make a
@@ -117,4 +120,37 @@ test('one Host scope maps to exactly one wrapped proxy', () => {
     fixture.wrappedScope,
     're-registering the same scope must not create a second wrapper or lifecycle owner',
   )
+})
+
+test('structured describe binds exactly one canonical upload to its actual live tool and agent', async () => {
+  const registered = new Map()
+  const ctx = installVisionToolRuntimeBoundary({
+    tools: { register(def) { registered.set(def.name, def); return () => registered.delete(def.name) } },
+  })
+  const execution = { agent: { session: { header: { cwd: '/workspace' } } } }
+  const id = 'sha256:' + 'a'.repeat(64)
+  const allowed = { json: true, attachmentIds: [id] }
+  let admitted
+  const makeExecute = (name) => ctx.tools.register({
+    name,
+    execute(args, exec) {
+      assert.equal(privateLocalStructuredDescribeAuthority({ agent: { session: exec.agent.session } }, args), undefined)
+      admitted = privateLocalStructuredDescribeAuthority(exec, args)
+      admitted?.assertOwner()
+      return Boolean(admitted)
+    },
+  })
+  makeExecute('vision_describe')
+  makeExecute('vision_bootstrap')
+  assert.equal(privateLocalStructuredDescribeAuthority(execution, allowed), undefined)
+  assert.equal(await registered.get('vision_bootstrap').execute(allowed, execution), false)
+  for (const args of [
+    { ...allowed, json: false },
+    { ...allowed, paths: ['local.png'] },
+    { ...allowed, attachmentIds: [id, 'sha256:' + 'b'.repeat(64)] },
+    { ...allowed, attachmentIds: ['sha256:0123abcd'] },
+  ]) assert.equal(await registered.get('vision_describe').execute(args, execution), false)
+
+  assert.equal(await registered.get('vision_describe').execute(allowed, execution), true)
+  assert.throws(() => admitted.assertOwner(), { code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED' })
 })

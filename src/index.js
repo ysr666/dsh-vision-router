@@ -98,7 +98,11 @@ import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
 import { legacySessionEvents } from './lib/session-event-history-compat.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
-import { authorizedDescribeCacheFor, isDirectVisionHttpDispatch } from './lib/vision-tool-runtime-boundary.js'
+import {
+  authorizedDescribeCacheFor, isDirectVisionHttpDispatch, privateLocalGroundingFor,
+  captureStructuredLocalDescribe, selectLocalDescribe, assertPrivateLocalToolRoute, answerPrivateLocalTool,
+  rejectPrivateLocalToolCredential,
+} from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
@@ -140,6 +144,8 @@ import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlacehold
 import {
   resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall, ChainImageMismatch,
   requiresChainToolUpdate, dropsChainToolUpdate, chainToolUpdateDiagnostic, recentChainImageIds,
+  correctedMaxTokensDiagnostic, correctedWholeTurnMaxTokens, correctedHostToolInput, invalidCorrectedVisionFinish, correctedToolHistorySkip,
+  InvalidCorrectedVisionRequest, resolveCorrectedVisionRequestControls,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -857,6 +863,7 @@ export function apply(ctx, config = {}, runtime = {}) {
     const { rawProfile, resolvedProfile } = providerProfilePair(ctx, provider)
     const ref = resolveChannelBridgeTransport(rawProfile, resolvedProfile).apiKeyEnv
     if (!ref) return 'unresolved'
+    rejectPrivateLocalToolCredential(backend.privateKeyless)
     return credentialFingerprintOf((await resolveNamedProviderCredential(ctx, ref)).value)
   }
 
@@ -1771,20 +1778,6 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
 
-  class InvalidCorrectedVisionRequest extends Error {}
-
-  const correctedMaxTokensDiagnostic = 'corrected route: maxTokens must be a positive safe integer'
-  const correctedWholeTurnMaxTokens = (value) => {
-    if (value === undefined) return 65536
-    return Number.isSafeInteger(value) && value > 0 ? value : undefined
-  }
-  const correctedHostToolInput = ({ tools, toolHistory }) =>
-    Boolean(tools?.length || toolHistory?.tools?.length || toolHistory?.updates?.length)
-  const invalidCorrectedVisionFinish = (message) => ({
-    type: 'finish',
-    reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', message } },
-  })
-
   /**
    * One vision-model answer through a corrected route, or undefined when the
    * pair has no active correction (callers then use the harness path). The
@@ -1795,30 +1788,8 @@ export function apply(ctx, config = {}, runtime = {}) {
   const correctedVisionAnswer = async (pair, messages, options = {}, onAnthropicCompletion) => {
     const correction = await routingCorrectionForPair(pair)
     if (correction?.api !== 'anthropic-messages') return undefined
-    // Corrected direct transport currently produces text, not a Host tool
-    // stream. Decline this candidate before credentials or image bytes are
-    // read; the Chain can still try a Host adapter with the original tools.
-    if (correctedHostToolInput(options) ||
-        (options.wholeTurnControls != null && visionHttpHistoryFailure('anthropic', messages, true))) {
-      throw Object.assign(new Error('corrected route cannot carry Host tool declarations or history'), {
-        code: 'UNSUPPORTED_OPTION',
-      })
-    }
-    // Validate only the Chain's explicit whole-turn projection before
-    // resolving the transport credential or reading pixels. Auxiliary callers
-    // remain on their existing request shape.
-    const wholeTurn = options.wholeTurnControls != null
-    const turnControls = options.wholeTurnControls ?? {}
-    const maxTokens = wholeTurn
-      ? correctedWholeTurnMaxTokens(turnControls.maxTokens)
-      : options.maxTokens ?? 4096
-    if (maxTokens === undefined) throw new InvalidCorrectedVisionRequest(correctedMaxTokensDiagnostic)
-    const { system: oneShotSystem } = turnControls
-    if (oneShotSystem !== undefined && typeof oneShotSystem !== 'string') {
-      throw new InvalidCorrectedVisionRequest('corrected route: system must be a string')
-    }
-    const sampling = resolveVisionHttpSampling('anthropic', turnControls, 'corrected route')
-    if (sampling.failure !== undefined) throw new InvalidCorrectedVisionRequest(sampling.failure.message)
+    const { wholeTurn, oneShotSystem, maxTokens, sampling } =
+      resolveCorrectedVisionRequestControls(messages, options)
     const apiKey = await resolveChannelApiKey(correction.plan)
     if (apiKey === undefined || apiKey === '') {
       throw new Error(
@@ -2168,7 +2139,8 @@ export function apply(ctx, config = {}, runtime = {}) {
           if ((requiresInHistory || correctedToolFrames || invalidCorrectedCap) &&
               (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
             if (requiresInHistory || correctedToolFrames) {
-              failures.push(`${pair.provider}/${pair.model}: corrected route cannot carry Host tool calls or results; select a tool-capable model`)
+              failures.push(correctedToolHistorySkip(pair))
+
               continue
             }
             yield invalidCorrectedVisionFinish(correctedMaxTokensDiagnostic)
@@ -3046,6 +3018,8 @@ export function apply(ctx, config = {}, runtime = {}) {
         if (paths.length + attachmentIds.length === 0 || paths.length + attachmentIds.length > 4) {
           throw new Error('vision_describe: provide 1-4 images via paths and/or attachmentIds')
         }
+        const wantJson = args.json === true
+        const { authority: structuredAuthority, plan: structuredPlan } = captureStructuredLocalDescribe(runtime, exec, args)
         // Both argument forms now use the exact same read -> normalize ->
         // downscale -> save path. The old attachmentIds-only path could retain
         // an oversized original ref after resize publication failed.
@@ -3118,7 +3092,6 @@ export function apply(ctx, config = {}, runtime = {}) {
         }
 
         const question = String(args.question ?? '')
-        const wantJson = args.json === true
         // Keep the adapter path and direct OpenAI-compatible HTTP path on the
         // exact same prompt, including the structured JSON evidence contract.
         const promptText = visionDescribePrompt(question, wantJson)
@@ -3127,6 +3100,7 @@ export function apply(ctx, config = {}, runtime = {}) {
         // Freeze this task's direct fallback list: settings changes take effect
         // on the next call, never halfway through one fallback walk.
         const httpFallbacks = httpProviders()
+        assertPrivateLocalToolRoute(structuredPlan, usablePairs, httpFallbacks, HTTP_ROUTE, 'structured describe')
         const key = cacheKeyFor({
           pairs: usablePairs,
           httpProviders: httpFallbacks,
@@ -3205,7 +3179,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           const backendKey = `${pair.provider}/${pair.model}`
           const fingerprint = await stage('adapter-auth-' + pairIndex, () =>
-            credentialFingerprintFor({ provider: pair.provider }))
+            credentialFingerprintFor({ provider: pair.provider, privateKeyless: structuredPlan !== undefined }))
           const gate = visionBreaker.inspect(backendKey, fingerprint, scope)
           if (gate.blocked) {
             errors.push(`${backendKey}: skipped (circuit open: ${gate.reason})`)
@@ -3234,17 +3208,20 @@ export function apply(ctx, config = {}, runtime = {}) {
               deadline.signal(),
               AbortSignal.timeout(attemptBudgetMs),
             )
-            const capability = await stage('adapter-capability-' + pairIndex, () =>
+            const { authority, stream: privateStream } = selectLocalDescribe({
+              runtime, exec, pair, wantJson, usablePairs, httpFallbacks, httpRoute: HTTP_ROUTE,
+              structuredAuthority, structuredPlan,
+            })
+            const capability = privateStream ? undefined : await stage('adapter-capability-' + pairIndex, () =>
               resolveVisionBackendCapability(pair.provider, pair.model))
-            let text = await stage('adapter-request-' + pairIndex, () => callVisionPairWithOptionalBridge(pair, messages, {
-              maxTokens: 4096,
-              signal,
-              sessionId,
-              capability,
-              bridgeBlocks: blocks,
-              bridgeInstruction: promptText,
-            }))
-assertNoRepetitionLoop(text, backendKey)
+            const request = (nextMessages, bridgeInstruction) => privateStream
+              ? answerPrivateLocalTool(visionAnswer, authority, privateStream, pair, nextMessages, signal, sessionId)
+              : callVisionPairWithOptionalBridge(pair, nextMessages, {
+                  maxTokens: 4096, signal, sessionId, capability,
+                  bridgeBlocks: blocks, bridgeInstruction,
+                })
+            let text = await stage('adapter-request-' + pairIndex, () => request(messages, promptText))
+            assertNoRepetitionLoop(text, backendKey)
 ctx.logger?.info(
               'vision-router: vision call %s ok (%d chars, %d ms)',
               backendKey,
@@ -3275,15 +3252,9 @@ ctx.logger?.info(
                     },
                   ]
                   attemptStarted = Date.now()
-                  text = await stage('adapter-json-correction-' + pairIndex, () => callVisionPairWithOptionalBridge(pair, messages, {
-                    maxTokens: 4096,
-                    signal,
-                    sessionId,
-                    capability,
-                    bridgeBlocks: blocks,
-                    bridgeInstruction:
-                      promptText + '\n\nThat output was not valid JSON. Respond with ONLY a valid JSON object now.',
-                  }))
+                  text = await stage('adapter-json-correction-' + pairIndex, () => request(
+                    messages, promptText + '\n\nThat output was not valid JSON. Respond with ONLY a valid JSON object now.',
+                  ))
 assertNoRepetitionLoop(text, backendKey)
 ctx.logger?.info(
                     'vision-router: vision call %s ok after JSON correction (%d chars, %d ms)',
@@ -3793,6 +3764,8 @@ ctx.logger?.info(
     const answerVision = async (imageBytes, mediaType, instruction, options = {}) => {
       const scope = options.scope ?? 'anon:0'
       const taskSignal = options.signal
+      const grounding = options.privateGrounding
+      grounding?.authority.assertOwner()
       throwIfVisionTaskAborted(taskSignal)
       const deadline = options.deadline ?? createDeadline(visionTaskTimeoutMs())
       // Turn memory fast path: all backends already failed this turn — answer
@@ -3814,6 +3787,7 @@ ctx.logger?.info(
       // Freeze one fallback walk. Settings changes are observed by the next
       // task, never between two attempts in the current task.
       const httpFallbacks = httpProviders()
+      assertPrivateLocalToolRoute(grounding?.plan, usablePairs, httpFallbacks, HTTP_ROUTE, 'grounding')
       const primaryWeight = DEFAULT_HTTP_PROVIDERS.length
       let remainingWeight =
         usablePairs.length * primaryWeight +
@@ -3843,14 +3817,16 @@ ctx.logger?.info(
         // Both configured and auto-discovered models need fresh capability
         // metadata at dispatch, including the direct channel bridge decision.
         const pairKey = `${pair.provider}/${pair.model}`
-        const fingerprint = await credentialFingerprintFor({ provider: pair.provider })
+        const fingerprint = await credentialFingerprintFor({
+          provider: pair.provider, privateKeyless: grounding !== undefined,
+        })
         throwIfVisionTaskAborted(taskSignal)
         const gate = visionBreaker.inspect(pairKey, fingerprint, scope)
         if (gate.blocked) {
           errors.push(`${pairKey}: skipped (circuit open: ${gate.reason})`)
           continue
         }
-        const pairCapability = await resolveVisionBackendCapability(pair.provider, pair.model)
+        const pairCapability = grounding ? undefined : await resolveVisionBackendCapability(pair.provider, pair.model)
         throwIfVisionTaskAborted(taskSignal)
         // Local backends get an independent anti-hang budget (fair share of
         // the remaining deadline); regular providers keep main's per-call
@@ -3869,18 +3845,18 @@ ctx.logger?.info(
           AbortSignal.timeout(attemptBudgetMs),
         )
         try {
-          const text = await callVisionPairWithOptionalBridge(
-            pair,
-            [{ role: 'user', content: [block, { type: 'text', text: instruction }] }],
-            {
-              maxTokens: 4096,
-              signal: attemptSignal,
-              sessionId: options.sessionId,
-              capability: pairCapability,
-              bridgeBlocks: [block],
-              bridgeInstruction: instruction,
-            },
-          )
+          const messages = [{ role: 'user', content: [block, { type: 'text', text: instruction }] }]
+          const text = grounding
+            ? await answerPrivateLocalTool(visionAnswer, grounding.authority, grounding.plan.stream,
+                pair, messages, attemptSignal, options.sessionId)
+            : await callVisionPairWithOptionalBridge(pair, messages, {
+                maxTokens: 4096,
+                signal: attemptSignal,
+                sessionId: options.sessionId,
+                capability: pairCapability,
+                bridgeBlocks: [block],
+                bridgeInstruction: instruction,
+              })
           throwIfVisionTaskAborted(taskSignal)
           if (text && text.trim() !== '') return { ok: true, text: text.trim() }
         } catch (error) {
@@ -4019,7 +3995,8 @@ ctx.logger?.info(
           `{"x1":...,"y1":...,"x2":...,"y2":...} — the tight bounding box of that target in ` +
           `the pixels of the image you received (0 <= x1 < x2 <= ${width}, 0 <= y1 < y2 <= ${height}). ` +
           `Output only the JSON object.`
-        const vision = await answerVisionForTool(exec, bytes, mediaType, instruction)
+        const options = { privateGrounding: privateLocalGroundingFor(exec) }
+        const vision = await answerVisionForTool(exec, bytes, mediaType, instruction, options)
         if (vision.ok === false) return JSON.stringify(vision)
         let assessment = assessGroundingBox(
           parseGroundingBoxResponse(vision.text), width, height, content,
@@ -4035,6 +4012,7 @@ ctx.logger?.info(
               `Return one strictly valid JSON object with integer x1,y1,x2,y2 ` +
               `inside the received ${width}x${height} frame, without black padding. ` +
               'Do not reuse the previous coordinates unless verified against the image. No prose.',
+            options,
           )
           if (retry.ok === false) return JSON.stringify(retry)
           assessment = assessGroundingBox(
@@ -4091,7 +4069,8 @@ ctx.logger?.info(
         const { width, height } = await imageDims(bytes)
         if (width <= 0 || height <= 0) throw new Error('vision_detect: could not read image dimensions')
         const target = typeof args.target === 'string' && args.target.trim() !== '' ? args.target : 'interactive elements'
-        const vision = await answerVisionForTool(exec, bytes, mediaType, visionDetectInstruction(target, width, height))
+        const options = { privateGrounding: privateLocalGroundingFor(exec, 'vision_detect') }
+        const vision = await answerVisionForTool(exec, bytes, mediaType, visionDetectInstruction(target, width, height), options)
         if (vision.ok === false) return JSON.stringify(vision)
         let text = vision.text
         let parsed = extractJson(text)
@@ -4107,6 +4086,7 @@ ctx.logger?.info(
             visionDetectInstruction(target, width, height) +
               '\nYour previous answer was invalid or did not satisfy the exact elements/label/box schema. ' +
               'Respond with ONLY the complete JSON object, no prose, no fences.',
+            options,
           )
           if (retry.ok === false) return JSON.stringify(retry)
           parsed = extractJson(retry.text)

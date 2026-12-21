@@ -50,6 +50,17 @@ export async function triggerDesktopScreenshotPermission(rawOptions) {
   }
 }
 
+// Explicit projection from internal composition inputs. No profile, public
+// setting, process flag or unrelated runtime capability can arm a trial.
+export function stagedLocalVisionOptions(runtime) {
+  return {
+    internalPhaseCDescribe: runtime?.internalPhaseCDescribe === true,
+    internalPhaseCGround: runtime?.internalPhaseCGround === true,
+    internalPhaseCDetect: runtime?.internalPhaseCDetect === true,
+    internalPhaseCStructuredDescribe: runtime?.internalPhaseCStructuredDescribe === true,
+  }
+}
+
 export function installLocalVisionStabilizer(ctx, config = {}, core, installOptions = {}) {
   config = normalizeRuntimeVisionConfig(config)
   if (!ctx || typeof ctx !== 'object') return { ctx, bootConfig: config }
@@ -106,8 +117,15 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
     Number.isFinite(value) && value > 0 ? Number(value) : fallback
 
   let resolvedConfig = config
+  let phaseCEpoch = 0
+  const stagedDescribe = installOptions.internalPhaseCDescribe === true && typeof installOptions.observeOwnedOllama === 'function'
+  const stagedGround = installOptions.internalPhaseCGround === true
+  const stagedDetect = installOptions.internalPhaseCDetect === true
+  const stagedStructuredDescribe = installOptions.internalPhaseCStructuredDescribe === true
+  const stagedLocal = stagedDescribe || stagedGround || stagedDetect || stagedStructuredDescribe
 
   const captureConfig = (value, scope = rawScope) => {
+    if (stagedLocal) phaseCEpoch++
     try {
       let candidate = value
       if ((!candidate || typeof candidate !== 'object') && scope && typeof scope.get === 'function') {
@@ -297,6 +315,106 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
     return systemMessage === undefined ? messages : [systemMessage, ...messages]
   }
 
+  // Reuse exactly the installed local substream: image/MIME projection,
+  // sampling, usage, typed termination, residency provenance. The public
+  // adapter and the gated tool canary differ only in their dispatch authority.
+  const streamConfiguredLocal = async function* (local, options, providerTransport = installOptions?.providerTransport) {
+    const maxTokens = resolveVisionHttpMaxTokens(local.maxTokens, options.maxTokens)
+    if (maxTokens === undefined) {
+      yield {
+        type: 'finish',
+        reason: {
+          kind: 'error',
+          failure: {
+            code: 'INVALID_REQUEST',
+            message: 'vision-http: maxTokens must be a positive safe integer',
+          },
+        },
+      }
+      return
+    }
+    const historyFailure = visionHttpHistoryFailure(local.format, options.messages, isDirectVisionHttpDispatch())
+    if (historyFailure !== undefined) {
+      yield { type: 'finish', reason: { kind: 'error', failure: historyFailure } }
+      return
+    }
+    const sampling = resolveVisionHttpSampling(local.format, options)
+    if (sampling.failure !== undefined) {
+      yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
+      return
+    }
+    try {
+      options.signal?.throwIfAborted()
+      const messages = await localMessages(options)
+      options.signal?.throwIfAborted()
+      if (messages === undefined) {
+        ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
+        yield {
+          type: 'finish',
+          reason: {
+            kind: 'error',
+            failure: {
+              code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
+              message: 'vision-http: retained image could not be delivered to the model',
+            },
+          },
+        }
+        return
+      }
+      // Keep the local dispatcher: it owns each protocol's sampling
+      // settings and the selected provider transport.
+      let completion
+      const text = await core.callLocalBackend(local, messages, {
+        maxTokens,
+        ...sampling.controls,
+        signal: options.signal,
+        providerTransport,
+        resolveCredential,
+        onOpenAICompletion: (result) => { completion = result },
+        onAnthropicCompletion: (result) => { completion = result },
+        onLmStudioNativeCompletion: (result) => { completion = result },
+      })
+      options.signal?.throwIfAborted()
+      if (text !== '') {
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'text-delta', index: 0, text }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+      }
+      if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
+      yield visionHttpCompletionFinish(completion, local)
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      if (error?.code === 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED') {
+        yield { type: 'finish', reason: { kind: 'error', failure: {
+          code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED', message: 'private local Vision authority changed before dispatch',
+        } } }
+        return
+      }
+      const classification = core.classifyVisionFailure(error)
+      const kinds = core.VISION_FAILURE_KINDS || {}
+      const code =
+        classification.kind === kinds.CONTENT_REFUSED && kinds.CONTENT_REFUSED !== undefined
+          ? 'CONTENT_REFUSED'
+          : classification.kind === kinds.AUTH
+            ? 'AUTH'
+          : classification.kind === kinds.RATE_LIMIT
+            ? 'RATE_LIMIT'
+            : classification.kind === kinds.TIMEOUT
+              ? 'TIMEOUT'
+              : 'HTTP_PROVIDER_FAILED'
+      yield {
+        type: 'finish',
+        reason: {
+          kind: 'error',
+          failure: {
+            message: error && error.message ? error.message : String(error),
+            code,
+          },
+        },
+      }
+    }
+  }
+
   const wrapVisionHttpAdapter = (adapter) =>
     new Proxy(adapter, {
       get(target, property) {
@@ -305,8 +423,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
           return typeof value === 'function' ? value.bind(target) : value
         }
         return async function* stream(options) {
-          const local = core
-            .localProvidersOf(actualConfig())
+          const local = core.localProvidersOf(actualConfig())
             .find((provider) => `${provider.name}/${provider.model}` === options.model)
           if (!local) {
             yield* target.stream(options)
@@ -316,100 +433,138 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             yield { type: 'finish', reason: { kind: 'aborted' } }
             return
           }
-          const maxTokens = resolveVisionHttpMaxTokens(local.maxTokens, options.maxTokens)
-          if (maxTokens === undefined) {
-            yield {
-              type: 'finish',
-              reason: {
-                kind: 'error',
-                failure: {
-                  code: 'INVALID_REQUEST',
-                  message: 'vision-http: maxTokens must be a positive safe integer',
-                },
-              },
-            }
-            return
-          }
-          const historyFailure = visionHttpHistoryFailure(local.format, options.messages, isDirectVisionHttpDispatch())
-          if (historyFailure !== undefined) {
-            yield { type: 'finish', reason: { kind: 'error', failure: historyFailure } }
-            return
-          }
-          const sampling = resolveVisionHttpSampling(local.format, options)
-          if (sampling.failure !== undefined) {
-            yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
-            return
-          }
           try {
-            options.signal?.throwIfAborted()
-            const messages = await localMessages(options)
-            options.signal?.throwIfAborted()
-            if (messages === undefined) {
-              ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
-              yield {
-                type: 'finish',
-                reason: {
-                  kind: 'error',
-                  failure: {
-                    code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
-                    message: 'vision-http: retained image could not be delivered to the model',
-                  },
-                },
-              }
-              return
-            }
-            // Keep the local dispatcher: it owns each protocol's sampling
-            // settings and the selected provider transport.
-            let completion
-            const text = await core.callLocalBackend(local, messages, {
-              maxTokens,
-              ...sampling.controls,
-              signal: options.signal,
-              providerTransport: installOptions?.providerTransport,
-              resolveCredential,
-              onOpenAICompletion: (result) => { completion = result },
-              onAnthropicCompletion: (result) => { completion = result },
-              onLmStudioNativeCompletion: (result) => { completion = result },
-            })
-            options.signal?.throwIfAborted()
-            if (text !== '') {
-              yield { type: 'block-start', index: 0, blockType: 'text' }
-              yield { type: 'text-delta', index: 0, text }
-              yield { type: 'block-end', index: 0, block: { type: 'text', text } }
-            }
-            if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
-            yield visionHttpCompletionFinish(completion, local)
+            yield* streamConfiguredLocal(local, options)
           } catch (error) {
-            if (options.signal?.aborted) {
-              yield { type: 'finish', reason: { kind: 'aborted' } }
-              return
-            }
-            const classification = core.classifyVisionFailure(error)
-            const kinds = core.VISION_FAILURE_KINDS || {}
-            const code =
-              classification.kind === kinds.CONTENT_REFUSED && kinds.CONTENT_REFUSED !== undefined
-                ? 'CONTENT_REFUSED'
-                : classification.kind === kinds.AUTH
-                  ? 'AUTH'
-                : classification.kind === kinds.RATE_LIMIT
-                  ? 'RATE_LIMIT'
-                  : classification.kind === kinds.TIMEOUT
-                    ? 'TIMEOUT'
-                    : 'HTTP_PROVIDER_FAILED'
-            yield {
-              type: 'finish',
-              reason: {
-                kind: 'error',
-                failure: {
-                  message: error && error.message ? error.message : String(error),
-                  code,
-                },
-              },
-            }
+            if (!options.signal?.aborted) throw error
+            yield { type: 'finish', reason: { kind: 'aborted' } }
           }
         }
       },
     })
+
+  let phaseCActive = false
+  if (stagedLocal && typeof installOptions.providerTransport?.fetch === 'function' &&
+      typeof ctx.effect === 'function') {
+    ctx.effect(() => {
+      phaseCActive = true
+      return () => { phaseCActive = false; phaseCEpoch++ }
+    }, 'vision-router: staged private local tool experiment')
+  }
+
+  const phaseCLiveLocal = (model) => {
+    const settings = actualConfig()
+    if (!phaseCActive || settings.localOnlyVision !== true || settings.tool === false ||
+        settings.routing !== false || (typeof settings.proxy === 'string' && settings.proxy.trim() !== '')) return
+    const available = core.localProvidersOf(settings)
+    if (available.length !== 1) return
+    const local = available[0]
+    // These are independent DVR-owned, keyless OpenAI-compatible rows on
+    // the existing loopback contract. Native LM Studio/Anthropic stay public.
+    if (!['local-ollama', 'local-lmstudio'].includes(local.name) || (local.format ?? 'openai') !== 'openai' ||
+        `${local.name}/${local.model}` !== model || local.apiKeyEnv) return
+    let endpoint
+    try {
+      const base = new URL(local.baseURL)
+      // The private canary intentionally excludes every non-loopback or proxy route.
+      if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1' || base.username || base.password ||
+          base.search || base.hash || !/^\/v1\/?$/.test(base.pathname)) return
+      const wireBase = local.baseURL.replace(/\/$/, '')
+      if (wireBase !== `${base.origin}/v1`) return
+      endpoint = `${wireBase}/chat/completions`
+    } catch { return }
+    return { local, endpoint,
+      facts: JSON.stringify([local.name, local.baseURL, local.model, local.format, local.maxTokens,
+        local.temperature, local.top_p, local.reasoningEffort,
+        settings.downscale, settings.downscaleMaxPixels]),
+    }
+  }
+
+  // No Host registration or catalog lookup at the private dispatch seam. The
+  // existing planner and the exact live tool invocation remain authoritative.
+  const selectPrivateLocalStream = (currentPlan, assertToolOwner, { beforeAudit = false } = {}) => {
+    const plan = currentPlan()
+    if (plan === undefined || typeof assertToolOwner !== 'function') return undefined
+    const epoch = phaseCEpoch
+    const recheck = (signal) => {
+      signal?.throwIfAborted()
+      assertToolOwner()
+      const next = currentPlan()
+      if (next === undefined || epoch !== phaseCEpoch || next.facts !== plan.facts || next.endpoint !== plan.endpoint) {
+        throw Object.assign(new Error('private local Vision authority changed before dispatch'),
+          { code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED' })
+      }
+    }
+    return (options) => {
+      // A correction whose authority is already gone must not create a
+      // failed stream row that obscures usage from its actual first request.
+      if (beforeAudit) recheck(options.signal)
+      const transport = installOptions.providerTransport
+      const guardedTransport = {
+        ...transport,
+        fetch(input, init, context) {
+          recheck(options.signal)
+          // No awaited proxy lease is possible in this one qualified lane:
+          // the Router still owns the provider fetch, credentials, readers,
+          // response compatibility retries and the merged task signal.
+          if (String(input) !== plan.endpoint || init?.method !== 'POST') {
+            throw Object.assign(new Error('private local Vision transport is not the admitted endpoint'),
+              { code: 'DVR_PRIVATE_LOCAL_AUTHORITY_CHANGED' })
+          }
+          return transport.fetch(input, { ...init, redirect: 'error' }, { ...context, allowProxy: false })
+        },
+      }
+      const dispatch = async function* () {
+        recheck(options.signal)
+        yield* streamConfiguredLocal(plan.local, options, guardedTransport)
+      }
+      // Native terminal residency belongs to Ollama only. The LM Studio row
+      // gets the same tool/audit owner without any Ollama probe or warmup.
+      return plan.local.name === 'local-ollama'
+        ? installOptions.observeOwnedOllama(dispatch, options)
+        : dispatch()
+    }
+  }
+
+  const selectPrivateLocalDescribe = (model, assertToolOwner) => stagedDescribe
+    ? selectPrivateLocalStream(() => phaseCLiveLocal(model), assertToolOwner)
+    : undefined
+
+  // Separate staged tools can only reuse one explicit keyless LM Studio
+  // row. This is a narrowing of the existing planner, not a second planner.
+  const phaseCSingleLocalLmStudio = () => {
+    const settings = actualConfig()
+    if (settings.freeFallback !== false || settings.localOllama?.enabled === true ||
+        settings.providers?.length || settings.fallbacks?.length || settings.httpProviders?.length) return undefined
+    const local = core.localLmStudioProvidersOf(settings)[0]
+    if (!local) return undefined
+    const model = `${local.name}/${local.model}`
+    const plan = phaseCLiveLocal(model)
+    return plan && { ...plan, model }
+  }
+  const selectPrivateLocalPlan = (currentPlan, assertToolOwner, options) => {
+    const model = currentPlan()?.model
+    if (model === undefined) return undefined
+    const stream = selectPrivateLocalStream(currentPlan, assertToolOwner, options)
+    return stream && { model, stream }
+  }
+  const selectPrivateLocalGround = (assertToolOwner) => stagedGround
+    ? selectPrivateLocalPlan(phaseCSingleLocalLmStudio, assertToolOwner)
+    : undefined
+  const phaseCNoExplicitProxyLocalPlan = () => {
+    // Do not inspect proxy values or override the Host's ambient dispatcher.
+    // An explicit environment opt-in is outside this test-only private lane.
+    if (typeof process === 'undefined' || ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY',
+      'http_proxy', 'https_proxy', 'all_proxy', 'NODE_USE_ENV_PROXY']
+      .some(name => Object.hasOwn(process.env, name))) return undefined
+    return phaseCSingleLocalLmStudio()
+  }
+  const selectPrivateLocalDetect = (assertToolOwner) => stagedDetect
+    ? selectPrivateLocalPlan(phaseCNoExplicitProxyLocalPlan, assertToolOwner, { beforeAudit: true })
+    : undefined
+  const selectPrivateLocalStructuredDescribe = (assertToolOwner) => stagedStructuredDescribe
+    ? selectPrivateLocalPlan(phaseCNoExplicitProxyLocalPlan, assertToolOwner, { beforeAudit: true })
+    : undefined
 
   const isWrapperRoute = (provider) => {
     if (typeof provider !== 'string' || provider === '') return false
@@ -499,6 +654,7 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
                 () => () => {
                   if (rawScope !== scope) return
                   rawScope = undefined
+                  if (stagedLocal) phaseCEpoch++
                   resolvedConfig = config
                   syncScreenshot()
                 },
@@ -659,5 +815,8 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
     },
   })
 
-  return { ctx: stabilizedCtx, bootConfig }
+  return {
+    ctx: stabilizedCtx, bootConfig, selectPrivateLocalDescribe, selectPrivateLocalGround, selectPrivateLocalDetect,
+    selectPrivateLocalStructuredDescribe,
+  }
 }
