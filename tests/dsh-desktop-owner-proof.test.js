@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createDesktopTwinTrace } from '../scripts/dsh-desktop-twin-trace.mjs'
 import {
   depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner, strategySaveTransition,
@@ -71,4 +72,54 @@ test('strategy save starts dirty and settles only with the active clean card and
   } finally {
     globalThis.document = previous
   }
+})
+
+test('minimum macOS lifecycle diagnostics separate owner handoff and same-owner topology without unfiltered trace', () => {
+  let now = 0
+  const trace = createDesktopTwinTrace(() => ++now)
+  const forwarded = []
+  const forward = line => forwarded.push(line)
+  const owner = (stage, data) => 'vision-router: DSH 0.1.7 settings trace ' + stage + ' ' + JSON.stringify(data) + '\n'
+  const topology = (seq, twin, dvrHttp) => 'DVR_DESKTOP_TWIN_TOPOLOGY ' + JSON.stringify({
+    kind: 'topology-change', source: true, twin, dvrHttp, seq, secret: 'fixture not exported',
+  }) + '\n'
+  const log = text => trace.feed('stderr', text, forward)
+  const first = owner('generation-mount', { generation: 4, raw: 'fixture not exported' })
+  log(first.slice(0, 13))
+  trace.feed('stdout', 'dsh web: http://127.0.0.1:9/?token=fixture\n', forward)
+  log(first.slice(13))
+  log(owner('handler-enter', { requestId: 9, method: 'GET', generation: 4 }))
+  log(owner('response', { requestId: 9, status: 200, revision: 2 }))
+  log(topology(9, true, true))
+  log(topology(10, false, true))
+  log(topology(11, true, true))
+  log(owner('handler-enter', { requestId: 10, method: 'POST', generation: 4 }))
+  log(owner('body-read-done', { requestId: 10, expectedRevision: 2, ops: 1, payload: 'fixture not exported' }))
+  log(owner('mutate-start', { requestId: 10, generation: 4 }))
+  log(owner('generation-dispose', { generation: 4 }))
+  log(topology(12, false, false))
+  log(owner('generation-mount', { generation: 5 }))
+  log(topology(13, true, true))
+  log(owner('mutate-done', { requestId: 10, generation: 5 }))
+  log(owner('response', { requestId: 10, status: 200, revision: 3 }))
+  log(owner('handler-enter', { requestId: 11, method: 'POST', generation: 5 }))
+  log(owner('response-error', { requestId: 11, status: 409, code: 'SETTINGS_CONFLICT',
+    message: 'fixture not exported' }))
+  assert.deepEqual(trace.rows.filter(row => row.category === 'registry').map(row =>
+    [row.fixtureSeq, row.source, row.twin, row.dvrHttp]), [
+    [9, true, true, true], [10, true, false, true], [11, true, true, true],
+    [12, true, false, false], [13, true, true, true],
+  ])
+  assert.deepEqual(trace.rows.filter(row => row.stage?.startsWith('generation-')).map(row =>
+    [row.stage, row.generation]), [['generation-mount', 4], ['generation-dispose', 4], ['generation-mount', 5]])
+  assert.deepEqual(trace.rows.filter(row => row.stage === 'response').map(row => [row.requestId, row.status, row.revision]),
+    [[10, 200, 3]], 'anonymous GET response is not the correlated settings mutation')
+  assert.deepEqual(trace.rows.filter(row => row.stage === 'response-error').map(row => [row.requestId, row.status, row.conflict]),
+    [[11, 409, true]], 'stale generation error remains a distinct API outcome')
+  assert.doesNotMatch(JSON.stringify(trace.rows), /not exported|token=|http:\/\//)
+  assert.deepEqual(forwarded, ['dsh web: http://127.0.0.1:9/?[redacted]'])
+  log('x'.repeat(33_000) + '\n')
+  for (let i = 0; i < 180; i++) log(topology(100 + i, true, true))
+  assert.equal(trace.rows.length, 128, 'topology and settings receipts are bounded')
+  assert.deepEqual(forwarded, ['dsh web: http://127.0.0.1:9/?[redacted]'])
 })
