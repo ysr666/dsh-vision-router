@@ -448,6 +448,93 @@ try {
   assert.deepEqual(currentAttribution(assistant(directHttp).at(-1)), httpRoute)
   assert.deepEqual(blocked, [])
 
+  if (process.env.DVR_B_SINGLE_NATIVE_TOOL_UPDATE_PROBE === '1') {
+    const priorRespond = respond
+    try {
+      for (const declared of [false, true]) {
+        const route = { provider: chainRoute.provider, model: nativeRoute.provider + '/' + nativeRoute.model }
+        const { ctx, agent } = await start('dvr-native-tool-update-' + declared, true, route, [nativeRoute])
+        const chainFixture = ctx.llm.registration(chainRoute.provider).adapter
+        if (declared) {
+          const resolveModel = chainFixture.resolveModel
+          chainFixture.resolveModel = async function (...args) {
+            return { ...await resolveModel.apply(this, args), toolUpdate: 'in-history' }
+          }
+        }
+        assert.equal((await ctx.llm.resolveModelInfo(route.provider, route.model)).toolUpdate,
+          declared ? 'in-history' : undefined)
+        noteTool(ctx, 'fixture_base')
+        const run = text => withVisionExecutionOrder([nativeRoute], () => runTurn(agent, text))
+        respond = () => messagesSse(nativeText('Fixture initial declaration baseline.'))
+        await run('Start the fixture session.')
+        assert.deepEqual(requests.splice(0).map(row => row.path), ['/native/v1/messages'])
+        const ownerBefore = assistant(agent).at(-1)
+        assert.ok(ownerBefore)
+        const durableSourceBefore = structuredClone(ownerBefore.source)
+        assert.deepEqual(currentAttribution({ source: durableSourceBefore }), route)
+        const headerOwner = () => {
+          const { provider, model } = agent.session.requestHeader().config
+          return { provider, model }
+        }
+        const headerBefore = headerOwner()
+        assert.deepEqual(headerBefore, route)
+        let executed = 0
+        noteTool(ctx, 'fixture_dynamic', async ({ token }) => {
+          executed++
+          return 'Fixture used ' + token
+        })
+        const raw = []
+        const stop = ctx.on('llm/stream', (options, next) => {
+          if (options.provider === route.provider && llm.isAgentLoopRequest(options)) {
+            const matching = (options.toolHistory?.updates ?? []).filter(update =>
+              update.additions.some(tool => tool.name === 'fixture_dynamic'))
+            assert.equal(matching.length, 1)
+            const id = matching[0].messageId
+            assert.ok(options.messages.some(message => message.role === 'developer' && message.id === id))
+            raw.push(id)
+          }
+          return next()
+        })
+        try {
+          respond = ({ path, body }) => {
+            assert.equal(path, '/native/v1/messages')
+            if (hasWireBlocks(body, 'tool_result')) return messagesSse(nativeText('Fixture dynamic continuation.'))
+            return messagesSse(nativeCall('fixture_dynamic', { token: 'blue' }), 'tool_use')
+          }
+          await run('Use the newly added fixture tool.')
+          assert.equal(executed, 1)
+          assert.equal(raw.length, 2, 'both raw Agent requests retain the authoritative update')
+          assert.equal(raw[1], raw[0], 'continuation retains the same persisted update ID')
+          const durableUpdates = agent.session.snapshotEvents().filter(event =>
+            event.type === 'developer/message' && event.data.message.id === raw[0])
+          assert.equal(durableUpdates.length, 1, 'one durable update is shared by both calls')
+          assert.deepEqual(headerOwner(), headerBefore)
+          assert.deepEqual(assistant(agent).find(message => message.id === ownerBefore.id)?.source, durableSourceBefore)
+          assert.ok(assistant(agent).every(message => {
+            const owner = currentAttribution(message)
+            return owner.provider === route.provider && owner.model === route.model
+          }), 'the experiment never transfers durable assistant ownership')
+          const wire = requests.splice(0)
+          assert.deepEqual(wire.map(row => row.path), ['/native/v1/messages', '/native/v1/messages'])
+          assert.deepEqual(wire.map(row => wireBlocks(row.body).filter(block =>
+            block.type === 'tool_addition' && block.tool.name === 'fixture_dynamic').length), declared ? [1, 1] : [0, 0])
+          assert.ok(wireBlocks(wire[1].body).some(block => block.type === 'tool_result' &&
+            block.tool_use_id === 'fixture_call_1' && JSON.stringify(block.content).includes('Fixture used blue')))
+          assert.deepEqual(thinkingSignatures(wire[1].body), [undefined],
+            'Chain declaration capability does not transfer native replay ownership')
+          assert.deepEqual(blocked, [])
+          console.log(JSON.stringify({ singleNativeToolUpdate: { declared, sameDurableUpdate: raw[0] === raw[1],
+            owner: headerBefore, nativeCalls: wire.length,
+            wireUpdates: wire.map(row => wireBlocks(row.body).filter(block => block.type === 'tool_addition').length) } }))
+        } finally {
+          stop()
+        }
+      }
+    } finally {
+      respond = priorRespond
+    }
+  }
+
   // Test-only parity prototype: intercept exactly the nested native candidate
   // with its real Agent inputs. No production branch or candidate-admission rule changes.
   async function nativePrepareParity(mode) {
