@@ -442,9 +442,10 @@ try {
   const directHttp = await createAgent(chain.ctx, 'dvr-http-direct-selection', httpRoute)
   respond = () => openAI('Explicit HTTP route fixture.')
   await runTurn(directHttp, 'An ordinary chat request on a persisted HTTP route.')
-  assert.deepEqual(requests.splice(0).map(x => x.path), ['/vision/v1/chat/completions'])
+  const directHttpRequests = requests.splice(0)
+  assert.deepEqual(directHttpRequests.map(x => x.path), ['/vision/v1/chat/completions'])
   assert.deepEqual(toolNames(directHttp.session.requestHeader().tools), ['fixture_added', 'fixture_base'])
-  assert.equal(Object.hasOwn(requests[0].body, 'tools'), false)
+  assert.equal(Object.hasOwn(directHttpRequests[0].body, 'tools'), false)
   assert.deepEqual(currentAttribution(assistant(directHttp).at(-1)), httpRoute)
   assert.deepEqual(blocked, [])
 
