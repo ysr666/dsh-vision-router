@@ -776,12 +776,11 @@ test('local vision does not dispatch if an attachment read returns after cancell
   } : get(name)
   const chunks = collect([image, prompt], controller.signal)
   await started.promise
-  const expectAborted = assert.rejects(chunks, (error) => error === controller.signal.reason)
   controller.abort()
   stored.resolve({ data: Buffer.from('png') })
-  await expectAborted
-
-  await assert.rejects(collect([image, prompt], controller.signal), (error) => error === controller.signal.reason)
+  const aborted = [{ type: 'finish', reason: { kind: 'aborted' } }]
+  assert.deepEqual(await chunks, aborted)
+  assert.deepEqual(await collect([image, prompt], controller.signal), aborted)
   assert.deepEqual(reads, [{ ref: image.attachment, signal: controller.signal }])
   assert.equal(core.calls.length, 0)
 })
@@ -818,13 +817,17 @@ test('public HTTP image projection cancels queued resize before transport', { ti
         })
       }
       const attempt = run(controller.signal)
-      const observed = attempt.then(() => undefined, (error) => error)
+      const observed = attempt.then((value) => value, (error) => error)
       try {
         await queued.promise
         assert.equal(governor.stats().queued, 1)
         assert.deepEqual(seenSignals, [controller.signal])
         controller.abort()
-        assert.equal(await observed, controller.signal.reason)
+        if (path === 'local registered wrapper') {
+          assert.deepEqual(await observed, [{ type: 'finish', reason: { kind: 'aborted' } }])
+        } else {
+          assert.equal(await observed, controller.signal.reason)
+        }
         assert.equal(governor.stats().queued, 0)
         assert.equal(governor.stats().activeCount, 1, 'unrelated reservation stays held')
         assert.equal(resized, 0)
@@ -978,4 +981,78 @@ test('local Messages wrapper forwards the Anthropic-compatible outcome to the Ho
     { type: 'usage', usage: { inputTokens: 4, outputTokens: 5, cacheReadTokens: 3, cacheWriteTokens: 1, totalTokens: 13 } },
     { type: 'finish', reason: { kind: 'max-tokens' } },
   ])
+})
+
+test('local registered vision HTTP cancels image preparation without dispatch', { timeout: 5000 }, async (t) => {
+  for (const phase of ['pre', 'read', 'resize', 'healthy', 'provider-error']) {
+    await t.test(phase, async () => {
+      const harness = makeHarness({ localOllama: { enabled: true, model: 'vl' } })
+      const core = makeCore()
+      const controller = new AbortController()
+      const reached = Promise.withResolvers()
+      const pending = Promise.withResolvers()
+      const resizeSignals = []
+      let reads = 0
+      let resized = 0
+      const get = harness.ctx.get.bind(harness.ctx)
+      harness.ctx.get = (name) => name === 'attachments' ? {
+        async readImage() {
+          reads++
+          if (phase === 'read') {
+            reached.resolve()
+            await pending.promise
+          }
+          return { data: Buffer.from('png') }
+        },
+      } : get(name)
+      core.downscaleImage = async (bytes, _cap, options) => {
+        resizeSignals.push(options?.signal)
+        if (phase === 'resize') {
+          options?.signal?.addEventListener('abort', () => pending.reject(options.signal.reason), { once: true })
+          reached.resolve()
+          await pending.promise
+        }
+        resized++
+        return bytes
+      }
+      if (phase === 'provider-error') core.callLocalBackend = async () => { throw new Error('fixture provider failed') }
+      const { ctx: stabilized } = installLocalVisionStabilizer(harness.ctx, {}, core)
+      installSettingsLikeCore(stabilized)
+      stabilized.llm.registerAdapter(['vision-http'], { async *stream() { assert.fail('must use local transport') } })
+      const adapter = harness.adapters.get('vision-http')
+      if (phase === 'pre') controller.abort()
+      const attempt = Array.fromAsync(adapter.stream({
+        model: 'local-ollama/vl', signal: controller.signal,
+        messages: [{ role: 'user', content: [{ type: 'image', attachment: { attachmentId: 'x' } }] }],
+      }))
+      if (phase === 'read' || phase === 'resize') {
+        try {
+          await reached.promise
+          if (phase === 'resize') assert.deepEqual(resizeSignals, [controller.signal])
+          controller.abort()
+        } finally {
+          pending.resolve()
+          await attempt
+        }
+      }
+      const chunks = await attempt
+      if (phase === 'pre' || phase === 'read' || phase === 'resize') {
+        assert.deepEqual(chunks, [{ type: 'finish', reason: { kind: 'aborted' } }])
+        assert.equal(core.calls.length, 0)
+        assert.equal(resized, 0)
+        assert.equal(reads, phase === 'pre' ? 0 : 1)
+        assert.deepEqual(resizeSignals, phase === 'resize' ? [controller.signal] : [])
+      } else if (phase === 'healthy') {
+        assert.equal(core.calls.length, 1)
+        assert.equal(resized, 1)
+        assert.deepEqual(resizeSignals, [controller.signal])
+        assert.equal(core.calls[0].messages[0].content[0].image_url.url, 'data:image/png;base64,cG5n')
+        assert.equal(chunks.find(chunk => chunk.type === 'text-delta')?.text, 'local answer')
+        assert.deepEqual(chunks.filter(chunk => chunk.type === 'finish'), [{ type: 'finish', reason: { kind: 'stop' } }])
+      } else {
+        assert.deepEqual(chunks, [{ type: 'finish', reason: { kind: 'error',
+          failure: { message: 'fixture provider failed', code: 'HTTP_PROVIDER_FAILED' } } }])
+      }
+    })
+  }
 })

@@ -312,6 +312,10 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             yield* target.stream(options)
             return
           }
+          if (options.signal?.aborted) {
+            yield { type: 'finish', reason: { kind: 'aborted' } }
+            return
+          }
           const maxTokens = resolveVisionHttpMaxTokens(local.maxTokens, options.maxTokens)
           if (maxTokens === undefined) {
             yield {
@@ -376,7 +380,10 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
             yield visionHttpCompletionFinish(completion, local)
           } catch (error) {
-            options.signal?.throwIfAborted()
+            if (options.signal?.aborted) {
+              yield { type: 'finish', reason: { kind: 'aborted' } }
+              return
+            }
             const classification = core.classifyVisionFailure(error)
             const kinds = core.VISION_FAILURE_KINDS || {}
             const code =

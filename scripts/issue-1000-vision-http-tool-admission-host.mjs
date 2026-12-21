@@ -364,6 +364,17 @@ try {
     }
     const smallOrder = [httpRoute, nativeRoute]
     assertPair(await runBudget(budget, retained.messages, smallOrder))
+    const oldExchangeRemoved = await runBudget(budget, [
+      ...retained.messages,
+      llm.createUserMessage({ source: { kind: 'user' }, content: nativeText('z'.repeat(90000)) }),
+      llm.createUserMessage({ source: { kind: 'user' }, content: nativeText('New unrelated fixture turn.') }),
+    ], [nativeRoute])
+    assert.deepEqual(oldExchangeRemoved.wire.map(row => [row.path, row.body.model]),
+      [['/native/v1/messages', nativeRoute.model]])
+    assert.equal(oldExchangeRemoved.events.at(-1).reason.kind, 'stop')
+    assert.ok(wireBlocks(oldExchangeRemoved.wire[0].body).every(block =>
+      block.type !== 'tool_use' && block.type !== 'tool_result'), 'the complete old exchange is safely dropped')
+
     const pressure = await runBudget(budget, pressureMessages, smallOrder)
     if (pressure.wire.length) assertPair(pressure)
     else {

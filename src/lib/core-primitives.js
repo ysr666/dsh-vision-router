@@ -1615,8 +1615,8 @@ export function estimateMessages(messages) {
   return (messages ?? []).reduce((sum, message) => sum + estimateTokens(message), 0)
 }
 
-// The Chain suffix fitter must not remove any part of an already complete
-// Host tool exchange. Replay metadata is not a second tool-call authority.
+// The Chain suffix fitter may drop a complete old exchange, but must not split
+// an existing Host call/result pair. Replay metadata grants no call authority.
 export function chainBudgetDropsCompleteToolExchange(original, retained) {
   if (original === retained) return false
   const kept = new Set(retained)
@@ -1630,7 +1630,7 @@ export function chainBudgetDropsCompleteToolExchange(original, retained) {
       }
     } else if (message?.role === 'tool' && typeof message.toolCallId === 'string') {
       const owner = calls.get(message.toolCallId)
-      if (owner !== undefined && (!kept.has(owner) || !kept.has(message))) return true
+      if (owner !== undefined && (kept.has(owner) !== kept.has(message))) return true
     }
   }
   return false
