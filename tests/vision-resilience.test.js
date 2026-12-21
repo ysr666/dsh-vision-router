@@ -346,6 +346,16 @@ function mockVisionCtx({ key = 'sk-first', behaviors = {}, channelProfiles = DEF
         context: { contextWindow: 128000 },
       }
     },
+    async prepareCall(config, signal) {
+      signal?.throwIfAborted()
+      const info = await this.resolveModelInfo(config.provider, config.model)
+      signal?.throwIfAborted()
+      return {
+        config: Object.freeze({ ...config }),
+        inputModalities: info.inputModalities === undefined ? undefined : Object.freeze([...info.inputModalities]),
+        stream: (options) => this.stream(options),
+      }
+    },
     async *stream(options) {
       // Mirror the real llm service: a registered adapter with its own stream
       // serves the route (used by the wrapper-parity test); otherwise the
