@@ -1615,6 +1615,27 @@ export function estimateMessages(messages) {
   return (messages ?? []).reduce((sum, message) => sum + estimateTokens(message), 0)
 }
 
+// The Chain suffix fitter must not remove any part of an already complete
+// Host tool exchange. Replay metadata is not a second tool-call authority.
+export function chainBudgetDropsCompleteToolExchange(original, retained) {
+  if (original === retained) return false
+  const kept = new Set(retained)
+  const calls = new Map()
+  for (const message of original) {
+    if (message?.role === 'assistant' && Array.isArray(message.content)) {
+      for (const block of message.content) {
+        if (block?.type === 'tool-call' && typeof block.id === 'string' && block.id.length > 0) {
+          calls.set(block.id, message)
+        }
+      }
+    } else if (message?.role === 'tool' && typeof message.toolCallId === 'string') {
+      const owner = calls.get(message.toolCallId)
+      if (owner !== undefined && (!kept.has(owner) || !kept.has(message))) return true
+    }
+  }
+  return false
+}
+
 /**
  * Truncate a conversation to fit a token budget: keep every system message,
  * always keep the last (current) message, then fill backwards from the end.

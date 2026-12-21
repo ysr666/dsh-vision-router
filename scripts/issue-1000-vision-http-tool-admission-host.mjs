@@ -138,14 +138,14 @@ try {
     return handle.agent
   }
 
-  const start = async (name, routing, options, providerConfig, files) => {
+  const start = async (name, routing, options, providerConfig, files, contextWindow = 256000) => {
     const ctx = new Context()
     contexts.push(ctx)
     for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions, Projection, SystemPrompt, Tools,
       NativeToolExecutor, AgentRegistry, AgentLoop]) await ctx.plugin(plugin)
     await ctx.plugin(AttachmentLocal, { dshHome: join(home, name) })
     const connection = deepseek.resolveAdapterOptions({
-      baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: 256000, maxTokens: 1024,
+      baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: contextWindow, maxTokens: 1024,
       models: [
         { id: textRoute.model, inputModalities: ['text'], toolUpdate: 'in-history' },
         { id: nativeRoute.model, inputModalities: ['text', 'image'], toolUpdate: 'in-history' },
@@ -322,6 +322,70 @@ try {
   assert.equal(chain.agent.session.deriveMessages().find(message => message.id === saved.id).source.replayState.blocks[0].signature, signature,
     'projection must not change the original source record')
   requests.length = 0
+  // Opt-in inherited Phase B correctness witness; do not gate the baseline fixture yet.
+  if (process.env.DVR_B_TOOL_BUDGET_PROBE === '1') {
+    const budget = await start('dvr-chain-tool-budget', true, chainRoute, [httpRoute, nativeRoute], undefined, 65536)
+    const info = await budget.ctx.llm.resolveModelInfo(nativeRoute.provider, nativeRoute.model)
+    assert.equal(info.context.contextWindow, 65536)
+    const callId = 'fixture_call_1'
+    const matching = retained.messages.filter(message => message.role === 'assistant' &&
+      message.content.some(block => block.type === 'tool-call' && block.id === callId))
+    assert.equal(matching.length, 1)
+    const sameResult = message => message.role === 'tool' && message.toolCallId === callId
+    assert.ok(retained.messages.findIndex(sameResult) > retained.messages.indexOf(matching[0]))
+    const pressureMessages = retained.messages.map(message => message === matching[0] ? {
+      ...message, content: [...message.content, { type: 'text', text: 'x'.repeat(90000) }],
+    } : message)
+    const runBudget = async (scope, messages, routes) => {
+      const prepared = await scope.ctx.llm.prepareCall(chainRoute)
+      respond = () => messagesSse(nativeText('Native tool pair fixture.'))
+      const events = await withVisionExecutionOrder(routes, () => Array.fromAsync(prepared.stream({
+        ...prepared.config, messages, tools: [],
+      })))
+      assert.equal(events.at(-1)?.type, 'finish')
+      const wire = requests.splice(0)
+      return { events, wire }
+    }
+    const assertPair = ({ events, wire }, model = nativeRoute.model) => {
+      assert.deepEqual(wire.map(row => [row.path, row.body.model]), [['/native/v1/messages', model]])
+      assert.equal(events.at(-1).reason.kind, 'stop')
+      const blocks = wireBlocks(wire[0].body)
+      assert.deepEqual(blocks.filter(block => block.type === 'tool_use').map(block => block.id), [callId])
+      assert.deepEqual(blocks.filter(block => block.type === 'tool_result').map(block => block.tool_use_id), [callId])
+      assert.ok(blocks.findIndex(block => block.type === 'tool_use' && block.id === callId) <
+        blocks.findIndex(block => block.type === 'tool_result' && block.tool_use_id === callId))
+    }
+    const smallOrder = [httpRoute, nativeRoute]
+    assertPair(await runBudget(budget, retained.messages, smallOrder))
+    const pressure = await runBudget(budget, pressureMessages, smallOrder)
+    if (pressure.wire.length) assertPair(pressure)
+    else {
+      assert.equal(pressure.events.at(-1).reason.kind, 'error')
+      assert.equal(pressure.events.at(-1).reason.failure?.code, 'VISION_CHAIN_EXHAUSTED')
+      assert.match(pressure.events.at(-1).reason.failure.message, /(?:budget|context window).*tool|tool.*(?:budget|context window)/i)
+      assert.equal(pressure.events.some(chunk => chunk.type === 'usage' || chunk.type === 'text-delta'), false)
+    }
+    const largeRoute = { provider: 'fixture-native-large', model: 'fixture-mm-large' }
+    const largeOrder = [httpRoute, nativeRoute, largeRoute]
+    const withLarge = await start('dvr-chain-tool-budget-large-fallback', true, chainRoute,
+      largeOrder, undefined, 65536)
+    const largeConnection = deepseek.resolveAdapterOptions({
+      baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: 256000, maxTokens: 1024,
+      models: [{ id: largeRoute.model, inputModalities: ['text', 'image'], toolUpdate: 'in-history' }],
+    })
+    withLarge.ctx.llm.registerAdapter([largeRoute.provider], new deepseek.DeepSeekAdapter({
+      options: () => largeConnection,
+      resolveAuth: async () => ({ headers: {} }),
+      resolveUserId: () => 'dvr-http-tools-fixture',
+      resolveAttachments: () => withLarge.ctx.attachments,
+      prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
+    }))
+    const largeInfo = await withLarge.ctx.llm.resolveModelInfo(largeRoute.provider, largeRoute.model)
+    assert.equal(largeInfo.context.contextWindow, 256000)
+    assertPair(await runBudget(withLarge, retained.messages, largeOrder), nativeRoute.model)
+    assertPair(await runBudget(withLarge, pressureMessages, largeOrder), largeRoute.model)
+    assert.deepEqual(blocked, [])
+  }
   const only = await start('dvr-http-chain-only', true, chainRoute, [httpRoute])
   const withoutCorrespondingCall = retained.messages.filter(message => !(message.role === 'assistant' &&
     message.content.some(block => block.type === 'tool-call' && block.id === 'fixture_call_1')))

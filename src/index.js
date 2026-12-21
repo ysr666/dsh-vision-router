@@ -435,6 +435,7 @@ import {
   estimateTokens,
   estimateMessages,
   trimMessagesToBudget,
+  chainBudgetDropsCompleteToolExchange,
   reverseRouteTarget,
   switchRoute,
   hostMatchesAny,
@@ -2225,6 +2226,10 @@ export function apply(ctx, config = {}, runtime = {}) {
             estimateMessages(options.messages) > budget - reserve
               ? trimMessagesToBudget(options.messages, Math.max(budget - reserve, 16384))
               : options.messages
+          if (chainBudgetDropsCompleteToolExchange(options.messages, messages)) {
+            failures.push(`${backendKey}: context window budget cannot preserve the complete Host tool exchange`)
+            continue
+          }
           let succeeded = false
           let failed = false
           let failMessage = 'unknown error'
