@@ -668,6 +668,10 @@ try {
         [17, 'chain-adapter'], [17, 'native-entry'],
         [4096, 'chain-adapter'], [4096, 'native-entry'],
       ])
+      assert.equal(capReceipts[0].wireMaxTokens, 1024, 'omitted cap keeps native defaults')
+      assert.equal(capReceipts[1].wireMaxTokens, 17, 'explicit Chain cap must reach native Messages')
+      assert.equal(seen.find(row => row.stage === 17 && row.boundary === 'native-entry')?.value, 17)
+      assert.deepEqual(parity.current.wire.map(row => row.maxTokens), [17, 17], 'Agent Chain cap reaches every native step')
       assert.deepEqual(blocked, [])
       console.log(JSON.stringify({ directChainCapTrace: { seen, wire: capReceipts },
         agentChainCapTrace: { outer: parity.current.outer.map(capOf),
