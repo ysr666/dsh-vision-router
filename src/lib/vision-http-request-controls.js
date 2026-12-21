@@ -90,12 +90,35 @@ export class ChainImageMismatch extends Error {
 }
 
 export async function* streamNativeChainCall(llm, cap, options, checkImage = false, originalMessages = options.messages, requiresInHistory = false) {
-  const latest = checkImage && originalMessages?.findLast(message => message?.role === 'user')
-  const active = Array.isArray(latest?.content) &&
-    latest.content.some(block => block?.type === 'image' && block.offloaded !== true && block.attachment)
-  if (active && options.messages?.findLast(message => message?.role === 'user') !== latest) {
+  const input = originalMessages ?? []
+  const lastUser = checkImage ? input.findLastIndex(message => message?.role === 'user') : -1
+  const retainedImage = message => Array.isArray(message?.content) &&
+    message.content.some(block => block?.type === 'image' && block.offloaded !== true && block.attachment)
+  const latest = input[lastUser]
+  const userImage = retainedImage(latest)
+  const callOwners = new Map()
+  const activeToolImages = []
+  for (let i = lastUser + 1; lastUser >= 0 && i < input.length; i++) {
+    const message = input[i]
+    if (message?.role === 'assistant' && Array.isArray(message.content)) {
+      for (const block of message.content) {
+        if (block?.type === 'tool-call' && typeof block.id === 'string' && block.id !== '') {
+          callOwners.set(block.id, message)
+        }
+      }
+    } else if (message?.role === 'tool' && retainedImage(message)) {
+      const owner = callOwners.get(message.toolCallId)
+      if (owner !== undefined) activeToolImages.push([owner, message])
+    }
+  }
+  if (userImage && options.messages?.findLast(message => message?.role === 'user') !== latest) {
     throw new ChainImageMismatch('native Chain context budget removed the current retained image')
   }
+  if (activeToolImages.some(([call, result]) =>
+    !options.messages?.includes(call) || !options.messages?.includes(result))) {
+    throw new ChainImageMismatch('native Chain context budget removed a current retained tool result image')
+  }
+  const active = userImage || activeToolImages.length > 0
   if (cap === undefined && !active && !requiresInHistory) {
     yield* llm.stream(options)
     return

@@ -168,6 +168,26 @@ try {
     assert.deepEqual(retainedText.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]),
       [[native, 1, true]], 'skip known incompatible native candidate before dispatch')
   }
+
+  const assistantCall=llm.createAssistantMessage({source:native,content:[
+    {type:"tool-call",id:"fixture-current-image",name:"fixture_render",arguments:"{}"},
+  ]})
+  const imageResult=block=>llm.createToolResultMessage({callId:"fixture-current-image",isError:false,content:[block]})
+  const currentToolImage=await run([text,native,unknown],[prompt],[],[assistantCall,imageResult(image)])
+  const currentToolOffloaded=await run([text,native,unknown],[prompt],[],[assistantCall,imageResult({...image,offloaded:true})])
+  const historicalToolImage=await run([text,native,unknown],[prompt],[llm.createUserMessage({content:[prompt]}),assistantCall,imageResult(image)])
+  console.log(JSON.stringify({currentToolImage,currentToolOffloaded,historicalToolImage}))
+  const pressuredResult = llm.createToolResultMessage({ callId: "fixture-current-image", isError: false,
+    content: [image, { type: "text", text: "p".repeat(90000) }] })
+  const pressuredToolImage = await run([small,native,text],[prompt],[],[
+    assistantCall, pressuredResult, llm.createAssistantMessage({ source:native, content:[{type:"text",text:"Continuation."}] }),
+  ])
+  assert.equal(pressuredToolImage.terminal,"stop")
+  assert.deepEqual(pressuredToolImage.lanes.map(row=>[row.route,row.imageCount,row.retainedBytesMatch]),[[native,1,true]])
+  assert.equal(currentToolImage.terminal,"stop")
+  assert.deepEqual(currentToolImage.lanes.map(row=>[row.route,row.imageCount,row.retainedBytesMatch]),[[native,1,true]])
+  assert.deepEqual(currentToolOffloaded.lanes.map(row=>[row.route,row.imageCount]),[[text,0]])
+  assert.deepEqual(historicalToolImage.lanes.map(row=>[row.route,row.imageCount]),[[text,0]])
   assert.deepEqual(attemptedForeignFetches, [])
   console.log(JSON.stringify({ pin: pin.sha, syntheticOnly: true, ordinary, offloaded, retainedText, retainedUnknown, retainedFallback, retainedEmpty, retainedUnderPressure }))
 } finally {
