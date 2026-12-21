@@ -147,6 +147,52 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-1000-cold-explicit-twin-return-host.mjs
+      - name: 'Verify #1000 Phase C structured correction parity on exact Host'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        shell: bash
+        run: |
+          set -euo pipefail
+          dvr="$(cd ../dvr && pwd -P)"
+          host="$(pwd -P)"
+          scratch="$(mktemp -d "${RUNNER_TEMP}/dvr-c-paired.XXXXXX")"
+          fixture=''
+          trap 'if [[ -n "$fixture" ]]; then rm -f -- "$fixture"; fi; rm -rf -- "$scratch"' EXIT
+          fixture="$(mktemp "$host/packages/settings/settings/tests/dvr-c-paired.XXXXXX")"
+          mv -- "$fixture" "$fixture.spec.ts"
+          fixture="$fixture.spec.ts"
+          cp "$dvr/scripts/issue-1000-phase-c-structured-paired.spec.ts" "$fixture"
+          version="$(node -p 'require(process.argv[1]).version' "$dvr/package.json")"
+          for arm in default private; do
+            profile="$scratch/$arm"
+            mkdir -p "$profile"/{home,dsh,agents,tmp,cache,data,config,state}
+            env -i PATH="$PATH" HOME="$profile/home" DSH_HOME="$profile/dsh" \
+              DSH_AGENTS_HOME="$profile/agents" TMPDIR="$profile/tmp" CI=1 \
+              XDG_CACHE_HOME="$profile/cache" XDG_DATA_HOME="$profile/data" \
+              XDG_CONFIG_HOME="$profile/config" XDG_STATE_HOME="$profile/state" \
+              DVR_ENTRY="$dvr/entry.js" DVR_PHASE_C_ARM="$arm" \
+              DVR_FIXTURE_PACKAGE_VERSION="$version" DVR_PHASE_C_OUT="$scratch/$arm.json" \
+              ./node_modules/.bin/vitest run "$fixture"
+          done
+          node --input-type=module - "$scratch" <<'JS'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          import { join } from 'node:path'
+          const receipt = arm => JSON.parse(readFileSync(join(process.argv[2], arm + '.json'), 'utf8'))
+          const {publicAttempts: a, ...defaultArm} = receipt('default')
+          const {publicAttempts: b, ...privateArm} = receipt('private')
+          assert.deepEqual(a, ['vision-http', 'vision-http'])
+          assert.deepEqual(b, [])
+          assert.deepEqual(privateArm, defaultArm)
+          assert.equal(privateArm.posts.length, 2)
+          assert.equal(privateArm.wire.length, 2)
+          assert.equal(privateArm.mainSessionUnchanged, true)
+          assert.equal(privateArm.commandAudit.length, 2)
+          assert.match(privateArm.commandAudit[0], /seen=2, finished=2, failed=0, incomplete=0, with-usage=2/)
+          assert.match(privateArm.commandAudit[1], /16\/6\/\?\/14\/36$/)
+          console.log('Phase C correction parity: 2 identical POST bodies, same current Session and counters; public route 2 against private route 0.')
+          JS
       - name: 'Characterize #1000 real Agent tool schema and replay projection'
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 5
