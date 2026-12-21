@@ -83,3 +83,17 @@ export function visionHttpHistoryFailure(format, messages, direct) {
   }
   return undefined
 }
+
+export async function* streamNativeChainCall(llm, cap, options) {
+  if (cap === undefined) {
+    yield* llm.stream(options)
+    return
+  }
+  const prepared = await llm.prepareCall({
+    provider: options.provider, model: options.model, maxTokens: cap,
+  }, options.signal)
+  if (prepared.config.maxTokens !== cap) {
+    throw new Error('native Chain candidate did not preserve the requested maxTokens')
+  }
+  yield* prepared.stream({ ...options, ...prepared.config })
+}

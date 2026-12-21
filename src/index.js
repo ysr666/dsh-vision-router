@@ -138,7 +138,7 @@ import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
-  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure,
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -2283,14 +2283,13 @@ export function apply(ctx, config = {}, runtime = {}) {
                 yield* streamWithLegacyGlobalProxyScope(
                   pair.provider,
                   pair.model,
-                  () => streamWithVisionSessionAffinity(options.sessionId, () => ctx.llm.stream({
+                  () => streamWithVisionSessionAffinity(options.sessionId, () => streamNativeChainCall(ctx.llm, chainMaxTokens, {
                     ...options,
                     provider: pair.provider,
                     model: pair.model,
                     reasoningEffort: undefined,
                     messages,
                     signal: attemptSignal,
-                    ...(chainMaxTokens === undefined ? {} : { maxTokens: chainMaxTokens }),
                   })),
                 )
                 return
