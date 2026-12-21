@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
+import { createDesktopTwinTrace } from './dsh-desktop-twin-trace.mjs'
 import {
   LOCAL_SETTINGS_PATH, depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner,
@@ -290,6 +291,8 @@ function installModelAdmissionAudit(scope) {
   const restores = []
   const observed = new WeakSet()
   let sequence = 0
+  let previousTopology
+  const observeTwinLifecycle = process.env.DVR_SETTINGS_017_TRACE === '1'
   const record = (event) => {
     trace.push({ seq: ++sequence, ms: Date.now(), ...event })
     if (trace.length > 160) trace.splice(0, trace.length - 160)
@@ -335,7 +338,16 @@ function installModelAdmissionAudit(scope) {
   const snapshotTopology = kind => {
     try {
       const rows = Reflect.apply(rawListProviders, llm, [])
-      record({ kind, source: rows.some(row => row.id === source), twin: rows.some(row => row.id === twin) })
+      const topology = {
+        kind, source: rows.some(row => row.id === source), twin: rows.some(row => row.id === twin),
+        dvrHttp: rows.some(row => row.id === 'vision-http'),
+      }
+      record(topology)
+      const key = [topology.source, topology.twin, topology.dvrHttp].join('/')
+      if (observeTwinLifecycle && previousTopology !== key) {
+        previousTopology = key
+        console.warn('DVR_DESKTOP_TWIN_TOPOLOGY ' + JSON.stringify({ seq: sequence, ...topology }))
+      }
       // Capture errors that the DVR twin's listModels catch would otherwise
       // turn into []; never call the source catalog independently.
       const adapter = rows.some(row => row.id === source) ? llm.registration(source).adapter : undefined
@@ -882,6 +894,8 @@ let desktopOutputBuffer = ''
 let lastCoreProbe
 let runtimePackageEvidence
 let settingsOwnerEvidence
+const diagnoseMinimumMacTwin = process.platform === 'darwin' && dshVersion === '0.2.1-rc.5'
+const twinTrace = createDesktopTwinTrace()
 let providerDirectoryFailure
 let exactNativeOcr
 let exactNativeOcrModule
@@ -1151,6 +1165,7 @@ try {
     DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: '0',
     DSH_TELEMETRY_MODE: 'DISABLED',
+    ...(diagnoseMinimumMacTwin ? { DVR_SETTINGS_017_TRACE: '1' } : {}),
     // The public pi-ai custom-provider contract requires a credential. Generate
     // an ephemeral per-run value instead of storing any test secret in source.
     DVR_DESKTOP_E2E_API_KEY: randomUUID(),
@@ -1180,7 +1195,10 @@ try {
   })
   const observeDesktopOutput = (chunk, target) => {
     const text = String(chunk)
-    target.write(`[desktop] ${text}`)
+    if (diagnoseMinimumMacTwin) {
+      twinTrace.feed(target === process.stderr ? 'stderr' : 'stdout', text,
+        line => target.write(`[desktop] ${line}\n`))
+    } else target.write(`[desktop] ${text}`)
     desktopOutputBuffer = (desktopOutputBuffer + text).slice(-16_384)
     const match = /dsh web:\s*(https?:\/\/[^\s]+)/i.exec(desktopOutputBuffer)
     if (match) resolveAuthenticatedHostUrl(match[1])
@@ -1441,7 +1459,8 @@ try {
   await depthToggle.waitFor({ state: 'visible', timeout: 5000 })
   const originalChecked = await depthToggle.isChecked()
   const proofStart = Date.now()
-  settingsOwnerEvidence = { observations: [] }
+  settingsOwnerEvidence = { observations: [],
+    ...(diagnoseMinimumMacTwin ? { nativeTwinLifecycle: twinTrace.rows } : {}) }
   const observe = (phase, facts) => {
     if (settingsOwnerEvidence.observations.length < 48) {
       settingsOwnerEvidence.observations.push({ phase, elapsedMs: Date.now() - proofStart, ...facts })
