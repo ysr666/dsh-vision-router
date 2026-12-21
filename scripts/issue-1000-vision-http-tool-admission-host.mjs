@@ -64,6 +64,7 @@ const contexts = []
 const handles = []
 let updateReads = 0
 let respond
+let parityFiles
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -72,12 +73,35 @@ globalThis.fetch = async (input, init) => {
     updateReads++
     return Response.json({ version: dvrPkg.version })
   }
+  if (parityFiles && url.href === fixtureOrigin + '/native/v1/files' && method === 'POST') {
+    const active = parityFiles
+    active.order.push('files')
+    const record = { matched: false }
+    active.uploads.push(record)
+    const form = init?.body
+    assert.ok(form instanceof FormData, 'the fixed Host Files API uses multipart FormData')
+    assert.deepEqual([...form.keys()].sort(), ['expires_after[anchor]', 'expires_after[seconds]', 'file'])
+    assert.equal(form.get('expires_after[anchor]'), 'created_at')
+    assert.equal(form.get('expires_after[seconds]'), String(active.expiry))
+    const blob = form.get('file')
+    assert.ok(blob instanceof Blob)
+    assert.equal(blob.type, active.mediaType)
+    assert.equal(blob.size, active.byteLength)
+    assert.equal(Buffer.from(await blob.arrayBuffer()).toString('base64'), active.expectedBytes)
+    assert.equal(blob.name, active.expectedFilename)
+    const id = active.idPrefix + active.uploads.length
+    record.matched = true
+    record.id = id
+    return Response.json({ type: 'file', id, mime_type: blob.type, size_bytes: blob.size,
+      filename: blob.name, created_at: new Date().toISOString() })
+  }
   if (url.origin !== fixtureOrigin || method !== 'POST' ||
       !['/native/v1/messages', '/vision/v1/chat/completions'].includes(url.pathname)) {
     blocked.push({ origin: url.origin, path: url.pathname, method })
     throw new Error('fixture forbids all real network requests')
   }
   const body = JSON.parse(init?.body ?? await input.text())
+  if (parityFiles && url.pathname === '/native/v1/messages') parityFiles.order.push('messages')
   const entry = { path: url.pathname, body }
   requests.push(entry)
   return respond(entry)
@@ -114,7 +138,7 @@ try {
     return handle.agent
   }
 
-  const start = async (name, routing, options, providerConfig) => {
+  const start = async (name, routing, options, providerConfig, files) => {
     const ctx = new Context()
     contexts.push(ctx)
     for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions, Projection, SystemPrompt, Tools,
@@ -132,6 +156,7 @@ try {
       resolveAuth: () => Promise.resolve({ headers: {} }),
       resolveUserId: () => 'dvr-http-tools-fixture',
       resolveAttachments: () => ctx.attachments,
+      ...(files === undefined ? {} : { resolveFiles: () => files }),
       prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
     })
     ctx.llm.registerAdapter([nativeRoute.provider], adapter)
@@ -358,12 +383,26 @@ try {
   // with its real Agent inputs. No production branch or candidate-admission rule changes.
   async function nativePrepareParity(mode) {
     const target = { provider: chainRoute.provider, model: nativeRoute.provider + '/' + nativeRoute.model }
+    const files = new deepseek.DeepSeekFileStore({
+      index: new deepseek.DeepSeekUploadIndex(join(home, 'native-parity-files-' + mode + '.json')),
+    })
     const { ctx, adapter, agent } = await start('dvr-native-prepare-parity-' + mode, true,
-      { ...target, maxTokens: 17 }, [nativeRoute])
+      { ...target, maxTokens: 17 }, [nativeRoute], files)
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
     const attachment = await ctx.attachments.saveImage({ data: png, mediaType: 'image/png' })
     const imageTarget = adapter.imageRequestTarget(nativeRoute.provider, nativeRoute.model, attachment)
-    const expectedBytes = Buffer.from((await ctx.attachments.readImageRequest(attachment, imageTarget)).data).toString('base64')
+    const version = await ctx.attachments.readImageRequest(attachment, imageTarget)
+    const attachmentPrefix = String(version.attachment.attachmentId).slice('sha256:'.length, 'sha256:'.length + 16)
+    const variantPrefix = String(version.variantId).slice('sha256:'.length, 'sha256:'.length + 8)
+    const extension = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' }[version.mediaType]
+    assert.ok(extension)
+    const fileFixture = {
+      mediaType: version.mediaType, byteLength: version.data.byteLength,
+      expectedBytes: Buffer.from(version.data).toString('base64'),
+      expectedFilename: 'dsh-' + attachmentPrefix + '-' + variantPrefix + '.' + extension,
+      expiry: deepseek.DEFAULT_FILE_EXPIRY_SECONDS,
+      idPrefix: 'fixture-parity-' + mode + '-', uploads: [], order: [],
+    }
     requests.splice(0)
     let executions = 0
     noteTool(ctx, 'fixture_parity', async ({ token }) => { executions++; return 'parity fixture: ' + token })
@@ -448,6 +487,8 @@ try {
       return messagesSse(nativeCall('fixture_parity', { token: 'blue' }), 'tool_use')
     }
     try {
+      assert.equal(parityFiles, undefined, 'each mode owns a separate in-memory Files fixture')
+      parityFiles = fileFixture
       await withVisionExecutionOrder([nativeRoute], () => runTurn(agent, 'Use fixture parity tool for this image.', attachment))
       assert.equal(executions, 1)
       assert.equal(outer.length, 2)
@@ -467,10 +508,16 @@ try {
         toolNames: toolNames(body.tools),
         toolCalls: wireBlocks(body).filter(block => block.type === 'tool_use').map(block => block.id),
         toolResults: wireBlocks(body).filter(block => block.type === 'tool_result').map(block => block.tool_use_id),
-        pixels: wireBlocks(body).filter(block => block.type === 'image').map(block => block.source?.data === expectedBytes),
+        fileSource: wireBlocks(body).filter(block => block.type === 'image').map(block => ({
+          type: block.source?.type,
+          owned: fileFixture.uploads.some(row => row.matched && row.id === block.source?.file_id),
+          firstUpload: block.source?.file_id === fileFixture.uploads[0]?.id,
+        })),
         signatures: thinkingSignatures(body),
       }))
-      assert.ok(wire[0].pixels.includes(true) && wire[1].pixels.includes(true))
+      const filesEvidence = { mode, order: fileFixture.order, uploads: fileFixture.uploads.map(row => row.matched),
+        wire: wire.map(row => row.fileSource), foreignAttempts: blocked.length }
+      console.log(JSON.stringify({ nativeParityFiles: filesEvidence }))
       assert.deepEqual(wire[1].toolCalls, ['fixture_call_1'])
       assert.deepEqual(wire[1].toolResults, ['fixture_call_1'])
       assert.equal(emitted.length, 2)
@@ -480,8 +527,12 @@ try {
         (entry.usage?.inputTokens > 0 || entry.usage?.outputTokens > 0 || entry.usage?.totalTokens > 0))))
       const attribution = assistant(agent).map(currentAttribution)
       assert.deepEqual(attribution, [target, target])
-      return { outer, frames, emitted, wire, attribution, preparedReceipt, reentries }
-    } finally { stopObserver() }
+      return { outer, frames, emitted, wire, attribution, preparedReceipt, reentries,
+        fileStage: { order: fileFixture.order, uploads: fileFixture.uploads.map(row => row.matched) } }
+    } finally {
+      parityFiles = undefined
+      stopObserver()
+    }
   }
   const parity = {
     current: await nativePrepareParity('current'),
@@ -489,6 +540,14 @@ try {
     prepared: await nativePrepareParity('prepared'),
   }
   assert.deepEqual(blocked, [], 'all parity variants must stay fixture-only')
+  for (const [mode, receipt] of Object.entries(parity)) {
+    assert.deepEqual(receipt.fileStage.uploads, [true], mode + ': one byte-exact fixture Files upload')
+    assert.deepEqual(receipt.fileStage.order, ['files', 'messages', 'messages'], mode + ': reuse without extra Files upload')
+    assert.deepEqual(receipt.wire.map(row => row.fileSource), [
+      [{ type: 'file', owned: true, firstUpload: true }],
+      [{ type: 'file', owned: true, firstUpload: true }],
+    ], mode + ': both Messages requests reference that mode’s acknowledged upload')
+  }
   function nativeShape({ preparedReceipt, reentries, ...value }) { return value }
   console.log(JSON.stringify({ nativeCandidatePrepareParity: parity, actualStockHostCommit: observedHostCommit }))
   assert.equal(parity.current.reentries.length, 0)
