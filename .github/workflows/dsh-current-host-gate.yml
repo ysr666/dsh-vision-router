@@ -99,6 +99,26 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-865-plugin-host-integration.mjs
+      - name: 'Verify #1000 Chain tool budget does not split complete exchanges'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        shell: bash
+        run: |
+          set -euo pipefail
+          loader="$(node --input-type=module -e 'console.log(import.meta.resolve("tsx"))')"
+          scratch="$(mktemp -d "${RUNNER_TEMP}/dvr-tool-budget.XXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          for mode in 0 1; do
+            profile="$scratch/mode-$mode"
+            mkdir -p "$profile"/{home,dsh,agents,tmp}
+            env -i PATH="$PATH" HOME="$profile/home" DSH_HOME="$profile/dsh" \
+              DSH_AGENTS_HOME="$profile/agents" TMPDIR="$profile/tmp" \
+              DSH_SOURCE_ROOT="$DSH_SOURCE_ROOT" DVR_TEST_BUDGET_MIXED="$mode" \
+              node --import "$loader" ../dvr/scripts/issue-1000-chain-tool-budget-slice-host.mjs
+          done
       - name: Verify #865 append-only image evidence on real Host across cold resume
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
