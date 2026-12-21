@@ -21,6 +21,10 @@ export function createDesktopTwinTrace(clock = Date.now) {
     if (rows.length > limit) rows.shift()
   }
   function consume(line, forward) {
+    if (line === 'DVR_DESKTOP_TWIN_RELAY_READY') {
+      push({ category: 'diagnostic-control', stage: 'relay-ready' })
+      return
+    }
     const settingsIndex = line.indexOf(settingsPrefix)
     const topologyIndex = line.indexOf(topologyPrefix)
     if (settingsIndex < 0 && topologyIndex < 0) {
@@ -71,5 +75,39 @@ export function createDesktopTwinTrace(clock = Date.now) {
         }
       }
     },
+  }
+}
+
+export function installFixtureGenerationRelay(consoleObject, emit) {
+  const key = Symbol.for('dvr.fixture.floor-mac.generation-relay')
+  if (Object.hasOwn(consoleObject, key)) return
+  const original = consoleObject.warn
+  const descriptor = Object.getOwnPropertyDescriptor(consoleObject, 'warn')
+  const prefix = 'vision-router: DSH 0.1.7 settings trace '
+  const wrapper = function (...args) {
+    const result = Reflect.apply(original, this, args)
+    try {
+      if (args.length === 1 && typeof args[0] === 'string' &&
+          args[0].length <= 2048 && args[0].startsWith(prefix)) {
+        const m = /^(generation-mount|generation-dispose) (\{.*\})$/u.exec(args[0].slice(prefix.length))
+        if (m) {
+          const { generation } = JSON.parse(m[2])
+          if (Number.isSafeInteger(generation) && generation >= 0) {
+            emit(prefix + m[1] + ' ' + JSON.stringify({ generation }))
+          }
+        }
+      }
+    } catch {}
+    return result
+  }
+  Object.defineProperty(consoleObject, 'warn', { configurable: true, writable: true, value: wrapper })
+  Object.defineProperty(consoleObject, key, { configurable: true, value: wrapper })
+  return () => {
+    if (consoleObject[key] !== wrapper) return
+    delete consoleObject[key]
+    if (consoleObject.warn === wrapper) {
+      if (descriptor) Object.defineProperty(consoleObject, 'warn', descriptor)
+      else delete consoleObject.warn
+    }
   }
 }

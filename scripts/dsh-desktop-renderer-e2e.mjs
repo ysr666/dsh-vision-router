@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { resolveCiElectronBinary } from './ci-electron-download-retry.mjs'
-import { createDesktopTwinTrace } from './dsh-desktop-twin-trace.mjs'
+import { createDesktopTwinTrace, installFixtureGenerationRelay } from './dsh-desktop-twin-trace.mjs'
 import {
   LOCAL_SETTINGS_PATH, depthCapOwnerView,
   assertSameDepthCapCommit, waitForDepthCapOwner,
@@ -279,6 +279,8 @@ function collectDvrMessages(value, out = []) {
   return out
 }
 
+${installFixtureGenerationRelay.toString()}
+
 // Test-fixture-only observer of the exact Host catalog reads. No extra
 // model discovery, credential access, model calls or retry of the user click.
 // Return the original values/Promise unchanged; never mask a Host failure.
@@ -293,6 +295,13 @@ function installModelAdmissionAudit(scope) {
   let sequence = 0
   let previousTopology
   const observeTwinLifecycle = process.env.DVR_SETTINGS_017_TRACE === '1'
+  if (observeTwinLifecycle) {
+    const relay = installFixtureGenerationRelay(console, line => process.stdout.write(line + '\n'))
+    if (relay) {
+      restores.push(relay)
+      try { process.stdout.write('DVR_DESKTOP_TWIN_RELAY_READY\n') } catch {}
+    }
+  }
   const record = (event) => {
     trace.push({ seq: ++sequence, ms: Date.now(), ...event })
     if (trace.length > 160) trace.splice(0, trace.length - 160)
@@ -346,7 +355,7 @@ function installModelAdmissionAudit(scope) {
       const key = [topology.source, topology.twin, topology.dvrHttp].join('/')
       if (observeTwinLifecycle && previousTopology !== key) {
         previousTopology = key
-        console.warn('DVR_DESKTOP_TWIN_TOPOLOGY ' + JSON.stringify({ seq: sequence, ...topology }))
+        process.stdout.write('DVR_DESKTOP_TWIN_TOPOLOGY ' + JSON.stringify({ seq: sequence, ...topology }) + '\n')
       }
       // Capture errors that the DVR twin's listModels catch would otherwise
       // turn into []; never call the source catalog independently.
