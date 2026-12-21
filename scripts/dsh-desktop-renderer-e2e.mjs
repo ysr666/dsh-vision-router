@@ -1664,6 +1664,21 @@ try {
   }
   await depthToggle.click()
   const expectedChecked = !originalChecked
+  // Prove the floor Windows React draft is committed to the Settings form
+  // before the sole trusted Save. A native owner revision is still required.
+  if (process.platform === 'win32' && dshVersion === '0.2.1-rc.5') {
+    await page.waitForFunction((expected) => {
+      const root = document.querySelector('[data-vr-settings-ia="1"]')
+      const strategy = root?.querySelector('[data-vr-settings-card="strategy"]')
+      const toggle = strategy?.querySelector('[data-vr-depth-cap-toggle="1"]')
+      const numeric = strategy?.querySelector('[data-vr-depth-cap-value="1"]')
+      return root?.getAttribute('data-vr-dirty') === '1' &&
+        toggle?.checked === expected && (expected ? numeric?.value === '4' : !numeric)
+    }, expectedChecked, { timeout: 3000 })
+    await save.locator('xpath=self::button[not(@disabled) and not(@aria-disabled="true")]')
+      .waitFor({ state: 'visible', timeout: 3000 })
+    observe('pre-save-draft-ready', { checked: expectedChecked, cap: expectedChecked ? 4 : 0 })
+  }
   const savedOwner = await saveCap('save-committed', originalOwner, expectedChecked ? 4 : 0)
   // A successful ConfigEditor-owned commit must reject a write using the old revision.
   const staleOwnerWrite = await page.evaluate(async ({ path, expectedRevision, cap }) => {

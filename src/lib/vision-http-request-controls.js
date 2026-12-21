@@ -127,3 +127,110 @@ export function resolveCorrectedVisionRequestControls(messages, options) {
   if (sampling.failure !== undefined) throw new InvalidCorrectedVisionRequest(sampling.failure.message)
   return { wholeTurn, oneShotSystem, maxTokens, sampling }
 }
+
+export class ChainImageMismatch extends Error {
+  code = 'UNSUPPORTED_CONTENT'
+  constructor(message = 'native Chain candidate cannot consume the current retained image') { super(message) }
+}
+
+export async function* streamNativeChainCall(llm, cap, options, checkImage = false, originalMessages = options.messages, requiresInHistory = false) {
+  const input = originalMessages ?? []
+  const lastUser = checkImage ? input.findLastIndex(message => message?.role === 'user') : -1
+  const retainedImage = message => Array.isArray(message?.content) &&
+    message.content.some(block => block?.type === 'image' && block.offloaded !== true && block.attachment)
+  const latest = input[lastUser]
+  const userImage = retainedImage(latest)
+  const callOwners = new Map()
+  const activeToolImages = []
+  for (let i = lastUser + 1; lastUser >= 0 && i < input.length; i++) {
+    const message = input[i]
+    if (message?.role === 'assistant' && Array.isArray(message.content)) {
+      for (const block of message.content) {
+        if (block?.type === 'tool-call' && typeof block.id === 'string' && block.id !== '') {
+          callOwners.set(block.id, message)
+        }
+      }
+    } else if (message?.role === 'tool' && retainedImage(message)) {
+      const owner = callOwners.get(message.toolCallId)
+      if (owner !== undefined) activeToolImages.push([owner, message])
+    }
+  }
+  if (userImage && options.messages?.findLast(message => message?.role === 'user') !== latest) {
+    throw new ChainImageMismatch('native Chain context budget removed the current retained image')
+  }
+  if (activeToolImages.some(([call, result]) =>
+    !options.messages?.includes(call) || !options.messages?.includes(result))) {
+    throw new ChainImageMismatch('native Chain context budget removed a current retained tool result image')
+  }
+  const active = userImage || activeToolImages.length > 0
+  if (cap === undefined && !active && !requiresInHistory) {
+    yield* llm.stream(options)
+    return
+  }
+  if (cap === 0 && !active && !requiresInHistory) {
+    const { maxTokens: _defaultCap, ...nativeOptions } = options
+    yield* llm.stream(nativeOptions)
+    return
+  }
+  if (cap !== undefined && (!Number.isSafeInteger(cap) || cap < 0)) {
+    throw Object.assign(new Error('native Chain maxTokens must be a positive safe integer or the zero default sentinel'), {
+      code: 'UNSUPPORTED_OPTION',
+    })
+  }
+  if ((options.temperature !== undefined && !Number.isFinite(options.temperature)) ||
+    (options.stop !== undefined && (!Array.isArray(options.stop) || options.stop.some(part => typeof part !== 'string')))) {
+    throw Object.assign(new Error('invalid native Chain sampling controls'), { code: 'UNSUPPORTED_OPTION' })
+  }
+  const explicitCap = cap !== undefined && cap !== 0
+  const prepared = await llm.prepareCall({
+    provider: options.provider, model: options.model,
+    ...(explicitCap ? { maxTokens: cap } : {}),
+    ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+    ...(options.stop === undefined ? {} : { stop: options.stop }),
+  }, options.signal)
+  if (requiresInHistory && prepared.toolUpdate !== 'in-history') {
+    throw Object.assign(new Error(chainToolUpdateDiagnostic(options)), { code: 'UNSUPPORTED_CONTENT' })
+  }
+  if (active && Array.isArray(prepared.inputModalities) && !prepared.inputModalities.includes('image')) {
+    throw new ChainImageMismatch()
+  }
+  if (explicitCap && prepared.config.maxTokens !== cap) {
+    throw new Error('native Chain candidate did not preserve the requested maxTokens')
+  }
+  if (prepared.config.temperature !== options.temperature ||
+    (options.stop === undefined ? prepared.config.stop !== undefined :
+      !Array.isArray(prepared.config.stop) || options.stop.length !== prepared.config.stop.length ||
+      options.stop.some((part, i) => part !== prepared.config.stop[i]))) {
+    throw Object.assign(new Error('native Chain candidate did not preserve requested sampling controls'), { code: 'UNSUPPORTED_OPTION' })
+  }
+  const { maxTokens: _sourceCap, ...nativeOptions } = options
+  yield* prepared.stream({ ...nativeOptions, ...prepared.config })
+}
+
+export function requiresChainToolUpdate(options) {
+  const ids = new Set((options.toolHistory?.updates ?? []).map(update => update.messageId))
+  return (options.messages ?? []).some(message => message.role === 'developer' && ids.has(message.id))
+}
+
+export function dropsChainToolUpdate(options, kept) {
+  if (kept === options.messages) return false
+  const ids = new Set((options.toolHistory?.updates ?? []).map(update => update.messageId))
+  return (options.messages ?? []).some(message =>
+    message.role === 'developer' && ids.has(message.id) && !kept.includes(message))
+}
+
+export const chainToolUpdateDiagnostic = pair =>
+  `${pair.provider}/${pair.model}: candidate cannot preserve the active Host tool update in history`
+
+export function recentChainImageIds(input, collectImageBlocks, isOffloadedImageBlock) {
+  const messages = input ?? []
+  // Nested tool-result images are relevant to this turn's later text followups.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (!message || message.role !== 'user' || !Array.isArray(message.content)) continue
+    const ids = collectImageBlocks([message]).filter(({ block }) => !isOffloadedImageBlock(block)).map(({ id }) => id)
+    if (ids.length > 0) return ids
+  }
+  return []
+
+}

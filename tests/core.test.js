@@ -1530,6 +1530,16 @@ function mockHarnessCtx({ stockRoute = false, config0 = {}, skills = false, atta
         }
         return hit.adapter.resolveModel(provider, model)
       },
+      async prepareCall(config, signal) {
+        signal?.throwIfAborted()
+        const info = await this.resolveModelInfo(config.provider, config.model)
+        signal?.throwIfAborted()
+        return {
+          config: Object.freeze({ ...config }),
+          inputModalities: info.inputModalities === undefined ? undefined : Object.freeze([...info.inputModalities]),
+          stream: (options) => this.stream(options),
+        }
+      },
       stream: async function* (options) {
         captured.streamCalls.push(options)
         yield { type: 'finish', reason: { kind: 'stop' } }
@@ -4356,9 +4366,9 @@ test('strict upstream: vision chain fails over when a forced extraVisionModels b
       { provider: 'forced', model: 'fake-vl' },
       { provider: 'good', model: 'qwen-vl' },
     ],
-    // The expert escape hatch forces a text-only model into the chain —
-    // the strict upstream rejects it, and the chain must fall through to
-    // the genuinely image-capable backend.
+    // The expert escape hatch can force a catalog text-only model whose
+    // exact resolved modality is unknown. A provider rejection still falls
+    // through to the genuinely image-capable backend.
     extraVisionModels: ['forced/fake-vl'],
   }
   const { ctx, adapters } = mockHarnessCtx({ config0: chainConfig })
@@ -4367,7 +4377,7 @@ test('strict upstream: vision chain fails over when a forced extraVisionModels b
     providerRetryPolicy: () => 'retry',
     listModels: async (p) => [{ provider: p, id: 'fake-vl', name: 'Fake-VL', inputModalities: ['text'] }],
     resolveModel: async (p, m) => ({
-      provider: p, id: m, name: m, inputModalities: ['text'], context: { contextWindow: 100000 },
+      provider: p, id: m, name: m, context: { contextWindow: 100000 },
     }),
   }
   const good = {

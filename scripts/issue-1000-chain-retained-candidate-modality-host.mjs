@@ -47,7 +47,9 @@ try {
   const text = { provider: 'fixture-declared-text', model: 'fixture-text' }
   const unknown = { provider: 'fixture-undeclared', model: 'fixture-unknown' }
   const native = { provider: 'fixture-native-image', model: 'fixture-image' }
-  const candidates = [text, unknown, native]
+  const empty = { provider: 'fixture-empty-modalities', model: 'fixture-empty' }
+  const small = { provider: 'fixture-small-image', model: 'fixture-small' }
+  const candidates = [text, unknown, native, empty, small]
   const ledger = []
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
   let stored
@@ -57,7 +59,9 @@ try {
     providerInfo(id) { return { id, name: id } }
     async resolveModel(provider, id) {
       assert.deepEqual({ provider, model: id }, this.pair)
-      return { provider, id, name: id, ...(this.modalities === undefined ? {} : { inputModalities: this.modalities }) }
+      return { provider, id, name: id, ...(this.modalities === undefined ? {} : { inputModalities: this.modalities }),
+        ...(id === small.model ? { context: { contextWindow: 65536 } }
+          : id === native.model ? { context: { contextWindow: 256000 } } : {}) }
     }
     async listModels(provider) { return [await this.resolveModel(provider, this.pair.model)] }
     async *stream(options) {
@@ -91,6 +95,8 @@ try {
   ctx.llm.registerAdapter([text.provider], new FixtureAdapter(text, ['text']))
   ctx.llm.registerAdapter([unknown.provider], new FixtureAdapter(unknown, undefined))
   ctx.llm.registerAdapter([native.provider], new FixtureAdapter(native, ['text', 'image']))
+  ctx.llm.registerAdapter([empty.provider], new FixtureAdapter(empty, []))
+  ctx.llm.registerAdapter([small.provider], new FixtureAdapter(small, ['text', 'image']))
   await ctx.plugin({ inject: dvr.inject, apply(scope) {
     return dvr.apply(scope, dvr.Config({ routing: true, tool: false, autoWrapProviders: false,
       wrappedProviders: [], freeFallback: false, backgroundBenchmarking: 'off',
@@ -103,14 +109,14 @@ try {
   stored = Buffer.from((await ctx.attachments.readImage(attachment)).data)
   const prompt = { type: 'text', text: 'Fixture prompt.' }
   const image = { type: 'image', attachment }
-  const run = async (order, content) => {
+  const run = async (order, content, prior = [], tail = []) => {
     const signal = AbortSignal.timeout(5000)
     const selected = order[0]
     const route = { provider: 'vision-chain', model: selected.provider + '/' + selected.model }
     const handle = await ctx.llm.prepareCall(route, signal)
     const start = ledger.length
     const chunks = await withVisionExecutionOrder(order, () => Array.fromAsync(handle.stream({
-      ...handle.config, messages: [llm.createUserMessage({ content })], signal,
+      ...handle.config, messages: [...prior, llm.createUserMessage({ content }), ...tail], signal,
     })))
     return {
       lanes: ledger.slice(start), terminal: chunks.at(-1)?.reason?.kind,
@@ -121,6 +127,23 @@ try {
   const offloaded = await run([text, native, unknown], [{ ...image, offloaded: true }, prompt])
   const retainedText = await run([text, native, unknown], [image, prompt])
   const retainedUnknown = await run([unknown, native, text], [image, prompt])
+  assert.deepEqual((await ctx.llm.resolveModelInfo(empty.provider, empty.model)).inputModalities, [])
+  const retainedEmpty = await run([empty, native, text, unknown], [image, prompt])
+  assert.equal(retainedEmpty.terminal, 'stop')
+  assert.equal(retainedEmpty.answer, native.model)
+  assert.deepEqual(retainedEmpty.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]), [[native, 1, true]])
+
+  assert.equal((await ctx.llm.resolveModelInfo(small.provider, small.model)).context.contextWindow, 65536)
+  assert.equal((await ctx.llm.resolveModelInfo(native.provider, native.model)).context.contextWindow, 256000)
+  const retainedUnderPressure = await run([small, native, text, unknown, empty],
+    [image, { type: 'text', text: 'x'.repeat(90000) }], [], [
+      llm.createAssistantMessage({ source: { kind: 'model', ...native },
+        content: [{ type: 'text', text: 'Continuation context after current image.' }] }),
+    ])
+  assert.equal(retainedUnderPressure.terminal, 'stop')
+  assert.equal(retainedUnderPressure.answer, native.model)
+  assert.deepEqual(retainedUnderPressure.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]),
+    [[native, 1, true]], 'small candidate must not dispatch after its suffix fitter removes the active image')
   unavailable = text
   const retainedFallback = await run([text, native, unknown], [image, prompt])
   for (const result of [ordinary, offloaded, retainedText, retainedUnknown, retainedFallback]) assert.equal(result.terminal, 'stop')
@@ -128,14 +151,45 @@ try {
     assert.deepEqual(result.lanes.map(row => [row.route, row.imageCount]), [[text, 0]])
     assert.equal(result.answer, text.model)
   }
-  assert.deepEqual(retainedText.lanes, [{ route: text, imageCount: 0, retainedBytesMatch: false, textOnlyPlaceholder: true }])
-  assert.equal(retainedText.answer, text.model, 'current baseline accepts a text-only answer without attempting a capable backup')
   assert.deepEqual(retainedUnknown.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]), [[unknown, 1, true]])
   assert.deepEqual(retainedFallback.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]),
-    [[text, 0, false], [native, 1, true]])
+    [[native, 1, true]])
   assert.equal(retainedFallback.answer, native.model)
+  {
+    unavailable = undefined
+    const historyOnly = await run([text, native, unknown], [prompt], [
+      llm.createUserMessage({ content: [image, { type: 'text', text: 'An earlier turn.' }] }),
+    ])
+    assert.equal(historyOnly.terminal, 'stop')
+    assert.equal(historyOnly.answer, text.model, 'historical image alone must not change latest text-turn ownership')
+    assert.equal(historyOnly.lanes.length, 1)
+    assert.deepEqual(historyOnly.lanes[0].route, text)
+    assert.equal(retainedText.answer, native.model, 'active pixels must not finish on a digest-only route')
+    assert.deepEqual(retainedText.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]),
+      [[native, 1, true]], 'skip known incompatible native candidate before dispatch')
+  }
+
+  const assistantCall=llm.createAssistantMessage({source:native,content:[
+    {type:"tool-call",id:"fixture-current-image",name:"fixture_render",arguments:"{}"},
+  ]})
+  const imageResult=block=>llm.createToolResultMessage({callId:"fixture-current-image",isError:false,content:[block]})
+  const currentToolImage=await run([text,native,unknown],[prompt],[],[assistantCall,imageResult(image)])
+  const currentToolOffloaded=await run([text,native,unknown],[prompt],[],[assistantCall,imageResult({...image,offloaded:true})])
+  const historicalToolImage=await run([text,native,unknown],[prompt],[llm.createUserMessage({content:[prompt]}),assistantCall,imageResult(image)])
+  console.log(JSON.stringify({currentToolImage,currentToolOffloaded,historicalToolImage}))
+  const pressuredResult = llm.createToolResultMessage({ callId: "fixture-current-image", isError: false,
+    content: [image, { type: "text", text: "p".repeat(90000) }] })
+  const pressuredToolImage = await run([small,native,text],[prompt],[],[
+    assistantCall, pressuredResult, llm.createAssistantMessage({ source:native, content:[{type:"text",text:"Continuation."}] }),
+  ])
+  assert.equal(pressuredToolImage.terminal,"stop")
+  assert.deepEqual(pressuredToolImage.lanes.map(row=>[row.route,row.imageCount,row.retainedBytesMatch]),[[native,1,true]])
+  assert.equal(currentToolImage.terminal,"stop")
+  assert.deepEqual(currentToolImage.lanes.map(row=>[row.route,row.imageCount,row.retainedBytesMatch]),[[native,1,true]])
+  assert.deepEqual(currentToolOffloaded.lanes.map(row=>[row.route,row.imageCount]),[[text,0]])
+  assert.deepEqual(historicalToolImage.lanes.map(row=>[row.route,row.imageCount]),[[text,0]])
   assert.deepEqual(attemptedForeignFetches, [])
-  console.log(JSON.stringify({ pin: pin.sha, syntheticOnly: true, ordinary, offloaded, retainedText, retainedUnknown, retainedFallback }))
+  console.log(JSON.stringify({ pin: pin.sha, syntheticOnly: true, ordinary, offloaded, retainedText, retainedUnknown, retainedFallback, retainedEmpty, retainedUnderPressure }))
 } finally {
   try { await ctx?.fiber.dispose() } finally {
     globalThis.fetch = initialFetch

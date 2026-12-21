@@ -429,7 +429,16 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             yield* target.stream(options)
             return
           }
-          yield* streamConfiguredLocal(local, options)
+          if (options.signal?.aborted) {
+            yield { type: 'finish', reason: { kind: 'aborted' } }
+            return
+          }
+          try {
+            yield* streamConfiguredLocal(local, options)
+          } catch (error) {
+            if (!options.signal?.aborted) throw error
+            yield { type: 'finish', reason: { kind: 'aborted' } }
+          }
         }
       },
     })

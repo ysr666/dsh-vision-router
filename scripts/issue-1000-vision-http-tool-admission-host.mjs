@@ -27,6 +27,7 @@ process.env.npm_config_registry = 'https://registry.npmjs.org'
 const fixtureOrigin = 'https://dvr-http-tools.test.invalid'
 const httpRoute = { provider: 'vision-http', model: 'fixture-eye/eye-v1' }
 const nativeRoute = { provider: 'fixture-native', model: 'fixture-mm' }
+const noToolUpdate = { provider: nativeRoute.provider, model: 'fixture-no-update' }
 const textRoute = { provider: nativeRoute.provider, model: 'fixture-chat' }
 const toolsFirstRoute = { provider: textRoute.provider + '-vision', model: textRoute.model }
 const chainRoute = { provider: 'vision-chain', model: httpRoute.provider + '/' + httpRoute.model }
@@ -138,17 +139,18 @@ try {
     return handle.agent
   }
 
-  const start = async (name, routing, options, providerConfig, files) => {
+  const start = async (name, routing, options, providerConfig, files, contextWindow = 256000) => {
     const ctx = new Context()
     contexts.push(ctx)
     for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions, Projection, SystemPrompt, Tools,
       NativeToolExecutor, AgentRegistry, AgentLoop]) await ctx.plugin(plugin)
     await ctx.plugin(AttachmentLocal, { dshHome: join(home, name) })
     const connection = deepseek.resolveAdapterOptions({
-      baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: 256000, maxTokens: 1024,
+      baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: contextWindow, maxTokens: 1024,
       models: [
         { id: textRoute.model, inputModalities: ['text'], toolUpdate: 'in-history' },
         { id: nativeRoute.model, inputModalities: ['text', 'image'], toolUpdate: 'in-history' },
+        { id: noToolUpdate.model, inputModalities: ['text', 'image'] },
       ],
     })
     const adapter = new deepseek.DeepSeekAdapter({
@@ -322,6 +324,86 @@ try {
   assert.equal(chain.agent.session.deriveMessages().find(message => message.id === saved.id).source.replayState.blocks[0].signature, signature,
     'projection must not change the original source record')
   requests.length = 0
+  // Opt-in inherited Phase B correctness witness; do not gate the baseline fixture yet.
+  if (process.env.DVR_B_TOOL_BUDGET_PROBE === '1') {
+    const budget = await start('dvr-chain-tool-budget', true, chainRoute, [httpRoute, nativeRoute], undefined, 65536)
+    const info = await budget.ctx.llm.resolveModelInfo(nativeRoute.provider, nativeRoute.model)
+    assert.equal(info.context.contextWindow, 65536)
+    const callId = 'fixture_call_1'
+    const matching = retained.messages.filter(message => message.role === 'assistant' &&
+      message.content.some(block => block.type === 'tool-call' && block.id === callId))
+    assert.equal(matching.length, 1)
+    const sameResult = message => message.role === 'tool' && message.toolCallId === callId
+    assert.ok(retained.messages.findIndex(sameResult) > retained.messages.indexOf(matching[0]))
+    const pressureMessages = retained.messages.map(message => message === matching[0] ? {
+      ...message, content: [...message.content, { type: 'text', text: 'x'.repeat(90000) }],
+    } : message)
+    const runBudget = async (scope, messages, routes) => {
+      const prepared = await scope.ctx.llm.prepareCall(chainRoute)
+      const previousRespond = respond
+      try {
+        respond = () => messagesSse(nativeText('Native tool pair fixture.'))
+        const events = await withVisionExecutionOrder(routes, () => Array.fromAsync(prepared.stream({
+          ...prepared.config, messages, tools: [],
+        })))
+        assert.equal(events.at(-1)?.type, 'finish')
+        const wire = requests.splice(0)
+        return { events, wire }
+      } finally {
+        respond = previousRespond
+      }
+    }
+    const assertPair = ({ events, wire }, model = nativeRoute.model) => {
+      assert.deepEqual(wire.map(row => [row.path, row.body.model]), [['/native/v1/messages', model]])
+      assert.equal(events.at(-1).reason.kind, 'stop')
+      const blocks = wireBlocks(wire[0].body)
+      assert.deepEqual(blocks.filter(block => block.type === 'tool_use').map(block => block.id), [callId])
+      assert.deepEqual(blocks.filter(block => block.type === 'tool_result').map(block => block.tool_use_id), [callId])
+      assert.ok(blocks.findIndex(block => block.type === 'tool_use' && block.id === callId) <
+        blocks.findIndex(block => block.type === 'tool_result' && block.tool_use_id === callId))
+    }
+    const smallOrder = [httpRoute, nativeRoute]
+    assertPair(await runBudget(budget, retained.messages, smallOrder))
+    const oldExchangeRemoved = await runBudget(budget, [
+      ...retained.messages,
+      llm.createUserMessage({ source: { kind: 'user' }, content: nativeText('z'.repeat(90000)) }),
+      llm.createUserMessage({ source: { kind: 'user' }, content: nativeText('New unrelated fixture turn.') }),
+    ], [nativeRoute])
+    assert.deepEqual(oldExchangeRemoved.wire.map(row => [row.path, row.body.model]),
+      [['/native/v1/messages', nativeRoute.model]])
+    assert.equal(oldExchangeRemoved.events.at(-1).reason.kind, 'stop')
+    assert.ok(wireBlocks(oldExchangeRemoved.wire[0].body).every(block =>
+      block.type !== 'tool_use' && block.type !== 'tool_result'), 'the complete old exchange is safely dropped')
+
+    const pressure = await runBudget(budget, pressureMessages, smallOrder)
+    if (pressure.wire.length) assertPair(pressure)
+    else {
+      assert.equal(pressure.events.at(-1).reason.kind, 'error')
+      assert.equal(pressure.events.at(-1).reason.failure?.code, 'VISION_CHAIN_EXHAUSTED')
+      assert.match(pressure.events.at(-1).reason.failure.message, /(?:budget|context window).*tool|tool.*(?:budget|context window)/i)
+      assert.equal(pressure.events.some(chunk => chunk.type === 'usage' || chunk.type === 'text-delta'), false)
+    }
+    const largeRoute = { provider: 'fixture-native-large', model: 'fixture-mm-large' }
+    const largeOrder = [httpRoute, nativeRoute, largeRoute]
+    const withLarge = await start('dvr-chain-tool-budget-large-fallback', true, chainRoute,
+      largeOrder, undefined, 65536)
+    const largeConnection = deepseek.resolveAdapterOptions({
+      baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: 256000, maxTokens: 1024,
+      models: [{ id: largeRoute.model, inputModalities: ['text', 'image'], toolUpdate: 'in-history' }],
+    })
+    withLarge.ctx.llm.registerAdapter([largeRoute.provider], new deepseek.DeepSeekAdapter({
+      options: () => largeConnection,
+      resolveAuth: async () => ({ headers: {} }),
+      resolveUserId: () => 'dvr-http-tools-fixture',
+      resolveAttachments: () => withLarge.ctx.attachments,
+      prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
+    }))
+    const largeInfo = await withLarge.ctx.llm.resolveModelInfo(largeRoute.provider, largeRoute.model)
+    assert.equal(largeInfo.context.contextWindow, 256000)
+    assertPair(await runBudget(withLarge, retained.messages, largeOrder), nativeRoute.model)
+    assertPair(await runBudget(withLarge, pressureMessages, largeOrder), largeRoute.model)
+    assert.deepEqual(blocked, [])
+  }
   const only = await start('dvr-http-chain-only', true, chainRoute, [httpRoute])
   const withoutCorrespondingCall = retained.messages.filter(message => !(message.role === 'assistant' &&
     message.content.some(block => block.type === 'tool-call' && block.id === 'fixture_call_1')))
@@ -373,11 +455,160 @@ try {
   const directHttp = await createAgent(chain.ctx, 'dvr-http-direct-selection', httpRoute)
   respond = () => openAI('Explicit HTTP route fixture.')
   await runTurn(directHttp, 'An ordinary chat request on a persisted HTTP route.')
-  assert.deepEqual(requests.map(x => x.path), ['/vision/v1/chat/completions'])
+  const directHttpRequests = requests.splice(0)
+  assert.deepEqual(directHttpRequests.map(x => x.path), ['/vision/v1/chat/completions'])
   assert.deepEqual(toolNames(directHttp.session.requestHeader().tools), ['fixture_added', 'fixture_base'])
-  assert.equal(Object.hasOwn(requests[0].body, 'tools'), false)
+  assert.equal(Object.hasOwn(directHttpRequests[0].body, 'tools'), false)
   assert.deepEqual(currentAttribution(assistant(directHttp).at(-1)), httpRoute)
   assert.deepEqual(blocked, [])
+
+  if (process.env.DVR_B_SINGLE_NATIVE_TOOL_UPDATE_PROBE === '1') {
+    const priorRespond = respond
+    try {
+      for (const [declared, mixed] of [[false, false], [true, false], [true, 'http'], [true, 'native'], [true, 'all-unsupported'], [true, 'prepared-generation'], [true, 'pressure']]) {
+        const route = { provider: chainRoute.provider, model: nativeRoute.provider + '/' + nativeRoute.model }
+        const { ctx, agent, adapter } = await start('dvr-native-tool-update-' + declared + '-' + mixed, true, { ...route, maxTokens: 17 }, mixed === 'all-unsupported' ? [httpRoute, noToolUpdate] : mixed ? [httpRoute, noToolUpdate, nativeRoute] : [nativeRoute], undefined, mixed === 'pressure' ? 65536 : 256000)
+        const chainFixture = ctx.llm.registration(chainRoute.provider).adapter
+        if (declared) {
+          const resolveModel = chainFixture.resolveModel
+          chainFixture.resolveModel = async function (...args) {
+            return { ...await resolveModel.apply(this, args), toolUpdate: 'in-history' }
+          }
+        }
+        assert.equal((await ctx.llm.resolveModelInfo(route.provider, route.model)).toolUpdate,
+          declared ? 'in-history' : undefined)
+        noteTool(ctx, 'fixture_base')
+        let rawReady = false
+        let preparedGenerationSeen = 0
+        const candidates = mixed === 'all-unsupported' ? [httpRoute, noToolUpdate] :
+          mixed === 'native' ? [noToolUpdate, nativeRoute] :
+            mixed === 'http' ? [httpRoute, nativeRoute] : [nativeRoute]
+        assert.equal((await ctx.llm.resolveModelInfo(noToolUpdate.provider, noToolUpdate.model)).toolUpdate, undefined)
+        const run = text => withVisionExecutionOrder(rawReady ? candidates : mixed === 'all-unsupported' ? [noToolUpdate] : [nativeRoute], () => runTurn(agent, text))
+        respond = () => messagesSse(nativeText('Fixture initial declaration baseline.'))
+        await run('Start the fixture session.')
+        assert.deepEqual(requests.splice(0).map(row => row.path), ['/native/v1/messages'])
+        const ownerBefore = assistant(agent).at(-1)
+        assert.ok(ownerBefore)
+        const durableSourceBefore = structuredClone(ownerBefore.source)
+        assert.deepEqual(currentAttribution({ source: durableSourceBefore }), route)
+        const headerOwner = () => {
+          const { provider, model } = agent.session.requestHeader().config
+          return { provider, model }
+        }
+        const headerBefore = headerOwner()
+        assert.deepEqual(headerBefore, route)
+        let executed = 0
+        noteTool(ctx, 'fixture_dynamic', async ({ token }) => {
+          executed++
+          return 'Fixture used ' + token
+        })
+        const raw = []
+        let captured
+        if (mixed === 'prepared-generation') {
+          assert.equal((await ctx.llm.resolveModelInfo(nativeRoute.provider, nativeRoute.model)).toolUpdate, 'in-history')
+          const originalPrepare = adapter.prepareCall
+          adapter.prepareCall = async function (...args) {
+            const picked = await originalPrepare.apply(this, args)
+            if (!rawReady) return picked
+            preparedGenerationSeen++
+            return { ...picked, model: { ...picked.model, toolUpdate: undefined } }
+          }
+        }
+
+        const stop = ctx.on('llm/stream', (options, next) => {
+          if (options.provider === route.provider && llm.isAgentLoopRequest(options)) {
+            const matching = (options.toolHistory?.updates ?? []).filter(update =>
+              update.additions.some(tool => tool.name === 'fixture_dynamic'))
+            assert.equal(matching.length, 1)
+            const id = matching[0].messageId
+            assert.ok(options.messages.some(message => message.role === 'developer' && message.id === id))
+            raw.push(id)
+            captured = options
+          }
+          return next()
+        })
+        try {
+          respond = ({ path, body }) => {
+            assert.equal(path, '/native/v1/messages')
+            assert.equal(body.model, nativeRoute.model)
+            if (hasWireBlocks(body, 'tool_result')) return messagesSse(nativeText('Fixture dynamic continuation.'))
+            return messagesSse(nativeCall('fixture_dynamic', { token: 'blue' }), 'tool_use')
+          }
+          rawReady = true
+          const turn = await run('Use the newly added fixture tool.')
+          if (mixed === 'all-unsupported' || mixed === 'prepared-generation') {
+            if (mixed === 'prepared-generation') assert.ok(preparedGenerationSeen > 0)
+            assert.equal(executed, 0)
+            assert.equal(raw.length, 1)
+            assert.deepEqual(requests, [])
+            assert.match(JSON.stringify(turn), /cannot preserve the active Host tool update in history/)
+            assert.deepEqual(headerOwner(), headerBefore)
+            assert.deepEqual(blocked, [])
+            console.log(JSON.stringify({ singleNativeToolUpdate: { declared, mixed, nativeCalls: 0, refused: true } }))
+            continue
+          }
+          assert.equal(executed, 1)
+          assert.equal(raw.length, 2, 'both raw Agent requests retain the authoritative update')
+          assert.equal(raw[1], raw[0], 'continuation retains the same persisted update ID')
+          const durableUpdates = agent.session.snapshotEvents().filter(event =>
+            event.type === 'developer/message' && event.data.message.id === raw[0])
+          assert.equal(durableUpdates.length, 1, 'one durable update is shared by both calls')
+          assert.deepEqual(headerOwner(), headerBefore)
+          assert.deepEqual(assistant(agent).find(message => message.id === ownerBefore.id)?.source, durableSourceBefore)
+          assert.ok(assistant(agent).every(message => {
+            const owner = currentAttribution(message)
+            return owner.provider === route.provider && owner.model === route.model
+          }), 'the experiment never transfers durable assistant ownership')
+          const wire = requests.splice(0)
+          assert.deepEqual(wire.map(row => row.path), ['/native/v1/messages', '/native/v1/messages'])
+          assert.deepEqual(wire.map(row => row.body.max_tokens), [17, 17])
+          const firstPrefix = wire[0].body.messages.slice(0, 2)
+          assert.ok(JSON.stringify(firstPrefix).includes('Start the fixture session.'))
+          assert.ok(JSON.stringify(firstPrefix).includes('Fixture initial declaration baseline.'))
+          assert.deepEqual(wire[1].body.messages.slice(0, 2), firstPrefix)
+
+          assert.deepEqual(wire.map(row => wireBlocks(row.body).filter(block =>
+            block.type === 'tool_addition' && block.tool.name === 'fixture_dynamic').length), declared ? [1, 1] : [0, 0])
+          assert.ok(wireBlocks(wire[1].body).some(block => block.type === 'tool_result' &&
+            block.tool_use_id === 'fixture_call_1' && JSON.stringify(block.content).includes('Fixture used blue')))
+          assert.deepEqual(thinkingSignatures(wire[1].body), [undefined],
+            'Chain declaration capability does not transfer native replay ownership')
+          if (mixed === 'pressure') {
+            const updatePos = captured.messages.findIndex(message => message.role === 'developer' && message.id === raw[0])
+            assert.ok(updatePos >= 0)
+            const messages = captured.messages.slice()
+            messages.splice(updatePos + 1, 0, llm.createUserMessage({ content: [{ type: 'text', text: 'x'.repeat(160000) }] }))
+            assert.ok(messages.slice(updatePos + 2).some(msg => msg.role === 'assistant' && msg.content.some(block =>
+              block.type === 'tool-call' && block.id === 'fixture_call_1')))
+            assert.ok(messages.slice(updatePos + 2).some(msg => msg.role === 'tool' && msg.toolCallId === 'fixture_call_1'))
+            const { trimMessagesToBudget } = await import('../lib/core-primitives.js')
+            const trimmed = trimMessagesToBudget(messages, 32768)
+            assert.ok(!trimmed.some(msg => msg.id === raw[0]))
+            assert.ok(trimmed.some(msg => msg.role === 'assistant' && msg.content.some(block =>
+              block.type === 'tool-call' && block.id === 'fixture_call_1')))
+            assert.ok(trimmed.some(msg => msg.role === 'tool' && msg.toolCallId === 'fixture_call_1'))
+            const handle = await ctx.llm.prepareCall({ ...route, maxTokens: 17 })
+            const result = await withVisionExecutionOrder([nativeRoute], () => Array.fromAsync(handle.stream({
+              ...captured, ...handle.config, messages,
+            })))
+            assert.deepEqual(requests, [])
+            assert.equal(result.some(chunk => chunk.type === 'usage' || chunk.type === 'text-delta'), false)
+            assert.match(result.at(-1).reason.failure.message, /context window budget cannot preserve the active Host tool update/)
+            console.log(JSON.stringify({ pressureUpdateRejectedBeforeWire: true }))
+          }
+          assert.deepEqual(blocked, [])
+          console.log(JSON.stringify({ singleNativeToolUpdate: { declared, mixed, sameDurableUpdate: raw[0] === raw[1],
+            owner: headerBefore, nativeCalls: wire.length,
+            wireUpdates: wire.map(row => wireBlocks(row.body).filter(block => block.type === 'tool_addition').length) } }))
+        } finally {
+          stop()
+        }
+      }
+    } finally {
+      respond = priorRespond
+    }
+  }
 
   // Test-only parity prototype: intercept exactly the nested native candidate
   // with its real Agent inputs. No production branch or candidate-admission rule changes.
@@ -550,6 +781,73 @@ try {
   }
   function nativeShape({ preparedReceipt, reentries, ...value }) { return value }
   console.log(JSON.stringify({ nativeCandidatePrepareParity: parity, actualStockHostCommit: observedHostCommit }))
+  if (process.env.DVR_B_CHAIN_CAP_PROBE === '1') {
+    const capTarget = { provider: chainRoute.provider, model: nativeRoute.provider + '/' + nativeRoute.model }
+    const { ctx } = await start('dvr-chain-explicit-cap-probe', true, capTarget, [nativeRoute])
+    const adapter = ctx.llm.registration(chainRoute.provider).adapter
+    const originalStream = adapter.stream
+    const seen = []
+    let currentStage
+    const capOf = options => ({ present: Object.hasOwn(options, 'maxTokens'), value: options.maxTokens ?? null })
+    const stop = ctx.on('llm/stream', (options, next) => {
+      if (options.provider === nativeRoute.provider) seen.push({ stage: currentStage, boundary: 'native-entry', ...capOf(options) })
+      return next()
+    })
+    adapter.stream = function (options) {
+      seen.push({ stage: currentStage, boundary: 'chain-adapter', ...capOf(options) })
+      return originalStream.call(this, options)
+    }
+    const priorRespond = respond
+    const capReceipts = []
+    try {
+      respond = ({ path }) => {
+        assert.equal(path, '/native/v1/messages')
+        return messagesSse(nativeText('Fixture cap control.'))
+      }
+      assert.deepEqual(requests, [])
+      for (const cap of [undefined, 17, 4096]) {
+        currentStage = cap ?? 'omitted'
+        const signal = new AbortController().signal
+        const prepared = await ctx.llm.prepareCall({
+          ...capTarget, ...(cap === undefined ? {} : { maxTokens: cap }),
+          ...(cap === 17 ? { temperature: 0, stop: ['  literal end  ', 'second end'] } : {}),
+        }, signal)
+        assert.equal(prepared.config.maxTokens, cap)
+        const preparedCap = capOf(prepared.config)
+        assert.equal(prepared.adapterDefaults.maxTokens, undefined)
+        const events = await withVisionExecutionOrder([nativeRoute], () => Array.fromAsync(prepared.stream({
+          ...prepared.config, signal, messages: [llm.createUserMessage({
+            source: { kind: 'user' }, content: [{ type: 'text', text: 'Fixture cap ' + currentStage }],
+          })],
+        })))
+        assert.equal(events.at(-1)?.reason?.kind, 'stop')
+        const requestsForStage = requests.splice(0)
+        assert.equal(requestsForStage.length, 1)
+        assert.equal(requestsForStage[0].body.model, nativeRoute.model)
+        assert.equal(requestsForStage[0].body.temperature, cap === 17 ? 0 : undefined)
+        assert.deepEqual(requestsForStage[0].body.stop_sequences, cap === 17 ? ['  literal end  ', 'second end'] : undefined)
+        capReceipts.push({ stage: currentStage, prepared: preparedCap, wireMaxTokens: requestsForStage[0].body.max_tokens })
+      }
+      assert.deepEqual(seen.map(({ stage, boundary }) => [stage, boundary]), [
+        ['omitted', 'chain-adapter'], ['omitted', 'native-entry'],
+        [17, 'chain-adapter'], [17, 'native-entry'],
+        [4096, 'chain-adapter'], [4096, 'native-entry'],
+      ])
+      assert.equal(capReceipts[0].wireMaxTokens, 1024, 'omitted cap keeps native defaults')
+      assert.equal(capReceipts[1].wireMaxTokens, 17, 'explicit Chain cap must reach native Messages')
+      assert.equal(seen.find(row => row.stage === 17 && row.boundary === 'native-entry')?.value, 17)
+      assert.deepEqual(parity.current.wire.map(row => row.maxTokens), [17, 17], 'Agent Chain cap reaches every native step')
+      assert.deepEqual(blocked, [])
+      console.log(JSON.stringify({ directChainCapTrace: { seen, wire: capReceipts },
+        agentChainCapTrace: { outer: parity.current.outer.map(capOf),
+          nested: parity.current.frames.map(frame => capOf(frame.controls)),
+          wire: parity.current.wire.map(row => row.maxTokens) } }))
+    } finally {
+      if (adapter.stream !== originalStream) adapter.stream = originalStream
+      stop()
+      respond = priorRespond
+    }
+  }
   assert.equal(parity.current.reentries.length, 0)
   assert.equal(parity.reentered.reentries.length, 2)
   assert.equal(parity.prepared.reentries.length, 2)

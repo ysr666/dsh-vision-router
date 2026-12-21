@@ -142,7 +142,8 @@ import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
-  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure,
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall, ChainImageMismatch,
+  requiresChainToolUpdate, dropsChainToolUpdate, chainToolUpdateDiagnostic, recentChainImageIds,
   correctedMaxTokensDiagnostic, correctedWholeTurnMaxTokens, correctedHostToolInput, invalidCorrectedVisionFinish, correctedToolHistorySkip,
   InvalidCorrectedVisionRequest, resolveCorrectedVisionRequestControls,
 } from './lib/vision-http-request-controls.js'
@@ -441,6 +442,7 @@ import {
   estimateTokens,
   estimateMessages,
   trimMessagesToBudget,
+  chainBudgetSplitsCompleteToolExchange,
   reverseRouteTarget,
   switchRoute,
   hostMatchesAny,
@@ -2057,20 +2059,9 @@ export function apply(ctx, config = {}, runtime = {}) {
       },
       async *stream(options) {
         const failures = []
-        // Remember which images this turn is about, so a successful vision
-        // answer can be cached and later text turns can cite it.
-        const imageIds = []
-        const messages = options.messages ?? []
-        for (let i = messages.length - 1; i >= 0; i--) {
-          const message = messages[i]
-          if (!message || message.role !== 'user' || !Array.isArray(message.content)) continue
-          // Deep collection: images nested inside tool-result blocks also
-          // identify this turn's subject and deserve memory recording.
-          for (const found of collectImageBlocks([message])) {
-            if (!isOffloadedImageBlock(found.block)) imageIds.push(found.id)
-          }
-          if (imageIds.length > 0) break
-        }
+        const chainMaxTokens = options.maxTokens
+        const requiresInHistory = requiresChainToolUpdate(options)
+        const imageIds = recentChainImageIds(options.messages, collectImageBlocks, isOffloadedImageBlock)
         const chainPairs = routingPairs()
         const chainHttpEntries = new Map(httpEntries().map((entry) => [entry.id, entry]))
         // Fit the conversation into the target model's context window: a long
@@ -2145,14 +2136,19 @@ export function apply(ctx, config = {}, runtime = {}) {
           // A native target owns its own limit; only a confirmed direct
           // correction consumes the Chain cap. Reject that malformed request
           // before even reading a named credential for the breaker's key.
-          if ((correctedToolFrames || invalidCorrectedCap) &&
+          if ((requiresInHistory || correctedToolFrames || invalidCorrectedCap) &&
               (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
-            if (correctedToolFrames) {
+            if (requiresInHistory || correctedToolFrames) {
               failures.push(correctedToolHistorySkip(pair))
+
               continue
             }
             yield invalidCorrectedVisionFinish(correctedMaxTokensDiagnostic)
             return
+          }
+          if (requiresInHistory && pair.provider === HTTP_ROUTE) {
+            failures.push(chainToolUpdateDiagnostic(pair))
+            continue
           }
           const backendKey = `${pair.provider}/${pair.model}`
           const fingerprint = await credentialFingerprintFor({ provider: pair.provider })
@@ -2196,6 +2192,14 @@ export function apply(ctx, config = {}, runtime = {}) {
             estimateMessages(options.messages) > budget - reserve
               ? trimMessagesToBudget(options.messages, Math.max(budget - reserve, 16384))
               : options.messages
+          if (requiresInHistory && dropsChainToolUpdate(options, messages)) {
+            failures.push(`${backendKey}: context window budget cannot preserve the active Host tool update`)
+            continue
+          }
+          if (chainBudgetSplitsCompleteToolExchange(options.messages, messages)) {
+            failures.push(`${backendKey}: context window budget would split a complete Host tool exchange`)
+            continue
+          }
           let succeeded = false
           let failed = false
           let failMessage = 'unknown error'
@@ -2248,14 +2252,14 @@ export function apply(ctx, config = {}, runtime = {}) {
                 yield* streamWithLegacyGlobalProxyScope(
                   pair.provider,
                   pair.model,
-                  () => streamWithVisionSessionAffinity(options.sessionId, () => ctx.llm.stream({
+                  () => streamWithVisionSessionAffinity(options.sessionId, () => streamNativeChainCall(ctx.llm, chainMaxTokens, {
                     ...options,
                     provider: pair.provider,
                     model: pair.model,
                     reasoningEffort: undefined,
                     messages,
                     signal: attemptSignal,
-                  })),
+                  }, !ownRoutes().has(pair.provider), options.messages, requiresInHistory)),
                 )
                 return
               }
@@ -2349,7 +2353,7 @@ export function apply(ctx, config = {}, runtime = {}) {
               yield invalidCorrectedVisionFinish(error.message)
               return
             }
-            if (error instanceof CorrectedVisionImageDeliveryError) {
+            if (error instanceof CorrectedVisionImageDeliveryError || error instanceof ChainImageMismatch) {
               // This owned failure precedes dispatch; do not record provider
               // health or imply an answer was produced from an absent image.
               failures.push(`${backendKey}: ${error.message}`)

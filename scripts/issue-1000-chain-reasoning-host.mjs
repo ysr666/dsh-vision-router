@@ -202,26 +202,59 @@ try {
   const chain = await ctx.llm.prepareCall({ ...route, ...outer })
   assert.deepEqual(selectedControls(chain.config), outer)
   assert.deepEqual(chain.adapterDefaults, {})
-  assert.equal((await dispatch(chain, { system })).at(-1)?.reason?.kind, 'stop')
+  const expectedPreparedNative = [
+    { provider: primary.provider, controls: outer,
+      effective: { ...outer, reasoningEffort: 'primary-default' } },
+    { provider: fallback.provider, controls: outer,
+      effective: { ...outer, reasoningEffort: 'fallback-default' } },
+  ]
+  const dispatchWithNativePreparations = async (chainCall, input) => {
+    const preparations = []
+    const originalPrepare = ctx.llm.prepareCall
+    ctx.llm.prepareCall = async function (config, ...rest) {
+      const prepared = await originalPrepare.call(this, config, ...rest)
+      if (config.provider === primary.provider || config.provider === fallback.provider) {
+        preparations.push({ provider: config.provider, controls: selectedControls(config),
+          effective: selectedControls(prepared.config) })
+      }
+      return prepared
+    }
+    try {
+      const chunks = await dispatch(chainCall, input)
+      assert.deepEqual(preparations, expectedPreparedNative)
+      return chunks
+    } finally {
+      ctx.llm.prepareCall = originalPrepare
+    }
+  }
+  assert.equal((await dispatchWithNativePreparations(chain, { system })).at(-1)?.reason?.kind, 'stop')
+  nestedCalls.length = 0
+  const nativeRequests = [
+    { ...primary, reasoningEffort: 'primary-default', ...outer, receivesDefaultMarker: false },
+    { ...fallback, reasoningEffort: 'fallback-default', ...outer, receivesDefaultMarker: false },
+  ]
+  assert.deepEqual(requests.splice(0), nativeRequests, 'explicit cap reaches both exact native targets')
+  const defaultChain = await ctx.llm.prepareCall(route)
+  assert.equal((await dispatch(defaultChain, { system })).at(-1)?.reason?.kind, 'stop')
   const expectedNested = [
     { provider: primary.provider, controls: {}, system },
     { provider: fallback.provider, controls: {}, system },
   ]
   assert.deepEqual(nestedCalls.splice(0), expectedNested,
-    'all source-owned controls are absent at Host admission of each target')
-  const nativeRequests = [
+    'omitted cap keeps the original raw native admission')
+  assert.deepEqual(requests.splice(0), [
     { ...primary, reasoningEffort: 'primary-default', maxTokens: 73, receivesDefaultMarker: false },
     { ...fallback, reasoningEffort: 'fallback-default', maxTokens: 91, receivesDefaultMarker: false },
-  ]
-  assert.deepEqual(requests.splice(0), nativeRequests, 'targets materialize their own exact defaults')
+  ], 'omitted cap keeps independent exact native defaults')
   assert.equal(correctedWire.length, 0)
 
   unavailable.add(fallback)
   const direct = await ctx.llm.prepareCall({ ...correctedRoute, ...outer })
-  const effect = await dispatch(direct, { system })
+  const effect = await dispatchWithNativePreparations(direct, { system })
   assert.equal(effect.at(-1)?.reason?.kind, 'stop')
   assert.equal(effect.find(chunk => chunk.type === 'text-delta')?.text, 'corrected fixture answer')
-  assert.deepEqual(nestedCalls.splice(0), expectedNested, 'no nested Host stream for corrected direct transport')
+  assert.ok(nestedCalls.splice(0).every(row => row.provider === primary.provider || row.provider === fallback.provider),
+    'corrected direct transport must not enter the Host adapter stream')
   assert.deepEqual(requests.splice(0), nativeRequests)
   assert.equal(correctedWire.length, 1)
   const [explicitWire] = correctedWire
@@ -267,7 +300,7 @@ try {
     hostVersion: pkg.version, expectedHostPin: pin.sha,
     explicitChainEffort: unsupported.code, adapterReceivesOriginMarker: false,
     selectedCatalogPair: route.model, candidateRequests: nativeRequests,
-    nativeAdmission: expectedNested, correctedWire,
+    nativePreparedAdmission: expectedPreparedNative, nativeOmittedAdmission: expectedNested, correctedWire,
     resolvesUnlistedModelId: true, fixtureTransportOnly: true, interceptedUpdateReads: updateReads,
   }))
 } finally {
