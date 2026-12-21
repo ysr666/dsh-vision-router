@@ -110,10 +110,16 @@ export async function* streamNativeChainCall(llm, cap, options, checkImage = fal
       code: 'UNSUPPORTED_OPTION',
     })
   }
+  if ((options.temperature !== undefined && !Number.isFinite(options.temperature)) ||
+    (options.stop !== undefined && (!Array.isArray(options.stop) || options.stop.some(part => typeof part !== 'string')))) {
+    throw Object.assign(new Error('invalid native Chain sampling controls'), { code: 'UNSUPPORTED_OPTION' })
+  }
   const explicitCap = cap !== undefined && cap !== 0
   const prepared = await llm.prepareCall({
     provider: options.provider, model: options.model,
     ...(explicitCap ? { maxTokens: cap } : {}),
+    ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+    ...(options.stop === undefined ? {} : { stop: options.stop }),
   }, options.signal)
   if (requiresInHistory && prepared.toolUpdate !== 'in-history') {
     throw Object.assign(new Error(chainToolUpdateDiagnostic(options)), { code: 'UNSUPPORTED_CONTENT' })
@@ -124,7 +130,13 @@ export async function* streamNativeChainCall(llm, cap, options, checkImage = fal
   if (explicitCap && prepared.config.maxTokens !== cap) {
     throw new Error('native Chain candidate did not preserve the requested maxTokens')
   }
-  const { temperature: _sourceTemperature, stop: _sourceStop, maxTokens: _sourceCap, ...nativeOptions } = options
+  if (prepared.config.temperature !== options.temperature ||
+    (options.stop === undefined ? prepared.config.stop !== undefined :
+      !Array.isArray(prepared.config.stop) || options.stop.length !== prepared.config.stop.length ||
+      options.stop.some((part, i) => part !== prepared.config.stop[i]))) {
+    throw Object.assign(new Error('native Chain candidate did not preserve requested sampling controls'), { code: 'UNSUPPORTED_OPTION' })
+  }
+  const { maxTokens: _sourceCap, ...nativeOptions } = options
   yield* prepared.stream({ ...nativeOptions, ...prepared.config })
 }
 

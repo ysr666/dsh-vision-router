@@ -203,10 +203,10 @@ try {
   assert.deepEqual(selectedControls(chain.config), outer)
   assert.deepEqual(chain.adapterDefaults, {})
   const expectedPreparedNative = [
-    { provider: primary.provider, controls: { maxTokens: 17 },
-      effective: { maxTokens: 17, reasoningEffort: 'primary-default' } },
-    { provider: fallback.provider, controls: { maxTokens: 17 },
-      effective: { maxTokens: 17, reasoningEffort: 'fallback-default' } },
+    { provider: primary.provider, controls: outer,
+      effective: { ...outer, reasoningEffort: 'primary-default' } },
+    { provider: fallback.provider, controls: outer,
+      effective: { ...outer, reasoningEffort: 'fallback-default' } },
   ]
   const dispatchWithNativePreparations = async (chainCall, input) => {
     const preparations = []
@@ -230,8 +230,8 @@ try {
   assert.equal((await dispatchWithNativePreparations(chain, { system })).at(-1)?.reason?.kind, 'stop')
   nestedCalls.length = 0
   const nativeRequests = [
-    { ...primary, reasoningEffort: 'primary-default', maxTokens: 17, receivesDefaultMarker: false },
-    { ...fallback, reasoningEffort: 'fallback-default', maxTokens: 17, receivesDefaultMarker: false },
+    { ...primary, reasoningEffort: 'primary-default', ...outer, receivesDefaultMarker: false },
+    { ...fallback, reasoningEffort: 'fallback-default', ...outer, receivesDefaultMarker: false },
   ]
   assert.deepEqual(requests.splice(0), nativeRequests, 'explicit cap reaches both exact native targets')
   const defaultChain = await ctx.llm.prepareCall(route)

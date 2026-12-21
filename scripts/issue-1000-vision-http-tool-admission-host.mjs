@@ -810,6 +810,7 @@ try {
         const signal = new AbortController().signal
         const prepared = await ctx.llm.prepareCall({
           ...capTarget, ...(cap === undefined ? {} : { maxTokens: cap }),
+          ...(cap === 17 ? { temperature: 0, stop: ['  literal end  ', 'second end'] } : {}),
         }, signal)
         assert.equal(prepared.config.maxTokens, cap)
         const preparedCap = capOf(prepared.config)
@@ -823,6 +824,8 @@ try {
         const requestsForStage = requests.splice(0)
         assert.equal(requestsForStage.length, 1)
         assert.equal(requestsForStage[0].body.model, nativeRoute.model)
+        assert.equal(requestsForStage[0].body.temperature, cap === 17 ? 0 : undefined)
+        assert.deepEqual(requestsForStage[0].body.stop_sequences, cap === 17 ? ['  literal end  ', 'second end'] : undefined)
         capReceipts.push({ stage: currentStage, prepared: preparedCap, wireMaxTokens: requestsForStage[0].body.max_tokens })
       }
       assert.deepEqual(seen.map(({ stage, boundary }) => [stage, boundary]), [
