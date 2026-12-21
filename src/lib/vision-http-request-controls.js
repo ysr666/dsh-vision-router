@@ -84,27 +84,43 @@ export function visionHttpHistoryFailure(format, messages, direct) {
   return undefined
 }
 
-export async function* streamNativeChainCall(llm, cap, options) {
-  if (cap === undefined) {
+export class ChainImageMismatch extends Error {
+  code = 'UNSUPPORTED_CONTENT'
+  constructor(message = 'native Chain candidate cannot consume the current retained image') { super(message) }
+}
+
+export async function* streamNativeChainCall(llm, cap, options, checkImage = false, originalMessages = options.messages) {
+  const latest = checkImage && originalMessages?.findLast(message => message?.role === 'user')
+  const active = Array.isArray(latest?.content) &&
+    latest.content.some(block => block?.type === 'image' && block.offloaded !== true && block.attachment)
+  if (active && options.messages?.findLast(message => message?.role === 'user') !== latest) {
+    throw new ChainImageMismatch('native Chain context budget removed the current retained image')
+  }
+  if (cap === undefined && !active) {
     yield* llm.stream(options)
     return
   }
-  if (cap === 0) {
+  if (cap === 0 && !active) {
     const { maxTokens: _defaultCap, ...nativeOptions } = options
     yield* llm.stream(nativeOptions)
     return
   }
-  if (!Number.isSafeInteger(cap) || cap < 0) {
+  if (cap !== undefined && (!Number.isSafeInteger(cap) || cap < 0)) {
     throw Object.assign(new Error('native Chain maxTokens must be a positive safe integer or the zero default sentinel'), {
       code: 'UNSUPPORTED_OPTION',
     })
   }
+  const explicitCap = cap !== undefined && cap !== 0
   const prepared = await llm.prepareCall({
-    provider: options.provider, model: options.model, maxTokens: cap,
+    provider: options.provider, model: options.model,
+    ...(explicitCap ? { maxTokens: cap } : {}),
   }, options.signal)
-  if (prepared.config.maxTokens !== cap) {
+  if (active && Array.isArray(prepared.inputModalities) && !prepared.inputModalities.includes('image')) {
+    throw new ChainImageMismatch()
+  }
+  if (explicitCap && prepared.config.maxTokens !== cap) {
     throw new Error('native Chain candidate did not preserve the requested maxTokens')
   }
-  const { temperature: _sourceTemperature, stop: _sourceStop, ...nativeOptions } = options
+  const { temperature: _sourceTemperature, stop: _sourceStop, maxTokens: _sourceCap, ...nativeOptions } = options
   yield* prepared.stream({ ...nativeOptions, ...prepared.config })
 }

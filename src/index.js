@@ -138,7 +138,7 @@ import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
-  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall,
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall, ChainImageMismatch,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -2290,7 +2290,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                     reasoningEffort: undefined,
                     messages,
                     signal: attemptSignal,
-                  })),
+                  }, !ownRoutes().has(pair.provider), options.messages))),
                 )
                 return
               }
@@ -2384,7 +2384,7 @@ export function apply(ctx, config = {}, runtime = {}) {
               yield invalidCorrectedVisionFinish(error.message)
               return
             }
-            if (error instanceof CorrectedVisionImageDeliveryError) {
+            if (error instanceof CorrectedVisionImageDeliveryError || error instanceof ChainImageMismatch) {
               // This owned failure precedes dispatch; do not record provider
               // health or imply an answer was produced from an absent image.
               failures.push(`${backendKey}: ${error.message}`)
