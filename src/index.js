@@ -2290,7 +2290,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                     reasoningEffort: undefined,
                     messages,
                     signal: attemptSignal,
-                  }, !ownRoutes().has(pair.provider), options.messages))),
+                  }, !ownRoutes().has(pair.provider), options.messages)),
                 )
                 return
               }
