@@ -122,6 +122,7 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
           DVR_B_TOOL_BUDGET_PROBE: '1'
+          DVR_B_CHAIN_CAP_PROBE: '1'
         run: pnpm exec tsx ../dvr/scripts/issue-1000-vision-http-tool-admission-host.mjs
       - name: 'Verify #1000 corrected Chain refusal before transport'
         if: matrix.os == 'ubuntu-latest'

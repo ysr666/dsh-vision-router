@@ -619,6 +619,66 @@ try {
   }
   function nativeShape({ preparedReceipt, reentries, ...value }) { return value }
   console.log(JSON.stringify({ nativeCandidatePrepareParity: parity, actualStockHostCommit: observedHostCommit }))
+  if (process.env.DVR_B_CHAIN_CAP_PROBE === '1') {
+    const capTarget = { provider: chainRoute.provider, model: nativeRoute.provider + '/' + nativeRoute.model }
+    const { ctx } = await start('dvr-chain-explicit-cap-probe', true, capTarget, [nativeRoute])
+    const adapter = ctx.llm.registration(chainRoute.provider).adapter
+    const originalStream = adapter.stream
+    const seen = []
+    let currentStage
+    const capOf = options => ({ present: Object.hasOwn(options, 'maxTokens'), value: options.maxTokens ?? null })
+    const stop = ctx.on('llm/stream', (options, next) => {
+      if (options.provider === nativeRoute.provider) seen.push({ stage: currentStage, boundary: 'native-entry', ...capOf(options) })
+      return next()
+    })
+    adapter.stream = function (options) {
+      seen.push({ stage: currentStage, boundary: 'chain-adapter', ...capOf(options) })
+      return originalStream.call(this, options)
+    }
+    const priorRespond = respond
+    const capReceipts = []
+    try {
+      respond = ({ path }) => {
+        assert.equal(path, '/native/v1/messages')
+        return messagesSse(nativeText('Fixture cap control.'))
+      }
+      assert.deepEqual(requests, [])
+      for (const cap of [undefined, 17, 4096]) {
+        currentStage = cap ?? 'omitted'
+        const signal = new AbortController().signal
+        const prepared = await ctx.llm.prepareCall({
+          ...capTarget, ...(cap === undefined ? {} : { maxTokens: cap }),
+        }, signal)
+        assert.equal(prepared.config.maxTokens, cap)
+        const preparedCap = capOf(prepared.config)
+        assert.equal(prepared.adapterDefaults.maxTokens, undefined)
+        const events = await withVisionExecutionOrder([nativeRoute], () => Array.fromAsync(prepared.stream({
+          ...prepared.config, signal, messages: [llm.createUserMessage({
+            source: { kind: 'user' }, content: [{ type: 'text', text: 'Fixture cap ' + currentStage }],
+          })],
+        })))
+        assert.equal(events.at(-1)?.reason?.kind, 'stop')
+        const requestsForStage = requests.splice(0)
+        assert.equal(requestsForStage.length, 1)
+        assert.equal(requestsForStage[0].body.model, nativeRoute.model)
+        capReceipts.push({ stage: currentStage, prepared: preparedCap, wireMaxTokens: requestsForStage[0].body.max_tokens })
+      }
+      assert.deepEqual(seen.map(({ stage, boundary }) => [stage, boundary]), [
+        ['omitted', 'chain-adapter'], ['omitted', 'native-entry'],
+        [17, 'chain-adapter'], [17, 'native-entry'],
+        [4096, 'chain-adapter'], [4096, 'native-entry'],
+      ])
+      assert.deepEqual(blocked, [])
+      console.log(JSON.stringify({ directChainCapTrace: { seen, wire: capReceipts },
+        agentChainCapTrace: { outer: parity.current.outer.map(capOf),
+          nested: parity.current.frames.map(frame => capOf(frame.controls)),
+          wire: parity.current.wire.map(row => row.maxTokens) } }))
+    } finally {
+      if (adapter.stream !== originalStream) adapter.stream = originalStream
+      stop()
+      respond = priorRespond
+    }
+  }
   assert.equal(parity.current.reentries.length, 0)
   assert.equal(parity.reentered.reentries.length, 2)
   assert.equal(parity.prepared.reentries.length, 2)
