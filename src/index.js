@@ -485,6 +485,7 @@ import {
   estimateTokens,
   estimateMessages,
   trimMessagesToBudget,
+  chainBudgetSplitsCompleteToolExchange,
   reverseRouteTarget,
   switchRoute,
   hostMatchesAny,
@@ -2228,6 +2229,10 @@ export function apply(ctx, config = {}, runtime = {}) {
             estimateMessages(options.messages) > budget - reserve
               ? trimMessagesToBudget(options.messages, Math.max(budget - reserve, 16384))
               : options.messages
+          if (chainBudgetSplitsCompleteToolExchange(options.messages, messages)) {
+            failures.push(`${backendKey}: context window budget would split a complete Host tool exchange`)
+            continue
+          }
           let succeeded = false
           let failed = false
           let failMessage = 'unknown error'
