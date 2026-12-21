@@ -1615,9 +1615,9 @@ export function estimateMessages(messages) {
   return (messages ?? []).reduce((sum, message) => sum + estimateTokens(message), 0)
 }
 
-// The Chain suffix fitter may drop a complete old exchange, but must not split
-// an existing Host call/result pair. Replay metadata grants no call authority.
-export function chainBudgetDropsCompleteToolExchange(original, retained) {
+// A suffix may discard a complete old exchange, but must not send one side
+// without its matching Host call/result. Replay is not a second call authority.
+export function chainBudgetSplitsCompleteToolExchange(original, retained) {
   if (original === retained) return false
   const kept = new Set(retained)
   const calls = new Map()

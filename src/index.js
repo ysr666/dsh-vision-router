@@ -436,7 +436,7 @@ import {
   estimateTokens,
   estimateMessages,
   trimMessagesToBudget,
-  chainBudgetDropsCompleteToolExchange,
+  chainBudgetSplitsCompleteToolExchange,
   reverseRouteTarget,
   switchRoute,
   hostMatchesAny,
@@ -2224,8 +2224,8 @@ export function apply(ctx, config = {}, runtime = {}) {
             failures.push(`${backendKey}: context window budget cannot preserve the active Host tool update`)
             continue
           }
-          if (chainBudgetDropsCompleteToolExchange(options.messages, messages)) {
-            failures.push(`${backendKey}: context window budget cannot preserve the complete Host tool exchange`)
+          if (chainBudgetSplitsCompleteToolExchange(options.messages, messages)) {
+            failures.push(`${backendKey}: context window budget would split a complete Host tool exchange`)
             continue
           }
           let succeeded = false
