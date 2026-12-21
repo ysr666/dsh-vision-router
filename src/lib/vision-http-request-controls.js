@@ -89,6 +89,16 @@ export async function* streamNativeChainCall(llm, cap, options) {
     yield* llm.stream(options)
     return
   }
+  if (cap === 0) {
+    const { maxTokens: _defaultCap, ...nativeOptions } = options
+    yield* llm.stream(nativeOptions)
+    return
+  }
+  if (!Number.isSafeInteger(cap) || cap < 0) {
+    throw Object.assign(new Error('native Chain maxTokens must be a positive safe integer or the zero default sentinel'), {
+      code: 'UNSUPPORTED_OPTION',
+    })
+  }
   const prepared = await llm.prepareCall({
     provider: options.provider, model: options.model, maxTokens: cap,
   }, options.signal)
