@@ -422,7 +422,7 @@ function assertSelectionDelta(before, after, expected, phase) {
 // state. This is controlled scheduling, not a claim of an unmodified timing
 // reproduction. No production state or selection method is replaced permanently.
 async function beginControlledCatalogReset(page) {
-  await page.evaluate(() => {
+  const baseline = await page.waitForFunction(() => {
     const probe = window.__dvrSelectionProbe
     const directory = probe?.directory
     const catalog = directory?.catalog
@@ -431,12 +431,19 @@ async function beginControlledCatalogReset(page) {
       throw new Error('Host catalog reset seam unavailable')
     }
     const button = document.querySelector('[data-vision-router-mode-toggle="true"]')
-    const initial = directory.store.getSnapshot()
-    if (!button || initial.status !== 'ready' || button.disabled ||
-        button.getAttribute('aria-disabled') === 'true') throw new Error('gesture did not begin ready: ' + JSON.stringify({ status: initial.status, pending: initial.pending != null, hasCurrent: initial.current != null, disabled: button?.disabled, ariaDisabled: button?.getAttribute('aria-disabled') }))
-    const evidence = { statuses: [initial.status], downs: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
+    const readyToPress = () => {
+      const state = directory.store.getSnapshot()
+      return button?.isConnected && document.querySelector('[data-vision-router-mode-toggle="true"]') === button &&
+        state.status === 'ready' && state.current != null && state.pending == null && state.error == null &&
+        !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
+        button.getAttribute('aria-busy') !== 'true'
+    }
+    if (!readyToPress()) return false
+    const countsBefore = probe.snapshot()
     const pressed = button.getAttribute('aria-pressed')
     if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
+    if (!readyToPress()) return false
+    const evidence = { statuses: ['ready'], downs: 0, readyDowns: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
     const originalLoad = catalog.load
     const ownLoad = Object.getOwnPropertyDescriptor(catalog, 'load')
     let release
@@ -464,7 +471,10 @@ async function beginControlledCatalogReset(page) {
     }
     const onPointer = event => {
       if (!event.isTrusted || !button.contains(event.target)) return
-      if (event.type === 'pointerdown') evidence.downs++
+      if (event.type === 'pointerdown') {
+        evidence.downs++
+        if (readyToPress()) evidence.readyDowns++
+      }
       else if (event.type === 'pointerup') evidence.ups++
       else if (event.type === 'click') evidence.clicks++
     }
@@ -489,14 +499,17 @@ async function beginControlledCatalogReset(page) {
         return { ...evidence, pressed }
       },
     }
-  })
+    return { before: pressed, countsBefore }
+  }, null, { timeout: 20_000 })
+  try {
+    return await baseline.jsonValue()
+  } finally {
+    await baseline.dispose()
+  }
 }
 
 async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocked) {
-  await waitForToggleSettled(toggle)
-  const before = await readTogglePressed(toggle)
-  const countsBefore = await selectionCounts(page)
-  await beginControlledCatalogReset(page)
+  const { before, countsBefore } = await beginControlledCatalogReset(page)
   let held = false
   let evidence
   let reason
@@ -510,7 +523,9 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
     held = true
     await page.evaluate(() => {
       const p = window.__dvrRefreshProbe
-      if (p.evidence.downs !== 1 || p.evidence.clicks !== 0) throw new Error('initial trusted pointer-down did not land on original button')
+      if (p.evidence.downs !== 1 || p.evidence.readyDowns !== 1 || p.evidence.clicks !== 0) {
+        throw new Error('initial trusted pointer-down did not land on the ready original button')
+      }
       p.start()
     })
     await page.waitForFunction(() => {

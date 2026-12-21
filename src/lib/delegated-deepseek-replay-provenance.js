@@ -7,9 +7,13 @@
  *
  * These functions never manufacture or modify a reasoning signature.
  * Unsupported, malformed, error and ambiguous envelopes pass through.
+ * The caller may opt in to completed tool-call replay only from its verified
+ * owned twin stream; other wrappers retain their existing stop-only behavior.
  */
-export function stampDelegatedDeepSeekReplayChunk(chunk, delegateProvider, model) {
-  if (chunk?.type !== 'finish' || chunk.reason?.kind !== 'stop') return chunk
+export function stampDelegatedDeepSeekReplayChunk(chunk, delegateProvider, model, allowOwnedTwinToolCalls = false) {
+  if (chunk?.type !== 'finish') return chunk
+  const toolCalls = allowOwnedTwinToolCalls === true && chunk.reason?.kind === 'tool-calls'
+  if (chunk.reason?.kind !== 'stop' && !toolCalls) return chunk
   if (typeof delegateProvider !== 'string' || delegateProvider === '' ||
       typeof model !== 'string' || model === '') return chunk
   const envelope = chunk.replayState
@@ -17,6 +21,7 @@ export function stampDelegatedDeepSeekReplayChunk(chunk, delegateProvider, model
   if (!response || typeof response !== 'object' || Array.isArray(response) ||
       response.kind !== 'deepseek-messages' || response.version !== 1 ||
       response.model !== model || !Array.isArray(envelope.blocks)) return chunk
+  if (toolCalls && !envelope.blocks.some(block => block?.type === 'tool-call')) return chunk
   if (response.provider !== undefined && response.provider !== delegateProvider) return chunk
   if (response.provider === delegateProvider) return chunk
   return {

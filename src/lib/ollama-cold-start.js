@@ -1,3 +1,4 @@
+import { isVisionRouterOwnedAdapter } from './adapter-ownership.js'
 import { normalizeRuntimeVisionConfig } from './runtime-config-normalizer.js'
 import {
   METADATA_RESPONSE_MAX_BYTES,
@@ -5,6 +6,8 @@ import {
 } from './http-body-limit.js'
 import { stripTrailingSlashes } from './string-normalization.js'
 import { blocksHaveRetainedImage } from './image-offload-compat.js'
+import { bindOllamaResidencyRenewal, renewOllamaResidency } from './vision-http-completion-boundary.js'
+import { isVisionChainDispatch } from './vision-tool-runtime-boundary.js'
 
 export const OLLAMA_WARMUP_KEEP_ALIVE = '30m'
 export const OLLAMA_WARMUP_TIMEOUT_MS = 120000
@@ -329,6 +332,24 @@ export function localOllamaIsPrimary(config) {
   return !configuredRows(config).some((row) => row.provider !== 'vision-http')
 }
 
+function hasIndependentNativeSelection(config, payload, llm) {
+  if (config.routing !== false || config.tool !== false) return false
+  try {
+    // The modern Host freezes this selection for the step. Do not read a
+    // mutable next-turn selection, probe model metadata, or infer ownership
+    // from a provider suffix. Older/ambiguous payloads keep the same wait.
+    if (typeof payload.agent?.model?.current !== 'function') return false
+    const { provider, model } = payload.modelSelection ?? {}
+    if (typeof provider !== 'string' || provider === '' || provider === 'vision-http' ||
+        typeof model !== 'string' || model === '') return false
+    const registration = llm?.registration?.(provider)
+    return registration?.provider?.id === provider &&
+      typeof registration.adapter?.stream === 'function' && !isVisionRouterOwnedAdapter(registration.adapter)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Add cold-start handling around the existing local-vision stabilizer without
  * changing core routing semantics.
@@ -452,14 +473,21 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
           const provider = automaticProvider(current)
           const payload = args[0]
           if (provider && messagesContainImage(payload?.messages, core)) {
-            if (localOllamaIsPrimary(current)) {
+            const primary = localOllamaIsPrimary(current)
+            const signal = payload.signal
+            if (primary) signal?.throwIfAborted?.()
+            if (primary && !hasIndependentNativeSelection(current, payload, rawLlm)) {
               // This wait happens before the core pre-step handler starts the
               // visual task budget. A large cold model can therefore load once
               // instead of being misclassified as a 45s inference timeout.
-              await manager.ensure(provider, { reason: 'image-pre-step-primary' })
+              // Stop waiting with this Agent's turn, not with the shared
+              // preload. Other turns and background preparation may need it.
+              await awaitAbortable(manager.ensure(provider, { reason: 'image-pre-step-primary' }), signal)
+              signal?.throwIfAborted?.()
             } else {
-              // A user-selected native provider runs first. Warm Ollama in the
-              // background so it is ready if that provider falls through.
+              // An independent Host selection must not wait for Ollama.
+              // Preserve background preparation even when there is no
+              // enabled router/tool path on this turn.
               manager.background(provider, { reason: 'image-pre-step-fallback' })
             }
           }
@@ -476,27 +504,25 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
           return typeof value === 'function' ? value.bind(target) : value
         }
         return async function* stream(options) {
-          const isLocalOllama =
-            typeof options?.model === 'string' && options.model.startsWith('local-ollama/')
-          let succeeded = false
+          const chainDispatch = isVisionChainDispatch()
+          let stop
+          const renew = (provider) => {
+            if (options?.signal?.aborted) return
+            const current = providerOf(actualConfig())
+            // A Settings replacement must not extend residence on a newly
+            // selected model or endpoint for a previous generation's result.
+            if (current?.model !== provider.model || current.baseURL !== provider.baseURL ||
+                current.format !== provider.format) return
+            manager.background(provider, { reason: 'post-success-renewal', forceKeepAlive: true })
+          }
           for await (const chunk of target.stream(options)) {
-            if (
-              isLocalOllama &&
-              chunk?.type === 'finish' &&
-              chunk?.reason?.kind === 'stop'
-            ) {
-              succeeded = true
-            }
+            if (bindOllamaResidencyRenewal(chunk, renew)) stop = chunk
             yield chunk
           }
-          if (succeeded) {
-            // OpenAI-compatible chat does not expose Ollama's keep_alive field.
-            // Renew via the native endpoint after the real response, without
-            // delaying the user-visible result. This prevents Ollama's default
-            // five-minute residency from reintroducing the cold-start problem.
-            const provider = providerOf(actualConfig())
-            if (provider) manager.background(provider, { reason: 'post-success-renewal', forceKeepAlive: true })
-          }
+          // Keep the usual direct full-drain behavior. Chain consumes one
+          // terminal then closes its candidate; it acknowledges that frame
+          // itself, without draining or waiting for residency I/O.
+          if (!chainDispatch) renewOllamaResidency(stop, options?.model)
         }
       },
     })

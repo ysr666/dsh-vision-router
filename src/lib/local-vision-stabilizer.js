@@ -6,6 +6,11 @@ import { promisify } from 'node:util'
 import { sameOriginRequest } from './adversarial-hardening.js'
 import { objectRecord } from './core-primitives.js'
 import { normalizeRuntimeVisionConfig } from './runtime-config-normalizer.js'
+import {
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, visionHttpSystemMessage,
+} from './vision-http-request-controls.js'
+import { visionHttpCompletionFinish } from './vision-http-completion-boundary.js'
+import { isDirectVisionHttpDispatch } from './vision-tool-runtime-boundary.js'
 import { isOffloadedImageBlock, offloadedImagePlaceholder } from './image-offload-compat.js'
 
 /**
@@ -220,31 +225,30 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
   }
 
   const localMessages = async (options) => {
-    const signal = options.signal
+    const { signal } = options
     let attachments
-    try {
-      attachments = typeof ctx?.get === 'function' ? ctx.get('attachments') : undefined
-    } catch {
-      attachments = undefined
-    }
     const current = actualConfig()
     const messages = []
     for (const message of options.messages ?? []) {
       if (!message || !Array.isArray(message.content)) continue
       const content = []
       for (const block of message.content) {
-        if (block && block.type === 'image' && block.attachment) {
+        if (block?.type === 'image') {
           if (isOffloadedImageBlock(block)) {
             content.push({ type: 'text', text: offloadedImagePlaceholder(block) })
             continue
           }
-          if (!attachments || typeof attachments.readImage !== 'function') continue
           try {
             signal?.throwIfAborted()
-            const stored = await attachments.readImage(block.attachment)
+            if (!block.attachment) return undefined
+            // The optional Host service can mount or change between requests.
+            // Only retained pixels need it, not text or offloaded occurrences.
+            attachments ??= ctx.get?.('attachments')
+            if (typeof attachments?.readImage !== 'function') return undefined
+            const stored = await attachments.readImage(block.attachment, signal)
             signal?.throwIfAborted()
-            let bytes = stored.data
-            if (current.downscale !== false && bytes && bytes.length > 0) {
+            let bytes = stored?.data
+            if (current.downscale !== false && bytes instanceof Uint8Array && bytes.byteLength > 0) {
               bytes = await core.downscaleImage(
                 bytes,
                 positive(current.downscaleMaxPixels, 4000000),
@@ -252,13 +256,11 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               )
               signal?.throwIfAborted()
             }
+            if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) return undefined
             content.push(...core.toOpenAIContent([block], () => bytes))
-          } catch (error) {
+          } catch {
             signal?.throwIfAborted()
-            ctx.logger?.warn(
-              'vision-http: failed to read image attachment: %s',
-              error && error.message ? error.message : String(error),
-            )
+            return undefined
           }
         } else if (block && block.type === 'tool-result') {
           const parts = []
@@ -291,7 +293,8 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
       }
       if (content.length > 0) messages.push({ role: message.role, content })
     }
-    return messages
+    const systemMessage = visionHttpSystemMessage(options.system)
+    return systemMessage === undefined ? messages : [systemMessage, ...messages]
   }
 
   const wrapVisionHttpAdapter = (adapter) =>
@@ -309,18 +312,64 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
             yield* target.stream(options)
             return
           }
+          if (options.signal?.aborted) {
+            yield { type: 'finish', reason: { kind: 'aborted' } }
+            return
+          }
+          const maxTokens = resolveVisionHttpMaxTokens(local.maxTokens, options.maxTokens)
+          if (maxTokens === undefined) {
+            yield {
+              type: 'finish',
+              reason: {
+                kind: 'error',
+                failure: {
+                  code: 'INVALID_REQUEST',
+                  message: 'vision-http: maxTokens must be a positive safe integer',
+                },
+              },
+            }
+            return
+          }
+          const historyFailure = visionHttpHistoryFailure(local.format, options.messages, isDirectVisionHttpDispatch())
+          if (historyFailure !== undefined) {
+            yield { type: 'finish', reason: { kind: 'error', failure: historyFailure } }
+            return
+          }
+          const sampling = resolveVisionHttpSampling(local.format, options)
+          if (sampling.failure !== undefined) {
+            yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
+            return
+          }
           try {
-            // Both local protocols go through the same local dispatcher. This
-            // is what preserves explicit temperature/top_p in the default
-            // OpenAI route as well as the Anthropic route.
             options.signal?.throwIfAborted()
             const messages = await localMessages(options)
             options.signal?.throwIfAborted()
+            if (messages === undefined) {
+              ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
+              yield {
+                type: 'finish',
+                reason: {
+                  kind: 'error',
+                  failure: {
+                    code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
+                    message: 'vision-http: retained image could not be delivered to the model',
+                  },
+                },
+              }
+              return
+            }
+            // Keep the local dispatcher: it owns each protocol's sampling
+            // settings and the selected provider transport.
+            let completion
             const text = await core.callLocalBackend(local, messages, {
-              maxTokens: local.maxTokens ?? 4096,
+              maxTokens,
+              ...sampling.controls,
               signal: options.signal,
               providerTransport: installOptions?.providerTransport,
               resolveCredential,
+              onOpenAICompletion: (result) => { completion = result },
+              onAnthropicCompletion: (result) => { completion = result },
+              onLmStudioNativeCompletion: (result) => { completion = result },
             })
             options.signal?.throwIfAborted()
             if (text !== '') {
@@ -328,7 +377,8 @@ export function installLocalVisionStabilizer(ctx, config = {}, core, installOpti
               yield { type: 'text-delta', index: 0, text }
               yield { type: 'block-end', index: 0, block: { type: 'text', text } }
             }
-            yield { type: 'finish', reason: { kind: 'stop' } }
+            if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
+            yield visionHttpCompletionFinish(completion, local)
           } catch (error) {
             if (options.signal?.aborted) {
               yield { type: 'finish', reason: { kind: 'aborted' } }

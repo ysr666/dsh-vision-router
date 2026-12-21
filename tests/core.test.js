@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { lmStudioNativeOutcomeCases } from './fixtures/vision-http-lmstudio-native-outcomes.mjs'
 import assert from 'node:assert/strict'
 import fc from 'fast-check'
 import path from 'node:path'
@@ -1529,6 +1530,16 @@ function mockHarnessCtx({ stockRoute = false, config0 = {}, skills = false, atta
         }
         return hit.adapter.resolveModel(provider, model)
       },
+      async prepareCall(config, signal) {
+        signal?.throwIfAborted()
+        const info = await this.resolveModelInfo(config.provider, config.model)
+        signal?.throwIfAborted()
+        return {
+          config: Object.freeze({ ...config }),
+          inputModalities: info.inputModalities === undefined ? undefined : Object.freeze([...info.inputModalities]),
+          stream: (options) => this.stream(options),
+        }
+      },
       stream: async function* (options) {
         captured.streamCalls.push(options)
         yield { type: 'finish', reason: { kind: 'stop' } }
@@ -1805,6 +1816,346 @@ test('catalog correction answers opencode-go/qwen3.6-plus on the Anthropic endpo
   }
 })
 
+test('catalog-corrected Chain sends one-shot system first and preserves explicit sampling only for that call', async () => {
+  const config = { ...opencodeGoChainConfig, freeFallback: false, downscale: false }
+  const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+  // Materialized named credentials also participate in Chain's pre-dispatch
+  // circuit fingerprint. A malformed cap must not even trigger that read.
+  const catalog = ctx.llm.registration('opencode-go').adapter.config
+  const profile = {
+    ...catalog.profiles().get('opencode-go'), provider: 'opencode-go', apiKeyEnv: 'fixture-corrected-cap',
+  }
+  catalog.profiles = () => new Map([['opencode-go', profile]])
+  const origGet = ctx.get
+  let readCount = 0
+  let credentialReads = 0
+  ctx.get = (name) => {
+    if (name === 'credentials') return { async resolve(ref) {
+      assert.equal(ref, profile.apiKeyEnv)
+      credentialReads++
+      return { value: 'fixture-only-key' }
+    } }
+    const value = origGet(name)
+    if (name !== 'attachments') return value
+    return {
+      ...value,
+      async readImage(ref, signal) {
+        readCount++
+        return value.readImage(ref, signal)
+      },
+    }
+  }
+  const original = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    apply(ctx, Config(config))
+    const chain = adapters.get('vision-chain')
+    assert.ok(chain)
+    const messages = [
+      { role: 'system', content: [{ type: 'text', text: 'existing system history' }] },
+      { role: 'user', content: [
+        { type: 'image', attachment: { attachmentId: 'retained-fixture', mediaType: 'image/png' } },
+        { type: 'text', text: 'Describe the image.' },
+      ] },
+    ]
+    const request = {
+      provider: 'vision-chain',
+      model: 'opencode-go/qwen3.6-plus',
+      sessionId: 'fixture-corrected-controls',
+      messages,
+    }
+    const collect = async (extra) => Array.fromAsync(chain.stream({ ...request, ...extra }))
+    const system = '  explicit one-shot system  '
+    const stop = ['  first stop  ', '\nsecond stop']
+    const explicit = await collect({ system, temperature: 0, stop, maxTokens: 123 })
+    assert.equal(explicit.at(-1)?.reason?.kind, 'stop', JSON.stringify(explicit))
+    assert.equal(requests.length, 1)
+    assert.equal(readCount, 1)
+    assert.equal(credentialReads, 2, 'the fingerprint and wire each use the named credential')
+    assert.equal(requests[0].url, 'https://opencode.ai/zen/go/v1/messages')
+    assert.equal(requests[0].body.system, system + '\n\nexisting system history')
+    assert.equal(requests[0].body.temperature, 0)
+    assert.deepEqual(requests[0].body.stop_sequences, stop)
+    assert.equal('stop' in requests[0].body, false)
+    assert.equal(requests[0].body.max_tokens, 123)
+    assert.equal(messages[0].content[0].text, 'existing system history', 'the Host history is not rewritten')
+
+    for (const invalid of [{ system: 7 }, { temperature: Number.NaN }, { stop: 'END' }]) {
+      const rejected = await collect(invalid)
+      assert.equal(rejected.length, 1)
+      assert.equal(rejected[0]?.reason?.failure?.code, 'INVALID_REQUEST')
+    }
+    assert.equal(requests.length, 1, 'invalid Host controls must not dispatch')
+    assert.equal(readCount, 1, 'invalid Host controls must fail before reading private image bytes')
+
+    const credentialReadsBeforeInvalidCaps = credentialReads
+    for (const maxTokens of [0, -5, 2.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN, '123', null]) {
+      assert.deepEqual(await collect({ maxTokens }), [
+        { type: 'finish', reason: { kind: 'error', failure: {
+          code: 'INVALID_REQUEST', message: 'corrected route: maxTokens must be a positive safe integer',
+        } } },
+      ])
+    }
+    assert.deepEqual([credentialReads, readCount, requests.length], [credentialReadsBeforeInvalidCaps, 1, 1],
+      'invalid caps must precede credential lookup, attachment access, wire dispatch, and fallback')
+
+    const defaults = await collect({})
+    assert.equal(defaults.at(-1)?.reason?.kind, 'stop')
+    assert.equal(requests.length, 2, 'request errors must not trip the provider circuit')
+    assert.equal(requests[1].body.system, 'existing system history')
+    assert.equal(requests[1].body.max_tokens, 65536, 'keep the Chain default cap')
+    assert.equal((await collect({ maxTokens: 70000 })).at(-1)?.reason.kind, 'stop')
+    assert.equal(requests[2].body.max_tokens, 70000, 'do not invent a provider ceiling')
+    assert.equal(credentialReads, credentialReadsBeforeInvalidCaps + 4,
+      'subsequent valid caps still use the normal credential path')
+    assert.equal('temperature' in requests[1].body, false)
+    assert.equal('stop_sequences' in requests[1].body, false)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('catalog-corrected Chain never dispatches partially delivered retained images', async () => {
+  const config = {
+    ...opencodeGoChainConfig, downscale: false, freeFallback: false,
+    providers: [...opencodeGoChainConfig.providers, { provider: 'fixture-native', model: 'm' }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, config0: config })
+  const get = ctx.get
+  const reads = []
+  const native = []
+  let badRead
+  ctx.get = (name) => name === 'attachments' ? { async readImage({ attachmentId }) {
+    reads.push(attachmentId)
+    if (attachmentId === 'second-fixture' && badRead === 'throw') {
+      throw new Error('HTTP 403 from local storage; /private/fixture.png')
+    }
+    return { data: attachmentId === 'second-fixture' && badRead === 'empty' ? Buffer.alloc(0)
+      : attachmentId === 'second-fixture' && badRead === 'wrong-type' ? '/private/fixture.png'
+        : Buffer.from('fixture') }
+  } } : get(name)
+  ctx.llm.registerAdapter(['fixture-native'], {
+    async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } },
+  })
+  ctx.llm.stream = async function* (options) {
+    assert.equal(options.provider, 'fixture-native')
+    native.push(options.messages)
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text: 'native fixture answer' }
+    yield { type: 'block-end', index: 0, block: { type: 'text', text: 'native fixture answer' } }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+  const wire = []
+  const providerTransport = { async fetch(url, init) {
+    assert.equal(String(url), 'https://opencode.ai/zen/go/v1/messages')
+    wire.push(JSON.parse(init.body))
+    return Response.json({ content: [{ type: 'text', text: 'corrected fixture answer' }], stop_reason: 'end_turn' })
+  } }
+  await apply(ctx, Config(config), { providerTransport })
+  const image = (attachmentId, offloaded = false) => ({
+    type: 'image', attachment: { attachmentId, mediaType: 'image/png' }, ...(offloaded ? { offloaded } : {}),
+  })
+  const first = image('first-fixture')
+  const second = image('second-fixture')
+  const question = { type: 'text', text: 'Describe the pair.' }
+  const messages = [{ role: 'user', content: [first, second, question] }]
+  const run = (currentMessages = messages) => Array.fromAsync(adapters.get('vision-chain').stream({
+    provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus',
+    sessionId: 'fixture-corrected-image', messages: currentMessages,
+  }))
+  const answer = (chunks) => chunks.find(c => c.type === 'text-delta')?.text
+
+  assert.equal(answer(await run()), 'corrected fixture answer')
+  assert.equal(wire[0].messages[0].content.filter(c => c.type === 'image').length, 2)
+  for (badRead of ['throw', 'empty', 'wrong-type']) {
+    reads.length = 0
+    const chunks = await run()
+    assert.equal(answer(chunks), 'native fixture answer', badRead)
+    assert.equal(chunks.filter(c => c.type === 'finish').length, 1)
+    assert.deepEqual(reads, ['first-fixture', 'second-fixture'])
+    assert.deepEqual(native.at(-1), messages, 'fallback gets the unmodified retained images')
+    assert.equal(wire.length, 1, 'already encoded pixels must not dispatch as a partial request')
+  }
+
+  badRead = 'throw'
+  reads.length = 0
+  const offloaded = await run([{ role: 'user', content: [first, image('second-fixture', true), question] }])
+  assert.equal(answer(offloaded), 'corrected fixture answer')
+  assert.deepEqual(reads, ['first-fixture'])
+  assert.equal(wire.at(-1).messages[0].content.filter(c => c.type === 'image').length, 1)
+  assert.ok(wire.at(-1).messages[0].content.some(c => c.type === 'text' && /image omitted to fit request image limits/.test(c.text)))
+  badRead = undefined
+  assert.equal(answer(await run()), 'corrected fixture answer', 'an attachment failure must not trip provider health')
+  assert.equal(wire.at(-1).messages[0].content.filter(c => c.type === 'image').length, 2)
+  assert.equal(native.length, 3)
+})
+
+test('catalog-corrected Chain can retry when the retained-image service becomes available', async () => {
+  const config = { ...opencodeGoChainConfig, downscale: false, freeFallback: false }
+  const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, config0: config })
+  const get = ctx.get
+  let mounted = false
+  ctx.get = (name) => name === 'attachments' && mounted
+    ? { async readImage() { return { data: Buffer.from('fixture') } } } : get(name)
+  let dispatched = 0
+  const providerTransport = { async fetch(url) {
+    assert.equal(String(url), 'https://opencode.ai/zen/go/v1/messages')
+    dispatched++
+    return Response.json({ content: [{ type: 'text', text: 'corrected fixture answer' }] })
+  } }
+  await apply(ctx, Config(config), { providerTransport })
+  const run = () => Array.fromAsync(adapters.get('vision-chain').stream({
+    provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus', sessionId: 'fixture-corrected-image-service',
+    messages: [{ role: 'user', content: [
+      { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+      { type: 'text', text: 'Describe the fixture.' },
+    ] }],
+  }))
+  const failed = await run()
+  assert.equal(failed.length, 1)
+  assert.equal(failed[0].reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.match(failed[0].reason.failure.message, /retained image could not be delivered/)
+  assert.equal(dispatched, 0)
+  mounted = true
+  assert.equal((await run()).at(-1)?.reason.kind, 'stop')
+  assert.equal(dispatched, 1, 'missing local image service must not poison a later provider call')
+})
+
+test('corrected vision_describe still sends its own prompt and auxiliary token budget', async () => {
+  const config = {
+    ...opencodeGoChainConfig, progressiveTools: true, freeFallback: false,
+    downscale: false, cache: false,
+  }
+  const { ctx, captured } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+  const originalGet = ctx.get.bind(ctx)
+  ctx.get = (name) => name === 'fs'
+    ? {
+      resolve: async (value) => value,
+      readBytes: async () => Buffer.from('fake-png-bytes'),
+    }
+    : originalGet(name)
+  const original = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'fixture evidence' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    apply(ctx, Config(config))
+    const activate = captured.tools.find(entry => entry?.name === 'vision_activate')
+    assert.ok(activate)
+    await activate.execute({}, {})
+    const describe = captured.tools.find(entry => entry?.name === 'vision_describe')
+    assert.ok(describe)
+    const result = await describe.execute(
+      { paths: ['/tmp/fake.png'], question: 'Describe this fixture' },
+      { agent: { session: { header: { id: 'fixture-corrected-auxiliary' }, events: [] } } },
+    )
+    assert.equal(result, 'fixture evidence')
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'https://opencode.ai/zen/go/v1/messages')
+    assert.match(JSON.stringify(requests[0].body.messages), /Describe this fixture/)
+    assert.equal(requests[0].body.max_tokens, 4096)
+    assert.equal('system' in requests[0].body, false)
+    assert.equal('temperature' in requests[0].body, false)
+    assert.equal('stop_sequences' in requests[0].body, false)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('catalog-corrected Chain candidate declines Host tools before any HTTP dispatch', async () => {
+  const { ctx, adapters } = mockHarnessCtx({
+    opencodeGo: true, attachments: true, config0: opencodeGoChainConfig,
+  })
+  apply(ctx, Config(opencodeGoChainConfig))
+  const chain = adapters.get('vision-chain')
+  const original = globalThis.fetch
+  let dispatches = 0
+  globalThis.fetch = async () => {
+    dispatches++
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const options = {
+    provider: 'vision-chain',
+    model: 'opencode-go/qwen3.6-plus',
+    sessionId: 'fixture-chain-tool-contract',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+  }
+  const tool = { name: 'fixture', description: 'fixture', parameters: { type: 'object', properties: {} } }
+  const collect = async (extra) => {
+    const chunks = []
+    for await (const chunk of chain.stream({ ...options, ...extra })) chunks.push(chunk)
+    return chunks
+  }
+  try {
+    for (const scope of [{ tools: [tool] }, { toolHistory: { tools: [tool], updates: [] } },
+      { toolHistory: { tools: [], updates: [{ messageId: 'm1', additions: [tool] }] } }]) {
+      const chunks = await collect(scope)
+      assert.equal(chunks.length, 1)
+      assert.equal(chunks[0].reason.kind, 'error')
+      assert.match(chunks[0].reason.failure.message, /cannot carry Host tool declarations or history/)
+    }
+    assert.equal(dispatches, 0)
+    const plain = await collect({})
+    assert.equal(plain.at(-1)?.reason.kind, 'stop', JSON.stringify(plain))
+    assert.equal(dispatches, 1, 'unsupported requests must not mark the route unhealthy')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test("vision Chain can hand a corrected route's refused tools to a native candidate", async () => {
+  const config = {
+    ...opencodeGoChainConfig,
+    freeFallback: false,
+    providers: [...opencodeGoChainConfig.providers, { provider: 'fixture-native', model: 'm' }],
+  }
+  const { ctx, adapters, captured } = mockHarnessCtx({
+    opencodeGo: true, attachments: true, config0: config,
+  })
+  ctx.llm.registerAdapter(['fixture-native'], {
+    async resolveModel(provider, id) {
+      return { provider, id, name: id, inputModalities: ['text', 'image'] }
+    },
+  })
+  apply(ctx, Config(config))
+  const chain = adapters.get('vision-chain')
+  const original = globalThis.fetch
+  let dispatched = 0
+  globalThis.fetch = async () => { dispatched++; throw new Error('unexpected corrected transport') }
+  const tools = [{ name: 'fixture', description: 'fixture', parameters: { type: 'object', properties: {} } }]
+  const toolHistory = { tools, updates: [] }
+  try {
+    const chunks = []
+    for await (const chunk of chain.stream({
+      provider: 'vision-chain',
+      model: 'opencode-go/qwen3.6-plus',
+      sessionId: 'fixture-chain-native-tools',
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+      maxTokens: 0, // The corrected candidate is already ineligible; the native target owns its cap.
+      tools,
+      toolHistory,
+    })) chunks.push(chunk)
+    assert.equal(chunks.at(-1)?.reason.kind, 'stop', JSON.stringify(chunks))
+    assert.equal(dispatched, 0)
+    const request = captured.streamCalls.find(row => row.provider === 'fixture-native')
+    assert.ok(request)
+    assert.deepEqual(request.tools, tools)
+    assert.deepEqual(request.toolHistory, toolHistory)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('vision chain never attributes a successful answer to an offloaded history image', async () => {
   const store = createSessionVisionStateStore()
   const owner = { id: 'session-offload-memory-owner' }
@@ -1978,6 +2329,7 @@ test('the correction stands down once the catalog routes the pair correctly', as
       provider: 'vision-chain',
       model: 'opencode-go/qwen3.6-plus',
       sessionId: 'session-410-normal-chain',
+      maxTokens: 0, // An inactive correction must not reject a delegated cap.
       messages: [{ role: 'user', content: [{ type: 'text', text: 'What is this?' }] }],
     })) {
       chunks.push(chunk)
@@ -2167,10 +2519,93 @@ test('agent/request legacy routing keeps the config when already on the first pa
   assert.deepEqual(routed, config0)
 })
 
-// Phase A characterization, not a desired long-term contract. Phase B must
-// replace the known-loss observations with forward-or-explicit-reject tests.
-// The fixture runs the actual Core adapter and captures the outbound wire.
-test('Host-native A: characterize vision-http request semantics before contract repair', async () => {
+test('Host-native B: Core rejects LM Studio native history before image or wire I/O', async () => {
+  const config = {
+    routing: false, freeFallback: false, autoWrapProviders: false, downscale: false,
+    wrappedProviders: [], providers: [],
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  const get = ctx.get.bind(ctx)
+  let imageReads = 0
+  ctx.get = (name) => name === 'attachments' ? {
+    async readImage() { imageReads++; return { data: Buffer.from('fixture') } },
+  } : get(name)
+  await apply(ctx, Config(config))
+  const adapter = adapters.get('vision-http')
+  assert.ok(adapter)
+  const previousFetch = globalThis.fetch
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests++
+    return Response.json({ output: [{ type: 'message', content: 'should not see this' }] })
+  }
+  try {
+    const image = { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } }
+    const user = { role: 'user', content: [image] }
+    for (const role of ['assistant', 'tool', 'developer', 'system']) {
+      const chunks = []
+      for await (const chunk of adapter.stream({
+        provider: 'vision-http', model: 'local-lmstudio/fixture',
+        messages: [user, { role, content: [{ type: 'text', text: 'role-bearing history' }] }],
+      })) chunks.push(chunk)
+      assert.equal(chunks.length, 1, role)
+      assert.equal(chunks[0].type, 'finish', role)
+      assert.equal(chunks[0].reason?.kind, 'error', role)
+      assert.equal(chunks[0].reason?.failure?.code, 'UNSUPPORTED_CONTENT', role)
+      assert.equal(imageReads, 0, role)
+      assert.equal(requests, 0, role)
+    }
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+})
+
+test('Host-native B: Core reports native LM Studio outcomes without invented usage', async () => {
+  const config = {
+    routing: false, freeFallback: false, autoWrapProviders: false, downscale: false,
+    wrappedProviders: [], providers: [],
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  await apply(ctx, Config(config))
+  const adapter = adapters.get('vision-http')
+  const previousFetch = globalThis.fetch
+  let fixture
+  let calls = 0
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(url).pathname, '/api/v1/chat')
+    const request = JSON.parse(init.body)
+    assert.equal(request.store, false)
+    assert.equal(request.previous_response_id, undefined)
+    assert.equal(request.max_output_tokens, 17)
+    calls++
+    return new Response(fixture.body, { headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    for (fixture of lmStudioNativeOutcomeCases) {
+      const chunks = []
+      for await (const chunk of adapter.stream({
+        provider: 'vision-http', model: 'local-lmstudio/fixture', maxTokens: 17,
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+      })) chunks.push(chunk)
+      assert.equal(chunks.at(-1)?.type, 'finish', fixture.name)
+      assert.equal(chunks.at(-1)?.reason?.kind, fixture.expected.kind, fixture.name)
+      assert.equal(chunks.at(-1)?.reason?.failure?.code, fixture.expected.code, fixture.name)
+      assert.equal(chunks.filter((chunk) => chunk.type === 'text-delta').map((chunk) => chunk.text).join(''),
+        fixture.expected.text ?? '', fixture.name)
+      assert.ok(!chunks.some((chunk) => chunk.type === 'usage'), fixture.name)
+    }
+    assert.equal(calls, lmStudioNativeOutcomeCases.length)
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+})
+
+// Run the actual Core adapter and capture the final outbound wire. The
+// tools observation is still temporary characterization, not a supported
+// tool contract.
+test('Host-native B: vision-http preserves system, budget and sampling on the wire', async () => {
   const config = {
     freeFallback: false, routing: false, autoWrapProviders: false,
     wrappedProviders: [], providers: [],
@@ -2192,15 +2627,22 @@ test('Host-native A: characterize vision-http request semantics before contract 
   try {
     const baseRequest = {
       provider: 'vision-http', model: 'contract-fixture/vision-model',
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+      messages: [
+        { role: 'system', content: [{ type: 'text', text: 'fixture history system' }] },
+        { role: 'user', content: [{ type: 'text', text: 'fixture question' }] },
+      ],
       signal: AbortSignal.timeout(5000),
     }
+    const stopSequences = ['  fixture stop  ', '\nnext sequence']
     const requests = [
       ['plain', {}],
-      ['system', { system: 'fixture system' }],
-      ['maxTokens', { maxTokens: 17 }],
+      ['one-shot system', { system: 'fixture one-shot system' }],
+      ['caller cap below backend cap', { maxTokens: 17 }],
+      ['caller cap above backend cap', { maxTokens: 512 }],
       ['temperature', { temperature: 0.125 }],
-      ['stop', { stop: ['fixture stop'] }],
+      ['zero temperature', { temperature: 0 }],
+      ['stop', { stop: stopSequences }],
+      ['empty stop', { stop: [] }],
       ['tools', { tools: [{ name: 'fixture_tool', description: 'fixture', parameters: { type: 'object', properties: {} } }] }],
     ]
     for (const [field, extra] of requests) {
@@ -2210,26 +2652,105 @@ test('Host-native A: characterize vision-http request semantics before contract 
       assert.equal(bodies.length, start + 1, field + ': baseline dispatches once')
       assert.equal(chunks.at(-1)?.reason?.kind, 'stop', field + ': baseline reports success')
     }
-    const [plain, system, limit, temperature, stop, tools] = bodies
+    const [plain, system, smaller, larger, temperature, zero, withStop, emptyStop, tools] = bodies
+    const history = [
+      { role: 'system', content: [{ type: 'text', text: 'fixture history system' }] },
+      { role: 'user', content: [{ type: 'text', text: 'fixture question' }] },
+    ]
     assert.equal(plain.model, 'vision-model')
     assert.equal(plain.max_tokens, 321)
-    const observations = {
-      systemForwarded: system.messages.some(message => message.role === 'system'),
-      requestedLimitHonored: limit.max_tokens <= 17,
-      temperatureForwarded: temperature.temperature === 0.125,
-      stopForwarded: Array.isArray(stop.stop) && stop.stop.includes('fixture stop'),
-      toolsForwarded: Array.isArray(tools.tools) && tools.tools.length > 0,
+    assert.deepEqual(plain.messages, history)
+    assert.deepEqual(system.messages, [
+      { role: 'system', content: [{ type: 'text', text: 'fixture one-shot system' }] },
+      ...history,
+    ])
+    assert.deepEqual(baseRequest.messages, history, 'Host history is not mutated')
+    assert.equal(smaller.max_tokens, 17)
+    assert.equal(larger.max_tokens, 321)
+    assert.equal('temperature' in plain, false, 'unspecified sampling stays provider-owned')
+    assert.equal(temperature.temperature, 0.125)
+    assert.equal(zero.temperature, 0, 'zero is a real temperature, not an omission')
+    assert.equal('stop' in plain, false)
+    assert.deepEqual(withStop.stop, stopSequences)
+    assert.equal('stop_sequences' in withStop, false)
+    assert.equal('stop' in emptyStop, false, 'an empty sequence list is a no-op')
+    assert.equal('tools' in tools, false, 'remaining Phase A characterization, not tool support')
+    const invalidRequests = [
+      ...[0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1].map(maxTokens => ({ maxTokens })),
+      { temperature: Number.NaN }, { stop: 'not a sequence list' }, { stop: [1] },
+    ]
+    for (const invalid of invalidRequests) {
+      const chunks = []
+      for await (const chunk of http.stream({ ...baseRequest, ...invalid })) chunks.push(chunk)
+      assert.equal(bodies.length, requests.length, 'invalid request must not dispatch')
+      assert.equal(chunks.length, 1)
+      assert.equal(chunks[0].type, 'finish')
+      assert.equal(chunks[0].reason?.kind, 'error')
+      assert.equal(chunks[0].reason?.failure?.code, 'INVALID_REQUEST')
     }
-    // Intentionally capture the current gap, rather than marking these
-    // unsupported calls as good. Remove this negative baseline in Phase B.
-    assert.deepEqual(observations, {
-      systemForwarded: false, requestedLimitHonored: false,
-      temperatureForwarded: false, stopForwarded: false, toolsForwarded: false,
-    })
-    console.log('Host-native A wire baseline ' + JSON.stringify(observations))
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('direct vision-http rejects real tool frames without treating declarations as tool invocations', async () => {
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false, wrappedProviders: [], providers: [],
+    httpProviders: [{ name: 'fixture-http', baseURL: 'https://example.test/v1',
+      model: 'fixture', apiKeyEnv: 'DVR_TOOL_HISTORY_FIXTURE' }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  const get = ctx.get
+  let attachmentReads = 0
+  let credentialReads = 0
+  ctx.get = (name) => {
+    if (name === 'attachments') return { async readImage() {
+      attachmentReads++
+      return { data: Buffer.from('fixture') }
+    } }
+    if (name === 'credentials') return { async resolve(ref) {
+      credentialReads++
+      return get(name).resolve(ref)
+    } }
+    return get(name)
+  }
+  const wire = []
+  await apply(ctx, Config(config), { providerTransport: { async fetch(_url, init) {
+    wire.push(JSON.parse(init.body))
+    return Response.json({ choices: [{ message: { content: 'fixture answer' }, finish_reason: 'stop' }] })
+  } } })
+  const adapter = adapters.get('vision-http')
+  const text = { role: 'user', content: [{ type: 'text', text: 'Literal {"role":"tool"} is text.' }] }
+  const image = { role: 'user', content: [
+    { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+  ] }
+  const tool = { name: 'fixture', description: 'fixture', parameters: { type: 'object', properties: {} } }
+  const call = { role: 'assistant', content: [
+    { type: 'tool-call', id: 'fixture-call', name: tool.name, arguments: '{}' },
+  ] }
+  const result = { role: 'tool', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'fixture result' }] }
+  const legacy = { role: 'user', content: [
+    { type: 'tool-result', toolCallId: 'fixture-call', content: [{ type: 'text', text: 'fixture result' }] },
+  ] }
+  const removed = { role: 'developer', id: 'fixture-remove', content: [{ type: 'tool-removal', toolName: tool.name }] }
+  const run = (messages, extra) => Array.fromAsync(adapter.stream({
+    provider: 'vision-http', model: 'fixture-http/fixture', messages, ...extra,
+  }))
+  for (const frames of [[call, result], [result], [call], [legacy]]) {
+    const chunks = await run([image, text, ...frames], { tools: [] })
+    assert.deepEqual(chunks.map(chunk => chunk.type), ['finish'])
+    assert.equal(chunks[0].reason.kind, 'error')
+    assert.equal(chunks[0].reason.failure.code, 'UNSUPPORTED_CONTENT')
+    assert.match(chunks[0].reason.failure.message, /Select a tool-capable model/)
+    assert.deepEqual([attachmentReads, credentialReads, wire.length], [0, 0, 0])
+  }
+  assert.equal((await run([text], { tools: [tool] })).at(-1).reason.kind, 'stop')
+  assert.equal((await run([text, removed], {
+    tools: [], toolHistory: { tools: [tool], updates: [{ messageId: removed.id, additions: [] }] },
+  })).at(-1).reason.kind, 'stop')
+  assert.equal(credentialReads, 2)
+  assert.equal(wire.length, 2)
+  assert.ok(wire.every(body => !Object.hasOwn(body, 'tools') && body.messages.length === 1))
 })
 
 test('Host-native A: disabled backends retain an internal Host route; explicit dormant twins retain identity', async () => {
@@ -3845,9 +4366,9 @@ test('strict upstream: vision chain fails over when a forced extraVisionModels b
       { provider: 'forced', model: 'fake-vl' },
       { provider: 'good', model: 'qwen-vl' },
     ],
-    // The expert escape hatch forces a text-only model into the chain —
-    // the strict upstream rejects it, and the chain must fall through to
-    // the genuinely image-capable backend.
+    // The expert escape hatch can force a catalog text-only model whose
+    // exact resolved modality is unknown. A provider rejection still falls
+    // through to the genuinely image-capable backend.
     extraVisionModels: ['forced/fake-vl'],
   }
   const { ctx, adapters } = mockHarnessCtx({ config0: chainConfig })
@@ -3856,7 +4377,7 @@ test('strict upstream: vision chain fails over when a forced extraVisionModels b
     providerRetryPolicy: () => 'retry',
     listModels: async (p) => [{ provider: p, id: 'fake-vl', name: 'Fake-VL', inputModalities: ['text'] }],
     resolveModel: async (p, m) => ({
-      provider: p, id: m, name: m, inputModalities: ['text'], context: { contextWindow: 100000 },
+      provider: p, id: m, name: m, context: { contextWindow: 100000 },
     }),
   }
   const good = {
@@ -4451,56 +4972,58 @@ test('vision_describe stage trace covers the actual adapter request, not only im
   assert.ok(stages.every((row) => !JSON.stringify(row).includes('probe.png')))
 })
 
-test('vision-http fails closed if a retained image cannot be read, never sending an image-free model request', async () => {
-  const { ctx } = mockHarnessCtx({
-    config0: { localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } },
+for (const reader of ['unavailable', 'throws', 'returns no bytes']) {
+  test('vision-http fails closed for retained images when the reader ' + reader, async () => {
+    const { ctx } = mockHarnessCtx({
+      config0: { localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } },
+    })
+    const originalGet = ctx.get
+    const seen = []
+    ctx.get = (name) => name === 'attachments'
+      ? (reader === 'unavailable' ? undefined : {
+        async readImage(_ref, signal) {
+          seen.push(signal)
+          if (reader === 'returns no bytes') return { data: Buffer.alloc(0) }
+          throw new Error('simulated private store path should not leak')
+        },
+      })
+      : originalGet.call(ctx, name)
+    apply(ctx, Config({ localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } }))
+    const adapter = ctx.llm.registration('vision-http').adapter
+    const controller = new AbortController()
+    const originalFetch = globalThis.fetch
+    let calls = 0
+    globalThis.fetch = async () => {
+      calls++
+      throw new Error('text-only remote fallback must not happen')
+    }
+    try {
+      const result = []
+      for await (const chunk of adapter.stream({
+        model: 'local-lmstudio/qwen2.5-vl',
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64), mediaType: 'image/png' } },
+            { type: 'text', text: 'describe' },
+          ],
+        }],
+        signal: controller.signal,
+      })) {
+        result.push(chunk)
+      }
+      assert.deepEqual(seen, reader === 'unavailable' ? [] : [controller.signal])
+      assert.equal(calls, 0)
+      assert.equal(result.length, 1)
+      assert.equal(result[0].type, 'finish')
+      assert.equal(result[0].reason.kind, 'error')
+      assert.equal(result[0].reason.failure.code, 'VISION_IMAGE_DELIVERY_UNAVAILABLE')
+      assert.doesNotMatch(JSON.stringify(result), /private store path/)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
-  const originalGet = ctx.get
-  const seen = []
-  ctx.get = (name) => name === 'attachments'
-    ? {
-      async readImage(_ref, signal) {
-        seen.push(signal)
-        throw new Error('simulated private store path should not leak')
-      },
-    }
-    : originalGet.call(ctx, name)
-  apply(ctx, Config({ localLmStudio: { enabled: true, model: 'qwen2.5-vl', format: 'lmstudio' } }))
-  const adapter = ctx.llm.registration('vision-http').adapter
-  const controller = new AbortController()
-  const originalFetch = globalThis.fetch
-  let calls = 0
-  globalThis.fetch = async () => {
-    calls++
-    throw new Error('text-only remote fallback must not happen')
-  }
-  try {
-    const result = []
-    for await (const chunk of adapter.stream({
-      model: 'local-lmstudio/qwen2.5-vl',
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'image', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64), mediaType: 'image/png' } },
-          { type: 'text', text: 'describe' },
-        ],
-      }],
-      signal: controller.signal,
-    })) {
-      result.push(chunk)
-    }
-    assert.equal(seen.length, 1)
-    assert.equal(seen[0], controller.signal)
-    assert.equal(calls, 0)
-    assert.equal(result.length, 1)
-    assert.equal(result[0].type, 'finish')
-    assert.equal(result[0].reason.kind, 'error')
-    assert.equal(result[0].reason.failure.code, 'VISION_IMAGE_DELIVERY_UNAVAILABLE')
-    assert.doesNotMatch(JSON.stringify(result), /private store path/)
-  } finally {
-    globalThis.fetch = originalFetch
-  }
-})
+}
 
 test('vision-http chain routes format=lmstudio through the native local backend', async () => {
   const { ctx } = mockHarnessCtx()
@@ -4518,16 +5041,23 @@ test('vision-http chain routes format=lmstudio through the native local backend'
     }), { status: 200, headers: { 'content-type': 'application/json' } })
   }
   try {
-    const chunks = []
-    for await (const chunk of adapter.stream({
+    const request = {
       model: 'local-lmstudio/qwen2.5-vl',
       messages: [{ role: 'user', content: [{ type: 'text', text: '看这张图' }] }],
-    })) {
+      temperature: 0,
+    }
+    const rejected = await Array.fromAsync(adapter.stream({ ...request, stop: ['END'] }))
+    assert.equal(calls.length, 0, 'native stop must not be silently ignored')
+    assert.equal(rejected.length, 1)
+    assert.equal(rejected[0].reason?.failure?.code, 'UNSUPPORTED_OPTION')
+    const chunks = []
+    for await (const chunk of adapter.stream(request)) {
       chunks.push(chunk)
     }
     assert.equal(calls.length, 1)
     assert.ok(calls[0].url.endsWith('/api/v1/chat'), `native endpoint expected, got ${calls[0].url}`)
     assert.equal(calls[0].body.reasoning, 'off')
+    assert.equal(calls[0].body.temperature, 0)
     assert.equal(calls[0].body.max_output_tokens, 4096)
     const text = chunks
       .filter((chunk) => chunk.type === 'text-delta')
@@ -4846,4 +5376,441 @@ test('OpenCode Go current inference gateway receives only real scoped affinity',
   ]) {
     assert.deepEqual(directSessionAffinityHeaders({ baseURL }, 'must-not-leak'), {})
   }
+})
+
+test('Host-native B: OpenAI-compatible vision-http reports provider truncation and measured usage', async () => {
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false,
+    wrappedProviders: [], providers: [],
+    httpProviders: [{ name: 'completion-fixture', baseURL: 'https://example.test/v1',
+      model: 'vision-model', apiKeyEnv: '', maxTokens: 321 }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  let fixture
+  const wire = []
+  const providerTransport = {
+    async fetch(input, init) {
+      wire.push({ input, body: JSON.parse(init.body) })
+      return Response.json(fixture)
+    },
+  }
+  await apply(ctx, Config(config), { providerTransport })
+  const stream = adapters.get('vision-http').stream.bind(adapters.get('vision-http'))
+  const request = {
+    provider: 'vision-http', model: 'completion-fixture/vision-model', maxTokens: 5,
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+  }
+  const usage = {
+    prompt_tokens: 21, completion_tokens: 5, total_tokens: 26,
+    prompt_tokens_details: { cached_tokens: 10, cache_write_tokens: 3 },
+    completion_tokens_details: { reasoning_tokens: 2 },
+  }
+  const mapped = { inputTokens: 8, outputTokens: 5, totalTokens: 26,
+    cacheReadTokens: 10, cacheWriteTokens: 3, reasoningTokens: 2 }
+  const result = async (finish, content, observedUsage = undefined, extraMessage = {}) => {
+    fixture = { choices: [{ message: { content, ...extraMessage }, finish_reason: finish }], usage: observedUsage }
+    const before = wire.length
+    const chunks = await Array.fromAsync(stream(request))
+    assert.equal(wire.length, before + 1, 'one request per completion')
+    assert.equal(wire.at(-1).body.max_tokens, 5)
+    assert.deepEqual(chunks.filter((chunk) => chunk.type === 'finish'), chunks.slice(-1),
+      'terminal finish is emitted exactly once and no chunks follow it')
+    return chunks
+  }
+
+  const truncated = await result('length', ' partial ', usage)
+  assert.deepEqual(truncated.map((c) => c.type), ['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
+  assert.equal(truncated[1].text, 'partial')
+  assert.deepEqual(truncated.slice(-2), [
+    { type: 'usage', usage: mapped }, { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  const stopped = await result('stop', 'complete', usage)
+  assert.deepEqual(stopped.slice(-2), [
+    { type: 'usage', usage: mapped }, { type: 'finish', reason: { kind: 'stop' } },
+  ], 'a reported stop counts as stop even when usage reaches the requested output budget')
+  assert.deepEqual(await result('length', null, usage), [
+    { type: 'usage', usage: mapped }, { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  for (const unsupported of [
+    { tool_calls: [{ id: 'fixture', type: 'function', function: { name: 'probe', arguments: '{' } }] },
+    { function_call: { name: 'probe', arguments: '{' } },
+  ]) {
+    const chunks = await result('length', 'unexpected partial tool answer', usage, unsupported)
+    assert.deepEqual(chunks.map((c) => c.type), ['usage', 'finish'])
+    assert.equal(chunks.at(-1).reason.failure.code, 'UNSUPPORTED_CONTENT')
+  }
+  const refused = await result('content_filter', 'filtered partial text', usage)
+  assert.deepEqual(refused.map((c) => c.type), ['usage', 'finish'])
+  assert.equal(refused.at(-1).reason.failure.code, 'CONTENT_REFUSED')
+  for (const reason of ['tool_calls', 'unknown provider reason']) {
+    const chunks = await result(reason, null)
+    assert.equal(chunks.length, 1)
+    assert.equal(chunks[0].reason.kind, 'error')
+  }
+  for (const raw of [undefined, { ...usage, total_tokens: 99 }, { ...usage, prompt_cache_hit_tokens: 11 },
+    { ...usage, prompt_tokens_details: { cached_tokens: 25 } }]) {
+    const chunks = await result(undefined, 'legacy plain completion', raw)
+    assert.equal(chunks.some((c) => c.type === 'usage'), false)
+    assert.equal(chunks.at(-1).reason.kind, 'stop')
+  }
+
+  fixture = { choices: [{ message: { content: ' legacy partial ' }, finish_reason: 'length' }], usage }
+  const legacy = await callOpenAICompatible({
+    name: 'legacy', baseURL: 'https://example.test/v1', model: 'vision-model', apiKeyEnv: '',
+  }, request.messages, { providerTransport })
+  assert.equal(legacy, 'legacy partial', 'the private helper still returns text')
+})
+
+test('Host-native B: Anthropic-compatible vision-http qualifies Messages stop, truncation, and usage', async () => {
+  const { callAnthropicCompatible } = await import('../lib/catalog-corrections.js')
+  const config = {
+    freeFallback: false, routing: false, autoWrapProviders: false, wrappedProviders: [],
+    providers: [], httpProviders: [],
+    localOllama: { enabled: true, baseURL: 'http://127.0.0.1:11434/v1', model: 'messages-fixture', format: 'anthropic' },
+  }
+  let fixture
+  const wire = []
+  const providerTransport = { async fetch(input, init) {
+    wire.push({ input, body: JSON.parse(init.body) })
+    return Response.json(fixture)
+  } }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  await apply(ctx, Config(config), { providerTransport })
+  const adapter = adapters.get('vision-http')
+  const request = {
+    provider: 'vision-http', model: 'local-ollama/messages-fixture', maxTokens: 5,
+    stop: ['fixture-stop'],
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture question' }] }],
+  }
+  const usage = {
+    input_tokens: 8, output_tokens: 5, cache_read_input_tokens: 11, cache_creation_input_tokens: 4,
+    output_tokens_details: { thinking_tokens: 2 },
+  }
+  const measured = { type: 'usage', usage: {
+    inputTokens: 8, outputTokens: 5, cacheReadTokens: 11, cacheWriteTokens: 4, totalTokens: 28, reasoningTokens: 2,
+  } }
+  const content = (text) => [{ type: 'text', text }]
+  const result = async (stopReason, blocks, rawUsage) => {
+    fixture = { type: 'message', role: 'assistant', stop_reason: stopReason, content: blocks, usage: rawUsage }
+    const before = wire.length
+    const chunks = await Array.fromAsync(adapter.stream(request))
+    assert.equal(wire.length, before + 1)
+    assert.equal(wire.at(-1).input, 'http://127.0.0.1:11434/v1/messages')
+    assert.equal(wire.at(-1).body.max_tokens, 5)
+    assert.deepEqual(wire.at(-1).body.stop_sequences, ['fixture-stop'])
+    assert.deepEqual(chunks.filter((c) => c.type === 'finish'), chunks.slice(-1))
+    return chunks
+  }
+
+  for (const finish of ['end_turn', 'stop_sequence']) {
+    const chunks = await result(finish, content('done'), usage)
+    assert.equal(chunks[1].text, 'done')
+    assert.deepEqual(chunks.slice(-2), [measured, { type: 'finish', reason: { kind: 'stop' } }])
+  }
+  const partial = await result('max_tokens', [
+    { type: 'thinking', thinking: 'private intermediate content' }, ...content(' partial '),
+  ], usage)
+  assert.deepEqual(partial.map((c) => c.type), ['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
+  assert.equal(partial[1].text, 'partial')
+  assert.deepEqual(partial.slice(-2), [measured, { type: 'finish', reason: { kind: 'max-tokens' } }])
+  assert.deepEqual(await result('max_tokens', [], usage),
+    [measured, { type: 'finish', reason: { kind: 'max-tokens' } }])
+
+  for (const [finish, blocks, code] of [
+    ['refusal', content('must not publish'), 'CONTENT_REFUSED'],
+    ['tool_use', content('must not publish'), 'UNSUPPORTED_CONTENT'],
+    ['max_tokens', [...content('must not publish'), { type: 'tool_use', id: 'probe', name: 'probe', input: {} }], 'UNSUPPORTED_CONTENT'],
+    ['max_tokens', [...content('must not publish'), { type: 'server_tool_use', id: 'probe', name: 'probe', input: {} }], 'UNSUPPORTED_CONTENT'],
+    ['pause_turn', content('must not publish'), 'UNSUPPORTED_CONTENT'],
+    ['max_tokens', null, 'MALFORMED_RESPONSE'],
+  ]) {
+    const chunks = await result(finish, blocks, usage)
+    assert.deepEqual(chunks.map((c) => c.type), ['usage', 'finish'])
+    assert.equal(chunks[1].reason.failure.code, code)
+  }
+
+  const unknownCache = await result(undefined, content('legacy'), {
+    input_tokens: 8, output_tokens: 5, cache_read_input_tokens: null,
+    prompt_cache_hit_tokens: 100, total_tokens: 999,
+  })
+  assert.deepEqual(unknownCache.slice(-2), [
+    { type: 'usage', usage: { inputTokens: 8, outputTokens: 5 } },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ])
+  for (const raw of [undefined, { ...usage, cache_creation_input_tokens: -1 }, { ...usage, output_tokens: '5' }]) {
+    const chunks = await result('end_turn', content('done'), raw)
+    assert.equal(chunks.some((c) => c.type === 'usage'), false)
+    assert.equal(chunks.at(-1).reason.kind, 'stop')
+  }
+
+  const provider = { name: 'legacy', baseURL: 'http://127.0.0.1:11434', model: 'messages-fixture' }
+  fixture = { stop_reason: 'max_tokens', content: content(' legacy partial '), usage }
+  assert.equal(await callAnthropicCompatible(provider, [], { allowKeyless: true, providerTransport }), 'legacy partial')
+  fixture = { stop_reason: 'max_tokens', content: [], usage }
+  await assert.rejects(callAnthropicCompatible(provider, [], { allowKeyless: true, providerTransport }), /no text content/)
+})
+
+test('Host-native B: corrected Messages outcomes respect Chain staging and fallback', async (t) => {
+  const correctedUsage = { type: 'usage', usage: {
+    inputTokens: 9, outputTokens: 4, cacheReadTokens: 2, cacheWriteTokens: 1, totalTokens: 16,
+  } }
+  const fallbackUsage = { type: 'usage', usage: { inputTokens: 21, outputTokens: 5, totalTokens: 26 } }
+  const nativeText = 'native fallback selected'
+  const content = (text) => [{ type: 'text', text }]
+  const response = (stop_reason, blocks) => Response.json({
+    type: 'message',
+    stop_reason,
+    content: blocks,
+    usage: { input_tokens: 9, output_tokens: 4, cache_read_input_tokens: 2, cache_creation_input_tokens: 1 },
+  })
+  const cases = [
+    ['staged stop', true, () => response('end_turn', content('accepted direct')), 'stop', 'accepted direct', correctedUsage, false],
+    ['staged truncation', true, () => response('max_tokens', content('accepted partial')), 'max-tokens', 'accepted partial', correctedUsage, false],
+    ['staged refusal', true, () => response('refusal', content('refused private output')), 'refusal', '', correctedUsage, false],
+    ['unbuffered refusal', false, () => response('refusal', content('refused private output')), 'refusal', '', correctedUsage, false],
+    ['empty visual truncation', true, () => response('max_tokens', []), 'stop', nativeText, fallbackUsage, true],
+    ['empty unbuffered truncation', false, () => response('max_tokens', []), 'stop', nativeText, fallbackUsage, true],
+    ['unbuffered unsupported response', false, () => response('max_tokens', [
+      ...content('unsupported private output'), { type: 'tool_use', id: 'probe', name: 'probe', input: {} },
+    ]), 'stop', nativeText, fallbackUsage, true],
+    ['corrected transport error', true, () => new Response('fixture unavailable', { status: 503 }),
+      'stop', nativeText, fallbackUsage, true],
+  ]
+  for (const [name, imageBearing, reply, kind, expectedText, expectedUsage, nativeRan] of cases) {
+    await t.test(name, async () => {
+      const config = {
+        ...opencodeGoChainConfig, freeFallback: false, downscale: false,
+        providers: [...opencodeGoChainConfig.providers, { provider: 'fixture-native', model: 'm' }],
+      }
+      const { ctx, adapters } = mockHarnessCtx({ opencodeGo: true, attachments: true, config0: config })
+      ctx.llm.registerAdapter(['fixture-native'], {
+        async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } },
+      })
+      const nativeCalls = []
+      ctx.llm.stream = async function* (options) {
+        nativeCalls.push(options.provider)
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'text-delta', index: 0, text: nativeText }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: nativeText } }
+        yield fallbackUsage
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+      const owner = { id: 'fixture-corrected-outcome' }
+      const ref = { attachmentId: 'sha256:' + 'd'.repeat(64), mediaType: 'image/png' }
+      const store = createSessionVisionStateStore()
+      store.recordAttachments(owner, [ref])
+      const wire = []
+      let replyForTurn = reply
+      const providerTransport = { async fetch(url, init) {
+        wire.push({ url, affinity: init.headers['x-opencode-session'] })
+        return replyForTurn()
+      } }
+      apply(ctx, Config(config), { providerTransport, sessionVision: { stateStore: store } })
+      const chain = adapters.get('vision-chain')
+      const request = {
+        provider: 'vision-chain', model: 'opencode-go/qwen3.6-plus',
+        sessionId: 'fixture-corrected-outcome',
+        messages: [{ role: 'user', content: [
+          ...(imageBearing ? [{ type: 'image', attachment: ref }] : []),
+          ...content('describe fixture'),
+        ] }],
+      }
+      const chunks = await Array.fromAsync(chain.stream(request))
+      assert.deepEqual(wire, [{ url: 'https://opencode.ai/zen/go/v1/messages', affinity: 'fixture-corrected-outcome' }])
+      assert.deepEqual(nativeCalls, nativeRan ? ['fixture-native'] : [])
+      assert.equal(chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''), expectedText)
+      assert.deepEqual(chunks.filter((c) => c.type === 'usage' || c.type === 'finish'), chunks.slice(-2),
+        'exactly one selected or refused attempt usage entry, immediately before a single finish')
+      assert.deepEqual(chunks.at(-2), expectedUsage)
+      if (kind === 'refusal') {
+        assert.equal(chunks.at(-1).reason.failure.code, 'CONTENT_REFUSED')
+        assert.equal(chunks.length, 2, 'refusal does not publish a text block')
+        assert.equal(store.hasDescription(owner, ref.attachmentId), false, 'no refusal evidence enters image memory')
+      } else {
+        assert.deepEqual(chunks.at(-1), { type: 'finish', reason: { kind } })
+        if (imageBearing) assert.equal(store.getDescription(owner, ref.attachmentId), expectedText)
+      }
+      if (name === 'unbuffered unsupported response') {
+        replyForTurn = () => response('end_turn', content('corrected route still available'))
+        const recovered = await Array.fromAsync(chain.stream(request))
+        assert.equal(wire.length, 2, 'response mismatch must not poison subsequent turns')
+        assert.equal(nativeCalls.length, 1, 'native fallback is not required for the valid response')
+        assert.equal(recovered.find((c) => c.type === 'text-delta')?.text, 'corrected route still available')
+        assert.deepEqual(recovered.slice(-2), [correctedUsage, { type: 'finish', reason: { kind: 'stop' } }])
+      }
+    })
+  }
+})
+
+test('Host-native B: only owned HTTP response mismatches fall back without poisoning later Chain turns', async (t) => {
+  const answer = (text) => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] })
+  const mismatch = 'vision-http: LM Studio native chat returned unsupported output'
+  const fixtures = [
+    ['lmstudio', () => Response.json({ output: [
+      { type: 'message', content: 'discarded' }, { type: 'tool_call', name: 'probe', arguments: {} },
+    ] }), () => Response.json({ output: [{ type: 'message', content: 'primary answer' }] }), true],
+    ['anthropic', () => Response.json({ stop_reason: 'tool_use', content: [
+      { type: 'text', text: 'discarded' }, { type: 'tool_use', id: 'probe', name: 'probe', input: {} },
+    ] }), () => Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'primary answer' }] }), true],
+    ['openai', () => Response.json({ choices: [{
+      message: { content: 'discarded' }, finish_reason: 'tool_calls',
+    }] }), () => answer('primary answer'), true],
+    ['invalid HTTP request', () => new Response('unsupported request', { status: 400 }),
+      () => answer('primary answer'), false],
+    ['rate limit', () => new Response('wait', { status: 429 }), () => answer('primary answer'), false],
+    ['transport failure', () => { throw new Error('connection reset') }, () => answer('primary answer'), true],
+    ['foreign failure with identical code and diagnostic', undefined, undefined, false],
+  ]
+  for (const [name, reject, recover, reusable] of fixtures) {
+    await t.test(name, async () => {
+      const local = name === 'lmstudio' || name === 'anthropic'
+      const foreign = reject === undefined
+      const primary = {
+        provider: foreign ? 'foreign-fixture' : 'vision-http',
+        model: local ? 'local-lmstudio/fixture' : foreign ? 'fixture' : 'primary/fixture',
+      }
+      const fallback = { provider: 'vision-http', model: 'fallback/fixture' }
+      const fallbackURL = 'http://127.0.0.1:7281/v1'
+      const targetURL = 'http://127.0.0.1:7280/v1'
+      const config = {
+        freeFallback: false, routing: true, autoWrapProviders: false, downscale: false,
+        wrappedProviders: [], providers: local ? [fallback] : [primary, fallback],
+        httpProviders: [
+          ...(!local && !foreign ? [{ name: 'primary', model: 'fixture', baseURL: targetURL, apiKeyEnv: '' }] : []),
+          { name: 'fallback', model: 'fixture', baseURL: fallbackURL, apiKeyEnv: '' },
+        ],
+        ...(local ? { localLmStudio: {
+          enabled: true, format: name, model: 'fixture', baseURL: targetURL,
+        } } : {}),
+      }
+      const { ctx, adapters } = mockHarnessCtx({ config0: config, attachments: true })
+      let response = reject
+      const attempts = []
+      const failures = []
+      if (foreign) ctx.llm.registerAdapter(['foreign-fixture'], {
+        async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text', 'image'] } },
+        async *stream() {
+          attempts.push('primary')
+          yield { type: 'finish', reason: { kind: 'error', failure: {
+            code: 'UNSUPPORTED_CONTENT', message: mismatch,
+          } } }
+        },
+      })
+      const providerTransport = { async fetch(url) {
+        if (String(url) === fallbackURL + '/chat/completions') {
+          attempts.push('fallback')
+          return answer('fallback answer')
+        }
+        const expected = name === 'lmstudio' ? 'http://127.0.0.1:7280/api/v1/chat'
+          : targetURL + (name === 'anthropic' ? '/messages' : '/chat/completions')
+        assert.equal(String(url), expected)
+        attempts.push('primary')
+        return response()
+      } }
+      ctx.llm.stream = async function* (options) {
+        for await (const chunk of adapters.get(options.provider).stream(options)) {
+          if (chunk.type === 'finish' && chunk.reason.kind === 'error') failures.push(chunk.reason.failure.code)
+          yield chunk
+        }
+      }
+      await apply(ctx, Config(config), { providerTransport })
+      const chain = adapters.get('vision-chain')
+      const run = (turn) => Array.fromAsync(chain.stream({
+        provider: 'vision-chain', model: `${primary.provider}/${primary.model}`,
+        sessionId: `owned-response-fixture-${turn}`,
+        messages: [{ role: 'user', content: [
+          { type: 'image', attachment: { attachmentId: 'fixture', mediaType: 'image/png' } },
+          { type: 'text', text: 'describe the fixture' },
+        ] }],
+      }))
+      const assertAnswer = (chunks, text) => {
+        assert.deepEqual(chunks.filter((c) => c.type === 'text-delta').map((c) => c.text), [text])
+        assert.deepEqual(chunks.filter((c) => c.type === 'finish'), [
+          { type: 'finish', reason: { kind: 'stop' } },
+        ])
+      }
+      assertAnswer(await run(1), 'fallback answer')
+      assert.deepEqual(attempts, ['primary', 'fallback'])
+      assert.deepEqual(failures, [({
+        'invalid HTTP request': 'HTTP_PROVIDER_FAILED', 'rate limit': 'RATE_LIMIT',
+        'transport failure': 'HTTP_PROVIDER_FAILED',
+      })[name] ?? 'UNSUPPORTED_CONTENT'])
+      response = recover
+      assertAnswer(await run(2), reusable ? 'primary answer' : 'fallback answer')
+      assert.deepEqual(attempts, ['primary', 'fallback', reusable ? 'primary' : 'fallback'])
+    })
+  }
+})
+
+test('Host-native B: LM Studio native history refusal leaves the Chain route available', async () => {
+  const config = {
+    routing: true, freeFallback: false, autoWrapProviders: false, downscale: false,
+    wrappedProviders: [], providers: [],
+    localLmStudio: { enabled: true, model: 'fixture', format: 'lmstudio', baseURL: 'http://127.0.0.1:9/v1' },
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config, attachments: true })
+  const wire = []
+  const failures = []
+  const providerTransport = { async fetch(url, init) {
+    wire.push({ url, body: JSON.parse(init.body) })
+    return Response.json({ output: [{ type: 'message', content: 'compatible native answer' }] })
+  } }
+  ctx.llm.stream = async function* (options) {
+    for await (const chunk of adapters.get(options.provider).stream(options)) {
+      if (chunk.type === 'finish' && chunk.reason.kind === 'error') failures.push(chunk.reason.failure)
+      yield chunk
+    }
+  }
+  apply(ctx, Config(config), { providerTransport })
+  const chain = adapters.get('vision-chain')
+  const request = { provider: 'vision-chain', model: 'vision-http/local-lmstudio/fixture' }
+  const user = { role: 'user', content: [{ type: 'text', text: 'fixture' }] }
+  const incompatible = await Array.fromAsync(chain.stream({
+    ...request,
+    sessionId: 'lm-history-fixture',
+    messages: [user, { role: 'assistant', content: [{ type: 'text', text: 'previous answer' }] }, user],
+  }))
+  assert.deepEqual(failures.map((failure) => failure.code), ['UNSUPPORTED_CONTENT'])
+  assert.equal(incompatible.at(-1).reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.equal(wire.length, 0, 'the history guard rejects before sending an HTTP request')
+
+  const compatible = await Array.fromAsync(chain.stream({
+    ...request, sessionId: 'lm-history-fixture', messages: [user],
+  }))
+  assert.equal(wire.length, 1, 'the subsequent compatible turn still reaches the same backend')
+  assert.equal(wire[0].url, 'http://127.0.0.1:9/api/v1/chat')
+  assert.equal(wire[0].body.store, false, 'do not substitute server-side history')
+  assert.equal(compatible.find((chunk) => chunk.type === 'text-delta')?.text, 'compatible native answer')
+  assert.equal(compatible.at(-1).reason.kind, 'stop')
+})
+
+test('Host-native B: unrelated provider content rejection retains existing Chain breaker behavior', async () => {
+  const config = {
+    routing: true, freeFallback: false, autoWrapProviders: false,
+    wrappedProviders: [], providers: [{ provider: 'foreign-fixture', model: 'fixture' }],
+  }
+  const { ctx, adapters } = mockHarnessCtx({ config0: config })
+  ctx.llm.registerAdapter(['foreign-fixture'], {
+    async resolveModel(provider, id) {
+      return { provider, id, name: id, inputModalities: ['text', 'image'] }
+    },
+  })
+  let calls = 0
+  ctx.llm.stream = async function* () {
+    calls++
+    yield { type: 'finish', reason: { kind: 'error', failure: {
+      code: 'UNSUPPORTED_CONTENT', message: 'fixture provider received unsupported content',
+    } } }
+  }
+  apply(ctx, Config(config))
+  const chain = adapters.get('vision-chain')
+  const run = () => Array.fromAsync(chain.stream({
+    provider: 'vision-chain', model: 'foreign-fixture/fixture',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }],
+  }))
+  const first = await run()
+  const second = await run()
+  assert.equal(first.at(-1).reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.equal(second.at(-1).reason.failure.code, 'VISION_CHAIN_EXHAUSTED')
+  assert.equal(calls, 1, 'a foreign provider failure with the same code is not globally exempted')
 })

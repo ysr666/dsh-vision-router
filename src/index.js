@@ -17,65 +17,9 @@
 // advanced vision-only override for `proxyHosts`; Host-owned visual adapters use
 // a scoped compatibility wrapper, never configuration-wide process routing.
 
-function throwIfVisionTaskAborted(signal, error) {
-  if (!signal?.aborted) return
-  if (signal.reason instanceof Error) throw signal.reason
-  if (error instanceof Error) throw error
-  const aborted = new Error('vision task aborted')
-  aborted.name = 'AbortError'
-  aborted.code = 'ABORT_ERR'
-  throw aborted
-}
-
-// A provider may ignore AbortSignal and leave iterator.next() pending forever.
-// For whole-turn routing this adapter is the Agent stream itself (unlike
-// vision_describe, it is not protected by the tool execution timeout wrapper).
-// Race each next() with the task signal, and do not await a noncooperative
-// iterator's return() while unwinding: the user's turn must always settle.
-async function* streamVisionWithAbort(source, signal) {
-  const iterator = source?.[Symbol.asyncIterator]?.()
-  if (!iterator) throw new TypeError('vision chain expected an asynchronous stream')
-  let completed = false
-  try {
-    for (;;) {
-      throwIfVisionTaskAborted(signal)
-      let onAbort
-      const aborted = signal
-        ? new Promise((_, reject) => {
-            onAbort = () => reject(
-              signal.reason instanceof Error
-                ? signal.reason
-                : Object.assign(new Error('vision stream aborted'), { name: 'AbortError', code: 'ABORT_ERR' }),
-            )
-            signal.addEventListener('abort', onAbort, { once: true })
-            if (signal.aborted) onAbort()
-          })
-        : undefined
-      let step
-      try {
-        // A late rejection remains observed by Promise.race even if cancellation
-        // wins, avoiding unhandled rejection in a provider that later wakes.
-        const next = Promise.resolve().then(() => iterator.next())
-        step = await (aborted ? Promise.race([next, aborted]) : next)
-      } finally {
-        if (onAbort) signal.removeEventListener('abort', onAbort)
-      }
-      if (step.done) {
-        completed = true
-        return
-      }
-      yield step.value
-    }
-  } finally {
-    if (!completed && typeof iterator.return === 'function') {
-      try {
-        // The underlying adapter might never settle. Attempt cleanup, but
-        // never block the Agent waiting for a broken third-party stream.
-        void Promise.resolve(iterator.return()).catch(() => {})
-      } catch { /* noncooperative iterator; outer turn is already settling */ }
-    }
-  }
-}
+import {
+  isChainTextPublicationRequest, streamVisionWithAbort, throwIfVisionTaskAborted, trackChainTextPublication,
+} from './lib/vision-chain-stream.js'
 
 /**
  * A third-party provider transport can ignore AbortSignal indefinitely.
@@ -128,6 +72,7 @@ import {
   correctionPreservesRuntimeTransport,
   toAnthropicMessages,
   callAnthropicCompatible,
+  CorrectedVisionImageDeliveryError,
 } from './lib/catalog-corrections.js'
 import { providerTransportFor } from './lib/live-model-discovery.js'
 import { resolveChannelProviderCredential, resolveNamedProviderCredential } from './lib/provider-credential-resolution.js'
@@ -153,7 +98,7 @@ import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
 import { legacySessionEvents } from './lib/session-event-history-compat.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
-import { authorizedDescribeCacheFor } from './lib/vision-tool-runtime-boundary.js'
+import { authorizedDescribeCacheFor, isDirectVisionHttpDispatch } from './lib/vision-tool-runtime-boundary.js'
 import { publishWorkspaceArtifact } from './lib/workspace-artifact-writer.js'
 import { parseGroundingBoxResponse, assessGroundingBox } from './lib/grounding-box-recovery.js'
 import { createHash } from 'node:crypto'
@@ -192,6 +137,12 @@ import { createCoalescingRunner } from './lib/adapter-update-coalescer.js'
 import { createDesktopScreenshotTool } from './lib/desktop-screenshot-tool.js'
 import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.js'
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
+import {
+  resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall, ChainImageMismatch,
+  requiresChainToolUpdate, dropsChainToolUpdate, chainToolUpdateDiagnostic, recentChainImageIds,
+} from './lib/vision-http-request-controls.js'
+import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
+import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
 import { installPreStepModelRouting, explicitWholeTurnRoutingEnabled } from './lib/agent-prestep-model-routing.js'
 import { hasVisionAutoMountHistoryMarker } from './lib/auto-mount-prefix-guard.js'
 import { createSessionTurnResolver } from './lib/session-turn-resolver.js'
@@ -1047,82 +998,47 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           return
         }
-        const attachments = ctx.get('attachments')
-        const openAIMessages = []
-        for (const message of options.messages ?? []) {
-          if (!message || !Array.isArray(message.content)) continue
-          const content = []
-          for (const block of message.content) {
-            if (block && block.type === 'image' && block.attachment) {
-              if (isOffloadedImageBlock(block)) {
-                content.push({ type: 'text', text: offloadedImagePlaceholder(block) })
-                continue
-              }
-              if (attachments === undefined) continue
-              try {
-                throwIfVisionTaskAborted(options.signal)
-                const stored = await attachments.readImage(block.attachment, options.signal)
-                throwIfVisionTaskAborted(options.signal)
-                // Last-mile guard: never send oversized images to the vision
-                // endpoint — encoder cost scales with pixels and dominates
-                // tool-call latency on retina screenshots.
-                let bytes = stored.data
-                if (downscaleEnabled() && bytes && bytes.length > 0) {
-                  bytes = await downscaleImage(bytes, downscaleMaxPixels())
-                  throwIfVisionTaskAborted(options.signal)
-                }
-                content.push(...toOpenAIContent([block], () => bytes))
-              } catch (error) {
-                throwIfVisionTaskAborted(options.signal, error)
-                // A text-only completion here would falsely claim the model
-                // saw pixels. Fail this backend immediately and let the
-                // normal vision fallback chain choose another backend.
-                ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
-                yield {
-                  type: 'finish',
-                  reason: {
-                    kind: 'error',
-                    failure: {
-                      code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
-                      message: 'vision-http: retained image could not be delivered to the model',
-                    },
-                  },
-                }
-                return
-              }
-            } else if (block && block.type === 'tool-result') {
-              // The OpenAI wire has no tool-call frames to hang a `role: tool`
-              // message on, so fold nested tool-result content into this user
-              // message: otherwise the vision model silently loses tool text
-              // AND nested tool-result images.
-              const parts = []
-              for (const nested of Array.isArray(block.content) ? block.content : []) {
-                if (nested && nested.type === 'text' && typeof nested.text === 'string') {
-                  parts.push(nested.text)
-                } else if (nested && nested.type === 'image') {
-                  if (isOffloadedImageBlock(nested)) {
-                    parts.push(offloadedImagePlaceholder(nested))
-                  } else {
-                    const attachment = nested.attachment || {}
-                    const id = attachment.attachmentId || attachment.id || 'unknown'
-                    parts.push(
-                      `[attached image: ${id}] this tool result contained an image; ` +
-                        'inspect it with vision_describe (or re-read it with read_image)',
-                    )
-                  }
-                }
-              }
-              if (parts.length > 0) {
-                const call = typeof block.toolCallId === 'string' ? block.toolCallId : ''
-                content.push({ type: 'text', text: `[tool result${call ? ` ${call}` : ''}]\n${parts.join('\n')}` })
-              }
-            } else if (block && block.type === 'text' && typeof block.text === 'string') {
-              content.push({ type: 'text', text: block.text })
-            }
+        const maxTokens = resolveVisionHttpMaxTokens(entry.provider.maxTokens, options.maxTokens)
+        if (maxTokens === undefined) {
+          yield {
+            type: 'finish',
+            reason: {
+              kind: 'error',
+              failure: {
+                code: 'INVALID_REQUEST',
+                message: 'vision-http: maxTokens must be a positive safe integer',
+              },
+            },
           }
-          if (content.length > 0) openAIMessages.push({ role: message.role, content })
+          return
+        }
+        const historyFailure = visionHttpHistoryFailure(entry.provider.format, options.messages, isDirectVisionHttpDispatch())
+        if (historyFailure !== undefined) {
+          yield { type: 'finish', reason: { kind: 'error', failure: historyFailure } }
+          return
+        }
+        const sampling = resolveVisionHttpSampling(entry.provider.format, options)
+        if (sampling.failure !== undefined) {
+          yield { type: 'finish', reason: { kind: 'error', failure: sampling.failure } }
+          return
+        }
+        const openAIMessages = await serializeVisionHttpMessages({
+          options, getAttachments: () => ctx.get('attachments'), throwIfVisionTaskAborted,
+          downscaleEnabled, downscaleImage, downscaleMaxPixels, toOpenAIContent,
+        })
+        if (openAIMessages === undefined) {
+          ctx.logger?.warn('vision-http: retained image delivery failed; refusing text-only downgrade')
+          yield {
+            type: 'finish',
+            reason: { kind: 'error', failure: {
+              code: 'VISION_IMAGE_DELIVERY_UNAVAILABLE',
+              message: 'vision-http: retained image could not be delivered to the model',
+            } },
+          }
+          return
         }
         let text = ''
+        let completion
         try {
           // Local backends (format=anthropic etc.) go through their own
           // dispatcher; regular HTTP providers keep the plain OpenAI call.
@@ -1131,18 +1047,24 @@ export function apply(ctx, config = {}, runtime = {}) {
           // LM Studio native wires.
           text = await ((entry.provider.format === 'anthropic' || entry.provider.format === 'lmstudio')
             ? callLocalWithProviderTransport(entry.provider, openAIMessages, {
-                maxTokens: entry.provider.maxTokens ?? 4096,
+                maxTokens,
+                ...sampling.controls,
                 signal: options.signal,
                 sessionId: options.sessionId,
                 resolveCredential,
+                onAnthropicCompletion: (result) => { completion = result },
+                onLmStudioNativeCompletion: (result) => { completion = result },
               })
             : callOpenAIWithProviderTransport(entry.provider, openAIMessages, {
-                maxTokens: entry.provider.maxTokens ?? 4096,
+                maxTokens,
+                ...sampling.controls,
                 signal: options.signal,
                 sessionId: options.sessionId,
                 resolveCredential,
+                onOpenAICompletion: (result) => { completion = result },
               }))
         } catch (error) {
+          throwIfVisionTaskAborted(options.signal, error)
           // Classify the failure (AUTH / RATE_LIMIT / …) so downstream error
           // consumers and the agent see the machine-routable code, not prose.
           const classification = classifyVisionFailure(error)
@@ -1168,6 +1090,7 @@ export function apply(ctx, config = {}, runtime = {}) {
           }
           return
         }
+        throwIfVisionTaskAborted(options.signal)
         if (text !== '') {
           // Emit the full harness chunk protocol: block-start/text-delta/
           // block-end carry a block index, and assemblers (the vision_describe
@@ -1177,7 +1100,8 @@ export function apply(ctx, config = {}, runtime = {}) {
           yield { type: 'text-delta', index: 0, text }
           yield { type: 'block-end', index: 0, block: { type: 'text', text } }
         }
-        yield { type: 'finish', reason: { kind: 'stop' } }
+        if (completion?.usage !== undefined) yield { type: 'usage', usage: completion.usage }
+        yield visionHttpCompletionFinish(completion)
       },
     }
     ctx.llm.registerAdapter([HTTP_ROUTE], httpAdapter)
@@ -1847,6 +1771,20 @@ export function apply(ctx, config = {}, runtime = {}) {
     }
   }
 
+  class InvalidCorrectedVisionRequest extends Error {}
+
+  const correctedMaxTokensDiagnostic = 'corrected route: maxTokens must be a positive safe integer'
+  const correctedWholeTurnMaxTokens = (value) => {
+    if (value === undefined) return 65536
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  }
+  const correctedHostToolInput = ({ tools, toolHistory }) =>
+    Boolean(tools?.length || toolHistory?.tools?.length || toolHistory?.updates?.length)
+  const invalidCorrectedVisionFinish = (message) => ({
+    type: 'finish',
+    reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', message } },
+  })
+
   /**
    * One vision-model answer through a corrected route, or undefined when the
    * pair has no active correction (callers then use the harness path). The
@@ -1854,17 +1792,48 @@ export function apply(ctx, config = {}, runtime = {}) {
    * the route's apiKeyEnv first, then the catalog provider's native auth
    * (process.env.OPENCODE_API_KEY for opencode-go).
    */
-  const correctedVisionAnswer = async (pair, messages, options = {}) => {
+  const correctedVisionAnswer = async (pair, messages, options = {}, onAnthropicCompletion) => {
     const correction = await routingCorrectionForPair(pair)
-    if (correction === undefined) return undefined
+    if (correction?.api !== 'anthropic-messages') return undefined
+    // Corrected direct transport currently produces text, not a Host tool
+    // stream. Decline this candidate before credentials or image bytes are
+    // read; the Chain can still try a Host adapter with the original tools.
+    if (correctedHostToolInput(options) ||
+        (options.wholeTurnControls != null && visionHttpHistoryFailure('anthropic', messages, true))) {
+      throw Object.assign(new Error('corrected route cannot carry Host tool declarations or history'), {
+        code: 'UNSUPPORTED_OPTION',
+      })
+    }
+    // Validate only the Chain's explicit whole-turn projection before
+    // resolving the transport credential or reading pixels. Auxiliary callers
+    // remain on their existing request shape.
+    const wholeTurn = options.wholeTurnControls != null
+    const turnControls = options.wholeTurnControls ?? {}
+    const maxTokens = wholeTurn
+      ? correctedWholeTurnMaxTokens(turnControls.maxTokens)
+      : options.maxTokens ?? 4096
+    if (maxTokens === undefined) throw new InvalidCorrectedVisionRequest(correctedMaxTokensDiagnostic)
+    const { system: oneShotSystem } = turnControls
+    if (oneShotSystem !== undefined && typeof oneShotSystem !== 'string') {
+      throw new InvalidCorrectedVisionRequest('corrected route: system must be a string')
+    }
+    const sampling = resolveVisionHttpSampling('anthropic', turnControls, 'corrected route')
+    if (sampling.failure !== undefined) throw new InvalidCorrectedVisionRequest(sampling.failure.message)
     const apiKey = await resolveChannelApiKey(correction.plan)
     if (apiKey === undefined || apiKey === '') {
       throw new Error(
         `corrected route "${pair.provider}/${pair.model}": channel credential could not be resolved`,
       )
     }
+    const rejectRetainedImage = (error) => {
+      throwIfVisionTaskAborted(options.signal, error)
+      throw new CorrectedVisionImageDeliveryError()
+    }
     const attachments = ctx.get('attachments')
     if (attachments === undefined) {
+      if (wholeTurn && (messages ?? []).some((message) => blocksHaveRetainedImage(message?.content))) {
+        rejectRetainedImage()
+      }
       throw new Error('corrected route: the attachment service is not registered')
     }
     const bytesOf = async (attachment) => {
@@ -1872,13 +1841,14 @@ export function apply(ctx, config = {}, runtime = {}) {
       const stored = await attachments.readImage(attachment, options.signal)
       throwIfVisionTaskAborted(options.signal)
       let bytes = stored.data
+      if (wholeTurn && (!(bytes instanceof Uint8Array) || bytes.byteLength === 0)) return undefined
       if (downscaleEnabled() && bytes && bytes.length > 0) {
         bytes = await downscaleImage(bytes, downscaleMaxPixels())
         throwIfVisionTaskAborted(options.signal)
       }
       return bytes
     }
-    const anthropic = await toAnthropicMessages(messages, bytesOf)
+    const anthropic = await toAnthropicMessages(messages, bytesOf, wholeTurn ? rejectRetainedImage : undefined)
     throwIfVisionTaskAborted(options.signal)
     if (anthropic.messages.length === 0) {
       throw new Error(`corrected route "${pair.provider}/${pair.model}": no representable content to send`)
@@ -1892,11 +1862,15 @@ export function apply(ctx, config = {}, runtime = {}) {
       { name: pair.provider, baseURL: correction.baseURL, model: pair.model, apiKeyEnv: '' },
       anthropic.messages,
       {
-        system: anthropic.system,
-        maxTokens: options.maxTokens ?? 4096,
+        // Preserve the leading one-shot instruction before already projected
+        // system history, matching the Host's Messages ordering.
+        system: [oneShotSystem, anthropic.system].filter(Boolean).join('\n\n'),
+        maxTokens,
+        ...sampling.controls,
         signal: options.signal,
         sessionId: options.sessionId,
         apiKey,
+        onAnthropicCompletion,
       },
     )
   }
@@ -2114,20 +2088,9 @@ export function apply(ctx, config = {}, runtime = {}) {
       },
       async *stream(options) {
         const failures = []
-        // Remember which images this turn is about, so a successful vision
-        // answer can be cached and later text turns can cite it.
-        const imageIds = []
-        const messages = options.messages ?? []
-        for (let i = messages.length - 1; i >= 0; i--) {
-          const message = messages[i]
-          if (!message || message.role !== 'user' || !Array.isArray(message.content)) continue
-          // Deep collection: images nested inside tool-result blocks also
-          // identify this turn's subject and deserve memory recording.
-          for (const found of collectImageBlocks([message])) {
-            if (!isOffloadedImageBlock(found.block)) imageIds.push(found.id)
-          }
-          if (imageIds.length > 0) break
-        }
+        const chainMaxTokens = options.maxTokens
+        const requiresInHistory = requiresChainToolUpdate(options)
+        const imageIds = recentChainImageIds(options.messages, collectImageBlocks, isOffloadedImageBlock)
         const chainPairs = routingPairs()
         const chainHttpEntries = new Map(httpEntries().map((entry) => [entry.id, entry]))
         // Fit the conversation into the target model's context window: a long
@@ -2158,12 +2121,17 @@ export function apply(ctx, config = {}, runtime = {}) {
         // second backend never appends to a broken first answer. Single-route
         // and legacy text-only streams keep their existing streaming UX.
         const holdCandidateEvents = imageIds.length > 0 && chainPairs.length > 1
+        const trackPlainText = !holdCandidateEvents && chainPairs.length > 1 && isChainTextPublicationRequest(options)
         const maxHeldEventBytes = 8 * 1024 * 1024
         const maxHeldEvents = 32768
+        const correctedToolFrames = visionHttpHistoryFailure('anthropic', options.messages, true) !== undefined
+        const invalidCorrectedCap = !correctedToolFrames &&
+          correctedWholeTurnMaxTokens(options.maxTokens) === undefined && !correctedHostToolInput(options)
         for (const pair of chainPairs) {
           // Keep result text isolated by candidate; a failed stream's partial
           // output must never count as recognition by the next backend.
           let finalText = ''
+          const publication = trackPlainText ? trackChainTextPublication() : undefined
           const heldEvents = []
           let heldBytes = 0
           const candidateWeight = routingPairWeight(pair, chainHttpEntries)
@@ -2172,6 +2140,13 @@ export function apply(ctx, config = {}, runtime = {}) {
           if (deadline.expired()) {
             failures.push('deadline: the vision task budget was exhausted before this backend ran')
             break
+          }
+          // Optional Host tool declarations are not a demand to use a tool.
+          // A retained exchange, however, cannot be flattened to text or continued
+          // by this adapter. Refuse only this candidate before preparing it.
+          if (pair.provider === HTTP_ROUTE && correctedToolFrames) {
+            failures.push(`${pair.provider}/${pair.model}: vision-http cannot carry Host tool calls or results; select a tool-capable model`)
+            continue
           }
           // Skip providers without a registered adapter up front: the failure
           // is deterministic, and skipping keeps the exhaust message readable
@@ -2185,6 +2160,22 @@ export function apply(ctx, config = {}, runtime = {}) {
               pair.provider,
               pair.model,
             )
+            continue
+          }
+          // A native target owns its own limit; only a confirmed direct
+          // correction consumes the Chain cap. Reject that malformed request
+          // before even reading a named credential for the breaker's key.
+          if ((requiresInHistory || correctedToolFrames || invalidCorrectedCap) &&
+              (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
+            if (requiresInHistory || correctedToolFrames) {
+              failures.push(`${pair.provider}/${pair.model}: corrected route cannot carry Host tool calls or results; select a tool-capable model`)
+              continue
+            }
+            yield invalidCorrectedVisionFinish(correctedMaxTokensDiagnostic)
+            return
+          }
+          if (requiresInHistory && pair.provider === HTTP_ROUTE) {
+            failures.push(chainToolUpdateDiagnostic(pair))
             continue
           }
           const backendKey = `${pair.provider}/${pair.model}`
@@ -2229,6 +2220,10 @@ export function apply(ctx, config = {}, runtime = {}) {
             estimateMessages(options.messages) > budget - reserve
               ? trimMessagesToBudget(options.messages, Math.max(budget - reserve, 16384))
               : options.messages
+          if (requiresInHistory && dropsChainToolUpdate(options, messages)) {
+            failures.push(`${backendKey}: context window budget cannot preserve the active Host tool update`)
+            continue
+          }
           if (chainBudgetSplitsCompleteToolExchange(options.messages, messages)) {
             failures.push(`${backendKey}: context window budget would split a complete Host tool exchange`)
             continue
@@ -2237,6 +2232,13 @@ export function apply(ctx, config = {}, runtime = {}) {
           let failed = false
           let failMessage = 'unknown error'
           let failCode
+          let failKind = 'error'
+          let ownedUnsupportedResponse = false
+          // Selected-candidate Host usage is not an itemized billing ledger.
+          // Keep corrected response counters provisional even on text-only
+          // turns; failed attempts may bill but must not pollute a fallback's
+          // published usage. A terminal refusal retains its known usage.
+          let correctedCompletion
           try {
             // In an image-bearing whole-turn chain, every candidate (remote
             // included) must leave a real share of the deadline for fallbacks.
@@ -2261,25 +2263,38 @@ export function apply(ctx, config = {}, runtime = {}) {
               // points at the wrong wire protocol are answered directly over
               // the corrected endpoint instead of the harness adapter.
               const text = await correctedVisionAnswer(pair, messages, {
-                maxTokens: options.maxTokens ?? 65536,
+                wholeTurnControls: {
+                  system: options.system,
+                  temperature: options.temperature,
+                  stop: options.stop,
+                  maxTokens: options.maxTokens,
+                },
+                tools: options.tools,
+                toolHistory: options.toolHistory,
                 signal: attemptSignal,
                 sessionId: options.sessionId,
-              })
+              }, (result) => { correctedCompletion = result })
+              throwIfVisionTaskAborted(attemptSignal)
               if (text === undefined) {
                 assertOpenCodeGoAffinityForPair(pair, options.sessionId)
                 yield* streamWithLegacyGlobalProxyScope(
                   pair.provider,
                   pair.model,
-                  () => streamWithVisionSessionAffinity(options.sessionId, () => ctx.llm.stream({
+                  () => streamWithVisionSessionAffinity(options.sessionId, () => streamNativeChainCall(ctx.llm, chainMaxTokens, {
                     ...options,
                     provider: pair.provider,
                     model: pair.model,
                     reasoningEffort: undefined,
                     messages,
                     signal: attemptSignal,
-                  })),
+                  }, !ownRoutes().has(pair.provider), options.messages, requiresInHistory)),
                 )
                 return
+              }
+              if (correctedCompletion === undefined) {
+                throw Object.assign(new Error('corrected route returned no Messages outcome'), {
+                  code: 'MALFORMED_RESPONSE',
+                })
               }
               if (text !== '') {
                 // Same chunk protocol as the vision-http route: a bare
@@ -2288,23 +2303,27 @@ export function apply(ctx, config = {}, runtime = {}) {
                 yield { type: 'text-delta', index: 0, text }
                 yield { type: 'block-end', index: 0, block: { type: 'text', text } }
               }
-              yield { type: 'finish', reason: { kind: 'stop' } }
+              yield { type: 'finish', reason: correctedCompletion.reason }
             }
             for await (const chunk of streamVisionWithAbort(streamPair(), attemptSignal)) {
               if (chunk && chunk.type === 'finish') {
                 const kind = chunk.reason && chunk.reason.kind
                 if (kind === 'error' || kind === 'aborted') {
-                  failCode = chunk.reason?.failure?.code
-                  failMessage =
-                    (chunk.reason && chunk.reason.failure && chunk.reason.failure.message) || kind
+                  const failure = chunk.reason?.failure
+                  failKind = kind
+                  failCode = failure?.code
+                  failMessage = failure?.message || kind
+                  ownedUnsupportedResponse = pair.provider === HTTP_ROUTE &&
+                    isVisionHttpUnsupportedResponse(failure)
                   failed = true
                   break
                 }
                 // Tool-call handoffs may legitimately have no text, but a
                 // completed recognition with no text is not a usable answer.
-                // It must not suppress fallback or cache an earlier failed
-                // candidate's partial output as this backend's result.
-                if (imageIds.length > 0 && (kind === 'stop' || kind === 'max-tokens') && finalText.trim() === '') {
+                // The corrected text-answer path also historically fell back
+                // on empty text, including unbuffered text-only requests.
+                if ((imageIds.length > 0 || correctedCompletion !== undefined) &&
+                    (kind === 'stop' || kind === 'max-tokens') && finalText.trim() === '') {
                   failed = true
                   failCode = 'EMPTY_RESPONSE'
                   failMessage = 'vision chain backend returned empty content'
@@ -2325,7 +2344,12 @@ export function apply(ctx, config = {}, runtime = {}) {
                 if (holdCandidateEvents) {
                   for (const event of heldEvents) yield event
                 }
-                yield chunk
+                if (correctedCompletion?.usage !== undefined) {
+                  yield { type: 'usage', usage: correctedCompletion.usage }
+                }
+                try { yield chunk } finally {
+                  if (pair.provider === HTTP_ROUTE) renewOllamaResidency(chunk, pair.model)
+                }
                 break
               }
               if (chunk && typeof chunk.text === 'string') finalText += chunk.text
@@ -2338,6 +2362,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 heldEvents.push(chunk)
                 heldBytes += bytes
               } else {
+                publication?.observe(chunk)
                 yield chunk
               }
             }
@@ -2350,6 +2375,19 @@ export function apply(ctx, config = {}, runtime = {}) {
               failMessage = 'vision chain backend ended without a finish event'
             }
           } catch (error) {
+            if (error instanceof InvalidCorrectedVisionRequest) {
+              // This corrected candidate didn't dispatch; do not trip its
+              // circuit or send malformed controls to the next candidate.
+              yield invalidCorrectedVisionFinish(error.message)
+              return
+            }
+            if (error instanceof CorrectedVisionImageDeliveryError || error instanceof ChainImageMismatch) {
+              // This owned failure precedes dispatch; do not record provider
+              // health or imply an answer was produced from an absent image.
+              failures.push(`${backendKey}: ${error.message}`)
+              ctx.logger?.warn('vision-router: chain fallback (%s) -> %s', error.code, error.message)
+              continue
+            }
             failed = true
             failCode = failCode ?? error?.code
             failMessage = error && error.message ? error.message : String(error)
@@ -2361,7 +2399,9 @@ export function apply(ctx, config = {}, runtime = {}) {
             if (classification.kind === VISION_FAILURE_KINDS.CONTENT_REFUSED) {
               // A refusal is terminal for this request, not a failed provider.
               // Preserve billed usage but never publish staged partial evidence.
-              if (holdCandidateEvents) {
+              if (correctedCompletion?.usage !== undefined) {
+                yield { type: 'usage', usage: correctedCompletion.usage }
+              } else if (holdCandidateEvents) {
                 for (const event of heldEvents) {
                   if (event?.type === 'usage') yield event
                 }
@@ -2375,7 +2415,23 @@ export function apply(ctx, config = {}, runtime = {}) {
               }
               return
             }
-            visionBreaker.record(backendKey, fingerprint, classification, 'chain')
+            // Own parser mismatches belong to this dispatch, not the route's
+            // health. Keep ordinary Host/foreign/transport failures unchanged.
+            const correctedResponseUnsupported =
+              correctedCompletion !== undefined && failCode === 'UNSUPPORTED_CONTENT'
+            if (failCode !== 'UNSUPPORTED_OPTION' && !correctedResponseUnsupported && !ownedUnsupportedResponse) {
+              visionBreaker.record(backendKey, fingerprint, classification, 'chain')
+            }
+            // An unheld native text prefix cannot be rolled back. A second
+            // answer would reuse the first candidate's frame indices.
+            const terminal = correctedCompletion === undefined
+              ? publication?.finishFailure(failKind, failCode, failMessage)
+              : undefined
+            if (terminal !== undefined) {
+              throwIfVisionTaskAborted(options.signal)
+              yield terminal
+              return
+            }
             failures.push(`${pair.provider}/${pair.model}: ${failMessage}`)
             ctx.logger?.warn('vision-router: chain fallback (%s) -> %s', classification.kind, failMessage)
             continue
