@@ -2087,8 +2087,6 @@ export function apply(ctx, config = {}, runtime = {}) {
       },
       async *stream(options) {
         const failures = []
-        // Capture the public Chain call's cap before crossing a route boundary.
-        // An omitted cap remains owned by the selected native adapter.
         const chainMaxTokens = options.maxTokens
         // Remember which images this turn is about, so a successful vision
         // answer can be cached and later text turns can cite it.
