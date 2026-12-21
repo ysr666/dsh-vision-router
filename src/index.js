@@ -139,6 +139,7 @@ import { installVisionDiagnosticsRoutes } from './lib/vision-diagnostics-routes.
 import { blocksHaveRetainedImage, isOffloadedImageBlock, offloadedImagePlaceholder } from './lib/image-offload-compat.js'
 import {
   resolveVisionHttpMaxTokens, resolveVisionHttpSampling, visionHttpHistoryFailure, streamNativeChainCall, ChainImageMismatch,
+  requiresChainToolUpdate, dropsChainToolUpdate, chainToolUpdateDiagnostic, recentChainImageIds,
 } from './lib/vision-http-request-controls.js'
 import { serializeVisionHttpMessages } from './lib/vision-http-message-wire.js'
 import { isVisionHttpUnsupportedResponse, renewOllamaResidency, visionHttpCompletionFinish } from './lib/vision-http-completion-boundary.js'
@@ -2088,20 +2089,8 @@ export function apply(ctx, config = {}, runtime = {}) {
       async *stream(options) {
         const failures = []
         const chainMaxTokens = options.maxTokens
-        // Remember which images this turn is about, so a successful vision
-        // answer can be cached and later text turns can cite it.
-        const imageIds = []
-        const messages = options.messages ?? []
-        for (let i = messages.length - 1; i >= 0; i--) {
-          const message = messages[i]
-          if (!message || message.role !== 'user' || !Array.isArray(message.content)) continue
-          // Deep collection: images nested inside tool-result blocks also
-          // identify this turn's subject and deserve memory recording.
-          for (const found of collectImageBlocks([message])) {
-            if (!isOffloadedImageBlock(found.block)) imageIds.push(found.id)
-          }
-          if (imageIds.length > 0) break
-        }
+        const requiresInHistory = requiresChainToolUpdate(options)
+        const imageIds = recentChainImageIds(options.messages, collectImageBlocks, isOffloadedImageBlock)
         const chainPairs = routingPairs()
         const chainHttpEntries = new Map(httpEntries().map((entry) => [entry.id, entry]))
         // Fit the conversation into the target model's context window: a long
@@ -2176,14 +2165,18 @@ export function apply(ctx, config = {}, runtime = {}) {
           // A native target owns its own limit; only a confirmed direct
           // correction consumes the Chain cap. Reject that malformed request
           // before even reading a named credential for the breaker's key.
-          if ((correctedToolFrames || invalidCorrectedCap) &&
+          if ((requiresInHistory || correctedToolFrames || invalidCorrectedCap) &&
               (await routingCorrectionForPair(pair))?.api === 'anthropic-messages') {
-            if (correctedToolFrames) {
+            if (requiresInHistory || correctedToolFrames) {
               failures.push(`${pair.provider}/${pair.model}: corrected route cannot carry Host tool calls or results; select a tool-capable model`)
               continue
             }
             yield invalidCorrectedVisionFinish(correctedMaxTokensDiagnostic)
             return
+          }
+          if (requiresInHistory && pair.provider === HTTP_ROUTE) {
+            failures.push(chainToolUpdateDiagnostic(pair))
+            continue
           }
           const backendKey = `${pair.provider}/${pair.model}`
           const fingerprint = await credentialFingerprintFor({ provider: pair.provider })
@@ -2227,6 +2220,10 @@ export function apply(ctx, config = {}, runtime = {}) {
             estimateMessages(options.messages) > budget - reserve
               ? trimMessagesToBudget(options.messages, Math.max(budget - reserve, 16384))
               : options.messages
+          if (requiresInHistory && dropsChainToolUpdate(options, messages)) {
+            failures.push(`${backendKey}: context window budget cannot preserve the active Host tool update`)
+            continue
+          }
           if (chainBudgetDropsCompleteToolExchange(options.messages, messages)) {
             failures.push(`${backendKey}: context window budget cannot preserve the complete Host tool exchange`)
             continue
@@ -2290,7 +2287,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                     reasoningEffort: undefined,
                     messages,
                     signal: attemptSignal,
-                  }, !ownRoutes().has(pair.provider), options.messages)),
+                  }, !ownRoutes().has(pair.provider), options.messages, requiresInHistory)),
                 )
                 return
               }

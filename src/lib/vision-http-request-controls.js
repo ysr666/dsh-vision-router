@@ -89,18 +89,18 @@ export class ChainImageMismatch extends Error {
   constructor(message = 'native Chain candidate cannot consume the current retained image') { super(message) }
 }
 
-export async function* streamNativeChainCall(llm, cap, options, checkImage = false, originalMessages = options.messages) {
+export async function* streamNativeChainCall(llm, cap, options, checkImage = false, originalMessages = options.messages, requiresInHistory = false) {
   const latest = checkImage && originalMessages?.findLast(message => message?.role === 'user')
   const active = Array.isArray(latest?.content) &&
     latest.content.some(block => block?.type === 'image' && block.offloaded !== true && block.attachment)
   if (active && options.messages?.findLast(message => message?.role === 'user') !== latest) {
     throw new ChainImageMismatch('native Chain context budget removed the current retained image')
   }
-  if (cap === undefined && !active) {
+  if (cap === undefined && !active && !requiresInHistory) {
     yield* llm.stream(options)
     return
   }
-  if (cap === 0 && !active) {
+  if (cap === 0 && !active && !requiresInHistory) {
     const { maxTokens: _defaultCap, ...nativeOptions } = options
     yield* llm.stream(nativeOptions)
     return
@@ -115,6 +115,9 @@ export async function* streamNativeChainCall(llm, cap, options, checkImage = fal
     provider: options.provider, model: options.model,
     ...(explicitCap ? { maxTokens: cap } : {}),
   }, options.signal)
+  if (requiresInHistory && prepared.toolUpdate !== 'in-history') {
+    throw Object.assign(new Error(chainToolUpdateDiagnostic(options)), { code: 'UNSUPPORTED_CONTENT' })
+  }
   if (active && Array.isArray(prepared.inputModalities) && !prepared.inputModalities.includes('image')) {
     throw new ChainImageMismatch()
   }
@@ -123,4 +126,31 @@ export async function* streamNativeChainCall(llm, cap, options, checkImage = fal
   }
   const { temperature: _sourceTemperature, stop: _sourceStop, maxTokens: _sourceCap, ...nativeOptions } = options
   yield* prepared.stream({ ...nativeOptions, ...prepared.config })
+}
+
+export function requiresChainToolUpdate(options) {
+  const ids = new Set((options.toolHistory?.updates ?? []).map(update => update.messageId))
+  return (options.messages ?? []).some(message => message.role === 'developer' && ids.has(message.id))
+}
+
+export function dropsChainToolUpdate(options, kept) {
+  if (kept === options.messages) return false
+  const ids = new Set((options.toolHistory?.updates ?? []).map(update => update.messageId))
+  return (options.messages ?? []).some(message =>
+    message.role === 'developer' && ids.has(message.id) && !kept.includes(message))
+}
+
+export const chainToolUpdateDiagnostic = pair =>
+  `${pair.provider}/${pair.model}: candidate cannot preserve the active Host tool update in history`
+
+export function recentChainImageIds(input, collectImageBlocks, isOffloadedImageBlock) {
+  const messages = input ?? []
+  // Nested tool-result images are relevant to this turn's later text followups.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (!message || message.role !== 'user' || !Array.isArray(message.content)) continue
+    const ids = collectImageBlocks([message]).filter(({ block }) => !isOffloadedImageBlock(block)).map(({ id }) => id)
+    if (ids.length > 0) return ids
+  }
+  return []
 }
