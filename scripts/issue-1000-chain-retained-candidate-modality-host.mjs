@@ -60,7 +60,8 @@ try {
     async resolveModel(provider, id) {
       assert.deepEqual({ provider, model: id }, this.pair)
       return { provider, id, name: id, ...(this.modalities === undefined ? {} : { inputModalities: this.modalities }),
-        ...(id === small.model ? { context: { contextWindow: 65536 } } : {}) }
+        ...(id === small.model ? { context: { contextWindow: 65536 } }
+          : id === native.model ? { context: { contextWindow: 256000 } } : {}) }
     }
     async listModels(provider) { return [await this.resolveModel(provider, this.pair.model)] }
     async *stream(options) {
@@ -133,6 +134,7 @@ try {
   assert.deepEqual(retainedEmpty.lanes.map(row => [row.route, row.imageCount, row.retainedBytesMatch]), [[native, 1, true]])
 
   assert.equal((await ctx.llm.resolveModelInfo(small.provider, small.model)).context.contextWindow, 65536)
+  assert.equal((await ctx.llm.resolveModelInfo(native.provider, native.model)).context.contextWindow, 256000)
   const retainedUnderPressure = await run([small, native, text, unknown, empty],
     [image, { type: 'text', text: 'x'.repeat(90000) }], [], [
       llm.createAssistantMessage({ source: { kind: 'model', ...native },
