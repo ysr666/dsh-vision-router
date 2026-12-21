@@ -105,5 +105,6 @@ export async function* streamNativeChainCall(llm, cap, options) {
   if (prepared.config.maxTokens !== cap) {
     throw new Error('native Chain candidate did not preserve the requested maxTokens')
   }
-  yield* prepared.stream({ ...options, ...prepared.config })
+  const { temperature: _sourceTemperature, stop: _sourceStop, ...nativeOptions } = options
+  yield* prepared.stream({ ...nativeOptions, ...prepared.config })
 }
