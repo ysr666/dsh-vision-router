@@ -64,7 +64,7 @@ The original ONNX and converted ncnn model hashes are pinned in
 weight). The installed local asset directory includes copies of the two
 license texts and a source notice.
 
-dsh-vision-router is distributed under the MIT license; it is not a relicensing of its dependencies.
+See [DVR licensing scope](LICENSES.md) for first-party work. Nothing in that policy changes the licensing of the dependencies or other third-party materials below.
 The versioned VTracer WASM package is distributed separately as an npm dependency.
 This document records the vectorizer-related notices and a reviewed license snapshot.
 

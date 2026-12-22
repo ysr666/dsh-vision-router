@@ -22,7 +22,7 @@
 > **默认配置会让数据出网。** 使用云端视觉模型时，Vision Router 会将图片（或由它裁剪出的局部）、识图提示词及相关请求元数据发送给对应供应商。新安装默认开启 OVHcloud 匿名视觉兜底，因此“免费”和“免 Key”不等于离线。涉密、涉案、内部或其他受限材料请勿使用云端链路。详见[数据流向与严格纯本地配置](#数据流向与严格纯本地配置)。
 
 > [!WARNING]
-> **v3.6.2 — OpenCode Go 兼容性及安全修复：** 修复官方 `/inference/go` 网关会话亲和，保留 `/zen/go` 兼容；提高 Puppeteer 依赖下限，修复 ws 内存耗尽漏洞。DSH 准入仍为 >=0.2.1-rc.5 <0.3.1-0；0.3.0-rc.1 已通过源码候选验收，不预先认证未来版本。DVR Node.js >=24.9.0，Host 自身要求独立。可选 PP-OCRv6 资源仍为 1.0.0。默认云端识图可能传图，敏感场景使用严格纯本地配置。升级前备份，降级前核对兼容性。详见 [v3.6.2 发布说明](docs/releases/v3.6.2.md)，正式发布状态以 GitHub Releases/npm 为准。
+> **v3.7.0 — Host 兼容与可靠性修复：** 恢复 DSH 0.3.0 图像目标兼容，并保留旧版 Host 支持；Chain 保留显式停止序列和完整工具交互，新增 `localOllama.autoWarmup` 选项，默认开启。DSH 与 Node 准入范围不变，可选 OCR 资源仍为 1.0.0。默认云端识图可能传图；敏感场景请开启严格纯本地设置。升级前请备份。详见 [v3.7.0 发布说明](docs/releases/v3.7.0.md)，正式发布状态以 GitHub Releases/npm 为准。
 
 ## 先用起来
 
@@ -667,7 +667,7 @@ npx dsh-vision-router repair --profile web --check
 
 ## License
 
-[MIT](LICENSE)
+既有 [MIT](LICENSE) 授权和旧外部贡献的原条款不变。自 3.7.0 起，叶石瑞对自己有权再次授权的旧原创部分另行提供 [MITNC-1.0](LICENSE-MITNC) 授权，不替代 MIT。新增原创贡献按[许可范围](LICENSES.md)和[贡献说明](CONTRIBUTING.md)执行。
 
 <!-- star-history-chart -->
 ## Star 趋势

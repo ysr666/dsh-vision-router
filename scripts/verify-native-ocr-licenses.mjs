@@ -62,7 +62,14 @@ assert.match(notice, /Public Domain/)
 assert.ok(notice.includes('llvm-mingw-LICENSE.txt'))
 assert.ok(notice.includes('mingw-w64-runtime-COPYING.txt'))
 const pkg = JSON.parse(read('package.json'))
-assert.equal(pkg.license, 'MIT')
+assert.equal(pkg.license, 'SEE LICENSE IN LICENSES.md')
+for (const path of ['LICENSE', 'LICENSES.md', 'LICENSE-MITNC', 'CONTRIBUTING.md']) {
+  assert.ok(pkg.files.includes(path), 'missing licensing file from package files: ' + path)
+}
+assert.equal(sha256(read('LICENSE-MITNC')), 'a7bf002184b7cb3e6ccc0cbc0fa0bbc2bb90dba03234a58d1dc0b3f0b2455701', 'MITNC template text must match pinned The Shop source with the scope notice')
+for (const path of ['LICENSE', 'LICENSE-MITNC', 'CONTRIBUTING.md']) {
+  assert.ok(read('LICENSES.md').includes('](' + path + ')'), 'missing scope link: ' + path)
+}
 assert.ok(pkg.files.includes('scripts/install-native-ocr.mjs'))
 assert.ok(pkg.files.includes('assets'))
 const selection = read('src/lib/native-ocr-installation.js')
@@ -81,6 +88,7 @@ assert.equal(npm.status, 0,
   String(npm.error?.message ?? npm.stderr ?? 'npm pack failed').slice(-400))
 const files = JSON.parse(npm.stdout)[0].files.map(f=>f.path)
 for (const required of [
+  'LICENSE', 'LICENSES.md', 'LICENSE-MITNC', 'CONTRIBUTING.md',
   'assets/licenses/ncnn-LICENSE.txt','assets/licenses/apache-2.0.txt','assets/licenses/paddleocr-LICENSE.txt',
   'assets/licenses/llvm-mingw-LICENSE.txt','assets/licenses/mingw-w64-runtime-COPYING.txt',
   'assets/licenses/mingw-w64-source-NOTICES.txt', 'assets/licenses/windows-native-runtime-NOTICES.txt',
