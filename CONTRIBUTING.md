@@ -3,7 +3,9 @@
 After adoption, new original work from the owner, maintainers, and external
 contributors is accepted under [MIT + NO CLAUDE 1.0](LICENSE-MITNC) unless a different
 license is explicitly agreed and recorded. The scope requirement applies
-regardless of how changes enter the repository. For pull requests, before merge,
+regardless of how changes enter the repository. The separate, supplemental
+MITNC grant for identified owner-held existing work in [the licensing scope](LICENSES.md)
+does not alter older contributors’ rights. For pull requests, before merge,
 maintainers must
 record the contributor’s affirmative assent in the pull request, for example:
 

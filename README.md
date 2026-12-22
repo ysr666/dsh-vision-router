@@ -657,7 +657,7 @@ Release details: [v3.6.2 notes](docs/releases/v3.6.2.md). Check GitHub Releases 
 
 ## License
 
-Existing code and prior contributions remain [MIT](LICENSE). New original contributions follow [MITNC-1.0](LICENSE-MITNC) as described in the [licensing scope](LICENSES.md) and [contribution policy](CONTRIBUTING.md). Version 3.7.0 does not relicense the runtime.
+Existing [MIT](LICENSE) grants and prior external contributions keep their terms. In 3.7.0, Shirui Ye additionally offers [MITNC-1.0](LICENSE-MITNC) for his own existing work that he has the rights to license, without replacing MIT. New original contributions follow the [licensing scope](LICENSES.md) and [contribution policy](CONTRIBUTING.md).
 
 <!-- star-history-chart -->
 ## Star History
