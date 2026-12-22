@@ -2,7 +2,7 @@
   "name": "dsh-vision-router",
   "version": "3.7.0",
   "description": "Eyes for text-only DeepSeek Harness agents: built-in free vision chain + pixel-level tools. Remote vision providers, including the default free fallback, receive image content unless strict local-only use is configured.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSES.md",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ysr666/dsh-vision-router.git"
@@ -26,6 +26,9 @@
   },
   "files": [
     "LICENSE",
+    "LICENSES.md",
+    "LICENSE-MITNC",
+    "CONTRIBUTING.md",
     "THIRD_PARTY_NOTICES.md",
     "README.md",
     "README.zh.md",

@@ -657,7 +657,7 @@ Release details: [v3.6.2 notes](docs/releases/v3.6.2.md). Check GitHub Releases 
 
 ## License
 
-[MIT](LICENSE)
+Existing code and prior contributions remain [MIT](LICENSE). New original contributions follow [MITNC-1.0](LICENSE-MITNC) as described in the [licensing scope](LICENSES.md) and [contribution policy](CONTRIBUTING.md). Version 3.7.0 does not relicense the runtime.
 
 <!-- star-history-chart -->
 ## Star History

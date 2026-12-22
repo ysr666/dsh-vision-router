@@ -667,7 +667,7 @@ npx dsh-vision-router repair --profile web --check
 
 ## License
 
-[MIT](LICENSE)
+既有代码和旧贡献仍按 [MIT](LICENSE) 授权。新增原创贡献依照[许可范围](LICENSES.md)和[贡献说明](CONTRIBUTING.md)采用 [MITNC-1.0](LICENSE-MITNC)。3.7.0 不改变运行时代码的许可。
 
 <!-- star-history-chart -->
 ## Star 趋势
