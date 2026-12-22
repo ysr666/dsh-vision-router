@@ -210,6 +210,24 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-1000-chain-reasoning-host.mjs
+      - name: 'Verify #1000 uncapped native Chain explicit stop controls'
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        shell: bash
+        run: |
+          set -euo pipefail
+          loader="$(node --input-type=module -e 'console.log(import.meta.resolve("tsx"))')"
+          scratch="$(mktemp -d "${RUNNER_TEMP}/dvr-chain-stop.XXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          for mode in default native pi-fallback all-pi explicit-empty; do
+            profile="$scratch/$mode"
+            mkdir -p "$profile"/{home,tmp,dsh,agents}
+            env -i PATH="$PATH" HOME="$profile/home" TMPDIR="$profile/tmp" \
+              DSH_HOME="$profile/dsh" DSH_AGENTS_HOME="$profile/agents" \
+              DSH_SOURCE_ROOT="$PWD" DVR_STOP_FIXTURE_MODE="$mode" \
+              node --import "$loader" ../dvr/scripts/phase-b-stop-wire.mjs
+          done
       - name: 'Characterize #1000 retained image projection across exact Host Chain candidates'
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 5

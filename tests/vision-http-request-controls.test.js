@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   InvalidCorrectedVisionRequest,
   resolveCorrectedVisionRequestControls,
+  streamNativeChainCall,
 } from '../lib/vision-http-request-controls.js'
 
 test('corrected vision controls preserve legacy and explicit whole-turn projections', () => {
@@ -42,5 +43,32 @@ test('corrected vision refusal preserves error type, precedence and diagnostic',
     assert.throws(() => resolveCorrectedVisionRequestControls([], { wholeTurnControls }),
       (error) => error instanceof InvalidCorrectedVisionRequest &&
         error.message === 'corrected route: ' + diagnostic)
+  }
+})
+
+test('uncapped native Chain preserves explicit stop at the public prepare boundary', async () => {
+  const base = { provider: 'fixture', model: 'model', messages: [] }
+  for (const cap of [undefined, 0]) {
+    const backend = {
+      async *stream(options) {
+        assert.equal(options.stop, undefined)
+        assert.equal(Object.hasOwn(options, 'maxTokens'), false)
+        yield 'ordinary'
+      },
+      async prepareCall(config) {
+        assert.deepEqual(config, { provider: 'fixture', model: 'model', temperature: 0, stop: ['A', ' B'] })
+        return { config: { ...config, maxTokens: 73 }, async *stream(options) {
+          assert.deepEqual(options.stop, ['A', ' B'])
+          assert.equal(options.temperature, 0)
+          assert.equal(options.maxTokens, 73)
+          yield 'prepared'
+        } }
+      },
+    }
+    assert.deepEqual(await Array.fromAsync(streamNativeChainCall(backend, cap, base)), ['ordinary'])
+    const explicit = { ...base, temperature: 0, stop: ['A', ' B'] }
+    assert.deepEqual(await Array.fromAsync(streamNativeChainCall(backend, cap, explicit)), ['prepared'])
+    backend.prepareCall = async () => { throw Object.assign(new Error('stop unsupported'), { code: 'UNSUPPORTED_OPTION' }) }
+    await assert.rejects(Array.fromAsync(streamNativeChainCall(backend, cap, explicit)), { code: 'UNSUPPORTED_OPTION' })
   }
 })

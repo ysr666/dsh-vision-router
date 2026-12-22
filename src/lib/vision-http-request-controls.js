@@ -163,11 +163,11 @@ export async function* streamNativeChainCall(llm, cap, options, checkImage = fal
     throw new ChainImageMismatch('native Chain context budget removed a current retained tool result image')
   }
   const active = userImage || activeToolImages.length > 0
-  if (cap === undefined && !active && !requiresInHistory) {
+  if (cap === undefined && !active && !requiresInHistory && options.stop === undefined) {
     yield* llm.stream(options)
     return
   }
-  if (cap === 0 && !active && !requiresInHistory) {
+  if (cap === 0 && !active && !requiresInHistory && options.stop === undefined) {
     const { maxTokens: _defaultCap, ...nativeOptions } = options
     yield* llm.stream(nativeOptions)
     return
