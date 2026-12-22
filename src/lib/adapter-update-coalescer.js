@@ -37,7 +37,16 @@ function noImageRequestPricing() {
 }
 
 function normalizedImageRequestTarget(_provider, _model, image) {
-  return { width: image.width, height: image.height, maxBytes: image.bytes }
+  // DSH 0.2.x reads maxBytes; DSH 0.3.0 requires maxImageBytes and
+  // imageTargetBytes. Keep all three so one normalized target works across
+  // the declared Host support window.
+  return {
+    width: image.width,
+    height: image.height,
+    maxBytes: image.bytes,
+    maxImageBytes: image.bytes,
+    imageTargetBytes: image.bytes,
+  }
 }
 
 /**
