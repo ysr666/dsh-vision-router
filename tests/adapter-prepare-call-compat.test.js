@@ -286,7 +286,13 @@ test('DSH 0.2.1 imageRequestTarget defaults to normalized image identity without
   assert.equal(adapted, adapter)
   assert.deepEqual(adapted.imageRequestTarget('vision-http', 'model', {
     width: 2048, height: 1024, bytes: 512_000,
-  }), { width: 2048, height: 1024, maxBytes: 512_000 })
+  }), {
+    width: 2048,
+    height: 1024,
+    maxBytes: 512_000,
+    maxImageBytes: 512_000,
+    imageTargetBytes: 512_000,
+  })
   assert.deepEqual(Object.keys(adapter), beforeKeys, 'compat method must be non-enumerable')
 })
 
@@ -308,10 +314,38 @@ test('DSH 0.2.1 frozen adapters receive all three methods through one scoped pro
   assert.equal(Object.hasOwn(adapter, 'imageRequestTarget'), false)
   assert.equal(typeof adapted.prepareCall, 'function')
   assert.equal(adapted.imageRequestPricing('vision', 'model'), undefined)
-  assert.deepEqual(adapted.imageRequestTarget('vision', 'model', { width: 20, height: 10, bytes: 100 }),
-    { width: 20, height: 10, maxBytes: 100 })
+  assert.deepEqual(adapted.imageRequestTarget('vision', 'model', { width: 20, height: 10, bytes: 100 }), {
+    width: 20,
+    height: 10,
+    maxBytes: 100,
+    maxImageBytes: 100,
+    imageTargetBytes: 100,
+  })
   const prepared = await adapted.prepareCall('vision', 'model')
   assert.equal(prepared.model.id, 'model')
+})
+
+test('DSH 0.3.0 imageRequestTarget supplies the fields required by attachment target validation', () => {
+  const adapter = ensureAdapterContracts({ async *stream() {} }, { imageRequestTarget: true })
+  const target = adapter.imageRequestTarget('vision-http', 'model', {
+    width: 2048, height: 1024, bytes: 512_000,
+  })
+  assert.deepEqual(target, {
+    width: 2048,
+    height: 1024,
+    maxBytes: 512_000,
+    maxImageBytes: 512_000,
+    imageTargetBytes: 512_000,
+  })
+  const checkedInteger = (value, name) => {
+    if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`)
+    return value
+  }
+  assert.equal(checkedInteger(target.width, 'Image request width'), 2048)
+  assert.equal(checkedInteger(target.height, 'Image request height'), 1024)
+  assert.equal(checkedInteger(target.maxImageBytes, 'Image request maxImageBytes'), 512_000)
+  assert.equal(checkedInteger(target.imageTargetBytes, 'Image request imageTargetBytes'), 512_000)
+  assert.ok(target.imageTargetBytes <= target.maxImageBytes)
 })
 
 test('DSH 0.2.1 imageRequestTarget is scoped to DVR registrations and gated by Host capability', () => {
@@ -327,8 +361,13 @@ test('DSH 0.2.1 imageRequestTarget is scoped to DVR registrations and gated by H
   }
   const wrapped = contextWithCoalescedAdapterUpdates({ llm, on() { return () => {} } })
   wrapped.llm.registerAdapter(['vision-http'], { async *stream() {} })
-  assert.deepEqual(llm.imageRequestTarget('vision-http', 'model', { width: 300, height: 200, bytes: 40_000 }),
-    { width: 300, height: 200, maxBytes: 40_000 })
+  assert.deepEqual(llm.imageRequestTarget('vision-http', 'model', { width: 300, height: 200, bytes: 40_000 }), {
+    width: 300,
+    height: 200,
+    maxBytes: 40_000,
+    maxImageBytes: 40_000,
+    imageTargetBytes: 40_000,
+  })
   const foreign = { async *stream() {} }
   llm.registerAdapter(['foreign'], foreign)
   assert.equal(typeof foreign.imageRequestTarget, 'undefined')
