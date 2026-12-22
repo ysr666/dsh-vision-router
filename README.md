@@ -22,7 +22,7 @@
 > **Data leaves your machine by default.** When a cloud vision model is used, Vision Router sends the image (or a derived crop), the vision prompt and related request metadata to that provider. A fresh install has an anonymous OVHcloud vision fallback enabled, so "free" and "no key" do **not** mean offline. Do not use the cloud chain for confidential, regulated or classified material. See [Data flow and strict local-only use](#data-flow-and-strict-local-only-use).
 
 > [!WARNING]
-> **v3.6.3 — Host compatibility and reliability:** Restores image-target compatibility on DSH 0.3.0 while retaining older Hosts, preserves explicit stop sequences and complete tool exchanges in Chain, and adds a switch for automatic Ollama warmup. DSH and Node admission are unchanged; optional OCR resources remain 1.0.0. Default cloud vision can transmit images; use strict local-only settings for sensitive material. Back up before upgrading. See [v3.6.3 release notes](docs/releases/v3.6.3.md); publication is established by GitHub Releases/npm.
+> **v3.7.0 — Host compatibility and reliability:** Restores image-target compatibility on DSH 0.3.0 while retaining older Hosts, preserves explicit stop sequences and complete tool exchanges in Chain, and adds `localOllama.autoWarmup` (enabled by default). DSH and Node admission are unchanged; optional OCR resources remain 1.0.0. Default cloud vision can transmit images; use strict local-only settings for sensitive material. Back up before upgrading. See [v3.7.0 release notes](docs/releases/v3.7.0.md); publication is established by GitHub Releases/npm.
 
 ## Start here
 

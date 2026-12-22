@@ -5,7 +5,7 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
-## v3.6.3
+## v3.7.0
 
 ### Fixes / 修复
 
@@ -13,7 +13,7 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 - #1003 / #1012: Preserve supported native Chain request controls, and preserve explicit stop sequences even when no hard output cap is supplied. Unsupported cases use the existing refusal or fallback rules; opaque adapters do not guarantee every sampling field. / 修复原生 Chain 参数传递，无显式输出上限时也保留停止序列。不支持的情况按现有规则拒绝或回退；不承诺不透明适配器保留所有采样字段。
 - #1010 / #1011: Cancel local image preparation before dispatch and avoid splitting complete tool exchanges during context trimming. / 取消后不继续发出本地图像请求；裁剪上下文不拆散工具调用与结果。
 - #999 / #1008: Retire legacy configurable-provider aliases without removing compatibility routes; prepare private local execution behind default-off internal controls. / 退役旧配置别名，保留兼容路由；私有本地执行仍默认关闭。
-- #1006: Allow automatic Ollama warmup to be disabled without disabling on-demand vision. / 可关闭 Ollama 自动预热，不影响按需视觉调用。
+- #1006: Add `localOllama.autoWarmup`, enabled by default. Set it to `false` to disable proactive warmup without disabling on-demand vision. / 新增 `localOllama.autoWarmup`，默认开启；设为 `false` 仅关闭主动预热，不影响按需视觉调用。
 - #997 / #1001: Update the security scanner action and semver dependency. / 更新安全扫描 action 和 semver 依赖。
 
 ### Evidence and limits / 验收与边界
