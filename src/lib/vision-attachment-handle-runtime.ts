@@ -11,6 +11,7 @@ const TOOL_FIELDS = Object.freeze({
   vision_ground: { scalars: ['image'] },
   vision_detect: { scalars: ['image'] },
   vision_crop: { scalars: ['image'] },
+  vision_read_pixels: { scalars: ['attachmentId'] },
   vision_present: { scalars: ['image'] },
   vision_pixel_diff: { scalars: ['original', 'rebuilt'] },
   vision_colors: { scalars: ['image'] },

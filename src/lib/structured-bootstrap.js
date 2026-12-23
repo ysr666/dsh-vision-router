@@ -4,6 +4,7 @@ const FOLLOWUP_TOOLS = new Set([
   'vision_detect',
   'vision_ocr',
   'vision_colors',
+  'vision_read_pixels',
   'vision_pixel_diff',
   'vision_long_screenshot_ocr',
 ])
@@ -28,7 +29,7 @@ export function structuredBootstrapQuestion() {
     '"entities":[{"id":"e1","type":"<text|button|input|image|icon|object|person|other>","label":"<visible label/name>","region_id":"r1","state":"<visible state or empty>"}],' +
     '"relationships":[{"from":"e1","relation":"<spatial/semantic relation>","to":"e2"}],' +
     '"uncertainties":[{"region_id":"r1","detail":"<what cannot be read/verified confidently>"}],' +
-    '"recommended_followups":[{"tool":"vision_describe|vision_ground|vision_detect|vision_ocr|vision_colors|vision_pixel_diff|vision_long_screenshot_ocr","target":"<specific region/object/text>","reason":"<why this follow-up adds evidence>"}]}. ' +
+    '"recommended_followups":[{"tool":"vision_describe|vision_ground|vision_detect|vision_ocr|vision_colors|vision_read_pixels|vision_pixel_diff|vision_long_screenshot_ocr","target":"<specific region/object/text>","reason":"<why this follow-up adds evidence>"}]}. ' +
     'The example above must remain valid JSON. For mixed_of: ONLY when visual_kind is "mixed", put 1-2 distinct values chosen from document, ui, code, chat, general; otherwise return an empty array. ' +
     'Preserve high-information evidence for downstream reasoning: layout, reading order, objects/controls, relationships, visible state, and uncertainty. ' +
     'Do not prematurely answer any possible user task and do not invent hidden details. ' +

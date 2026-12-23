@@ -96,7 +96,9 @@ import { applyVisionExecutionOrder } from './lib/vision-execution-order-apply.js
 import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
+import { evidenceToolDefinition } from './lib/visual-evidence-bindings.js'
 import { legacySessionEvents } from './lib/session-event-history-compat.js'
+import { createVisionPixelTools } from './lib/vision-pixel-readout.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
 import {
   authorizedDescribeCacheFor, isDirectVisionHttpDispatch, privateLocalGroundingFor,
@@ -2821,7 +2823,7 @@ export function apply(ctx, config = {}, runtime = {}) {
                 type: 'text',
                 text:
                   '本轮消息包含图片，像素级视觉工具已自动挂载：vision_describe（看图问答）、' +
-                  'vision_ground（像素定位）、vision_detect（元素清单）、vision_crop（裁剪放大）、vision_pixel_diff（像素对比）、' +
+                  'vision_ground（像素定位）、vision_detect（元素清单）、vision_crop（裁剪放大）、vision_evidence（本轮结构化证据引用）、vision_read_pixels（精确像素）、vision_pixel_diff（像素对比）、' +
                   'vision_colors（取色）、vision_ocr（文字识别）、vision_trace（SVG 矢量化）、' +
                   'vision_extract_foreground（抠图）、vision_present（安全展示图片）、vision_html_screenshot（页面截图）、vision_long_screenshot_ocr（长截图转写）。' +
                   '如需更精确的定位、裁剪、对比、取色、OCR、矢量化、抠图或截图，可以按需调用对应工具；' +
@@ -5160,6 +5162,17 @@ ctx.logger?.info(
       },
     })
 
+    // VISTA-inspired readout limited to current authorized attachments.
+    deepToolDefs.push(...createVisionPixelTools({
+      readImageBytes,
+      loadSharp,
+      acquire: (bytes, options) => defaultImageResourceGovernor.acquire(bytes, options),
+      estimate: estimateImageOperationBytes,
+      signalFor: exec => combineSignals(currentVisionTurnBudgetSignal(), exec?.signal),
+    }))
+
+    deepToolDefs.push(evidenceToolDefinition)
+
     // Desktop capture implementation lives behind the existing Core/tool
     // exposure boundary. Core still decides whether the candidate enters the
     // deep-tool set; LocalVisionStabilizer owns live schema mounting.
@@ -5225,7 +5238,7 @@ ctx.logger?.info(
       }
       return (
         '视觉深看工具已挂载：vision_bootstrap（结构化预识别）、vision_describe（看图问答）、vision_ground（像素定位）、vision_detect（元素清单）、' +
-        'vision_materialize（附件落盘）、vision_crop（裁剪放大）、vision_pixel_diff（像素对比验证）、vision_colors（取色）、' +
+        'vision_materialize（附件落盘）、vision_crop（裁剪放大）、vision_evidence（本轮结构化证据引用）、vision_read_pixels（精确像素）、vision_pixel_diff（像素对比验证）、vision_colors（取色）、' +
         'vision_ocr（文字识别）、vision_trace（SVG 矢量化）、vision_extract_foreground（抠图）、' +
         'vision_html_screenshot（页面截图）。本次激活调用结束后，下一模型步骤才可调用深度工具；不要在同一批并行工具调用中同时请求 vision_activate 和 vision_describe 等深度工具。' +
         '注意：vision_ocr 只用于读取图片文字；视觉工具返回 ok:false 后端不可用结果时，不要改问法重复调用，继续文本任务。'
@@ -5252,7 +5265,7 @@ ctx.logger?.info(
           ctx.tools.register({
             name: 'vision_activate',
             description:
-              'Mount the deep vision tools (vision_bootstrap / vision_describe / vision_ground / vision_detect / vision_materialize / vision_crop / ' +
+              'Mount the deep vision tools (vision_bootstrap / vision_describe / vision_ground / vision_detect / vision_materialize / vision_crop / vision_evidence / vision_read_pixels / ' +
               'vision_pixel_diff / vision_colors / vision_ocr / vision_trace / ' +
               'vision_extract_foreground / vision_present / vision_html_screenshot) for subsequent model steps. Do not call any deep vision tool in the same parallel tool batch as vision_activate: DSH freezes the callable tool set before executing that batch. Desktop screenshot remains disabled until the user explicitly opts in through Vision Router settings. They mount ' +
               'automatically on image turns; call this only when you need them on a text-only turn.',
