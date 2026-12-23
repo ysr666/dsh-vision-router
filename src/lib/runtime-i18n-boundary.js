@@ -589,7 +589,7 @@ function installPromptFetchBoundary(ctx, i18n) {
  * The Core's historical zh literals remain a compatibility implementation
  * detail while this boundary makes them unobservable outside the Core.
  */
-export function installRuntimeI18nBoundary(ctx, config = {}) {
+export function installRuntimeI18nBoundary(ctx, config = {}, { autoMountAllowed } = {}) {
   if (!objectLike(ctx)) return ctx
   const i18n = createRuntimeI18n(ctx)
   const liveConfig = () => rawLiveConfig(ctx, config)
@@ -699,6 +699,7 @@ export function installRuntimeI18nBoundary(ctx, config = {}) {
                 hadImage &&
                 cfg?.tool !== false &&
                 cfg?.autoActivateOnImage !== false &&
+                (autoMountAllowed?.(payload?.agent) ?? true) &&
                 !state.autoMountNotified
               ) {
                 const mountState = await ensureDeepTools(state)

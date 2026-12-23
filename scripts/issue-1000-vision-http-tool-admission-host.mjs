@@ -1,6 +1,7 @@
 // #1000 Phase B characterization, not an admission change. Run against the
 // exact current Host source pin with its dependencies and built DVR runtime.
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, nativeToolComposition } from './dsh-test-host-composition.mjs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
@@ -110,8 +111,8 @@ globalThis.fetch = async (input, init) => {
 
 try {
   const [
-    { Context }, llm, deepseek, toolsContract, { default: Sessions }, { default: Projection },
-    { default: SystemPrompt }, { default: Tools }, NativeToolExecutor,
+    { Context }, llm, deepseek, toolsContract, sessionModule, { default: Projection },
+    { default: SystemPrompt }, { default: Tools },
     { default: AgentRegistry }, { default: AgentLoop }, { default: AttachmentLocal },
     { default: TypertRegistry }, { default: RemoteAccess }, dvr, { withVisionExecutionOrder },
   ] = await Promise.all([
@@ -123,7 +124,6 @@ try {
     host('packages/session/session-projection/src/index.ts'),
     host('packages/core/system-prompt/src/index.ts'),
     host('packages/core/tools/src/index.ts'),
-    host('packages/core/tool-executor-native/src/index.ts'),
     host('packages/core/agent/src/index.ts'),
     host('packages/core/agent-loop/src/index.ts'),
     host('packages/attachment/attachment-local/src/index.ts'),
@@ -133,6 +133,9 @@ try {
     import('../lib/vision-execution-order.js'),
   ])
 
+  const loadFixtureHost = (_name, path) => host(path)
+  const sessionServices = await sessionComposition(loadFixtureHost, sessionModule)
+  const NativeToolExecutor = await nativeToolComposition(loadFixtureHost, Tools)
   const createAgent = async (ctx, sessionId, agentOptions) => {
     const handle = await ctx.agents.create({ sessionId, agentOptions })
     handles.push(handle)
@@ -142,8 +145,9 @@ try {
   const start = async (name, routing, options, providerConfig, files, contextWindow = 256000) => {
     const ctx = new Context()
     contexts.push(ctx)
-    for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions, Projection, SystemPrompt, Tools,
-      NativeToolExecutor, AgentRegistry, AgentLoop]) await ctx.plugin(plugin)
+    for (const plugin of [TypertRegistry, RemoteAccess, llm.default]) await ctx.plugin(plugin)
+    await mountSessionComposition(ctx, sessionServices)
+    for (const plugin of [Projection, SystemPrompt, Tools, NativeToolExecutor, AgentRegistry, AgentLoop]) await ctx.plugin(plugin)
     await ctx.plugin(AttachmentLocal, { dshHome: join(home, name) })
     const connection = deepseek.resolveAdapterOptions({
       baseURL: fixtureOrigin + '/native/v1', defaultContextWindow: contextWindow, maxTokens: 1024,

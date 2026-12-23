@@ -2592,7 +2592,8 @@ export function apply(ctx, config = {}, runtime = {}) {
     hasAdapter: (provider) => adapterAvailable(ctx.llm, provider),
     hasImage: blocksHaveRetainedImage,
     toolEnabled,
-    autoActivateOnImageEnabled,
+    autoActivateOnImageEnabled: runtime?.earlyAutoActivateOnImageEnabled ?? autoActivateOnImageEnabled,
+    earlyDeepToolsAllowed: runtime?.earlyDeepToolsAllowed,
     structuredBootstrapEnabled,
     activateDeepTools: () => activateDeepTools(),
   })

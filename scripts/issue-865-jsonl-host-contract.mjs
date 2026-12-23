@@ -66,7 +66,7 @@ const root = path.resolve(sourceRoot)
 const host = relative => import(pathToFileURL(path.join(root, relative)).href)
 const hostRequire = createRequire(path.join(root, 'packages/llm/llm/package.json'))
 const [
-  { Context }, llm, { default: SessionStore }, { default: SessionProjection },
+  { Context }, llm, sessionModule, { default: SessionProjection },
   { default: AttachmentLocal }, { default: SystemPrompt }, { default: ToolRuntime },
   { default: AgentRegistry }, { default: AgentLoop }, JsonlPersistence, { serialize },
 ] = await Promise.all([
@@ -82,6 +82,13 @@ const [
   host('packages/session/session-persistence-jsonl/src/index.ts'),
   host('packages/llm/llm-deepseek/src/serialize.ts'),
 ])
+
+// rc.5 separates the Session declarations from the real store and data owner.
+const splitSessionData = typeof sessionModule.default !== 'function'
+const SessionStore = sessionModule.default ?? (await host('packages/core/session-store/src/index.ts')).default
+const SessionData = splitSessionData
+  ? (await host('packages/session/session-data-persisted/src/index.ts')).default
+  : undefined
 const { LlmAdapter, createUserMessage } = llm
 const samplePng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -113,6 +120,7 @@ class TextAdapter extends LlmAdapter {
   }
   async *stream(options) {
     this.requests.push(options)
+    assert.equal(options.tools?.length ?? 0, 0, 'tool-free fixture must not expose tools')
     assert.ok(options.messages.every(message =>
       message.content.every(block => block.type !== 'image')),
     'native text-only adapter must never receive an image')
@@ -129,6 +137,10 @@ async function mount(memory) {
   const ctx = new Context()
   await ctx.plugin(llm.default)
   await ctx.plugin(SessionStore)
+  if (SessionData) {
+    await ctx.plugin(SessionData)
+    assert.ok(ctx.get('sessionData'), 'official Host SessionData provider must be active')
+  }
   await ctx.plugin(SessionProjection)
   await ctx.plugin(AttachmentLocal, { dshHome: home })
   await ctx.plugin(SystemPrompt)
@@ -136,10 +148,14 @@ async function mount(memory) {
   // The headless Host fixture has no bundled native System binding; this
   // synthetic call never executes a tool. Supply only the real ToolExecutor
   // interface required for schema resolution, without pulling a native addon.
-  ctx.tools.setExecutor({
-    describe() { return { schemas: [] } },
-    async execute() { throw new Error('tool execution is outside this contract') },
-  })
+  if (typeof ctx.tools.setRoot === 'function') {
+    await ctx.plugin(await host('packages/core/tool-registry-native/src/index.ts'))
+  } else {
+    ctx.tools.setExecutor({
+      describe() { return { schemas: [] } },
+      async execute() { throw new Error('tool execution is outside this contract') },
+    })
+  }
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(JsonlPersistence, { root: path.join(home, 'sessions'), compression: 'zstd' })
   await ctx.plugin(AgentLoop, {})

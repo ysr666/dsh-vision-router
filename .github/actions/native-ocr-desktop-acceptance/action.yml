@@ -21,18 +21,18 @@ runs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: deepseek-ai/deepseek-harness
-        ref: 9c2670d3bce5275e0d1610272958121af87787bb
+        ref: 42235f1263a2e7bd2e07617d27f498dcbb77a261
         persist-credentials: false
         path: dsh-ocr-host
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       with:
         # This checkout has two different packageManager declarations. Read
-        # the immutable RC4 Host manifest, not the DVR workspace root.
+        # the immutable current Host manifest, not the DVR workspace root.
         package_json_file: dsh-ocr-host/package.json
         cache: false
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
       with:
-        node-version: 24.21.0
+        node-version: 24.22.3
         package-manager-cache: false
     - name: Verify renderer E2E syntax before expensive Host dependencies
       shell: bash

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readCurrentHostPin } from './dsh-current-host-pin.mjs'
 import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { MIXED, UNKNOWN, mixedProviderPatchLines, assertMixedPhaseESelections, assertMixedPhaseEWire } from './dsh-desktop-phase-e-contract.mjs'
@@ -135,6 +136,8 @@ function fileSafeTurnEvidence(textEvidence, visionEvidence) {
     },
     vision: {
       requests: Number.isSafeInteger(visionEvidence?.requests) ? visionEvidence.requests : 0,
+      httpRequests: Number.isSafeInteger(visionEvidence?.httpRequests) ? visionEvidence.httpRequests : 0,
+      nativeRequests: Number.isSafeInteger(visionEvidence?.nativeRequests) ? visionEvidence.nativeRequests : 0,
       sawImage: visionEvidence?.sawImage === true,
     },
   }
@@ -1014,7 +1017,7 @@ let exactNativeToolResult
 let exactNativeToolError
 const checkWholeTurnRouting = process.env.DVR_DESKTOP_CHECK_WHOLE_TURN_ROUTING === '1'
 // The reviewed current Host, unlike the supported old floor, has Agent.model.current.
-const checkNativePolicy = dshVersion === '0.2.2-rc.5' && !checkWholeTurnRouting
+const checkNativePolicy = (dshVersion === readCurrentHostPin().version || dshVersion === '0.2.2-rc.5') && !checkWholeTurnRouting
 const checkPhaseE = process.env.DVR_DESKTOP_PHASE_E_PICKER === '1'
 const checkPhaseEReplay = process.env.DVR_DESKTOP_PHASE_E_COLD_REPLAY === '1'
 if (checkPhaseEReplay) assert.ok(checkPhaseE,'cold replay requires the isolated mixed-picker fixture')
@@ -1023,7 +1026,7 @@ if (checkPhaseE) {
     'Phase E picker fixture requires isolated current Host tool-only Desktop without OCR mode')
 }
 const textEvidence = { requests: 0, toolCalls: 0, attachmentId: undefined, sawVisionResult: false }
-const visionEvidence = { requests: 0, sawImage: false }
+const visionEvidence = { requests: 0, httpRequests: 0, nativeRequests: 0, sawImage: false }
 const rendererErrors = []
 const PHASE_E_IMAGE = 'PHASE_E_SEED_IMAGE'
 const PHASE_E_NATIVE_AFTER = 'PHASE_E_NATIVE_AFTER_COLD'
@@ -1140,10 +1143,49 @@ try {
       ])
       return
     }
-    if (serialized.includes('DESKTOP_VISUAL_E2E_OK')) {
+    // The native-policy fixture registers an additional real image-capable
+    // Host model on the text server. DVR may auto-discover that model for a
+    // detached vision_describe request; it is not a main text-loop request.
+    // Require the exact model, exact synthetic image/question and no schemas.
+    if (checkNativePolicy && body.model === 'desktop-native'
+        && body.messages?.length === 1 && body.messages[0]?.role === 'user'
+        && serialized.includes('Describe this test image and report the visible content.')) {
+      assert.equal(body.tools?.length ?? 0, 0, 'detached native visual request must not declare tools')
+      assert.ok(serialized.includes('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+        'native auto-discovered vision route must receive the exact attachment')
+      textEvidence.requests -= 1
+      visionEvidence.requests += 1
+      visionEvidence.nativeRequests += 1
+      visionEvidence.sawImage = true
+      sendSse(res, [
+        { choices: [{ delta: { content: 'DESKTOP_VISUAL_E2E_OK' } }] },
+        { choices: [{ finish_reason: 'stop', delta: {} }] },
+      ])
+      return
+    }
+    if ((body.messages ?? []).some(row => row?.role === 'tool'
+        && row.tool_call_id === 'desktop-e2e-vision-call'
+        && JSON.stringify(row.content).includes('DESKTOP_VISUAL_E2E_OK'))) {
+      assert.equal(body.model, 'desktop-text', 'the outer continuation must restore its text-model owner')
       textEvidence.sawVisionResult = true
       sendSse(res, [
         { choices: [{ delta: { content: 'DESKTOP_VISION_E2E_OK' } }] },
+        { choices: [{ finish_reason: 'stop', delta: {} }] },
+      ])
+      return
+    }
+    // A failed or absent response must not make the test server manufacture
+    // repeated synthetic calls. Diagnostic is limited to the exact fixture ID.
+    const ownResult = (body.messages ?? []).find(row => row?.role === 'tool'
+      && row.tool_call_id === 'desktop-e2e-vision-call')
+    const ownCall = (body.messages ?? []).some(row => row?.role === 'assistant'
+      && row.tool_calls?.some(call => call?.id === 'desktop-e2e-vision-call'))
+    if (ownCall || ownResult) {
+      textEvidence.failedToolResult = ownResult
+        ? String(JSON.stringify(ownResult.content)).slice(0, 600)
+        : 'exact tool result absent from model history'
+      sendSse(res, [
+        { choices: [{ delta: { content: 'DESKTOP_E2E_TOOL_RESULT_FAILED' } }] },
         { choices: [{ finish_reason: 'stop', delta: {} }] },
       ])
       return
@@ -1175,7 +1217,12 @@ try {
     }
     const body = await readJsonBody(req)
     visionEvidence.requests += 1
+    visionEvidence.httpRequests += 1
     const serialized = JSON.stringify(body)
+    if (visionEvidence.requests === 1) {
+      assert.ok(serialized.includes('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+        'HTTP vision backend must receive the exact initial attachment')
+    }
     visionEvidence.sawImage = /data:image\//i.test(serialized) || /image_url/i.test(serialized)
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ choices: [{ message: { content: checkWholeTurnRouting ? 'DESKTOP_DYNAMIC_IMAGE_E2E_OK' : 'DESKTOP_VISUAL_E2E_OK' } }] }))
@@ -1851,6 +1898,23 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty')==='0')
   assert.equal(await onDemandMode.isChecked(),true)
   reportPhase('onboarding-strategy-readback-and-tool-fixture-reset')
+  // Read only bounded facts from the authenticated live Settings owner.
+  // This detects provider configuration loss during the real settings roundtrip
+  // without altering the user's selection or leaking full settings.
+  settingsOwnerEvidence.beforeImage = await page.evaluate(async ({ path, expectedURL }) => {
+    const response = await fetch(path, {
+      method: 'GET', cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(3000),
+    })
+    const body = await response.json().catch(() => undefined)
+    const config = body?.value?.value
+    return { status: response.status, ok: body?.ok === true,
+      routing: config?.routing === true, tool: config?.tool === true,
+      structuredBootstrap: config?.structuredVisionBootstrap === true,
+      localOnlyVision: config?.localOnlyVision === true,
+      expectedProvider: Array.isArray(config?.httpProviders) && config.httpProviders.some(row =>
+        row?.name === 'desktop-e2e' && row?.baseURL === expectedURL && row?.model === 'desktop-vision'),
+    }
+  }, { path: LOCAL_SETTINGS_PATH, expectedURL: visionServer.url + '/v1' })
   if (exactNativeOcr) {
     exactNativeRecognition = await exactNativeOcrModule.exerciseExactDesktopOcr(page, exactNativeOcr)
     reportPhase('exact-native-ocr-gui-installed')
@@ -1941,13 +2005,23 @@ try {
         + JSON.stringify({originalModelSelection, textModels}))
     }
   } else {
-    await page.getByRole('paragraph').filter({ hasText: /^DESKTOP_VISION_E2E_OK$/ })
-      .last().waitFor({ state: 'visible', timeout: 15_000 })
+    const rendered = page.getByRole('paragraph').filter({ hasText: /^(?:DESKTOP_VISION_E2E_OK|DESKTOP_E2E_TOOL_RESULT_FAILED)$/ }).last()
+    await rendered.waitFor({ state: 'visible', timeout: 15_000 })
+    assert.equal(await rendered.innerText(), 'DESKTOP_VISION_E2E_OK',
+      'real Desktop vision tool result did not complete: ' + JSON.stringify(textEvidence))
     if (textEvidence.toolCalls < 1 || !textEvidence.attachmentId || !textEvidence.sawVisionResult) {
       throw new Error(`Desktop text model did not complete the real vision tool loop: ${JSON.stringify(textEvidence)}`)
     }
     if (visionEvidence.requests < 1 || !visionEvidence.sawImage) {
       throw new Error(`Desktop vision backend did not receive canonical image content: ${JSON.stringify(visionEvidence)}`)
+    }
+    assert.equal(visionEvidence.requests, visionEvidence.httpRequests + visionEvidence.nativeRequests)
+    if (checkNativePolicy && dshVersion === readCurrentHostPin().version) {
+      assert.equal(visionEvidence.nativeRequests, 1, 'the discovered native visual backend must answer exactly once')
+      assert.equal(visionEvidence.httpRequests, 0, 'the healthy discovered native backend must not invoke HTTP fallback')
+    } else if (!checkNativePolicy) {
+      assert.ok(visionEvidence.httpRequests >= 1, 'HTTP fixture must receive actual image bytes')
+      assert.equal(visionEvidence.nativeRequests, 0)
     }
   }
 

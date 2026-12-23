@@ -86,11 +86,13 @@ try {
       await ctx.plugin(Typert)
       await ctx.plugin(Remote)
       await ctx.plugin(llm.default)
-      // Shipped rc.2 resolves the System/Tools injection through the standard
-      // Session services. They use the temp home; no Agent or Web is started.
-      if (anchor) for (const name of ['dsh-session-store', 'dsh-session-data-persisted', 'dsh-session-projection']) {
-        await ctx.plugin((await loadHost(name)).default)
-      }
+      // Both current source and shipped rc.2 resolve System/Tools through the
+      // standard Session services. No Agent or Web is started.
+      for (const [name, path] of [
+        ['dsh-session-store', 'packages/core/session-store/src/index.ts'],
+        ['dsh-session-data-persisted', 'packages/session/session-data-persisted/src/index.ts'],
+        ['dsh-session-projection', 'packages/session/session-projection/src/index.ts'],
+      ]) await ctx.plugin((await loadHost(name, path)).default)
       await ctx.plugin(Attachments, { dshHome: process.env.DSH_HOME })
       await ctx.plugin(System)
       await ctx.plugin(Tools)

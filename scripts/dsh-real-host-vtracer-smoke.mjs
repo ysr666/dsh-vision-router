@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, nativeToolComposition, hasNativeRoot } from './dsh-test-host-composition.mjs'
 import { createRequire } from 'node:module'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,7 +25,7 @@ const llmRequire = sourceRoot
   ? hostRequire
   : createRequire(hostRequire.resolve('@deepseek-ai/dsh-llm'))
 const { Context } = await import(pathToFileURL(llmRequire.resolve('@deepseek-ai/cordis')).href)
-const SessionStore = sessionApi.default
+const sessionServices = await sessionComposition(load, sessionApi)
 const { SessionId } = sessionApi
 const { LlmAdapter, ToolCallId, createUserMessage } = llm
 const LlmRuntime = llm.default
@@ -32,7 +33,8 @@ const SessionProjection = (await load('@deepseek-ai/dsh-session-projection', 'pa
 const AttachmentLocal = (await load('@deepseek-ai/dsh-attachment-local', 'packages/attachment/attachment-local/src/index.ts')).default
 const SystemPrompt = (await load('@deepseek-ai/dsh-system-prompt', 'packages/core/system-prompt/src/index.ts')).default
 const Tools = (await load('@deepseek-ai/dsh-tools', 'packages/core/tools/src/index.ts')).default
-const NativeToolExecutor = await load('@deepseek-ai/dsh-tool-executor-native', 'packages/core/tool-executor-native/src/index.ts')
+const NativeToolExecutor = await nativeToolComposition(load, Tools)
+const ToolStep = hasNativeRoot(Tools) ? (await load('@deepseek-ai/dsh-tools/src/step.ts', 'packages/core/tools/src/step.ts')).ToolStep : undefined
 const AgentRegistry = (await load('@deepseek-ai/dsh-agent', 'packages/core/agent/src/index.ts')).default
 const AgentLoop = (await load('@deepseek-ai/dsh-agent-loop', 'packages/core/agent-loop/src/index.ts')).default
 const JsonlPersistence = await load('@deepseek-ai/dsh-session-persistence-jsonl', 'packages/session/session-persistence-jsonl/src/index.ts')
@@ -71,11 +73,11 @@ class OfflineVision extends LlmAdapter {
   }
 }
 
-async function mount(home) {
+async function mount(home, routing = false) {
   process.env.DSH_HOME = home
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
+  await mountSessionComposition(ctx, sessionServices)
   await ctx.plugin(SessionProjection)
   await ctx.plugin(AttachmentLocal, { dshHome: home })
   await ctx.plugin(SystemPrompt)
@@ -87,7 +89,7 @@ async function mount(home) {
   const adapter = new OfflineVision(ctx.attachments)
   ctx.llm.registerAdapter(['rc1-offline-mm'], adapter)
   await plugin.apply(ctx, plugin.Config({
-    routing: false, tool: true, progressiveTools: false,
+    routing, reverseRouting: routing, tool: !routing, progressiveTools: false,
     autoWrapProviders: false,
     wrappedProviders: [{ provider: 'rc1-offline-mm', models: ['probe'] }],
     providers: [{ provider: 'rc1-offline-mm', model: 'probe' }],
@@ -103,7 +105,9 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
   // publication. Directly invoking a registered definition would miss these
   // seams and allow an unrelated dispatch regression to escape CI.
   const signal = AbortSignal.timeout(8000)
-  const admitted = await ctx.tools.resolve({
+  // The modern Host captures exact model-step declarations from its native root.
+  // The earlier Host resolves and disposes its scoped tool set instead.
+  const admitted = ToolStep ? ToolStep.capture(ctx.tools, agent) : await ctx.tools.resolve({
     agent,
     modelSelection: { provider: 'rc1-offline-mm-vision', model: 'probe' },
     signal,
@@ -120,7 +124,7 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
         }),
       }],
       agent,
-      toolSet: admitted,
+      ...(ToolStep ? { toolStep: admitted } : { toolSet: admitted }),
       signal,
     })
     assert.equal(batch.results.length, 1)
@@ -135,13 +139,15 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
     assert.equal(result.isError, false, 'authorized upload must return a successful canonical tool result')
     assert.equal(result.value, RESULT, 'real Host attached image must reach the offline vision model')
   } finally {
-    admitted.dispose()
+    if (!ToolStep) admitted.dispose()
   }
 }
 
 async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true) {
   const signal = AbortSignal.timeout(20000)
-  const admitted = await ctx.tools.resolve({
+  // The modern Host captures exact model-step declarations from its native root.
+  // The earlier Host resolves and disposes its scoped tool set instead.
+  const admitted = ToolStep ? ToolStep.capture(ctx.tools, agent) : await ctx.tools.resolve({
     agent,
     modelSelection: { provider: 'rc1-offline-mm-vision', model: 'probe' },
     signal,
@@ -155,7 +161,7 @@ async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true)
         arguments: JSON.stringify({ image: attachmentId, color: colorMode, colors: 4, steps: 4 }),
       }],
       agent,
-      toolSet: admitted,
+      ...(ToolStep ? { toolStep: admitted } : { toolSet: admitted }),
       signal,
     })
     assert.equal(batch.results.length, 1)
@@ -172,7 +178,62 @@ async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true)
     assert.ok(Buffer.byteLength(svg) > 0 && Buffer.byteLength(svg) < 16 * 1024 * 1024)
     console.log('DSH_REAL_NATIVE_VTRACER_OK', colorMode ? 'color' : 'grayscale', record.bytes)
   } finally {
-    admitted.dispose()
+    if (!ToolStep) admitted.dispose()
+  }
+}
+
+// DSH 0.3's real AgentLoop now owns a nested inbox projection. Exercise
+// the original whole-turn contract through its public followup driver and
+// actual registered DVR plugin, independently of the Desktop renderer.
+async function verifyWholeTurnRouting(home) {
+  const { ctx, adapter } = await mount(home, true)
+  let handle
+  let textCalls = 0
+  const textRoute = { provider: 'rc5-offline-text', model: 'text-probe' }
+  const textReply = 'DSH_RC5_TEXT_ROUTE_RESTORED'
+  class OfflineText extends LlmAdapter {
+    providerInfo(provider) { return { id: provider, name: provider } }
+    providerRetryPolicy() { return undefined }
+    async listModels(provider) { return [await this.resolveModel(provider, textRoute.model)] }
+    async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text'] } }
+    async *stream(options) {
+      assert.equal(options.provider, textRoute.provider)
+      assert.equal(options.model, textRoute.model)
+      assert.ok(options.messages.some(message => message.role === 'user'
+        && message.content?.some(block => block.type === 'text' && block.text === 'Followup text only')))
+      textCalls++
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text: textReply }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: textReply } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  }
+  try {
+    ctx.llm.registerAdapter([textRoute.provider], new OfflineText())
+    handle = await ctx.agents.create({ sessionId: SessionId('dvr-rc5-routing'), agentOptions: textRoute })
+    const agent = handle.agent
+    const image = await ctx.attachments.saveImage({ data: new Uint8Array(fixturePng),
+      mediaType: 'image/png', name: 'route.png' })
+    agent.followup(createUserMessage({ source: { kind: 'user' },
+      content: [{ type: 'image', attachment: image }] }))
+    await agent.whenIdle()
+    assert.equal(adapter.calls, 1, 'one real visual adapter call on the image turn')
+    assert.equal(textCalls, 0, 'the image turn must never reach the original text adapter')
+    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'completed')
+    assert.ok(agent.session.deriveMessages().some(message => message.role === 'assistant'
+      && message.content?.some(block => block.type === 'text' && block.text === RESULT)))
+    agent.followup(createUserMessage({ source: { kind: 'user' },
+      content: [{ type: 'text', text: 'Followup text only' }] }))
+    await agent.whenIdle()
+    assert.equal(textCalls, 1, 'the next text turn must restore its original provider')
+    assert.equal(adapter.calls, 1, 'text followup must not invoke the visual adapter')
+    assert.deepEqual(agent.model.current(), textRoute)
+    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'completed')
+    assert.ok(agent.session.deriveMessages().some(message => message.role === 'assistant'
+      && message.content?.some(block => block.type === 'text' && block.text === textReply)))
+    console.log('DSH_REAL_WHOLE_TURN_IMAGE_AND_TEXT_ROUTE_OK')
+  } finally {
+    try { await handle?.dispose() } finally { await ctx.fiber.dispose() }
   }
 }
 
@@ -220,6 +281,7 @@ try {
   await resumed.dispose()
   await second.ctx.fiber.dispose()
   console.log('DSH_REAL_NATIVE_VTRACER_HOT_COLD_ISOLATION_OK')
+  if (ToolStep) await verifyWholeTurnRouting(path.join(root, 'whole-turn'))
 } finally {
   if (previousHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = previousHome

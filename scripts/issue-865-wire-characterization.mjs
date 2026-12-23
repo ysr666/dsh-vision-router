@@ -24,8 +24,30 @@ const [{ Context }, llm, { serialize }] = await Promise.all([
 const { LlmAdapter, createUserMessage, createAssistantMessage, createDeveloperMessage, createSystemMessage } = llm
 // Use the exact pinned DSH Session implementation, not a synthetic event
 // fixture: first-turn inbox history and firstLiveSeq are distinct boundaries.
-const { Session } = await host('packages/core/session/src/index.ts')
-const freshSession = Session.create('issue-865-real-first-prestep')
+const sessionModule = await host('packages/core/session/src/index.ts')
+const splitSessionData = typeof sessionModule.Session?.create !== 'function'
+const sessionContext = splitSessionData ? new Context() : undefined
+let createDetachedSession, replaySessionFixture
+if (splitSessionData) {
+  const { default: SessionStore } = await host('packages/core/session-store/src/index.ts')
+  const { MemorySessionDataService } = await host('packages/test-support/agent-loop-testkit/src/session-data.ts')
+  await sessionContext.plugin(SessionStore)
+  await sessionContext.plugin(MemorySessionDataService)
+  assert.ok(sessionContext.get('sessionData'), 'real Host SessionData provider mounted')
+  ;({ createDetachedSession, replaySessionFixture } = await host('packages/test-support/agent-loop-testkit/src/session-fixtures.ts'))
+}
+async function createSession(id, seed, header, inheritedEventCount) {
+  if (!splitSessionData) return sessionModule.Session.create(id, seed, header, inheritedEventCount)
+  return createDetachedSession(sessionContext, { id, seed, header, inheritedEventCount })
+}
+async function restoreSession(session) {
+  if (!splitSessionData) return sessionModule.Session.create(session.id, session.snapshotEvents())
+  return replaySessionFixture(sessionContext, {
+    id: session.id, header: session.header, events: session.snapshotEvents(),
+    inheritedEventCount: session.inheritedEventCount, eventState: 'shared-frozen',
+  })
+}
+const freshSession = await createSession('issue-865-real-first-prestep')
 assert.equal(freshSession.firstLiveSeq, 0)
 assert.equal(freshSession.header.isSeeded, false)
 assert.equal(freshSession.requestHeader(), undefined)
@@ -75,11 +97,11 @@ const orphanStore = createSessionImageProjectionModeStore({
   get() { return undefined },
   effect(setup) { orphanCleanup = setup() },
 })
-const restored = Session.create('issue-865-real-first-prestep', freshSession.snapshotEvents())
+const restored = await restoreSession(freshSession)
 assert.equal(hasPriorModelHistory(restored), true, 'cold resume has a historical construction offset')
 assert.equal(await orphanStore.resolve(restored, false), 'stable',
   'the committed Host user/message witness is authoritative even without a sidecar')
-const inherited = Session.create(
+const inherited = await createSession(
   'issue-865-real-child-fork', freshSession.snapshotEvents(),
   { ...freshSession.header, id: 'issue-865-real-child-fork', isSeeded: true },
   freshSession.seq,
@@ -89,18 +111,19 @@ assert.equal(await orphanStore.resolve(inherited, false), 'stable',
   'forks inherit the format from their real DSH source log, not the child Session ID')
 // A first-ever, real DSH Session can select v2 without any optional storage.
 // The committed v2 witness survives Host cold restore and seeded fork.
-const canonicalV2 = Session.create('issue-865-canonical-v2')
+const canonicalV2 = await createSession('issue-865-canonical-v2')
 assert.equal(await orphanStore.resolve(canonicalV2, 'stable-v2'), 'stable-v2')
 const canonicalWitness = orphanStore.witnessFor(canonicalV2, { kind: 'plugin:dsh-vision-router' })
 assert.ok(canonicalWitness)
 canonicalV2.append('user/message', canonicalWitness, { surfaceOp: 'append' })
 orphanStore.onSessionEvent(canonicalV2, { type: 'user/message', data: canonicalWitness })
-const restoredV2 = Session.create('issue-865-canonical-v2', canonicalV2.snapshotEvents())
+const restoredV2 = await restoreSession(canonicalV2)
 assert.equal(await orphanStore.resolve(restoredV2, false), 'stable-v2')
-const forkedV2 = Session.create('issue-865-canonical-v2-fork', canonicalV2.snapshotEvents(),
+const forkedV2 = await createSession('issue-865-canonical-v2-fork', canonicalV2.snapshotEvents(),
   { ...canonicalV2.header, id: 'issue-865-canonical-v2-fork', isSeeded: true }, canonicalV2.seq)
 assert.equal(await orphanStore.resolve(forkedV2, false), 'stable-v2')
 await orphanCleanup()
+await sessionContext?.fiber.dispose()
 const modelId = 'deepseek-flash'
 const fullHistoryModelId = 'synthetic-full-tool-history'
 const sourceRoute = 'deepseek-account'

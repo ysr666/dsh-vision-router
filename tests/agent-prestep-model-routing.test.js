@@ -46,8 +46,9 @@ function harness(config = {}) {
     hasAdapter: (provider) => registered.has(provider),
     hasImage: blocksHaveRetainedImage,
     toolEnabled: () => tool,
-    autoActivateOnImageEnabled: () => true,
-    structuredBootstrapEnabled: () => false,
+    autoActivateOnImageEnabled: () => config.autoActivate ?? true,
+    structuredBootstrapEnabled: () => config.structured ?? false,
+    earlyDeepToolsAllowed: config.earlyAllowed,
     activateDeepTools: () => { log.deepToolActivations++; if (config.throwActivation) throw new Error(config.activationError || 'synthetic tool mount fault') },
   }
   const coordinator = installPreStepModelRouting(ctx, options)
@@ -75,12 +76,19 @@ function harness(config = {}) {
         },
       },
     }
-    inboxes.set(session, { 'next-turn': [], 'next-step': [] })
+    const queues = { 'next-turn': [], 'next-step': [] }
+    inboxes.set(session, config.nestedInbox
+      ? { queues, claim: { pending: [], interrupted: [] } }
+      : queues)
     return result
+  }
+  const queueOf = agent => {
+    const state = inboxes.get(agent.session)
+    return config.nestedInbox ? state.queues : state
   }
   function insert(agent, message, lane='next-turn') {
     activeAppend=true
-    const pending = inboxes.get(agent.session)
+    const pending = queueOf(agent)
     pending[lane].push(message)
     activeAppend=false
     emit('agent/inbox/inserted', {agent, message})
@@ -93,14 +101,16 @@ function harness(config = {}) {
     emit('agent/turn-stopping', {agent})
   }
   function claim(agent,lane='next-turn') {
-    const messages = inboxes.get(agent.session)[lane]
+    const messages = queueOf(agent)[lane]
     const copy=[...messages]
     messages.length=0
     return {model:agent.model.current(),messages:copy}
   }
   return {agent,insert,run,done,claim,emit,log,coordinator,
     configure(next){if('routing' in next)routing=next.routing;if('reverse' in next)reverse=next.reverse;if('tool' in next)tool=next.tool},
-    removeAdapter:provider=>registered.delete(provider)}
+    removeAdapter:provider=>registered.delete(provider),
+    setClaims(agent, claim) { inboxes.get(agent.session).claim = claim },
+    replaceInbox(agent, state) { inboxes.set(agent.session, state) }}
 }
 
 test('modern RC1 image selection commits BEFORE pre-step and tool prompt admission', () => {
@@ -374,4 +384,97 @@ test('issue #865: absent or partial Settings can never enable cross-provider ima
   assert.equal(explicitWholeTurnRoutingEnabled({ routing: 'true' }), false)
   assert.equal(explicitWholeTurnRoutingEnabled({ routing: true }), true,
     'explicitly enabled legacy whole-turn routing is still supported')
+})
+
+
+test('DSH 0.3 queues route images before model freeze and restore the original text route', () => {
+  const t=harness({nestedInbox:true})
+  const agent=t.agent()
+  t.insert(agent,image())
+  t.run(agent)
+  assert.deepEqual(t.claim(agent).model,{provider:'vision-chain',model:'vision-http/visual-model'})
+  t.insert(agent,text())
+  t.done(agent)
+  assert.deepEqual(t.claim(agent).model,{provider:'deepseek-official',model:'deepseek-v4-pro',reasoningEffort:'high'})
+  assert.equal(t.log.select.length,2)
+})
+
+test('DSH 0.3 claim-only images cannot trigger routing or override default tools-first mode', () => {
+  const t=harness({nestedInbox:true})
+  const agent=t.agent()
+  t.setClaims(agent,{pending:[image()],interrupted:[image()]})
+  t.insert(agent,text())
+  t.run(agent)
+  assert.equal(t.claim(agent).model.provider,'deepseek-official')
+  assert.equal(t.log.select.length,0)
+  const defaultMode=harness({nestedInbox:true,routing:false})
+  const other=defaultMode.agent()
+  defaultMode.insert(other,image())
+  defaultMode.run(other)
+  assert.equal(defaultMode.claim(other).model.provider,'deepseek-official')
+  assert.equal(defaultMode.log.deepToolActivations>=1,true)
+  assert.equal(defaultMode.log.select.length,0)
+})
+
+test('unknown DSH inbox shape fails closed rather than claiming a route from stale flat fields', () => {
+  const t=harness({nestedInbox:true})
+  const agent=t.agent()
+  t.replaceInbox(agent,{queues:{'next-turn':[image()]},'next-turn':[image()],'next-step':[]})
+  t.run(agent)
+  assert.equal(agent.model.current().provider,'deepseek-official')
+  assert.equal(t.log.select.length,0)
+  assert.equal(t.log.warnings.length,1)
+})
+
+test('DSH 0.3 valid empty queues never consume flat shadows or pending claims', () => {
+  const t=harness({nestedInbox:true})
+  const agent=t.agent()
+  const stale=image()
+  t.replaceInbox(agent,{queues:{'next-turn':[],'next-step':[]},
+    'next-turn':[stale],'next-step':[],claim:{pending:[stale],interrupted:[]}})
+  t.emit('agent/inbox/inserted',{agent,message:stale})
+  t.run(agent)
+  assert.equal(agent.model.current().provider,'deepseek-official')
+  assert.equal(t.log.select.length,0)
+})
+
+test('DSH 0.3 pending next-step images retain precedence over next-turn text and manual selection', () => {
+  const t=harness({nestedInbox:true,adapters:['vision-chain','deepseek-official','third-party','vision-http']})
+  const agent=t.agent()
+  t.insert(agent,image())
+  t.run(agent)
+  t.claim(agent)
+  t.insert(agent,image(),'next-step')
+  t.insert(agent,text(),'next-turn')
+  assert.equal(t.claim(agent,'next-step').model.provider,'vision-chain')
+  agent.model.select({provider:'third-party',model:'chosen'})
+  t.done(agent)
+  assert.deepEqual(t.claim(agent).model,{provider:'third-party',model:'chosen'})
+})
+
+
+test('early auto-mount honors explicit off, Session authority, and no-image controls', () => {
+  for (const options of [
+    { autoActivate:false },
+    { earlyAllowed: () => false },
+    { earlyAllowed: () => false, structured:true },
+    { tool:false },
+  ]) {
+    const t=harness({nestedInbox:true,routing:false,...options})
+    const agent=t.agent()
+    t.insert(agent,image())
+    t.run(agent)
+    assert.equal(t.claim(agent).model.provider,'deepseek-official')
+    assert.equal(t.log.deepToolActivations,0)
+  }
+  const t=harness({nestedInbox:true,routing:false,earlyAllowed:()=>true})
+  const agent=t.agent()
+  t.insert(agent,text())
+  t.run(agent)
+  assert.equal(t.claim(agent).model.provider,'deepseek-official')
+  assert.equal(t.log.deepToolActivations,0)
+  t.insert(agent,image())
+  t.run(agent)
+  assert.equal(t.claim(agent).model.provider,'deepseek-official')
+  assert.ok(t.log.deepToolActivations>=1)
 })

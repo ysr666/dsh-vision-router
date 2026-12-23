@@ -14,14 +14,24 @@ assert.match(expected ?? '', /^[0-9a-f]{40}$/, 'DSH_EXPECTED_COMMIT is required'
 assert.equal(execFileSync('git', ['-C', hostRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), expected)
 
 const hostImport = (file) => import(pathToFileURL(join(resolve(hostRoot), file)).href)
-const [{ Context }, { default: SessionStore, SessionId }, { createUserMessage }] = await Promise.all([
+const [{ Context }, sessionModule, { createUserMessage }] = await Promise.all([
   hostImport('vendor/cordis/src/index.ts'),
   hostImport('packages/core/session/src/index.ts'),
   hostImport('packages/llm/llm/src/index.ts'),
 ])
 
 const ctx = new Context()
+const { SessionId } = sessionModule
+const splitSessionData = typeof sessionModule.default !== 'function'
+const SessionStore = sessionModule.default ?? (await hostImport('packages/core/session-store/src/index.ts')).default
 await ctx.plugin(SessionStore)
+let createLiveSession
+if (splitSessionData) {
+  const { default: SessionData } = await hostImport('packages/session/session-data-persisted/src/index.ts')
+  await ctx.plugin(SessionData)
+  assert.ok(ctx.get('sessionData'), 'official SessionData provider mounted')
+  ;({ createLiveSession } = await hostImport('packages/test-support/agent-loop-testkit/src/session-fixtures.ts'))
+}
 const stateStore = createSessionVisionStateStore()
 let logReads = 0
 let eventReads = 0
@@ -49,8 +59,11 @@ ctx.on('session/event', (session, event) => {
   seen.set(session, records)
 })
 
-const newSession = (name) => {
-  const session = ctx.sessions.create(SessionId('dvr-rc3-batch-' + name))
+const newSession = async (name) => {
+  const id = SessionId('dvr-rc3-batch-' + name)
+  const session = splitSessionData
+    ? await createLiveSession(ctx, { id })
+    : ctx.sessions.create(id)
   assert.equal(session.header.version, 4, 'RC3 must use reviewed Session V4 attribution')
   return session
 }
@@ -76,7 +89,7 @@ const withImage = (reference) => createUserMessage({
 try {
   // Host publishes every member only AFTER the complete final surface commits.
   // DVR must not resurrect a message shadowed by another member of the same batch.
-  const replaced = newSession('intra-batch-replace')
+  const replaced = await newSession('intra-batch-replace')
   const first = replaced.append([
     ['user/message', guard('1'), { surfaceOp: 'append' }],
     ['user/message', message('inert replacement'), {
@@ -94,7 +107,7 @@ try {
 
   // Real RC3 Session publishes a mixed batch with an image; DVR must index the
   // exact accepted attachment without querying or cloning the entire log.
-  const images = newSession('attachment')
+  const images = await newSession('attachment')
   const acceptedRef = ref('a')
   const batch = images.append([
     ['turn/start', { turn: 1 }],
@@ -126,7 +139,7 @@ try {
 
   // Two accepted guard-stop notices in one batch must each receive exactly one
   // durable surface shadow. They must never re-enter the append publication.
-  const pending = newSession('two-guards')
+  const pending = await newSession('two-guards')
   pending.append([
     ['user/message', guard('2'), { surfaceOp: 'append' }],
     ['user/message', guard('3'), { surfaceOp: 'append' }],
@@ -145,7 +158,7 @@ try {
   // A single hostile burst crossing the 256-event fast-path cap must recover
   // only its 16 evicted events, not scan the whole Session or silently drop
   // repairs. All 272 entries are real accepted RC3 events in ONE append.
-  const overflow = newSession('burst-overflow')
+  const overflow = await newSession('burst-overflow')
   overflowSession = overflow
   const count = 272
   const fullBatch = Array.from({ length: count }, (_, index) => [

@@ -66,9 +66,16 @@ export function installPreStepModelRouting(ctx, options) {
       if (typeof registry?.stateOf !== 'function') return undefined
       const state = registry.stateOf(agent.session, 'inbox')
       if (!state || typeof state !== 'object') return undefined
+      // DSH 0.3 separates live queues from unopened/interrupted claims.
+      // Only queued input owns upcoming routing; replay claims are not new input.
+      // Earlier supported Hosts expose the same two queues at the top level.
+      const queues = Object.hasOwn(state, 'queues') ? state.queues : state
+      if (!queues || typeof queues !== 'object'
+          || !Object.hasOwn(queues, 'next-turn') || !Object.hasOwn(queues, 'next-step')
+          || !Array.isArray(queues['next-turn']) || !Array.isArray(queues['next-step'])) return undefined
       return {
-        nextTurn: validMessages(state['next-turn']),
-        nextStep: validMessages(state['next-step']),
+        nextTurn: validMessages(queues['next-turn']),
+        nextStep: validMessages(queues['next-step']),
       }
     } catch {
       return undefined
@@ -96,8 +103,9 @@ export function installPreStepModelRouting(ctx, options) {
   const hasImage = (messages) => messages.some((message) => {
     try { return options.hasImage(message.content) === true } catch { return false }
   })
-  const startDeepTools = () => {
-    if (options.toolEnabled() && (options.autoActivateOnImageEnabled() || options.structuredBootstrapEnabled())) {
+  const startDeepTools = (agent) => {
+    if (options.toolEnabled() && (options.earlyDeepToolsAllowed?.(agent) ?? true)
+        && (options.autoActivateOnImageEnabled() || options.structuredBootstrapEnabled())) {
       options.activateDeepTools()
     }
   }
@@ -106,7 +114,7 @@ export function installPreStepModelRouting(ctx, options) {
     if (!model || !hasImage(messages)) return
     // RC1 resolves step tools before agent/pre-step. Mount progressive deep
     // tools even when whole-turn routing is OFF (the default).
-    startDeepTools()
+    startDeepTools(agent)
     if (!options.routingEnabled()) return
     const selection = currentOf(agent)
     const source = routeOf(selection)
