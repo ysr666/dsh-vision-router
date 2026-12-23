@@ -13,7 +13,7 @@ assert.ok(root, 'DSH_SOURCE_ROOT required')
 const host = p => import(pathToFileURL(join(resolve(root), p)).href)
 const requireHost = createRequire(join(resolve(root), 'packages/llm/llm/package.json'))
 const [
-  { Context }, llm, { default: Sessions }, { default: Projection },
+  { Context }, llm, sessionModule, { default: Projection },
   { default: SystemPrompt }, { default: Tools }, { default: AgentRegistry },
   { default: AgentLoop }, { default: Commands }, { default: AttachmentLocal },
   JsonlPersistence, { default: StorageHub }, JsonBackend,
@@ -35,6 +35,13 @@ const [
   host('packages/storage/storage-domain/src/index.ts'),
   import(pathToFileURL(join(process.cwd(), '../dvr/lib/public-entry.js')).href),
 ])
+
+// rc.5 separates the Session declarations from the real store and data owner.
+const splitSessionData = typeof sessionModule.default !== 'function'
+const Sessions = sessionModule.default ?? (await host('packages/core/session-store/src/index.ts')).default
+const SessionData = splitSessionData
+  ? (await host('packages/session/session-data-persisted/src/index.ts')).default
+  : undefined
 const dir = await mkdtemp(join(tmpdir(), 'dvr-865-cache-'))
 const requests = []
 const samples = [
@@ -65,15 +72,23 @@ const handles = []
 try {
   await ctx.plugin(llm.default)
   await ctx.plugin(Sessions)
+  if (SessionData) {
+    await ctx.plugin(SessionData)
+    assert.ok(ctx.get('sessionData'), 'official Host SessionData provider must be active')
+  }
   await ctx.plugin(Projection)
   await ctx.plugin(AttachmentLocal, { dshHome: dir })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(Tools)
-  ctx.tools.setExecutor({
-    describe(definitions) { return { schemas: definitions.map(({ name, description, parameters }) =>
-      ({ name, description, parameters: structuredClone(parameters) })) } },
-    async execute() { throw new Error('No tools expected') },
-  })
+  if (typeof ctx.tools.setRoot === 'function') {
+    await ctx.plugin(await host('packages/core/tool-registry-native/src/index.ts'))
+  } else {
+    ctx.tools.setExecutor({
+      describe(definitions) { return { schemas: definitions.map(({ name, description, parameters }) =>
+        ({ name, description, parameters: structuredClone(parameters) })) } },
+      async execute() { throw new Error('No tools expected') },
+    })
+  }
   await ctx.plugin(AgentRegistry)
   // The real current Host normally mounts storageDomain over an explicit
   // storage backend. An absent sidecar facility must correctly BLOCK

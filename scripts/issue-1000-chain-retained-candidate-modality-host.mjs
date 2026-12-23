@@ -90,7 +90,9 @@ try {
     }
   }
   ctx = new Context()
-  for (const plugin of [TypertRegistry, RemoteAccess, llm.default, SystemPrompt, Tools]) await ctx.plugin(plugin)
+  for (const plugin of [TypertRegistry, RemoteAccess, llm.default]) await ctx.plugin(plugin)
+  for (const path of ['packages/core/session-store/src/index.ts','packages/session/session-data-persisted/src/index.ts','packages/session/session-projection/src/index.ts']) await ctx.plugin((await host(path)).default)
+  for (const plugin of [SystemPrompt, Tools]) await ctx.plugin(plugin)
   await ctx.plugin(AttachmentLocal, { dshHome: process.env.DSH_HOME })
   ctx.llm.registerAdapter([text.provider], new FixtureAdapter(text, ['text']))
   ctx.llm.registerAdapter([unknown.provider], new FixtureAdapter(unknown, undefined))

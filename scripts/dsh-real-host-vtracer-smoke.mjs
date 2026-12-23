@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, nativeToolComposition } from './dsh-test-host-composition.mjs'
 import { createRequire } from 'node:module'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,7 +25,7 @@ const llmRequire = sourceRoot
   ? hostRequire
   : createRequire(hostRequire.resolve('@deepseek-ai/dsh-llm'))
 const { Context } = await import(pathToFileURL(llmRequire.resolve('@deepseek-ai/cordis')).href)
-const SessionStore = sessionApi.default
+const sessionServices = await sessionComposition(load, sessionApi)
 const { SessionId } = sessionApi
 const { LlmAdapter, ToolCallId, createUserMessage } = llm
 const LlmRuntime = llm.default
@@ -32,7 +33,7 @@ const SessionProjection = (await load('@deepseek-ai/dsh-session-projection', 'pa
 const AttachmentLocal = (await load('@deepseek-ai/dsh-attachment-local', 'packages/attachment/attachment-local/src/index.ts')).default
 const SystemPrompt = (await load('@deepseek-ai/dsh-system-prompt', 'packages/core/system-prompt/src/index.ts')).default
 const Tools = (await load('@deepseek-ai/dsh-tools', 'packages/core/tools/src/index.ts')).default
-const NativeToolExecutor = await load('@deepseek-ai/dsh-tool-executor-native', 'packages/core/tool-executor-native/src/index.ts')
+const NativeToolExecutor = await nativeToolComposition(load, Tools)
 const AgentRegistry = (await load('@deepseek-ai/dsh-agent', 'packages/core/agent/src/index.ts')).default
 const AgentLoop = (await load('@deepseek-ai/dsh-agent-loop', 'packages/core/agent-loop/src/index.ts')).default
 const JsonlPersistence = await load('@deepseek-ai/dsh-session-persistence-jsonl', 'packages/session/session-persistence-jsonl/src/index.ts')
@@ -75,7 +76,7 @@ async function mount(home) {
   process.env.DSH_HOME = home
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
+  await mountSessionComposition(ctx, sessionServices)
   await ctx.plugin(SessionProjection)
   await ctx.plugin(AttachmentLocal, { dshHome: home })
   await ctx.plugin(SystemPrompt)

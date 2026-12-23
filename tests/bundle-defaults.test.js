@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { readCurrentHostPin } from '../scripts/dsh-current-host-pin.mjs'
 import { readFile } from 'node:fs/promises'
 import { Config, SETTINGS_CONTRACT_REVISION } from '../entry.js'
 import { Config as CoreConfig } from '../index.js'
@@ -516,7 +517,7 @@ test('branch-protected CI qualifies minimum, recommended, and latest real Host b
   const currentHost = await readFile(new URL('../.github/workflows/dsh-current-host-gate.yml', import.meta.url), 'utf8')
   assert.match(currentHost, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.doesNotMatch(currentHost, /^  (?:pull_request|push):/m)
-  assert.match(currentHost, /9c2670d3bce5275e0d1610272958121af87787bb/)
+  assert.match(currentHost, new RegExp(readCurrentHostPin().sha))
   assert.match(rc5, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.match(rc1, /\non:\n  workflow_call:\n  workflow_dispatch:/)
   assert.doesNotMatch(rc5, /^  (?:pull_request|push):/m)

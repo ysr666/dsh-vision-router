@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 
@@ -12,7 +12,8 @@ const agent = host('packages/core/agent-loop/src/agent.ts')
 const inbox = host('packages/core/agent-loop/src/inbox.ts')
 const model = host('packages/core/agent/src/model-selection.ts')
 const projection = host('packages/session/session-projection/src/index.ts')
-const session = host('packages/core/session/src/index.ts')
+const splitSessionData = existsSync(join(root, 'packages/core/session-store/src/index.ts'))
+const session = host(splitSessionData ? 'packages/core/session-store/src/index.ts' : 'packages/core/session/src/index.ts')
 const compactionConfig = host('packages/compaction/compaction-basic/src/config.ts')
 
 const strictlyOrdered = (source, markers, label) => {
@@ -44,7 +45,7 @@ strictlyOrdered(agent, [
   'private async preStep(',
   'this.inbox.claim(',
   'this.model.current()',
-  'this.loopCtx.tools.resolve(',
+  splitSessionData ? 'ToolStep.capture(this.loopCtx.tools, this)' : 'this.loopCtx.tools.resolve(',
   'this.loopCtx.systemPrompt.assemble(',
   "'agent/pre-step'",
 ], 'pre-step model is fixed before tools and prompts')
@@ -75,6 +76,7 @@ const batch = session.slice(batchStart, batchEnd)
 strictlyOrdered(batch, [
   'const publications =',
   'for (const event of events) this.log.push(event)',
+  ...(splitSessionData ? ['this.data.append(events)'] : []),
   'acceptSurface()',
   'for (const { event, args, callbacks } of publications)',
   'this.batchPublication = event',

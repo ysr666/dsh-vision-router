@@ -131,11 +131,11 @@ try {
     import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href),
     load('dsh-llm', 'packages/llm/llm/src/index.ts'),
     load('dsh-llm-deepseek', 'packages/llm/llm-deepseek/src/index.ts'),
-    load('dsh-session-store', 'packages/core/session/src/index.ts'),
+    load('dsh-session-store', 'packages/core/session-store/src/index.ts'),
     load('dsh-session-projection', 'packages/session/session-projection/src/index.ts'),
     load('dsh-system-prompt', 'packages/core/system-prompt/src/index.ts'),
     load('dsh-tools', 'packages/core/tools/src/index.ts'),
-    load('dsh-tool-registry-native', 'packages/core/tool-executor-native/src/index.ts'),
+    load('dsh-tool-registry-native', 'packages/core/tool-registry-native/src/index.ts'),
     load('dsh-agent', 'packages/core/agent/src/index.ts'),
     load('dsh-agent-loop', 'packages/core/agent-loop/src/index.ts'),
     load('dsh-attachment-local', 'packages/attachment/attachment-local/src/index.ts'),
@@ -145,7 +145,7 @@ try {
   ])
   ctx = new Context()
   for (const plugin of [Typert, Remote, llm.default, SessionStore]) await ctx.plugin(plugin)
-  if (anchor) await ctx.plugin((await load('dsh-session-data-persisted')).default)
+  await ctx.plugin((await load('dsh-session-data-persisted', 'packages/session/session-data-persisted/src/index.ts')).default)
   for (const plugin of [Projection, System, Tools.default, NativeTools, Agents, AgentLoop]) await ctx.plugin(plugin)
   await ctx.plugin(Attachments, { dshHome: process.env.DSH_HOME })
   const modalities = ['text', 'image']

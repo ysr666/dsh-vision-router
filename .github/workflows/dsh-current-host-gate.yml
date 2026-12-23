@@ -172,7 +172,7 @@ jobs:
               XDG_CACHE_HOME="$profile/cache" XDG_DATA_HOME="$profile/data" \
               XDG_CONFIG_HOME="$profile/config" XDG_STATE_HOME="$profile/state" \
               DVR_ENTRY="$dvr/entry.js" DVR_PHASE_C_ARM="$arm" \
-              DVR_FIXTURE_PACKAGE_VERSION="$version" DVR_PHASE_C_OUT="$scratch/$arm.json" \
+              DVR_PHASE_C_HOST_SHA="${{ steps.pin.outputs.sha }}" DVR_FIXTURE_PACKAGE_VERSION="$version" DVR_PHASE_C_OUT="$scratch/$arm.json" \
               ./node_modules/.bin/vitest run "$fixture"
           done
           node --input-type=module - "$scratch" <<'JS'

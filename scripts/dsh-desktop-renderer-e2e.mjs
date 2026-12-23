@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readCurrentHostPin } from './dsh-current-host-pin.mjs'
 import { captureProductUxReview, captureSettingsScroll } from './product-ux-review-capture.mjs'
 import { installDesktopVisionToggleAudit, installDesktopModelSelectionTrace } from './dsh-desktop-toggle-stability.mjs'
 import { MIXED, UNKNOWN, mixedProviderPatchLines, assertMixedPhaseESelections, assertMixedPhaseEWire } from './dsh-desktop-phase-e-contract.mjs'
@@ -1014,7 +1015,7 @@ let exactNativeToolResult
 let exactNativeToolError
 const checkWholeTurnRouting = process.env.DVR_DESKTOP_CHECK_WHOLE_TURN_ROUTING === '1'
 // The reviewed current Host, unlike the supported old floor, has Agent.model.current.
-const checkNativePolicy = dshVersion === '0.2.2-rc.5' && !checkWholeTurnRouting
+const checkNativePolicy = (dshVersion === readCurrentHostPin().version || dshVersion === '0.2.2-rc.5') && !checkWholeTurnRouting
 const checkPhaseE = process.env.DVR_DESKTOP_PHASE_E_PICKER === '1'
 const checkPhaseEReplay = process.env.DVR_DESKTOP_PHASE_E_COLD_REPLAY === '1'
 if (checkPhaseEReplay) assert.ok(checkPhaseE,'cold replay requires the isolated mixed-picker fixture')

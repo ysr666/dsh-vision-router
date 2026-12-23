@@ -53,11 +53,11 @@ try {
   ] = await Promise.all([
     import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href),
     host('packages/llm/llm/src/index.ts'),
-    host('packages/core/session/src/index.ts'),
+    host('packages/core/session-store/src/index.ts'),
     host('packages/session/session-projection/src/index.ts'),
     host('packages/core/system-prompt/src/index.ts'),
     host('packages/core/tools/src/index.ts'),
-    host('packages/core/tool-executor-native/src/index.ts'),
+    host('packages/core/tool-registry-native/src/index.ts'),
     host('packages/core/agent/src/index.ts'),
     host('packages/core/agent-loop/src/index.ts'),
     host('packages/attachment/attachment-local/src/index.ts'),
@@ -101,7 +101,7 @@ try {
     const defaultWrites = []
     let handle
     try {
-      for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions,
+      for (const plugin of [TypertRegistry, RemoteAccess, llm.default, Sessions, (await host('packages/session/session-data-persisted/src/index.ts')).default,
         Projection, SystemPrompt, Tools, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
       await ctx.plugin(Attachments, { dshHome: path })
       await ctx.plugin(Storage)
