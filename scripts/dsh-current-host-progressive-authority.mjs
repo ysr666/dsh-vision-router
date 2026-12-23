@@ -17,6 +17,8 @@ const dvrRoot = path.resolve(process.env.DVR_SOURCE_ROOT || fileURLToPath(new UR
 const sourceRoot = process.env.DSH_SOURCE_ROOT
 const publishedHost = process.env.DSH_CONTRACT_HOST_DIR
 assert.notEqual(Boolean(sourceRoot), Boolean(publishedHost), 'set exactly one Host source or published directory')
+const moving = process.env.DVR_MOVING_CANARY === '1'
+assert(!moving || publishedHost, 'moving canary must exercise the installed packed package')
 const pinKind = process.env.DSH_SOURCE_PIN_KIND ?? 'current'
 assert.ok(pinKind === 'current' || pinKind === 'alpha', 'unknown exact Host source pin kind')
 assert.ok(sourceRoot || pinKind === 'current', 'alpha pin selects an immutable source checkout, not a floating package')
@@ -36,13 +38,38 @@ const { Context } = await import(pathToFileURL(llmRequire.resolve('@deepseek-ai/
 const sessionServices = await sessionComposition(load, sessionApi)
 const toolModule = await load('@deepseek-ai/dsh-tools', 'packages/core/tools/src/index.ts')
 const nativeTools = await nativeToolComposition(load, toolModule.default)
-const core = await import(pathToFileURL(path.join(dvrRoot, 'entry.js')).href)
+if (moving) {
+  const expectedVersion = process.env.DSH_VERSION
+  assert.ok(expectedVersion, 'resolved channel version required')
+  for (const name of ['dsh-agent','dsh-agent-loop','dsh-api-remote-access','dsh-commands','dsh-session','dsh-session-projection','dsh-llm','dsh-tools','dsh-llm-pi-ai','dsh-typert-registry']) {
+    const manifest = JSON.parse(await readFile(path.join(publishedHost, 'node_modules/@deepseek-ai', name, 'package.json'), 'utf8'))
+    assert.equal(manifest.version, expectedVersion, name + ' published channel version')
+  }
+  const packedManifest = JSON.parse(await readFile(path.join(publishedHost, 'node_modules/dsh-vision-router/package.json'), 'utf8'))
+  assert.equal(packedManifest.version,dvrVersion,'actual packed DVR version')
+}
+const coreEntry = moving ? hostRequire.resolve('dsh-vision-router') : path.join(dvrRoot, 'entry.js')
+// Packed public entry captures the Host fetch at import time. Capture one
+// fail-closed delegator rather than real network, then swap its fixture target.
+const actualFetch = globalThis.fetch
+const socketConnect = Socket.prototype.connect, serverListen = Server.prototype.listen
+const datagramMethods = ['bind','connect','send'].map(name => [name,DatagramSocket.prototype[name]])
+function blockRealNetwork() {
+  Socket.prototype.connect=function(){throw Error('Real network disabled in offline fixture')}
+  Server.prototype.listen=function(){throw Error('Real socket listener disabled in offline fixture')}
+  for (const [name] of datagramMethods) DatagramSocket.prototype[name]=function(){throw Error('Real datagram disabled in offline fixture')}
+}
+let caseFetch
+const canaryFetch = (...args) => {
+  assert.equal(typeof caseFetch,'function','fixture transport used outside a canary case')
+  return caseFetch(...args)
+}
+if (moving) { globalThis.fetch = canaryFetch; blockRealNetwork() }
+const core = await import(pathToFileURL(coreEntry).href)
 const base = 'http://127.0.0.1:19000'
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const ANSWER = 'DVR_PROGRESSIVE_AUTHORITY_OK'
 const callId = 'progressive-authority-describe'
-const socketConnect = Socket.prototype.connect, serverListen = Server.prototype.listen, actualFetch = globalThis.fetch
-const datagramMethods = ['bind','connect','send'].map(name => [name,DatagramSocket.prototype[name]])
 const originalHome = process.env.DSH_HOME, originalKey = process.env.DVR_FIXTURE_KEY
 const root = await mkdtemp(path.join(tmpdir(), 'dvr-progressive-authority-'))
 const add = async (ctx, name, source, config = {}) => {
@@ -50,14 +77,18 @@ const add = async (ctx, name, source, config = {}) => {
   await ctx.plugin(m.default ?? m, config)
 }
 
-async function exercise({name, native = false, nativeMode, raw = false, image = true, auto = true, tool = true, allow = false}) {
+function assistantHas(agent, marker) {
+  return agent.session.deriveMessages().some(m=>m.role==='assistant' && Array.isArray(m.content) && m.content.some(b=>b.type==='text' && typeof b.text==='string' && b.text.includes(marker)))
+}
+
+async function exercise({name, native = false, nativeMode, raw = false, image = true, auto = true, tool = true, allow = false, whole = false}) {
   const home = path.join(root, name)
   process.env.DSH_HOME = home
   process.env.DVR_FIXTURE_KEY = 'offline-contract-fixture'
   const ctx = new Context()
   const wires = []
   let attachment, handle, other
-  globalThis.fetch = async (input, init = {}) => {
+  caseFetch = async (input, init = {}) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url === 'https://registry.npmjs.org/dsh-vision-router/latest') return Response.json({version: dvrVersion})
     assert.ok(url === base + '/vision/v1/chat/completions' || url === base + '/text/v1/chat/completions', 'unexpected transport: ' + url)
@@ -73,6 +104,12 @@ async function exercise({name, native = false, nativeMode, raw = false, image = 
       assert.ok(JSON.stringify(body).includes(png), 'actual retained attachment bytes must reach vision')
       return Response.json({ choices: [{ message: { content: ANSWER } }] })
     }
+    if (whole) {
+      assert.ok(JSON.stringify(body.messages).includes('DVR_CANARY_TEXT_AFTER_IMAGE'), 'whole-turn image must not enter text route')
+      assert.ok(!JSON.stringify(body.messages).includes(png), 'text followup must not include raw image bytes')
+      const chunks=[{choices:[{delta:{content:'DVR_CANARY_TEXT_RESTORED'}}]},{choices:[{finish_reason:'stop',delta:{}}]}]
+      return new Response(chunks.map(chunk=>'data: '+JSON.stringify(chunk)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}})
+    }
     const prior = body.messages.find(message => message.role === 'tool')
     const chunks = prior ? [
       { choices: [{ delta: { content: 'END: ' + prior.content } }] },
@@ -84,6 +121,7 @@ async function exercise({name, native = false, nativeMode, raw = false, image = 
     ]
     return new Response(chunks.map(chunk => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') + 'data: [DONE]\n\n', { headers: {'content-type': 'text/event-stream'} })
   }
+  globalThis.fetch = moving ? canaryFetch : caseFetch
   let timer
   try {
     await add(ctx, 'dsh-typert-registry', 'packages/typert/registry/src/index.ts')
@@ -100,13 +138,16 @@ async function exercise({name, native = false, nativeMode, raw = false, image = 
     await add(ctx, 'dsh-attachment-local', 'packages/attachment/attachment-local/src/index.ts', {dshHome: home})
     await add(ctx, 'dsh-llm-pi-ai', 'packages/llm/llm-pi-ai/src/index.ts', {providers:{'desktop-e2e':{
       displayName:'Offline Contract', api:'openai-completions', apiKeyEnv:'DVR_FIXTURE_KEY', baseURL:base+'/text/v1',
-      models:[{id:'desktop-text',input:native ? ['text','image'] : ['text'],contextWindow:32768,maxTokens:2048}],
+      models:[{id:'desktop-text',input:native ? ['text','image'] : ['text'],contextWindow:whole ? 131072 : 32768,maxTokens:2048}],
     }}})
-    const cfg = core.Config({progressiveTools:true,autoActivateOnImage:auto,tool,provider:'vision-http',model:'desktop-vision',
+    const cfg = core.Config({progressiveTools:!whole,autoActivateOnImage:auto,tool,provider:'vision-http',model:'desktop-vision',
+      ...(whole ? {routing:true,reverseRouting:true,freeFallback:false,downscale:false,cache:false,backgroundBenchmarking:'off',autoWrapProviders:false,
+        wrappedProviders:[{provider:'desktop-e2e',models:['desktop-text']}],
+        providers:[{provider:'vision-http',model:'desktop-e2e/desktop-vision',fallbacks:[]}]} : {}),
       httpProviders:[{name:'desktop-e2e',baseURL:base+'/vision/v1',model:'desktop-vision'}]})
     await ctx.plugin({inject:core.inject,apply(scope){return core.apply(scope,cfg)}})
     attachment = await ctx.attachments.saveImage({data:Buffer.from(png,'base64'),mediaType:'image/png'})
-    const route = {provider:native || raw ? 'desktop-e2e' : 'desktop-e2e-vision',model:'desktop-text'}
+    const route = {provider:native || raw || whole ? 'desktop-e2e' : 'desktop-e2e-vision',model:'desktop-text'}
     handle = await ctx.agents.create({sessionId:sessionApi.SessionId('progressive-'+name),agentOptions:route,meta:{cwd:home}})
     const agent = handle.agent
     if (nativeMode) {
@@ -115,9 +156,26 @@ async function exercise({name, native = false, nativeMode, raw = false, image = 
       const result = await command.handler({agent,rawInput:nativeMode,attachments:[],signal:AbortSignal.timeout(4000)})
       assert.equal(result.kind,'success',name+' explicit native mode')
     }
-    assert.equal(ctx.tools.getAll(agent).some(t=>t.name==='vision_describe'),false,name+' initially unmounted')
+    if (!whole) assert.equal(ctx.tools.getAll(agent).some(t=>t.name==='vision_describe'),false,name+' initially unmounted')
     agent.followup(llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text:'Inspect image.'},...(image?[{type:'image',attachment}]:[])]}))
     await Promise.race([agent.whenIdle(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(name+' did not finish')),10000)})])
+    if (whole) {
+      assert.deepEqual(wires.map(w=>w.url),[base+'/vision/v1/chat/completions'],name+' natural image routes to visual backend only')
+      assert.equal(agent.session.snapshotEvents().findLast(e=>e.type==='turn/end')?.data.reason.kind,'completed')
+      assert.notEqual(agent.model.current().provider,route.provider,name+' first image selects distinct route')
+      assert.ok(assistantHas(agent,ANSWER),name+' actual assistant visual answer')
+      agent.followup(llm.createUserMessage({source:{kind:'user'},content:[{type:'text',text:'DVR_CANARY_TEXT_AFTER_IMAGE'}]}))
+      clearTimeout(timer)
+      await Promise.race([agent.whenIdle(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(name+' text followup did not finish')),10000)})])
+      assert.deepEqual(wires.map(w=>w.url),[base+'/vision/v1/chat/completions',base+'/text/v1/chat/completions'])
+      assert.deepEqual(agent.model.current(),route,name+' text route restored')
+      assert.ok(assistantHas(agent,'DVR_CANARY_TEXT_RESTORED'),name+' actual assistant text followup answer')
+      const finals=agent.session.snapshotEvents().filter(e=>e.type==='turn/end')
+      assert.equal(finals.length,2)
+      assert.ok(finals.every(e=>e.data.reason.kind==='completed'))
+      console.log('DSH_REAL_MOVING_WHOLE_TURN_OK',name,'vision=1 text=1')
+      return
+    }
     const texts=wires.filter(w=>w.url===base+'/text/v1/chat/completions'&&!w.nativeSubcall)
     const visions=wires.filter(w=>w.url===base+'/vision/v1/chat/completions'||w.nativeSubcall)
     assert.equal(texts.length,2,name+' text request count')
@@ -133,7 +191,10 @@ async function exercise({name, native = false, nativeMode, raw = false, image = 
     const event=events.find(e=>e.type==='tool/result'&&e.data.message.toolCallId===callId)
     assert.ok(event,name+' actual Host tool result event')
     assert.equal(event.data.message.isError, !allow)
-    if (allow) assert.ok(JSON.stringify(event.data.message.content).includes(ANSWER))
+    if (allow) {
+      assert.ok(JSON.stringify(event.data.message.content).includes(ANSWER))
+      if (moving) assert.ok(assistantHas(agent,ANSWER),name+' actual assistant tool-backed answer')
+    }
     else assert.equal(event.data.error?.code,'UNKNOWN_TOOL')
     assert.equal(events.findLast(e=>e.type==='turn/end')?.data.reason.kind,'completed')
     assert.deepEqual(agent.model.current(),route)
@@ -144,14 +205,17 @@ async function exercise({name, native = false, nativeMode, raw = false, image = 
     console.log('DSH_REAL_PROGRESSIVE_AUTHORITY_OK',name,'vision='+visions.length)
   } finally {
     clearTimeout(timer)
+    caseFetch = undefined
     try { await other?.dispose(); await handle?.dispose() } finally { await ctx.fiber.dispose() }
   }
 }
 try {
-  Socket.prototype.connect=function(){throw Error('Real network disabled in offline fixture')}
-  Server.prototype.listen=function(){throw Error('Real socket listener disabled in offline fixture')}
-  for(const [name] of datagramMethods) DatagramSocket.prototype[name]=function(){throw Error('Real datagram disabled in offline fixture')}
-  for(const cases of [
+  blockRealNetwork()
+  for(const cases of (moving ? [
+    {name:'wrapper-on',allow:true},
+    {name:'ordinary-route',raw:true},
+    {name:'whole-turn-and-text-restore',whole:true},
+  ] : [
     {name:'wrapper-on',allow:true},
     {name:'auto-off',auto:false},
     {name:'no-image',image:false},
@@ -160,7 +224,7 @@ try {
     {name:'native-on',native:true,nativeMode:'on',allow:true},
     {name:'ordinary-route',raw:true},
     {name:'global-tool-off',tool:false},
-  ]) await exercise(cases)
+  ])) await exercise(cases)
 } finally {
   globalThis.fetch=actualFetch
   Socket.prototype.connect=socketConnect

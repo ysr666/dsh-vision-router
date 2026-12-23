@@ -14,6 +14,7 @@ const DEEP_TOOL_NAMES = new Set([
   'vision_detect',
   'vision_materialize',
   'vision_crop',
+  'vision_read_pixels',
   'vision_pixel_diff',
   'vision_colors',
   'vision_ocr',

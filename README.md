@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Turn vision on when you need it — eyes for text-only agents on DeepSeek Harness. Free out of the box, no key, no Python, easy installation.</strong></p>
 
-<p align="center">DeepSeek keeps thinking; the built-in free vision chain and fourteen deep tools do the seeing. When an image matters, enable the composer’s “👁 Vision” control and use image turns like ordinary tool-calling turns — grounded, measurable, repeatable.</p>
+<p align="center">DeepSeek keeps thinking; the built-in free vision chain and fifteen deep tools do the seeing. When an image matters, enable the composer’s “👁 Vision” control and use image turns like ordinary tool-calling turns — grounded, measurable, repeatable.</p>
 
 <p align="center">
   <a href="https://github.com/zp-home/dsh-recommend"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fzp-home%2Fdsh-recommend%2Fmain%2Fdata%2Fbadges%2Fysr666__dsh-vision-router.certified.json&amp;style=flat-square" alt="dsh-recommend 🏅 certified" /></a>
@@ -45,7 +45,8 @@ For local packages, Desktop updates, Oh-DSH and manual setups, follow the [compl
 [Full quick start](#quick-start) · [What it can do](#highlights) · [Data flow and local-only use](#data-flow-and-strict-local-only-use)
 
 <p align="center">
-  <img src="assets/vision-demo.gif" width="640" alt="Demo: paste an image, the agent locates the send button with vision_ground / vision_crop / vision_pixel_diff and answers with coordinates" />
+  <img src="assets/vision-demo.gif" width="640" alt="Historical demo: paste an image, the agent locates the send button with vision_ground / vision_crop / vision_pixel_diff and answers with coordinates" />
+  <br/><sub>Earlier demonstration of the tool workflow; the closing tool count is historical. See the current tool list below.</sub>
 </p>
 
 ## Try it on real images
@@ -83,7 +84,7 @@ These are ordinary chat requests: your normal model reasons through the task and
 - **Automatic failover with classified errors.** Region blocks, ToS filtering, 402 quota, 429 rate limits, context overflow, network failures — the chain walks providers one by one and only reports after all of them failed, with actionable advice. A 429 immediately advances to the next backend and opens a Retry-After-aware cooldown instead of sleeping inside the request.
 - **Image memory.** Vision answers are cached by attachment content hash; later text turns substitute the recorded description (marked as untrusted evidence), so DeepSeek genuinely remembers earlier images without re-spending vision calls.
 - **A verifiable pixel loop.** Reference → `vision_html_screenshot` → `vision_pixel_diff` (ratio + worst 8×8-grid regions) → fix → repeat until the mismatch converges. UI restoration becomes measurable instead of eyeballed.
-- **Stable tool schema.** All fourteen deep tools register globally at startup by default, avoiding a mid-conversation tool-list expansion that can invalidate long-context KV/prefix caches. Individual Agents see them only while their conversation has Vision enabled. `progressiveTools: true` remains an advanced boot-time opt-in; only then does `vision_activate` mount the tools on demand. See [`docs/progressive-tools-cache.md`](docs/progressive-tools-cache.md).
+- **Stable tool schema.** All fifteen deep tools register globally at startup by default, avoiding a mid-conversation tool-list expansion that can invalidate long-context KV/prefix caches. Individual Agents see them only while their conversation has Vision enabled. `progressiveTools: true` remains an advanced boot-time opt-in; only then does `vision_activate` mount the tools on demand. See [`docs/progressive-tools-cache.md`](docs/progressive-tools-cache.md).
 - **Selective proxy.** Only the configured vision provider hosts go through your local proxy; DeepSeek stays direct.
 
 ### Pixel loop in practice
@@ -104,15 +105,17 @@ The vision model is **only the eyes**; DeepSeek is **always the brain**. An imag
 
 ## Tools
 
-Default `progressiveTools: false`: all fourteen deep tools are registered at startup. **Registration does not grant access in every conversation**: turn **Vision ON** in the current chat to make them visible and callable by its Agent. While Vision is OFF, that Agent cannot use `vision_colors`, `vision_ocr`, or the other Vision Router tools, even with `tool: true` in Settings. Under this default mode, `vision_activate` is **not registered**.
+Default `progressiveTools: false`: all fifteen deep tools are registered at startup. **Registration does not grant access in every conversation**: turn **Vision ON** in the current chat to make them visible and callable by its Agent. While Vision is OFF, that Agent cannot use `vision_colors`, `vision_ocr`, or the other Vision Router tools, even with `tool: true` in Settings. Under this default mode, `vision_activate` is **not registered**.
 
 To opt into progressive mounting, explicitly set `progressiveTools: true` in the profile/composition `cordis.patch.yml`. Only then is `vision_activate` initially exposed to Vision-enabled Sessions; the full tool set mounts upon activation and the `vision-tools` skill is registered. This is a boot-time switch; restart DSH after changing it. Built on sharp / VTracer / tesseract / system Chrome — no Python:
 
 <p align="center">
-  <img src="assets/vision-tools.svg" width="100%" alt="Eleven image-processing tools available in DSH Vision Router." />
+  <img src="assets/vision-tools.svg" width="100%" alt="Twelve image-processing tools available in DSH Vision Router." />
 </p>
 
-The diagram covers the eleven image-processing tools. `vision_present` (durable image delivery) and `vision_bootstrap` (the optional 1+x structured first pass) bring the default deep-tool set to fourteen. Enabling the privacy-gated `vision_screenshot` at boot adds an optional fifteenth tool.
+The diagram covers twelve image-processing tools. `vision_materialize` (workspace attachment copy), `vision_present` (durable image delivery), and `vision_bootstrap` (optional 1+x structured first pass) bring the default deep-tool set to fifteen. Enabling the privacy-gated `vision_screenshot` at boot adds an optional sixteenth tool.
+
+`vision_read_pixels` is available in both On-demand vision and Deep vision (1+x) whenever Vision is ON. It reads a selected grid of exact decoded sRGB RGBA 8-bit values from an authorized image attachment still in the current Session’s user messages, using original stored-raster coordinates. It does not call a vision backend or automatically run on every image turn. In 1+x mode it is one optional follow-up evidence tool after the required bootstrap.
 
 | Tool | What it does | Artifact |
 |---|---|---|
@@ -125,6 +128,7 @@ The diagram covers the eleven image-processing tools. `vision_present` (durable 
 | `vision_present` | Publish a generated or edited local image as a durable chat attachment so the user can see it | image attachment |
 | `vision_pixel_diff` | Per-pixel comparison: diff ratio + worst 8×8-grid regions | red heatmap PNG + JSON report |
 | `vision_colors` | Dominant colors (hex + share) | — |
+| `vision_read_pixels` | Sample exact decoded RGBA at original-pixel coordinates (half-open region, up to 8×8); current authorized image attachment only, no resizing or vision-model call | JSON samples, no image file |
 | `vision_ocr` | Text transcription: configurable default engine (`auto` / local Tesseract / vision model); an explicit per-call engine still wins | — |
 | `vision_trace` | SVG vectorization (VTracer posterization; icons/logos) | SVG |
 | `vision_extract_foreground` | Cutout via border flood fill (uniform backgrounds) | transparent PNG |
@@ -136,6 +140,8 @@ Formats are sniffed from magic bytes, so extensionless content-addressed attachm
 
 **Common workflows**
 
+Replace the example attachment ID with a real authorized image attachment ID from the current Session (a unique short handle is supported).
+
 ```text
 vision_ground image="ref.png" target="the send button"
 vision_detect image="page.png" target="input fields"
@@ -145,6 +151,7 @@ vision_describe paths=["ref.png","impl.png"] question="list the differences" jso
 vision_pixel_diff original="ref.png" rebuilt="screenshot.png"
 vision_ocr image="screenshot.png"
 vision_colors image="ref.png" top=8
+vision_read_pixels attachmentId="sha256:0123456789abcdef" region=[1067,841,1068,842] rows=1 columns=1
 vision_trace image="icon.png" steps=4
 vision_extract_foreground image="logo.png"
 vision_html_screenshot source="page.html" width=1200 height=720
@@ -351,7 +358,8 @@ The Web profile registers a first-class **Settings → Vision Router** surface. 
 - **Advanced / Diagnostics**: timeout, wrapper scope, proxy/network, compatibility, version, runtime status and troubleshooting.
 
 <p align="center">
-  <img src="assets/vision-settings.png" width="72%" alt="The Vision Router settings surface." />
+  <img src="assets/vision-settings.png" width="72%" alt="Historical Vision Router settings surface (earlier UI)." />
+  <br/><sub>Historical screenshot of the settings surface; the current UI may differ.</sub>
 </p>
 
 ## Configuration

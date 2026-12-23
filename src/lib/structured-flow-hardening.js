@@ -1,3 +1,4 @@
+import { isVisualPixelEvidence } from './vision-pixel-readout.js'
 import {
   currentVisionTurnBudget,
   runWithVisionTurnBudget,
@@ -13,6 +14,7 @@ const STRUCTURED_EVIDENCE_TOOLS = new Set([
   'vision_ocr',
   'vision_colors',
   'vision_pixel_diff',
+  'vision_read_pixels',
   'vision_long_screenshot_ocr',
 ])
 
@@ -210,6 +212,8 @@ export function producedUsableToolEvidence(toolName, value, args = {}) {
       return colorEvidence(parsed)
     case 'vision_pixel_diff':
       return pixelDiffEvidence(parsed)
+    case 'vision_read_pixels':
+      return isVisualPixelEvidence(parsed,args)
     case 'vision_long_screenshot_ocr':
       return longOcrEvidence(parsed)
     default:
@@ -312,6 +316,7 @@ function freshState(turn, _config) {
     bootstrapDone: false,
     bootstrapResult: undefined,
     successfulEvidenceCalls: 0,
+    pendingEvidenceCalls: 0,
     postBootstrapEvidenceCalls: 0,
     consecutiveNonProgressAttempts: 0,
     budgetExhausted: false,
@@ -571,6 +576,10 @@ function wrapRegisteredTool(def, states, getConfig) {
         if (state.depthExhausted) {
           return failure('VISION_DEPTH_LIMIT', `the configured deep-dive call cap allows at most ${limit} successful evidence call(s) in this turn`)
         }
+        if (limit !== undefined && state.successfulEvidenceCalls + state.pendingEvidenceCalls >= limit) {
+          return failure('VISION_DEPTH_LIMIT_IN_FLIGHT', 'the remaining successful-evidence slots are reserved by pending calls; wait for those results before requesting another')
+        }
+        if (exec?.signal?.aborted) return failure('VISION_TOOL_CANCELLED', 'the visual call was cancelled')
         if (state.bootstrapDone && missingEvidence(state) > 0 && state.nonProgressExhausted) {
           return failure(
             'VISION_NO_PROGRESS_LIMIT',
@@ -578,24 +587,30 @@ function wrapRegisteredTool(def, states, getConfig) {
           )
         }
 
-        const result = await runBudgetedTool(
-          state,
-          () => def.execute(args, exec),
-          'the structured-vision turn budget is exhausted; answer from the evidence already collected',
-          active,
-        )
-        const code = resultCode(result)
-        if (code === 'VISION_TURN_BUDGET_EXCEEDED') state.budgetExhausted = true
-        if (producedUsableToolEvidence(def.name, result, args)) {
-          state.successfulEvidenceCalls += 1
-          if (state.bootstrapDone) state.postBootstrapEvidenceCalls += 1
-          refreshDepthExhaustion(state, active)
-          resetNonProgress(state)
-        } else if (code !== 'VISION_TURN_BUDGET_EXCEEDED' && state.bootstrapDone && missingEvidence(state) > 0) {
-          recordNonProgress(state)
-          if (!state.nonProgressExhausted) rearmEvidenceGuardAfterAttempt(state)
+        state.pendingEvidenceCalls += 1
+        try {
+          let result = await runBudgetedTool(
+            state,
+            () => def.execute(args, exec),
+            'the structured-vision turn budget is exhausted; answer from the evidence already collected',
+            active,
+          )
+          if (exec?.signal?.aborted) return failure('VISION_TOOL_CANCELLED', 'the visual call was cancelled')
+          const code = resultCode(result)
+          if (code === 'VISION_TURN_BUDGET_EXCEEDED') state.budgetExhausted = true
+          if (producedUsableToolEvidence(def.name, result, args)) {
+            state.successfulEvidenceCalls += 1
+            if (state.bootstrapDone) state.postBootstrapEvidenceCalls += 1
+            refreshDepthExhaustion(state, active)
+            resetNonProgress(state)
+          } else if (code !== 'VISION_TURN_BUDGET_EXCEEDED' && state.bootstrapDone && missingEvidence(state) > 0) {
+            recordNonProgress(state)
+            if (!state.nonProgressExhausted) rearmEvidenceGuardAfterAttempt(state)
+          }
+          return result
+        } finally {
+          state.pendingEvidenceCalls -= 1
         }
-        return result
       })
     },
   }

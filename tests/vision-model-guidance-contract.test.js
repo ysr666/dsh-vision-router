@@ -6,10 +6,11 @@ const index = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
 const runtime = readFileSync(new URL('../lib/runtime-i18n.js', import.meta.url), 'utf8')
 const bootstrap = readFileSync(new URL('../lib/structured-bootstrap.js', import.meta.url), 'utf8')
 const desktopScreenshot = readFileSync(new URL('../lib/desktop-screenshot-tool.js', import.meta.url), 'utf8')
+const pixelReadout = readFileSync(new URL('../lib/vision-pixel-readout.js', import.meta.url), 'utf8')
 
 const toolRefs = (source) => [...source.matchAll(/\bvision_[a-z0-9_]+\b/g)].map((match) => match[0])
 const registeredTools = new Set(
-  [index, desktopScreenshot]
+  [index, desktopScreenshot, pixelReadout]
     .flatMap((source) => [...source.matchAll(/name:\s*['"](vision_[a-z0-9_]+)['"]/g)])
     .map((match) => match[1]),
 )
@@ -26,6 +27,9 @@ test('model-visible vision tool names are backed by registered tools', () => {
   const unknown = [...new Set(visible.flatMap(toolRefs).filter((name) => !registeredTools.has(name)))].sort()
   assert.deepEqual(unknown, [])
   assert.equal(runtime.includes('vision_ask'), false)
+  // External definitions must still be mounted on the actual Core tool list.
+  assert.match(index, /deepToolDefs\.push\(\.\.\.createVisionPixelTools\(\{/)
+  assert.match(index, /ctx\.tools\.register\(registeredDef\)/)
 })
 
 test('structured follow-up suggestions stay advisory and task-conditioned', () => {

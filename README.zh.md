@@ -6,7 +6,7 @@
 
 <p align="center"><strong>一键开启识图：给 DeepSeek Harness 的纯文本 Agent 装上“眼睛”——开箱免费、免 Key、无 Python、轻松安装。</strong></p>
 
-<p align="center">DeepSeek 只负责思考，内置免费视觉链 + 14 个深看工具负责“看”；需要看图时开启输入框旁的「👁 识图」，图片轮次就像普通工具调用一样自然、可定位、可验证。</p>
+<p align="center">DeepSeek 只负责思考，内置免费视觉链 + 15 个深看工具负责“看”；需要看图时开启输入框旁的「👁 识图」，图片轮次就像普通工具调用一样自然、可定位、可验证。</p>
 
 <p align="center">
   <a href="https://github.com/zp-home/dsh-recommend"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fzp-home%2Fdsh-recommend%2Fmain%2Fdata%2Fbadges%2Fysr666__dsh-vision-router.certified.json&amp;style=flat-square" alt="dsh-recommend 🏅 精选认证" /></a>
@@ -45,7 +45,8 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 [详细上手](#快速开始) · [功能亮点](#亮点) · [数据流向与纯本地配置](#数据流向与严格纯本地配置)
 
 <p align="center">
-  <img src="assets/vision-demo.gif" width="640" alt="演示：粘贴图片，Agent 用 vision_ground / vision_crop / vision_pixel_diff 定位发送按钮并给出坐标" />
+  <img src="assets/vision-demo.gif" width="640" alt="早期演示：粘贴图片，Agent 用 vision_ground / vision_crop / vision_pixel_diff 定位发送按钮并给出坐标" />
+  <br/><sub>早期工具流程演示，片尾工具数量为历史版本；当前工具清单见下文。</sub>
 </p>
 
 ## 试试这些图片任务
@@ -83,7 +84,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-vision-router
 - **自动降级 + 分类报错。** 地区限制、ToS 风控、402 额度、429 限流、上下文超长、网络故障——链路逐供应商尝试，全部失败才报错并给出可操作的建议。遇到 429 会立即尝试下一后端，并按 Retry-After 开启冷却，不会在单次请求内睡眠等待。
 - **图片记忆。** 视觉答案按附件内容哈希缓存；后续文字轮用记录的描述替换历史图片（标注为不可信证据），DeepSeek 真正“记得”之前发过的图，且不重复消耗视觉调用。
 - **可验证的像素闭环。** 参照图 → `vision_html_screenshot` → `vision_pixel_diff`（差异率 + 红色热力图 + 最差区域排行）→ 修复 → 再对比，直到差异收敛。UI 还原从“目测”变成“实测”。
-- **稳定工具 schema。** 默认在插件启动时全局注册完整 14 个深看工具，避免图片轮中途扩展工具列表导致长上下文的 KV / prefix cache 失效；但只有当前会话开启 Vision，Agent 才能看到这些工具。仍保留 `progressiveTools: true` 作为高级启动期选项；开启后才使用 `vision_activate` 按需挂载。详见 [`docs/progressive-tools-cache.md`](docs/progressive-tools-cache.md)。
+- **稳定工具 schema。** 默认在插件启动时全局注册完整 15 个深看工具，避免图片轮中途扩展工具列表导致长上下文的 KV / prefix cache 失效；但只有当前会话开启 Vision，Agent 才能看到这些工具。仍保留 `progressiveTools: true` 作为高级启动期选项；开启后才使用 `vision_activate` 按需挂载。详见 [`docs/progressive-tools-cache.md`](docs/progressive-tools-cache.md)。
 - **选择性代理。** 只有配置的视觉供应商域名走本地代理；DeepSeek 保持直连。
 
 ### 像素闭环实测
@@ -104,15 +105,17 @@ Agent 仅根据参考图复刻 UI，再用 `vision_pixel_diff` 验证最终结�
 
 ## 工具
 
-默认 `progressiveTools: false`：14 个深看工具在插件启动时即注册。但**注册成功不等于所有会话都能调用**：须在当前聊天中打开 **Vision（视觉）**，该会话的 Agent 才能看到和调用视觉工具。Vision 关闭时，即使设置里 `tool: true`，也无法调用 `vision_colors`、`vision_ocr` 等工具。默认模式下**不会注册 `vision_activate`**。
+默认 `progressiveTools: false`：15 个深看工具在插件启动时即注册。但**注册成功不等于所有会话都能调用**：须在当前聊天中打开 **Vision（视觉）**，该会话的 Agent 才能看到和调用视觉工具。Vision 关闭时，即使设置里 `tool: true`，也无法调用 `vision_colors`、`vision_ocr` 等工具。默认模式下**不会注册 `vision_activate`**。
 
 需要渐进式挂载时，可在 profile / composition 的 `cordis.patch.yml` 中显式设置 `progressiveTools: true`。这时已开启 Vision 的会话初始可使用 `vision_activate`，激活后再挂载完整工具并注册 `vision-tools` 技能。该开关属于启动期配置，修改后需重启 DSH。全部工具基于 sharp / VTracer / tesseract / 系统 Chrome——无 Python：
 
 <p align="center">
-  <img src="assets/vision-tools-zh.svg" width="100%" alt="DSH Vision Router 的 11 个图像处理工具。" />
+  <img src="assets/vision-tools-zh.svg" width="100%" alt="DSH Vision Router 的 12 个图像处理工具。" />
 </p>
 
-图中展示 11 个图像处理工具；另有 `vision_materialize`、负责持久展示图片的 `vision_present` 与可选 1+x 结构化首遍识别的 `vision_bootstrap`，默认深看工具集共 14 个。若启动时显式开启隐私敏感的 `vision_screenshot`，则额外增加为第 15 个工具。
+图中展示 12 个图像处理工具；另有 `vision_materialize`、负责持久展示图片的 `vision_present` 与可选 1+x 结构化首遍识别的 `vision_bootstrap`，默认深看工具集共 15 个。若启动时显式开启隐私敏感的 `vision_screenshot`，则额外增加为第 16 个工具。
+
+只要当前会话开启 Vision，按需识图和深度识图（1+x）均可调用 `vision_read_pixels`。它从仍存在于当前会话用户消息中的已授权图片附件读取指定网格的精确解码 sRGB RGBA 8 位值，坐标对应原始存储栅格；不调用视觉后端，也不会在每个图片轮自动运行。开启 1+x 时，它是完成首遍识别后的可选查证工具之一。
 
 | 工具 | 作用 | 产物 |
 |---|---|---|
@@ -125,6 +128,7 @@ Agent 仅根据参考图复刻 UI，再用 `vision_pixel_diff` 验证最终结�
 | `vision_present` | 把生成或编辑后的本地图片发布为持久聊天附件，供用户查看 | 图片附件 |
 | `vision_pixel_diff` | 逐像素对比：差异率 + 最差 8×8 网格区域 | 红色热力图 PNG + JSON 报告 |
 | `vision_colors` | 主色提取（十六进制 + 占比） | — |
+| `vision_read_pixels` | 按原图像素坐标采样精确解码 RGBA（半开区间，最多 8×8 个采样点）；仅当前已授权附件，不缩放、不调用视觉模型 | JSON 采样值，无图片文件 |
 | `vision_ocr` | 文字转写：默认引擎可配置为 `auto` / 本地 Tesseract / 视觉模型；单次显式 engine 仍优先 | — |
 | `vision_trace` | SVG 矢量化（VTracer 分色；图标/logo） | SVG |
 | `vision_extract_foreground` | 边界洪泛抠图（纯色背景） | 透明 PNG |
@@ -136,6 +140,8 @@ Agent 仅根据参考图复刻 UI，再用 `vision_pixel_diff` 验证最终结�
 
 **常用流程**
 
+示例中的附件 ID 请替换成当前会话中真实的已授权图片附件 ID（支持唯一短句柄）。
+
 ```text
 vision_ground image="ref.png" target="发送按钮"
 vision_detect image="page.png" target="输入框"
@@ -145,6 +151,7 @@ vision_describe paths=["ref.png","impl.png"] question="列出两图的差异" js
 vision_pixel_diff original="ref.png" rebuilt="screenshot.png"
 vision_ocr image="screenshot.png"
 vision_colors image="ref.png" top=8
+vision_read_pixels attachmentId="sha256:0123456789abcdef" region=[1067,841,1068,842] rows=1 columns=1
 vision_trace image="icon.png" steps=4
 vision_extract_foreground image="logo.png"
 vision_html_screenshot source="page.html" width=1200 height=720
@@ -350,7 +357,8 @@ Web profile 现在提供一级 **设置 → Vision Router** 页面。常规页�
 - **高级 / 诊断**：超时、wrapper范围、代理/网络、兼容、版本、运行状态与排障。
 
 <p align="center">
-  <img src="assets/vision-settings.png" width="72%" alt="Vision Router 一级设置页面。" />
+  <img src="assets/vision-settings.png" width="72%" alt="Vision Router 早期版本设置页面。" />
+  <br/><sub>早期版本设置页面，当前界面可能有所不同。</sub>
 </p>
 
 ## 配置项
