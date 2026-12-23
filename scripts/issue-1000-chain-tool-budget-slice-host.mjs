@@ -57,7 +57,9 @@ try {
     host('packages/attachment/attachment-local/src/index.ts'),import('../lib/public-entry.js'),import('../lib/vision-execution-order.js'),
   ])
   ctx=new Context()
-  for(const plugin of [Typert,Remote,llm.default,System,Tools])await ctx.plugin(plugin)
+  for(const plugin of [Typert,Remote,llm.default])await ctx.plugin(plugin)
+  for(const path of ['packages/core/session-store/src/index.ts','packages/session/session-data-persisted/src/index.ts','packages/session/session-projection/src/index.ts'])await ctx.plugin((await host(path)).default)
+  for(const plugin of [System,Tools])await ctx.plugin(plugin)
   await ctx.plugin(Attachments,{dshHome:home})
 
   let credentialReads=0

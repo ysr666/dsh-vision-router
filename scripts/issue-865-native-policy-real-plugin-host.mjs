@@ -1,6 +1,7 @@
 // #865 B1: real DVR plugin.apply() + exact pinned DSH Commands/Agent.
 // Synthetic model transport only; no credentials, external API or native addon.
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, hasNativeRoot, nativeToolComposition } from './dsh-test-host-composition.mjs'
 import { preserveClaimedMessagesOnBlockedStep } from '../lib/session-image-projection-mode.js'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -11,7 +12,7 @@ assert.ok(root, 'DSH_SOURCE_ROOT required')
 const host = p => import(pathToFileURL(join(resolve(root), p)).href)
 const requireHost = createRequire(join(resolve(root), 'packages/llm/llm/package.json'))
 const [
-  { Context }, llm, { default: Sessions }, { default: Projection },
+  { Context }, llm, sessionModule, { default: Projection },
   { default: SystemPrompt }, { default: Tools },
   { default: AgentRegistry }, { default: AgentLoop }, { default: Commands },
   { default: AttachmentLocal }, dvr,
@@ -51,18 +52,21 @@ class NativeImageModel extends llm.LlmAdapter {
 }
 
 const requests = []
+const loadFixtureHost = (_name, path) => host(path)
+const sessionServices = await sessionComposition(loadFixtureHost, sessionModule)
 const ctx = new Context()
 await ctx.plugin(TypertRegistry)
 await ctx.plugin(RemoteAccess)
 await ctx.plugin(llm.default)
-await ctx.plugin(Sessions)
+await mountSessionComposition(ctx, sessionServices)
 await ctx.plugin(Projection)
 await ctx.plugin(AttachmentLocal, { dshHome: '/tmp/dvr-865-native-command-fixture' })
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(Tools)
 // Only the executor's schema projection is synthetic; the real Host agent
 // resolves registered tools, applies restrictions and assembles the request.
-ctx.tools.setExecutor({
+if (hasNativeRoot(Tools)) await ctx.plugin(await nativeToolComposition(loadFixtureHost, Tools))
+else ctx.tools.setExecutor({
   describe(definitions) {
     return { schemas: definitions.map(({ name, description, parameters, deferLoading }) => ({
       name, description, parameters: structuredClone(parameters),
@@ -162,7 +166,8 @@ try {
     assert.ok(call, 'command must be admitted')
     return call.result
   }
-  const allOwned = ctx.tools.definitions().filter(definition =>
+  const registeredTools = hasNativeRoot(Tools) ? ctx.tools.getAll() : ctx.tools.definitions()
+  const allOwned = registeredTools.filter(definition =>
     definition[Symbol.for('dsh-vision-router.tool-owner')] === true
   ).map(definition => definition.name)
   assert.ok(allOwned.length > 0, 'the actual plugin must register owned tools')
@@ -173,6 +178,7 @@ try {
       source: { kind: 'user' }, content: [{ type: 'text', text }],
     }))
     await agent.whenIdle()
+    assert.equal(agent.session.snapshotEvents().filter(event => event.type === 'tool/call').length, 0, 'text-only fixture must not dispatch any tool')
     assert.equal(requests.length, offset + 1, 'exactly one native synthetic request; last turn: ' + JSON.stringify(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data))
     const request = requests.at(-1)
     assert.equal(request.provider, 'native-proof')

@@ -15,12 +15,13 @@ import Settings from '../src/index.ts'
 import * as llm from '../../../llm/llm/src/index.ts'
 import Typert from '../../../typert/registry/src/index.ts'
 import Remote from '../../../api/remote-access/src/index.ts'
-import Sessions from '../../../core/session/src/index.ts'
+import Sessions from '../../../core/session-store/src/index.ts'
+import SessionDataProvider from '../../../session/session-data-persisted/src/index.ts'
 import * as Persistence from '../../../session/session-persistence-jsonl/src/index.ts'
 import Projection from '../../../session/session-projection/src/index.ts'
 import System from '../../../core/system-prompt/src/index.ts'
 import Tools from '../../../core/tools/src/index.ts'
-import * as NativeTools from '../../../core/tool-executor-native/src/index.ts'
+import * as NativeTools from '../../../core/tool-registry-native/src/index.ts'
 import Agent from '../../../core/agent/src/index.ts'
 import AgentLoop from '../../../core/agent-loop/src/index.ts'
 import Attachments from '../../../attachment/attachment-local/src/index.ts'
@@ -38,10 +39,12 @@ const base = { progressiveTools: true, freeFallback: false, cache: false, localO
   localLmStudio: { enabled: true, baseURL: one, model: 'fixture-vl' }, providers: [], fallbacks: [], httpProviders: [],
   desktopScreenshot: false, autoWrapProviders: false, backgroundBenchmarking: 'off', visionTaskTimeoutMs: 10000 }
 it('native Loader/Agent structured correction: ' + arm, async () => {
-  assert.equal(execFileSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).trim(), '9c2670d3bce5275e0d1610272958121af87787bb')
+  const expectedHostSha = process.env.DVR_PHASE_C_HOST_SHA
+  assert.match(expectedHostSha ?? '', /^[0-9a-f]{40}$/, 'exact reviewed Host SHA required')
+  assert.equal(execFileSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).trim(), expectedHostSha)
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dvr-c2-stock-')))
   const dir = join(home,'profile'), bundle = join(dir,'node_modules','fixture-bundle'), conf = join(dir,'cordis.yml')
-  const profile = { name:'test', startedBundles:['fixture-bundle'], dir, patchPath:join(dir,'cordis.patch.yml'), installAnchor:join(home,'package.json'), cwd:home, home, overlays:[], telemetryDisabledEnv:undefined }
+  const profile = { name:'test', startedBundles:['fixture-bundle'], dir, patchPath:join(dir,'cordis.patch.yml'), installAnchor:join(home,'package.json'), cwd:home, home, overlayPaths:[], telemetryDisabledEnv:undefined }
   const deny = () => { throw new Error('Phase C fixture forbids real sockets') }
   const restorers = [[Socket.prototype, 'connect'], [Server.prototype, 'listen'],
     [DatagramSocket.prototype, 'connect'], [DatagramSocket.prototype, 'bind'],
@@ -74,6 +77,7 @@ it('native Loader/Agent structured correction: ' + arm, async () => {
       ctx.provide('appReady',{onReady(cb){cb();return()=>{}}})
       for(const plug of [Timer,ConfigEditor,Settings,Typert,Remote,llm.default,Sessions]) await ctx.plugin(plug)
       await ctx.plugin(Persistence,{root:join(home,'sessions'),listConcurrency:1,compression:'none'})
+      await ctx.plugin(SessionDataProvider)
       for(const plug of [Projection,System,Tools,NativeTools,Agent,AgentLoop,Commands]) await ctx.plugin(plug)
       await ctx.plugin(Attachments,{dshHome:home})
       ctx.on('llm/stream',(o,next)=>{publicAttempts.push(o.provider); return next()})

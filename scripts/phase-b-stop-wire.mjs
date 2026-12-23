@@ -155,6 +155,11 @@ try {
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(RemoteAccess)
   await ctx.plugin(llm.default)
+  for (const path of [
+    'packages/core/session-store/src/index.ts',
+    'packages/session/session-data-persisted/src/index.ts',
+    'packages/session/session-projection/src/index.ts',
+  ]) await ctx.plugin((await host(path)).default)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(Tools)
   ctx.provide("credentials",{resolve:async ref=>{assert.equal(ref,"DVR_FIXTURE_PI");return {value:fixtureAuthValue}}})

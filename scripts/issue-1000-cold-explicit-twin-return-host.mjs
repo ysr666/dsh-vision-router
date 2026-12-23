@@ -1,6 +1,7 @@
 // Source-Host characterization; all routes, data and responses are synthetic.
 // Run from the reviewed Host workspace with its normal tsx loader.
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, nativeToolComposition } from './dsh-test-host-composition.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -90,19 +91,23 @@ if (stage === undefined) {
   let ctx, handle
   try {
     const [{ Context }, llm, deepseek, { default: Typert }, { default: Remote },
-      { default: Sessions }, Persistence, { default: Projection }, { default: System },
-      { default: Tools }, NativeTools, { default: Agent },
+      sessionModule, Persistence, { default: Projection }, { default: System },
+      { default: Tools }, { default: Agent },
       { default: AgentLoop }, { default: Attachments }, dvr] = await Promise.all([
       import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href),
       host('packages/llm/llm'), host('packages/llm/llm-deepseek'),
       host('packages/typert/registry'), host('packages/api/remote-access'),
       host('packages/core/session'), host('packages/session/session-persistence-jsonl'),
       host('packages/session/session-projection'), host('packages/core/system-prompt'),
-      host('packages/core/tools'), host('packages/core/tool-executor-native'), host('packages/core/agent'),
+      host('packages/core/tools'), host('packages/core/agent'),
       host('packages/core/agent-loop'), host('packages/attachment/attachment-local'), import('../lib/public-entry.js'),
     ])
+    const loadFixtureHost = (_name, path) => import(pathToFileURL(join(source, path)).href)
+    const sessionServices = await sessionComposition(loadFixtureHost, sessionModule)
+    const NativeTools = await nativeToolComposition(loadFixtureHost, Tools)
     ctx = new Context()
-    for (const plug of [Typert, Remote, llm.default, Sessions]) await ctx.plugin(plug)
+    for (const plug of [Typert, Remote, llm.default]) await ctx.plugin(plug)
+    await mountSessionComposition(ctx, sessionServices)
     await ctx.plugin(Persistence, { root: join(profile, 'sessions'), listConcurrency: 1, compression: 'none' })
     assert.ok(ctx.sessionPersistence, 'must use real Host Session persistence')
     for (const plug of [Projection, System, Tools, NativeTools, Agent, AgentLoop]) await ctx.plugin(plug)

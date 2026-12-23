@@ -26,7 +26,7 @@ export function createRuntimeI18nCoreScope({ config = {} } = {}) {
   const localized = (ctx) => {
     const cached = localizedContexts.get(ctx)
     if (cached) return cached
-    const next = installRuntimeI18nBoundary(ctx, config)
+    const next = installRuntimeI18nBoundary(ctx, config, activation.getStore())
     localizedContexts.set(ctx, next)
     return next
   }
@@ -37,7 +37,7 @@ export function createRuntimeI18nCoreScope({ config = {} } = {}) {
     if (cached) return cached
     const wrapped = new Proxy(ctx, {
       get(target, property) {
-        const view = activation.getStore() === true ? localized(target) : target
+        const view = activation.getStore() !== undefined ? localized(target) : target
         return Reflect.get(view, property, view)
       },
     })
@@ -45,11 +45,11 @@ export function createRuntimeI18nCoreScope({ config = {} } = {}) {
     return wrapped
   }
 
-  const run = (callback) => {
+  const run = (callback, options = {}) => {
     if (typeof callback !== 'function') {
       throw new TypeError('runtime i18n core scope requires a callback')
     }
-    return activation.run(true, callback)
+    return activation.run(options, callback)
   }
 
   return Object.freeze({ decorate, run })

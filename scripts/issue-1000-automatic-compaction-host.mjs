@@ -25,11 +25,12 @@ const sources = {
   'dsh-llm-deepseek': 'packages/llm/llm-deepseek/src/index.ts',
   'dsh-typert-registry': 'packages/typert/registry/src/index.ts',
   'dsh-api-remote-access': 'packages/api/remote-access/src/index.ts',
-  'dsh-session-store': 'packages/core/session/src/index.ts',
+  'dsh-session-store': 'packages/core/session-store/src/index.ts',
+  'dsh-session-data-persisted': 'packages/session/session-data-persisted/src/index.ts',
   'dsh-session-projection': 'packages/session/session-projection/src/index.ts',
   'dsh-system-prompt': 'packages/core/system-prompt/src/index.ts',
   'dsh-tools': 'packages/core/tools/src/index.ts',
-  'dsh-tool-registry-native': 'packages/core/tool-executor-native/src/index.ts',
+  'dsh-tool-registry-native': 'packages/core/tool-registry-native/src/index.ts',
   'dsh-agent': 'packages/core/agent/src/index.ts',
   'dsh-agent-loop': 'packages/core/agent-loop/src/index.ts',
   'dsh-attachment-local': 'packages/attachment/attachment-local/src/index.ts',
@@ -454,7 +455,7 @@ try {
     let handle
     try {
       for (const plugin of [Typert, Remote, llm.default, Sessions]) await ctx.plugin(plugin)
-      if (anchor) await ctx.plugin((await loadHost('dsh-session-data-persisted')).default)
+      await ctx.plugin((await loadHost('dsh-session-data-persisted')).default)
       if (coldStage !== undefined) {
         const persistence = await loadHost(anchor ? 'dsh-session-persistence-sqlite' : 'dsh-session-persistence-jsonl')
         await ctx.plugin(persistence, {

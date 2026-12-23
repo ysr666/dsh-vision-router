@@ -4,7 +4,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/dsh-latest-canary.yml'
+      - 'config/dsh-current-host-pin.json'
       - 'scripts/dsh-host-contract-smoke.mjs'
+      - 'scripts/dsh-current-host-progressive-authority.mjs'
+      - 'scripts/dsh-test-host-composition.mjs'
       - 'scripts/dsh-host-capabilities.mjs'
       - 'package.json'
       - 'scripts/host-settings-seam.mjs'
@@ -78,6 +81,19 @@ jobs:
             '@deepseek-ai/dsh-tools'
             '@deepseek-ai/dsh-system-prompt'
           )
+          # Extend only stable and next to the bounded real-AgentLoop canary.
+          # These are stock published Host packages, not source substitutes.
+          if [[ "$DSH_CHANNEL" != 'preview' ]]; then
+            packages+=(
+              '@deepseek-ai/dsh-typert-registry'
+              '@deepseek-ai/dsh-api-remote-access'
+              '@deepseek-ai/dsh-session-projection'
+              '@deepseek-ai/dsh-agent'
+              '@deepseek-ai/dsh-agent-loop'
+              '@deepseek-ai/dsh-commands'
+              '@deepseek-ai/dsh-llm-pi-ai'
+            )
+          fi
           missing=()
           for package in "${packages[@]}"; do
             published="$(npm view "${package}@${DSH_VERSION}" version 2>/dev/null || true)"
@@ -155,6 +171,9 @@ jobs:
               '@deepseek-ai/dsh-settings': v,
               '@deepseek-ai/dsh-tools': v,
               '@deepseek-ai/dsh-system-prompt': v,
+              ...(process.env.DSH_CHANNEL !== 'preview'
+                ? Object.fromEntries(['dsh-typert-registry','dsh-api-remote-access','dsh-session-projection','dsh-agent','dsh-agent-loop','dsh-commands','dsh-llm-pi-ai'].map(name => [`@deepseek-ai/${name}`, v]))
+                : {}),
               ...(process.env.DSH_NATIVE_REGISTRY_PUBLISHED === 'true'
                 ? { '@deepseek-ai/dsh-tool-registry-native': v }
                 : {}),
@@ -164,6 +183,13 @@ jobs:
               sharp: '0.35.3'
             }
           }, null, 2))
+          // PiAI's exact currently published dependency has a postinstall that
+          // only prints dependency-version scheme warnings; explicitly deny it
+          // rather than approving an arbitrary install script. A new/unreviewed
+          // build script still fails closed under pnpm 11's default policy.
+          if (process.env.DSH_CHANNEL !== 'preview') {
+            fs.writeFileSync(path.join(hostDir, 'pnpm-workspace.yaml'), "allowBuilds:\n  'protobufjs@7.6.6': false\n")
+          }
           const installed = spawnSync('pnpm', ['install'], { cwd: hostDir, stdio: 'inherit' })
           if (installed.status !== 0) process.exit(installed.status ?? 1)
           fs.appendFileSync(process.env.GITHUB_ENV, `HOST_DIR=${hostDir}\n`)
@@ -174,6 +200,12 @@ jobs:
           EXPECT_CURRENT: 'true'
           EXPECT_SETTINGS_MODE: ${{ matrix.settings_mode }}
         run: node scripts/dsh-host-contract-smoke.mjs
+      - name: Verify natural image and text restoration on installed channel Host
+        if: matrix.channel != 'preview'
+        timeout-minutes: 2
+        env:
+          DVR_MOVING_CANARY: '1'
+        run: DSH_CONTRACT_HOST_DIR="$HOST_DIR" node scripts/dsh-current-host-progressive-authority.mjs
       - name: Compatibility investigation hint
         if: failure()
         shell: bash

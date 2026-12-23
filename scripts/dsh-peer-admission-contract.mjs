@@ -50,7 +50,7 @@ const admitted = [
   '0.2.99-rc.1',
   '0.2.99',
   '0.3.0-alpha.1', '0.3.0-alpha.2', '0.3.0-alpha.999',
-  '0.3.0-rc.1', '0.3.0-rc.999', '0.3.0',
+  '0.3.0-rc.1', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0-rc.999', '0.3.0',
 ]
 for (const runtimeVersion of admitted) {
   assert.equal(
@@ -84,7 +84,7 @@ const conflictingPeerManifest = {
   },
 }
 for (const version of ['0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.2',
-  '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.2-alpha.3']) {
+  '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.2-alpha.3', '0.3.0-rc.4', '0.3.0-rc.5']) {
   assert.equal(evaluatePluginCompatibility(conflictingPeerManifest, {}, version), undefined,
     'supported Host ' + version + ' must prefer engines.dsh over synthetic peers')
   const badEngineManifest = {

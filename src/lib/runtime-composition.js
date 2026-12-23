@@ -93,9 +93,7 @@ function legacyCoreVisionSettings(ctx, fallback) {
   const current = liveVisionSettings(ctx, fallback)
   if (!current || typeof current !== 'object' || Array.isArray(current)) return current
   if (current.autoActivateOnImage === false) return current
-  // Runtime i18n owns image-turn auto-mount by stable machine state. Suppress
-  // only Core's retired prose-parsing switch through its explicit policy
-  // surface; never impersonate Settings or replace the real plugin config.
+  // Suppress only Core's retired prose-driven auto-mount; preserve real Settings.
   return { ...current, autoActivateOnImage: false }
 }
 
@@ -459,6 +457,7 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
     )
   }
 
+  const deepToolsAllowed = sessionVisionModeCompat.deepToolsAllowed ?? (() => false)
   return runCoreApplyLifecycle(
     () => (sessionVisionModeCompat.withHydratedExistingAgents ?? ((invoke) => invoke()))(() => runtimeI18nCoreScope.run(() =>
       withVisionCircuitBreakerObserver(
@@ -470,6 +469,8 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
             sessionVision: sessionVisionRuntime,
             sessionImageProjectionModeStore,
             coreVisionSurface: coreVisionSurfaceRuntime,
+            earlyAutoActivateOnImageEnabled: sessionVisionModeCompat.autoActivateOnImageEnabled,
+            earlyDeepToolsAllowed: deepToolsAllowed,
             sessionTurnResolver,
             sessionEventTailReader,
             hostOwnsOfficialDeepSeek,
@@ -479,7 +480,7 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
           },
         ),
       ),
-    )),
+    { autoMountAllowed: (agent) => deepToolsAllowed(agent, true) })),
     {
       onSuccess: installPostCoreRuntime,
       onFailure: failCoreApply,

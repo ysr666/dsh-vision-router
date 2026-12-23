@@ -2,6 +2,7 @@
 // current pinned DSH Host, no network or real user session.
 // Run from Host workspace: pnpm exec tsx ../dvr/scripts/issue-865-plugin-host-integration.mjs
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, hasNativeRoot, nativeToolComposition } from './dsh-test-host-composition.mjs'
 import { createRequire } from 'node:module'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +13,7 @@ assert.ok(root, 'DSH_SOURCE_ROOT is required')
 const host = file => import(pathToFileURL(join(resolve(root), file)).href)
 const hostRequire = createRequire(join(root, 'packages/llm/llm/package.json'))
 const [
-  { Context }, llm, { default: SessionStore }, { default: SessionProjection },
+  { Context }, llm, sessionModule, { default: SessionProjection },
   { default: SystemPrompt }, { default: ToolRuntime }, { default: AgentRegistry },
   { default: AgentLoop }, JsonlPersistence,
   { default: AttachmentLocal }, plugin, { translate }, { serialize }, { resolveAdapterOptions },
@@ -46,13 +47,16 @@ const replay = (id = model) => ({
 const user = message => createUserMessage({ source: { kind: 'user' },
   content: [{ type: 'text', text: message }] })
 const schema = name => ({ name, description: name, parameters: { type: 'object', properties: {} } })
+const loadFixtureHost = (_name, path) => host(path)
+const sessionServices = await sessionComposition(loadFixtureHost, sessionModule)
 const ctx = new Context()
 await ctx.plugin(llm.default)
-await ctx.plugin(SessionStore)
+await mountSessionComposition(ctx, sessionServices)
 await ctx.plugin(SessionProjection)
 await ctx.plugin(AttachmentLocal, { dshHome: '/tmp/dvr-issue-865-fake-attachments' })
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(ToolRuntime)
+if (hasNativeRoot(ToolRuntime)) await ctx.plugin(await nativeToolComposition(loadFixtureHost, ToolRuntime))
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(JsonlPersistence, { root: '/tmp/dvr-issue-865-fake-sessions' })
 await ctx.plugin(AgentLoop, {})

@@ -2,6 +2,7 @@
 // enhancement must never write model/selection, intercept the LLM, or touch
 // unrelated Sessions. No model requests, external API, files or credentials.
 import assert from 'node:assert/strict'
+import { sessionComposition, mountSessionComposition, hasNativeRoot, nativeToolComposition } from './dsh-test-host-composition.mjs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -17,7 +18,7 @@ const absolute = resolve(root)
 const host = path => import(pathToFileURL(join(absolute, path)).href)
 const hostRequire = createRequire(join(absolute, 'packages/llm/llm/package.json'))
 const [
-  { Context }, llm, { default: SessionStore }, { default: SessionProjection },
+  { Context }, llm, sessionModule, { default: SessionProjection },
   { default: SystemPrompt }, { default: ToolRuntime },
   { default: AgentRegistry }, { default: AgentLoop }, Commands,
   { default: TypertRegistry }, { default: RemoteAccess }, { default: Gateway }, ClientGateway,
@@ -44,14 +45,17 @@ class SyntheticSource extends llm.LlmAdapter {
   }
   async *stream() { throw new Error('No network/LLM stream is authorized in this test') }
 }
+const loadFixtureHost = (_name, path) => host(path)
+const sessionServices = await sessionComposition(loadFixtureHost, sessionModule)
 const ctx = new Context()
 await ctx.plugin(TypertRegistry)
 await ctx.plugin(RemoteAccess)
 await ctx.plugin(llm.default)
-await ctx.plugin(SessionStore)
+await mountSessionComposition(ctx, sessionServices)
 await ctx.plugin(SessionProjection)
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(ToolRuntime)
+if (hasNativeRoot(ToolRuntime)) await ctx.plugin(await nativeToolComposition(loadFixtureHost, ToolRuntime))
 await ctx.plugin(AgentRegistry)
 await ctx.plugin(AgentLoop, {})
 await ctx.plugin(Commands.default)

@@ -12,7 +12,7 @@ test('manifest admits the bounded DSH 0.3.0 release train without expanding the 
   assert.equal(pkg.engines.node, '>=24.9.0')
   assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-llm-deepseek'], range)
   for (const version of ['0.2.1-rc.5', '0.2.2-rc.1', '0.2.99', '0.3.0-0', '0.3.0-alpha.1',
-    '0.3.0-alpha.2', '0.3.0-alpha.999', '0.3.0-beta.1', '0.3.0-rc.1', '0.3.0-rc.999', '0.3.0', '0.3.0+build.1']) {
+    '0.3.0-alpha.2', '0.3.0-alpha.999', '0.3.0-beta.1', '0.3.0-rc.1', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0-rc.999', '0.3.0', '0.3.0+build.1']) {
     assert.equal(satisfies(version), true, version)
   }
   for (const version of ['0.1.7', '0.2.0', '0.2.1-rc.4', '0.3.1-0', '0.3.1-alpha.1',
