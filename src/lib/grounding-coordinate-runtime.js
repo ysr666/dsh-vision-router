@@ -1,4 +1,3 @@
-import { reportGroundingReceipt } from './visual-evidence-bindings.js'
 import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import path from 'node:path'
@@ -58,15 +57,7 @@ async function readSourceBytes(ctx, core, sessionVisionIndex, exec, image) {
     }
     const stored = await attachments.readImage(ref, exec?.signal)
     if (!stored?.data) throw new Error(`vision-router: failed to read attachment ${source}`)
-    // Binding attribution comes only from the actual successful Host read.
-    // Preserve old tool behavior if a legacy adapter lacks a canonical ref.
-    const id=ref?.attachmentId
-    const storedId=stored.ref?.attachmentId
-    const sourceId=typeof id==='string'&&/^sha256:[0-9a-f]{64}$/i.test(id)&&
-      id.toLowerCase()===source.trim().toLowerCase()&&
-      (storedId===undefined||typeof storedId==='string'&&storedId.toLowerCase()===id.toLowerCase())
-        ? id.toLowerCase():undefined
-    return {bytes:Buffer.from(stored.data),sourceId}
+    return Buffer.from(stored.data)
   }
 
   const { fs } = workspaceFilesystemOf(ctx, exec)
@@ -76,7 +67,7 @@ async function readSourceBytes(ctx, core, sessionVisionIndex, exec, image) {
   const target = typeof fs.writeBytes === 'function'
     ? await fs.resolve(source, { cwd: exec?.agent?.session?.header?.cwd, signal: exec?.signal })
     : await fs.resolve(source)
-  return {bytes:Buffer.from(await fs.readBytes(target, exec?.signal, 20 * 1024 * 1024))}
+  return Buffer.from(await fs.readBytes(target, exec?.signal, 20 * 1024 * 1024))
 }
 
 async function buildGroundingFrame(bytes) {
@@ -140,7 +131,7 @@ async function executeInGroundingFrame({
   const runAdmitted = select && /^sha256:[0-9a-f]{64}$/i.test(source.trim())
     ? preparePrivateLocalGrounding(exec, select, def.name)
     : undefined
-  const {bytes,sourceId} = await readSourceBytes(ctx, core, sessionVisionIndex, exec, source)
+  const bytes = await readSourceBytes(ctx, core, sessionVisionIndex, exec, source)
   const { frame, framed, width, height } = await buildGroundingFrame(bytes)
   const workspace = workspaceOf(exec)
   const artifactsDir = artifactsDirOf(config)
@@ -187,7 +178,6 @@ async function executeInGroundingFrame({
         const stem = core?.artifactStemOf?.(source, 'ground') ?? `image-ground-${Date.now()}`
         result.annotatedPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, `${stem}.png`, annotated)
       }
-      reportGroundingReceipt(sourceId,1,1)
       return JSON.stringify(result)
     }
 
@@ -210,7 +200,6 @@ async function executeInGroundingFrame({
       const stem = core?.artifactStemOf?.(source, 'detect') ?? `image-detect-${Date.now()}`
       result.annotatedPath = await publishWorkspaceArtifact(ctx, exec, workspace, artifactsDir, `${stem}.png`, annotated)
     }
-    reportGroundingReceipt(sourceId,Array.isArray(delegated.elements)?delegated.elements.length:0,elements.length)
     return JSON.stringify(result)
   } finally {
     if (typeof publication === 'string') await removeInternalFrame(workspace, framePath)

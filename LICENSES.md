@@ -60,3 +60,31 @@ the project is not claiming authorship of the license text.
 MITNC-1.0；合并前明确标注所覆盖的
 文件或可分部分和权利人；例外须明确记录。未标注的既有文件不因打包或同一
 提交而变成 MITNC。3.7.0 公开这套政策，不给既有 MIT 授权新增限制。
+
+## Exact pixel readout contribution (PR #1015)
+
+For the narrowed exact-pixel candidate, the supplemental new-work scope is
+the independently written, copyrightable expression in
+`src/lib/vision-pixel-readout.js` and `tests/vision-pixels.test.js`, and the
+separable new original registration, guidance, validation and quota-reservation
+additions identified by the PR diff in the existing integration files
+(`src/index.js`, `src/lib/runtime-i18n-boundary.js`,
+`src/lib/runtime-i18n.js`, `src/lib/structured-bootstrap.js`,
+`src/lib/structured-flow-hardening.js`,
+`src/lib/vision-attachment-handle-runtime.ts`,
+`tests/vision-model-guidance-contract.test.js` and `package.json`).
+These portions are offered under MITNC-1.0 by Shirui Ye only to the extent
+he holds rights to do so. This entry does not assert ownership of uncopyrightable
+ideas, interfaces, facts, other contributors' expression, dependencies,
+or third-party material. Existing MIT expression and independently obtained
+MIT grants remain MIT. No upstream or third-party implementation was imported
+for this feature; it is an independent implementation of exact decoded pixel
+sampling, with prior research acknowledged as conceptual inspiration rather
+than relicensed code. The removed typed-evidence experiment is outside the
+narrowed candidate's scope. Record affirmative assent as required by
+[Contributing](CONTRIBUTING.md) before merge.
+
+本次 #1015 缩减后的精确像素读取功能，仅将上述明确标出的新增独立原创且
+具备著作权、确由叶石瑞持有授权权利的表达纳入 MITNC-1.0。既有 MIT 内容、
+第三方依赖、上游接口及他人权利均不受影响；思想、事实和不可著作权保护的
+内容不受新增授权限制。未纳入本次候选的证据回读实验不属于本次范围。

@@ -219,3 +219,28 @@ test('pixel evidence rejects sparse arrays in direct object validation',async()=
   assert.equal(isVisualPixelEvidence({...v,samples:new Array(4)},f.args),false)
   assert.equal(isVisualPixelEvidence({...v,samples:v.samples.map((p,i)=>i===0?{...p,rgba:new Array(4)}:p)},f.args),false)
 })
+
+test('pixel-only wrapper reserves concurrent depth slots, rejects after success, releases on cancelled read',async()=>{
+  const {installStructuredFlowHardening}=await import('../lib/structured-flow-hardening.js')
+  const f=await fixture();let tool,step,resolve,entered
+  const actualRead=f.platform.readImageBytes
+  const exec={agent:{session:f.session}}
+  f.platform.readImageBytes=async(...args)=>{await new Promise(r=>{resolve=r;entered()});return actualRead(...args)}
+  f.platform.signalFor=e=>e?.signal
+  const ctx=installStructuredFlowHardening({tools:{register(d){tool=d}},on(_n,h){step=h}},{visionDepthMaxCalls:1})
+  ctx.on('agent/pre-step',async()=>({kind:'continue',messages:[]}))
+  await step({turn:1,agent:{session:f.session}},()=>({kind:'continue'}))
+  ctx.tools.register(f.def())
+  const start=async(e=exec)=>{let p;await new Promise(r=>{entered=r;p=tool.execute(f.args,e);p.catch(()=>{})});return {p}}
+  const ac=new AbortController()
+  let {p}=await start({...exec,signal:ac.signal})
+  assert.equal(JSON.parse(await tool.execute(f.args,exec)).code,'VISION_DEPTH_LIMIT_IN_FLIGHT')
+  ac.abort(Error('cancelled'));resolve()
+  await assert.rejects(p,/cancelled|abort/i)
+  assert.equal(f.counts.leases,0)
+  ;({p}=await start());resolve()
+  const v=JSON.parse(await p);assert.equal(v.evidenceRef,undefined)
+  assert.equal(v.samples.length,4)
+  assert.equal(JSON.parse(await tool.execute(f.args,exec)).code,'VISION_DEPTH_LIMIT')
+  assert.equal(f.counts.leases,0)
+})
