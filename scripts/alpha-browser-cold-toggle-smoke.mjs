@@ -176,7 +176,7 @@ async function adoptRealWorkspace(page, workspacePath) {
   await chooseWorkspace.waitFor({ state: 'visible', timeout: 30_000 })
   await chooseWorkspace.click()
 
-  const picker = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  const picker = page.getByRole('dialog', { name: /^(?:Select Workspace Directory|Select folder)$/ })
   await picker.waitFor({ state: 'visible', timeout: 30_000 })
   await picker.getByRole('button', { name: 'Edit path', exact: true }).click()
 

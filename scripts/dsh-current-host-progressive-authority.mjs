@@ -10,13 +10,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Socket, Server } from 'node:net'
 import { Socket as DatagramSocket } from 'node:dgram'
 import { readCurrentHostPin } from './dsh-current-host-pin.mjs'
+import { readAlphaPin } from './dsh-alpha-pin.mjs'
 import { sessionComposition, mountSessionComposition, nativeToolComposition } from './dsh-test-host-composition.mjs'
 
 const dvrRoot = path.resolve(process.env.DVR_SOURCE_ROOT || fileURLToPath(new URL('..', import.meta.url)))
 const sourceRoot = process.env.DSH_SOURCE_ROOT
 const publishedHost = process.env.DSH_CONTRACT_HOST_DIR
 assert.notEqual(Boolean(sourceRoot), Boolean(publishedHost), 'set exactly one Host source or published directory')
-const pin = readCurrentHostPin()
+const pinKind = process.env.DSH_SOURCE_PIN_KIND ?? 'current'
+assert.ok(pinKind === 'current' || pinKind === 'alpha', 'unknown exact Host source pin kind')
+assert.ok(sourceRoot || pinKind === 'current', 'alpha pin selects an immutable source checkout, not a floating package')
+const pin = pinKind === 'alpha' ? readAlphaPin() : readCurrentHostPin()
 if (sourceRoot) {
   assert.equal(execFileSync('git',['-C', sourceRoot,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),pin.sha)
   const hostManifest = JSON.parse(await readFile(path.join(sourceRoot,'packages/llm/llm/package.json'),'utf8'))

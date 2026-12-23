@@ -30,8 +30,8 @@ assert.deepEqual(Object.keys(manifest.peerDependencies ?? {}).sort(),
   'retain exactly one DSH legacy refusal guard and one optional sharp peer')
 
 const declaredDshRange = manifest.engines?.dsh
-assert.equal(declaredDshRange, '>=0.2.1-rc.5 <0.3.1-0',
-  'engines.dsh admits through the 0.3.0 release train, not 0.3.1')
+assert.equal(declaredDshRange, '>=0.2.1-rc.5 <0.3.1-0 || =0.4.0-alpha.1',
+  'engines.dsh admits the 0.3.0 train and only the reviewed 0.4.0-alpha.1 preview')
 
 assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-llm-deepseek'], declaredDshRange,
   'legacy DSH peer refusal guard must match the new canonical minimum')
@@ -50,7 +50,7 @@ const admitted = [
   '0.2.99-rc.1',
   '0.2.99',
   '0.3.0-alpha.1', '0.3.0-alpha.2', '0.3.0-alpha.999',
-  '0.3.0-rc.1', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0-rc.999', '0.3.0',
+  '0.3.0-rc.1', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0-rc.999', '0.3.0', '0.4.0-alpha.1',
 ]
 for (const runtimeVersion of admitted) {
   assert.equal(
@@ -64,7 +64,7 @@ const rejected = [
   '0.1.5-rc.1', '0.1.5-rc.3', '0.1.7-rc.2',
   '0.2.0-rc.2', '0.2.0',
   '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.4',
-  '0.3.1-0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-alpha.1', '1.0.0',
+  '0.3.1-0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-alpha.0', '0.4.0-alpha.2', '0.4.0-alpha.1.1', '0.4.0-beta.1', '0.4.0-rc.1', '0.4.0', '0.4.1', '1.0.0',
 ]
 for (const runtimeVersion of rejected) {
   const issue = evaluatePluginCompatibility(manifest, {}, runtimeVersion)
@@ -84,7 +84,7 @@ const conflictingPeerManifest = {
   },
 }
 for (const version of ['0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.2',
-  '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.2-alpha.3', '0.3.0-rc.4', '0.3.0-rc.5']) {
+  '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.2-alpha.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1']) {
   assert.equal(evaluatePluginCompatibility(conflictingPeerManifest, {}, version), undefined,
     'supported Host ' + version + ' must prefer engines.dsh over synthetic peers')
   const badEngineManifest = {
