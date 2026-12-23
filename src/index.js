@@ -97,6 +97,7 @@ import { currentVisionTurnBudgetSignal } from './lib/turn-budget-context.js'
 import { createVisionToolStageTrace } from './lib/vision-tool-stage.js'
 import { createVisionImageInputReader } from './lib/vision-image-input-reader.js'
 import { evidenceToolDefinition } from './lib/visual-evidence-bindings.js'
+import { CORE_DEEP_ACTIVATION_DESCRIPTION } from './lib/runtime-i18n.js'
 import { legacySessionEvents } from './lib/session-event-history-compat.js'
 import { createVisionPixelTools } from './lib/vision-pixel-readout.js'
 import { createVisionHttpContentReader } from './lib/core-primitives.js'
@@ -5265,10 +5266,7 @@ ctx.logger?.info(
           ctx.tools.register({
             name: 'vision_activate',
             description:
-              'Mount the deep vision tools (vision_bootstrap / vision_describe / vision_ground / vision_detect / vision_materialize / vision_crop / vision_evidence / vision_read_pixels / ' +
-              'vision_pixel_diff / vision_colors / vision_ocr / vision_trace / ' +
-              'vision_extract_foreground / vision_present / vision_html_screenshot) for subsequent model steps. Do not call any deep vision tool in the same parallel tool batch as vision_activate: DSH freezes the callable tool set before executing that batch. Desktop screenshot remains disabled until the user explicitly opts in through Vision Router settings. They mount ' +
-              'automatically on image turns; call this only when you need them on a text-only turn.',
+              CORE_DEEP_ACTIVATION_DESCRIPTION,
             parameters: { type: 'object', properties: {}, additionalProperties: false },
             output: stringOutput,
             execute: activationExecute,
