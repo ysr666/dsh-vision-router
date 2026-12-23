@@ -798,5 +798,7 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
   const deepToolsAllowed = (agent, frozen = false) => generationActive && isObject(agent)
     && visionToolSurfaceEnabled(ctx, config, frozen
       ? sessionVisionModeAuthorityForAgent(agent) : resolveForAgent(agent))
-  return { ctx: wrapped, config, reconcileExistingAgents, withHydratedExistingAgents, deepToolsAllowed }
+  // Read original live Settings, not the legacy Core's intentionally suppressed facade.
+  const autoActivateOnImageEnabled = () => liveConfig(ctx, config).autoActivateOnImage !== false
+  return { ctx: wrapped, config, reconcileExistingAgents, withHydratedExistingAgents, deepToolsAllowed, autoActivateOnImageEnabled }
 }

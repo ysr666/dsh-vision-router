@@ -93,9 +93,7 @@ function legacyCoreVisionSettings(ctx, fallback) {
   const current = liveVisionSettings(ctx, fallback)
   if (!current || typeof current !== 'object' || Array.isArray(current)) return current
   if (current.autoActivateOnImage === false) return current
-  // Runtime i18n owns image-turn auto-mount by stable machine state. Suppress
-  // only Core's retired prose-parsing switch through its explicit policy
-  // surface; never impersonate Settings or replace the real plugin config.
+  // Suppress only Core's retired prose-driven auto-mount; preserve real Settings.
   return { ...current, autoActivateOnImage: false }
 }
 
@@ -471,11 +469,7 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
             sessionVision: sessionVisionRuntime,
             sessionImageProjectionModeStore,
             coreVisionSurface: coreVisionSurfaceRuntime,
-            // The core facade retires prose-driven late auto-mount. Early
-            // inbox activation instead reads the real user configuration and
-            // the Session boundary's live policy, before Host tool freeze.
-            earlyAutoActivateOnImageEnabled: () =>
-              liveVisionSettings(sessionVisionModeCompat.ctx, sessionVisionModeCompat.config)?.autoActivateOnImage !== false,
+            earlyAutoActivateOnImageEnabled: sessionVisionModeCompat.autoActivateOnImageEnabled,
             earlyDeepToolsAllowed: deepToolsAllowed,
             sessionTurnResolver,
             sessionEventTailReader,
