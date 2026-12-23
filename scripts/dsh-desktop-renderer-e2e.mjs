@@ -1868,6 +1868,23 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-vr-settings-ia="1"]')?.getAttribute('data-vr-dirty')==='0')
   assert.equal(await onDemandMode.isChecked(),true)
   reportPhase('onboarding-strategy-readback-and-tool-fixture-reset')
+  // Read only bounded facts from the authenticated live Settings owner.
+  // This detects provider configuration loss during the real settings roundtrip
+  // without altering the user's selection or leaking full settings.
+  settingsOwnerEvidence.beforeImage = await page.evaluate(async ({ path, expectedURL }) => {
+    const response = await fetch(path, {
+      method: 'GET', cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(3000),
+    })
+    const body = await response.json().catch(() => undefined)
+    const config = body?.value?.value
+    return { status: response.status, ok: body?.ok === true,
+      routing: config?.routing === true, tool: config?.tool === true,
+      structuredBootstrap: config?.structuredVisionBootstrap === true,
+      localOnlyVision: config?.localOnlyVision === true,
+      expectedProvider: Array.isArray(config?.httpProviders) && config.httpProviders.some(row =>
+        row?.name === 'desktop-e2e' && row?.baseURL === expectedURL && row?.model === 'desktop-vision'),
+    }
+  }, { path: LOCAL_SETTINGS_PATH, expectedURL: visionServer.url + '/v1' })
   if (exactNativeOcr) {
     exactNativeRecognition = await exactNativeOcrModule.exerciseExactDesktopOcr(page, exactNativeOcr)
     reportPhase('exact-native-ocr-gui-installed')

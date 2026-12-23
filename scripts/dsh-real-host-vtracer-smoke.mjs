@@ -219,7 +219,7 @@ async function verifyWholeTurnRouting(home) {
     await agent.whenIdle()
     assert.equal(adapter.calls, 1, 'one real visual adapter call on the image turn')
     assert.equal(textCalls, 0, 'the image turn must never reach the original text adapter')
-    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'stop')
+    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'completed')
     assert.ok(agent.session.deriveMessages().some(message => message.role === 'assistant'
       && message.content?.some(block => block.type === 'text' && block.text === RESULT)))
     agent.followup(createUserMessage({ source: { kind: 'user' },
@@ -228,7 +228,7 @@ async function verifyWholeTurnRouting(home) {
     assert.equal(textCalls, 1, 'the next text turn must restore its original provider')
     assert.equal(adapter.calls, 1, 'text followup must not invoke the visual adapter')
     assert.deepEqual(agent.model.current(), textRoute)
-    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'stop')
+    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'completed')
     assert.ok(agent.session.deriveMessages().some(message => message.role === 'assistant'
       && message.content?.some(block => block.type === 'text' && block.text === textReply)))
     console.log('DSH_REAL_WHOLE_TURN_IMAGE_AND_TEXT_ROUTE_OK')
