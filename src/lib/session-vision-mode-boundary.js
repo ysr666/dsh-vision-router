@@ -8,6 +8,7 @@ import {
   rememberSessionVisionModeAssemblyAuthorityForAgent,
   resolveSessionVisionModeAuthority,
   sessionVisionPolicyForAuthority,
+  sessionVisionModeAuthorityForAgent,
   UNVERIFIED_SESSION_VISION_POLICY,
   runWithSessionVisionModeAuthority,
   takeSessionVisionModeAssemblyAuthorityForAgent,
@@ -791,5 +792,11 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
     }
   }
 
-  return { ctx: wrapped, config, reconcileExistingAgents, withHydratedExistingAgents }
+  // The real early Host inbox/status hook must use this same Session policy
+  // before ToolStep captures declarations. No mount on ordinary/native OFF
+  // routes or an unverified durable policy.
+  const deepToolsAllowed = (agent, frozen = false) => generationActive && isObject(agent)
+    && visionToolSurfaceEnabled(ctx, config, frozen
+      ? sessionVisionModeAuthorityForAgent(agent) : resolveForAgent(agent))
+  return { ctx: wrapped, config, reconcileExistingAgents, withHydratedExistingAgents, deepToolsAllowed }
 }

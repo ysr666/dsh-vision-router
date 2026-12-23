@@ -609,3 +609,43 @@ test('issue #865: parallel image pre-steps mount vision tools once and cannot ge
   assert.equal(outcomes.filter(x => x === 'already-mounted').length, 1)
   assert.equal(state.mountInFlight, undefined, 'no stale activation promise after completion')
 })
+
+test('runtime late auto-mount uses the Session owner gate and never mounts for other Agents', async () => {
+  const config = { tool:true, autoActivateOnImage:true }
+  const settings = createSettings({ value:'en' }, config)
+  const defs = new Map()
+  let preStep
+  const ctx = {
+    get(name) { return name === 'settings' ? settings : undefined },
+    on(event, handler) { if (event === 'agent/pre-step') preStep = handler; return () => {} },
+    tools: { register(def) { defs.set(def.name, def); return () => defs.delete(def.name) } },
+  }
+  const scope = createRuntimeI18nCoreScope({ config })
+  const wrapped = scope.decorate(ctx)
+  const authorized = { session:{ header:{ version:4 } } }
+  const ordinary = { session:{ header:{ version:4 } } }
+  let mounts = 0
+  scope.run(() => {
+    const activate = async () => {
+      mounts++
+      wrapped.tools.register({ name:'vision_describe', async execute() { return 'ok' } })
+    }
+    Object.defineProperty(activate, Symbol.for('dsh-vision-router.deep-tools-mounted'),
+      { value: () => mounts > 0 })
+    wrapped.tools.register({ name:'vision_activate', execute:activate })
+    wrapped.on('agent/pre-step', async (_payload, next) => next())
+  }, { autoMountAllowed: agent => agent === authorized })
+  const send = async agent => {
+    const payload = { agent, messages:[{ role:'user',
+      content:[{ type:'image', attachment:{ attachmentId:'sha256:auto' } }] }] }
+    return preStep(payload, async () => ({messages:payload.messages}))
+  }
+  for (const agent of [undefined, ordinary]) {
+    assert.equal((await send(agent)).messages.length,1)
+    assert.equal(mounts,0)
+    assert.equal(defs.has('vision_describe'),false)
+  }
+  assert.equal((await send(authorized)).messages.length,2)
+  assert.equal(mounts,1)
+  assert.equal(defs.has('vision_describe'),true)
+})

@@ -254,6 +254,13 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/issue-865-cache-command-real-host.mjs
+      - name: Verify real Current Host progressive tool admission and Session isolation
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+        run: pnpm exec tsx ../dvr/scripts/dsh-current-host-progressive-authority.mjs
       - name: Verify upstream Current Host Session batch append (atomic commit, post-commit per-event observers)
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host

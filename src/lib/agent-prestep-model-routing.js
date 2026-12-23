@@ -103,8 +103,9 @@ export function installPreStepModelRouting(ctx, options) {
   const hasImage = (messages) => messages.some((message) => {
     try { return options.hasImage(message.content) === true } catch { return false }
   })
-  const startDeepTools = () => {
-    if (options.toolEnabled() && (options.autoActivateOnImageEnabled() || options.structuredBootstrapEnabled())) {
+  const startDeepTools = (agent) => {
+    if (options.toolEnabled() && (options.earlyDeepToolsAllowed?.(agent) ?? true)
+        && (options.autoActivateOnImageEnabled() || options.structuredBootstrapEnabled())) {
       options.activateDeepTools()
     }
   }
@@ -113,7 +114,7 @@ export function installPreStepModelRouting(ctx, options) {
     if (!model || !hasImage(messages)) return
     // RC1 resolves step tools before agent/pre-step. Mount progressive deep
     // tools even when whole-turn routing is OFF (the default).
-    startDeepTools()
+    startDeepTools(agent)
     if (!options.routingEnabled()) return
     const selection = currentOf(agent)
     const source = routeOf(selection)

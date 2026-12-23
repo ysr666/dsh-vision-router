@@ -459,6 +459,7 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
     )
   }
 
+  const deepToolsAllowed = sessionVisionModeCompat.deepToolsAllowed ?? (() => false)
   return runCoreApplyLifecycle(
     () => (sessionVisionModeCompat.withHydratedExistingAgents ?? ((invoke) => invoke()))(() => runtimeI18nCoreScope.run(() =>
       withVisionCircuitBreakerObserver(
@@ -470,6 +471,12 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
             sessionVision: sessionVisionRuntime,
             sessionImageProjectionModeStore,
             coreVisionSurface: coreVisionSurfaceRuntime,
+            // The core facade retires prose-driven late auto-mount. Early
+            // inbox activation instead reads the real user configuration and
+            // the Session boundary's live policy, before Host tool freeze.
+            earlyAutoActivateOnImageEnabled: () =>
+              liveVisionSettings(sessionVisionModeCompat.ctx, sessionVisionModeCompat.config)?.autoActivateOnImage !== false,
+            earlyDeepToolsAllowed: deepToolsAllowed,
             sessionTurnResolver,
             sessionEventTailReader,
             hostOwnsOfficialDeepSeek,
@@ -479,7 +486,7 @@ function applyMatureCoreBridge(host, owners, routing, execution, core, runtime) 
           },
         ),
       ),
-    )),
+    { autoMountAllowed: (agent) => deepToolsAllowed(agent, true) })),
     {
       onSuccess: installPostCoreRuntime,
       onFailure: failCoreApply,

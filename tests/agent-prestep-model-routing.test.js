@@ -46,8 +46,9 @@ function harness(config = {}) {
     hasAdapter: (provider) => registered.has(provider),
     hasImage: blocksHaveRetainedImage,
     toolEnabled: () => tool,
-    autoActivateOnImageEnabled: () => true,
-    structuredBootstrapEnabled: () => false,
+    autoActivateOnImageEnabled: () => config.autoActivate ?? true,
+    structuredBootstrapEnabled: () => config.structured ?? false,
+    earlyDeepToolsAllowed: config.earlyAllowed,
     activateDeepTools: () => { log.deepToolActivations++; if (config.throwActivation) throw new Error(config.activationError || 'synthetic tool mount fault') },
   }
   const coordinator = installPreStepModelRouting(ctx, options)
@@ -449,4 +450,31 @@ test('DSH 0.3 pending next-step images retain precedence over next-turn text and
   agent.model.select({provider:'third-party',model:'chosen'})
   t.done(agent)
   assert.deepEqual(t.claim(agent).model,{provider:'third-party',model:'chosen'})
+})
+
+
+test('early auto-mount honors explicit off, Session authority, and no-image controls', () => {
+  for (const options of [
+    { autoActivate:false },
+    { earlyAllowed: () => false },
+    { earlyAllowed: () => false, structured:true },
+    { tool:false },
+  ]) {
+    const t=harness({nestedInbox:true,routing:false,...options})
+    const agent=t.agent()
+    t.insert(agent,image())
+    t.run(agent)
+    assert.equal(t.claim(agent).model.provider,'deepseek-official')
+    assert.equal(t.log.deepToolActivations,0)
+  }
+  const t=harness({nestedInbox:true,routing:false,earlyAllowed:()=>true})
+  const agent=t.agent()
+  t.insert(agent,text())
+  t.run(agent)
+  assert.equal(t.claim(agent).model.provider,'deepseek-official')
+  assert.equal(t.log.deepToolActivations,0)
+  t.insert(agent,image())
+  t.run(agent)
+  assert.equal(t.claim(agent).model.provider,'deepseek-official')
+  assert.ok(t.log.deepToolActivations>=1)
 })
