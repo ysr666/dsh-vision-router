@@ -55,7 +55,7 @@
   ],
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.1-rc.5 <0.3.1-0"
+    "dsh": ">=0.2.1-rc.5 <0.3.1-0 || =0.4.0-alpha.1"
   },
   "packageManager": "pnpm@11.20.0",
   "keywords": [
@@ -79,7 +79,7 @@
     "zod": "^4.6.6"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm-deepseek": ">=0.2.1-rc.5 <0.3.1-0",
+    "@deepseek-ai/dsh-llm-deepseek": ">=0.2.1-rc.5 <0.3.1-0 || =0.4.0-alpha.1",
     "sharp": ">=0.35.3 <1"
   },
   "peerDependenciesMeta": {
