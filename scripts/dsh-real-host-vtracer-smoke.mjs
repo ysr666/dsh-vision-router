@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { sessionComposition, mountSessionComposition, nativeToolComposition } from './dsh-test-host-composition.mjs'
+import { sessionComposition, mountSessionComposition, nativeToolComposition, hasNativeRoot } from './dsh-test-host-composition.mjs'
 import { createRequire } from 'node:module'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -34,6 +34,7 @@ const AttachmentLocal = (await load('@deepseek-ai/dsh-attachment-local', 'packag
 const SystemPrompt = (await load('@deepseek-ai/dsh-system-prompt', 'packages/core/system-prompt/src/index.ts')).default
 const Tools = (await load('@deepseek-ai/dsh-tools', 'packages/core/tools/src/index.ts')).default
 const NativeToolExecutor = await nativeToolComposition(load, Tools)
+const ToolStep = hasNativeRoot(Tools) ? (await load('@deepseek-ai/dsh-tools/src/step.ts', 'packages/core/tools/src/step.ts')).ToolStep : undefined
 const AgentRegistry = (await load('@deepseek-ai/dsh-agent', 'packages/core/agent/src/index.ts')).default
 const AgentLoop = (await load('@deepseek-ai/dsh-agent-loop', 'packages/core/agent-loop/src/index.ts')).default
 const JsonlPersistence = await load('@deepseek-ai/dsh-session-persistence-jsonl', 'packages/session/session-persistence-jsonl/src/index.ts')
@@ -104,7 +105,9 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
   // publication. Directly invoking a registered definition would miss these
   // seams and allow an unrelated dispatch regression to escape CI.
   const signal = AbortSignal.timeout(8000)
-  const admitted = await ctx.tools.resolve({
+  // The modern Host captures exact model-step declarations from its native root.
+  // The earlier Host resolves and disposes its scoped tool set instead.
+  const admitted = ToolStep ? ToolStep.capture(ctx.tools, agent) : await ctx.tools.resolve({
     agent,
     modelSelection: { provider: 'rc1-offline-mm-vision', model: 'probe' },
     signal,
@@ -121,7 +124,7 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
         }),
       }],
       agent,
-      toolSet: admitted,
+      ...(ToolStep ? { toolStep: admitted } : { toolSet: admitted }),
       signal,
     })
     assert.equal(batch.results.length, 1)
@@ -136,13 +139,15 @@ async function executeDescribe(ctx, agent, attachmentId, shouldSucceed = true) {
     assert.equal(result.isError, false, 'authorized upload must return a successful canonical tool result')
     assert.equal(result.value, RESULT, 'real Host attached image must reach the offline vision model')
   } finally {
-    admitted.dispose()
+    if (!ToolStep) admitted.dispose()
   }
 }
 
 async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true) {
   const signal = AbortSignal.timeout(20000)
-  const admitted = await ctx.tools.resolve({
+  // The modern Host captures exact model-step declarations from its native root.
+  // The earlier Host resolves and disposes its scoped tool set instead.
+  const admitted = ToolStep ? ToolStep.capture(ctx.tools, agent) : await ctx.tools.resolve({
     agent,
     modelSelection: { provider: 'rc1-offline-mm-vision', model: 'probe' },
     signal,
@@ -156,7 +161,7 @@ async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true)
         arguments: JSON.stringify({ image: attachmentId, color: colorMode, colors: 4, steps: 4 }),
       }],
       agent,
-      toolSet: admitted,
+      ...(ToolStep ? { toolStep: admitted } : { toolSet: admitted }),
       signal,
     })
     assert.equal(batch.results.length, 1)
@@ -173,7 +178,7 @@ async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true)
     assert.ok(Buffer.byteLength(svg) > 0 && Buffer.byteLength(svg) < 16 * 1024 * 1024)
     console.log('DSH_REAL_NATIVE_VTRACER_OK', colorMode ? 'color' : 'grayscale', record.bytes)
   } finally {
-    admitted.dispose()
+    if (!ToolStep) admitted.dispose()
   }
 }
 

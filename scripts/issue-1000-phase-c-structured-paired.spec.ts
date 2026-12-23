@@ -44,7 +44,7 @@ it('native Loader/Agent structured correction: ' + arm, async () => {
   assert.equal(execFileSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).trim(), expectedHostSha)
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dvr-c2-stock-')))
   const dir = join(home,'profile'), bundle = join(dir,'node_modules','fixture-bundle'), conf = join(dir,'cordis.yml')
-  const profile = { name:'test', startedBundles:['fixture-bundle'], dir, patchPath:join(dir,'cordis.patch.yml'), installAnchor:join(home,'package.json'), cwd:home, home, overlays:[], telemetryDisabledEnv:undefined }
+  const profile = { name:'test', startedBundles:['fixture-bundle'], dir, patchPath:join(dir,'cordis.patch.yml'), installAnchor:join(home,'package.json'), cwd:home, home, overlayPaths:[], telemetryDisabledEnv:undefined }
   const deny = () => { throw new Error('Phase C fixture forbids real sockets') }
   const restorers = [[Socket.prototype, 'connect'], [Server.prototype, 'listen'],
     [DatagramSocket.prototype, 'connect'], [DatagramSocket.prototype, 'bind'],
