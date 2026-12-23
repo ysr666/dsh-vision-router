@@ -1,10 +1,10 @@
 name: Current DSH Exact-source Host Gate
 
 # Immutable Current Host qualification, reused by protected CI; independent of Alpha
-# surveillance. Current Host requires Node >=24.9; older DVR/Host compatibility remains
+# surveillance. Current Host requires Node ^24.22.3 || >=26.13.1; older DVR/Host compatibility remains
 # covered by the existing minimum and recommended Host gates.
 # Run all three exact-source OS contracts, real Chromium Settings/save/reload,
-# native Desktop macOS, Windows Node24.9 and Node24.21, and multiplugin ordering.
+# native Desktop macOS, Windows Node24.22.3 and Node26.13.1, and multiplugin ordering.
 # No permission escalation, automated merge or release.
 # No shared Actions cache restore/save: newly executed upstream code never
 # receives a path to poison caches trusted by future default-branch jobs.
@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 9c2670d3bce5275e0d1610272958121af87787bb # dsh-v0.2.2-rc.5 immutable reviewed release
+          ref: 42235f1263a2e7bd2e07617d27f498dcbb77a261 # dsh-v0.3.0-rc.5 immutable reviewed release
           persist-credentials: false
           path: dsh-current-host
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
@@ -57,7 +57,7 @@ jobs:
           version: 11.28.5
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.9.0
+          node-version: 24.22.3
       - name: Materialize Vision Router package artifacts
         uses: ./dvr/.github/actions/dsh-host-prepare
         with:
@@ -349,7 +349,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 9c2670d3bce5275e0d1610272958121af87787bb # dsh-v0.2.2-rc.5 immutable reviewed release
+          ref: 42235f1263a2e7bd2e07617d27f498dcbb77a261 # dsh-v0.3.0-rc.5 immutable reviewed release
           persist-credentials: false
           path: dsh-current-host
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
@@ -358,7 +358,7 @@ jobs:
       # Isolate Current Host dependency installation from shared cache state.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.9.0
+          node-version: 24.22.3
 
       - name: Read the Host version under test
         id: resolve
@@ -507,7 +507,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [24.9.0, 24.21.0]
+        node: [24.22.3, 26.13.1]
     steps:
       - name: Checkout Vision Router
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -515,7 +515,7 @@ jobs:
           persist-credentials: false
           path: dvr
       - name: Require the reviewed DVR commit for explicit Phase E
-        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.22.3'
         working-directory: dvr
         shell: pwsh
         env:
@@ -531,7 +531,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 9c2670d3bce5275e0d1610272958121af87787bb # dsh-v0.2.2-rc.5 immutable reviewed release
+          ref: 42235f1263a2e7bd2e07617d27f498dcbb77a261 # dsh-v0.3.0-rc.5 immutable reviewed release
           persist-credentials: false
           path: dsh-current-host
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
@@ -568,8 +568,8 @@ jobs:
           DSH_EXPECTED_VERSION: ${{ steps.pin.outputs.version }}
           DVR_DESKTOP_BASE_PORT: '19410'
         run: node --import tsx ../dvr/scripts/dsh017-desktop-host-injection-smoke.mjs
-      - name: Run Node 24 Desktop renderer lifecycle
-        if: matrix.node == '24.21.0'
+      - name: Run Node 26 Desktop renderer lifecycle
+        if: matrix.node == '26.13.1'
         working-directory: dsh-current-host
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
@@ -581,7 +581,7 @@ jobs:
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/dsh-current-host-windows-desktop-renderer.png
         run: node --import tsx ../dvr/scripts/dsh-desktop-renderer-e2e.mjs
       - name: Run default tool-only image conversation on Current Host
-        if: matrix.node == '24.9.0'
+        if: matrix.node == '24.22.3'
         working-directory: dsh-current-host
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
@@ -594,7 +594,7 @@ jobs:
       # Exact-source Desktop only, not signed Desktop. Fixtures use loopback;
       # standard hosted Windows does not assert that all external egress is denied.
       - name: Run opted-in Phase E picker and cold replay (source Desktop)
-        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        if: github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.22.3'
         working-directory: dsh-current-host
         shell: pwsh
         timeout-minutes: 20
@@ -614,14 +614,14 @@ jobs:
           node ../dvr/scripts/dsh-desktop-phase-e-receipt.mjs $env:SMOKE_DIAGNOSTIC_PATH $env:DSH_EXPECTED_VERSION win32 ($env:SMOKE_DIAGNOSTIC_PATH -replace '\.json$','.verified.json')
           if ($LASTEXITCODE -ne 0) { throw "Phase E receipt did not qualify ($LASTEXITCODE)" }
       - name: Upload verified bounded Phase E receipt
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.9.0'
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.phase_e_dvr_sha != '' && matrix.node == '24.22.3'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dsh-current-host-windows-phase-e-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dsh-current-host-windows-phase-e.verified.json
           if-no-files-found: error
-      - name: Run Node 24 multi-plugin ordering adversary
-        if: matrix.node == '24.21.0'
+      - name: Run Node 26 multi-plugin ordering adversary
+        if: matrix.node == '26.13.1'
         working-directory: dsh-current-host
         shell: bash
         env:

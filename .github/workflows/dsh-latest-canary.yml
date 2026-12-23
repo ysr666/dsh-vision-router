@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/dsh-latest-canary.yml'
+      - 'config/dsh-current-host-pin.json'
       - 'scripts/dsh-host-contract-smoke.mjs'
       - 'scripts/dsh-host-capabilities.mjs'
       - 'package.json'
