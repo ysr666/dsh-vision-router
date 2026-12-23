@@ -104,6 +104,7 @@ test('the host gate loads reviewed pin in all three job families, and the bot st
   assert.ok(gate.includes("      - 'scripts/dsh-alpha-pin.mjs'"))
   assert.doesNotMatch(gate, /ref: [a-f0-9]{40}.*dsh-v0\.2\.1-alpha\.5/)
   assert.match(gate, /DSH_SOURCE_PIN_KIND: alpha/)
+  assert.ok(gate.includes(`grep -Fxq 'status=pass' "$GITHUB_OUTPUT"`), 'Alpha cold lifecycle must require the actual pass result')
   assert.match(gate, /scripts\/dsh-current-host-progressive-authority\.mjs/)
   assert.match(gate, /scripts\/dsh-real-host-vtracer-smoke\.mjs/)
   assert.match(updater, /node scripts\/dsh-alpha-pin\.mjs compare "\$SHA"/)

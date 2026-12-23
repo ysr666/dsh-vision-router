@@ -320,7 +320,11 @@ jobs:
           DSH_EXPECTED_VERSION: ${{ steps.resolve.outputs.version }}
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/dsh-alpha-cold-toggle.json
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/dsh-alpha-cold-toggle.png
-        run: node ../dvr/scripts/alpha-browser-cold-toggle-smoke.mjs
+        run: |
+          node ../dvr/scripts/alpha-browser-cold-toggle-smoke.mjs
+          # This diagnostic script reports its result via the step output.
+          # Do not treat a returned fail status as successful Alpha acceptance.
+          grep -Fxq 'status=pass' "$GITHUB_OUTPUT"
       - name: Run mixed attachment lifecycle
         working-directory: dsh-alpha
         env:
