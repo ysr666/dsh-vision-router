@@ -73,7 +73,7 @@ class OfflineVision extends LlmAdapter {
   }
 }
 
-async function mount(home) {
+async function mount(home, routing = false) {
   process.env.DSH_HOME = home
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
@@ -89,7 +89,7 @@ async function mount(home) {
   const adapter = new OfflineVision(ctx.attachments)
   ctx.llm.registerAdapter(['rc1-offline-mm'], adapter)
   await plugin.apply(ctx, plugin.Config({
-    routing: false, tool: true, progressiveTools: false,
+    routing, reverseRouting: routing, tool: !routing, progressiveTools: false,
     autoWrapProviders: false,
     wrappedProviders: [{ provider: 'rc1-offline-mm', models: ['probe'] }],
     providers: [{ provider: 'rc1-offline-mm', model: 'probe' }],
@@ -182,6 +182,61 @@ async function executeTrace(ctx, agent, attachmentId, colorMode, allowed = true)
   }
 }
 
+// DSH 0.3's real AgentLoop now owns a nested inbox projection. Exercise
+// the original whole-turn contract through its public followup driver and
+// actual registered DVR plugin, independently of the Desktop renderer.
+async function verifyWholeTurnRouting(home) {
+  const { ctx, adapter } = await mount(home, true)
+  let handle
+  let textCalls = 0
+  const textRoute = { provider: 'rc5-offline-text', model: 'text-probe' }
+  const textReply = 'DSH_RC5_TEXT_ROUTE_RESTORED'
+  class OfflineText extends LlmAdapter {
+    providerInfo(provider) { return { id: provider, name: provider } }
+    providerRetryPolicy() { return undefined }
+    async listModels(provider) { return [await this.resolveModel(provider, textRoute.model)] }
+    async resolveModel(provider, id) { return { provider, id, name: id, inputModalities: ['text'] } }
+    async *stream(options) {
+      assert.equal(options.provider, textRoute.provider)
+      assert.equal(options.model, textRoute.model)
+      assert.ok(options.messages.some(message => message.role === 'user'
+        && message.content?.some(block => block.type === 'text' && block.text === 'Followup text only')))
+      textCalls++
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text: textReply }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: textReply } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  }
+  try {
+    ctx.llm.registerAdapter([textRoute.provider], new OfflineText())
+    handle = await ctx.agents.create({ sessionId: SessionId('dvr-rc5-routing'), agentOptions: textRoute })
+    const agent = handle.agent
+    const image = await ctx.attachments.saveImage({ data: new Uint8Array(fixturePng),
+      mediaType: 'image/png', name: 'route.png' })
+    agent.followup(createUserMessage({ source: { kind: 'user' },
+      content: [{ type: 'image', attachment: image }] }))
+    await agent.whenIdle()
+    assert.equal(adapter.calls, 1, 'one real visual adapter call on the image turn')
+    assert.equal(textCalls, 0, 'the image turn must never reach the original text adapter')
+    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'stop')
+    assert.ok(agent.session.deriveMessages().some(message => message.role === 'assistant'
+      && message.content?.some(block => block.type === 'text' && block.text === RESULT)))
+    agent.followup(createUserMessage({ source: { kind: 'user' },
+      content: [{ type: 'text', text: 'Followup text only' }] }))
+    await agent.whenIdle()
+    assert.equal(textCalls, 1, 'the next text turn must restore its original provider')
+    assert.equal(adapter.calls, 1, 'text followup must not invoke the visual adapter')
+    assert.deepEqual(agent.model.current(), textRoute)
+    assert.equal(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason.kind, 'stop')
+    assert.ok(agent.session.deriveMessages().some(message => message.role === 'assistant'
+      && message.content?.some(block => block.type === 'text' && block.text === textReply)))
+    console.log('DSH_REAL_WHOLE_TURN_IMAGE_AND_TEXT_ROUTE_OK')
+  } finally {
+    try { await handle?.dispose() } finally { await ctx.fiber.dispose() }
+  }
+}
+
 const root = await mkdtemp(path.join(tmpdir(), 'dvr-rc1-upload-'))
 const home = path.join(root, 'dsh-home')
 const previousHome = process.env.DSH_HOME
@@ -226,6 +281,7 @@ try {
   await resumed.dispose()
   await second.ctx.fiber.dispose()
   console.log('DSH_REAL_NATIVE_VTRACER_HOT_COLD_ISOLATION_OK')
+  if (ToolStep) await verifyWholeTurnRouting(path.join(root, 'whole-turn'))
 } finally {
   if (previousHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = previousHome

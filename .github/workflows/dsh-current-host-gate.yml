@@ -257,7 +257,7 @@ jobs:
       - name: Verify upstream Current Host Session batch append (atomic commit, post-commit per-event observers)
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host
-        run: pnpm exec vitest run packages/core/session/tests/append.spec.ts
+        run: pnpm exec vitest run packages/core/session-store/tests/append.spec.ts
       - name: Verify upstream Current Host DeepSeek refusal terminal-code contract
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host

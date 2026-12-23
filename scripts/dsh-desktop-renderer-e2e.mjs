@@ -1149,6 +1149,22 @@ try {
       ])
       return
     }
+    // A failed or absent response must not make the test server manufacture
+    // repeated synthetic calls. Diagnostic is limited to the exact fixture ID.
+    const ownResult = (body.messages ?? []).find(row => row?.role === 'tool'
+      && row.tool_call_id === 'desktop-e2e-vision-call')
+    const ownCall = (body.messages ?? []).some(row => row?.role === 'assistant'
+      && row.tool_calls?.some(call => call?.id === 'desktop-e2e-vision-call'))
+    if (ownCall || ownResult) {
+      textEvidence.failedToolResult = ownResult
+        ? String(JSON.stringify(ownResult.content)).slice(0, 600)
+        : 'exact tool result absent from model history'
+      sendSse(res, [
+        { choices: [{ delta: { content: 'DESKTOP_E2E_TOOL_RESULT_FAILED' } }] },
+        { choices: [{ finish_reason: 'stop', delta: {} }] },
+      ])
+      return
+    }
     const attachment =
       /\[attached image:\s*([^\]]+)\]/i.exec(serialized)?.[1]
       ?? /\bsha256:[a-f0-9]{64}\b/i.exec(serialized)?.[0]
@@ -1942,8 +1958,10 @@ try {
         + JSON.stringify({originalModelSelection, textModels}))
     }
   } else {
-    await page.getByRole('paragraph').filter({ hasText: /^DESKTOP_VISION_E2E_OK$/ })
-      .last().waitFor({ state: 'visible', timeout: 15_000 })
+    const rendered = page.getByRole('paragraph').filter({ hasText: /^(?:DESKTOP_VISION_E2E_OK|DESKTOP_E2E_TOOL_RESULT_FAILED)$/ }).last()
+    await rendered.waitFor({ state: 'visible', timeout: 15_000 })
+    assert.equal(await rendered.innerText(), 'DESKTOP_VISION_E2E_OK',
+      'real Desktop vision tool result did not complete: ' + JSON.stringify(textEvidence))
     if (textEvidence.toolCalls < 1 || !textEvidence.attachmentId || !textEvidence.sawVisionResult) {
       throw new Error(`Desktop text model did not complete the real vision tool loop: ${JSON.stringify(textEvidence)}`)
     }
