@@ -18,6 +18,11 @@ on:
       - 'scripts/ci-prefer-ubuntu-archive.sh'
       - 'scripts/build-source-artifacts.mjs'
       - 'scripts/dsh-alpha-source-contract.mjs'
+      - 'scripts/dsh-current-host-progressive-authority.mjs'
+      - 'scripts/dsh-test-host-composition.mjs'
+      - 'scripts/dsh-rc3-agent-order-contract.mjs'
+      - 'scripts/dsh-rc3-session-batch-integration.mjs'
+      - 'scripts/dsh-real-host-vtracer-smoke.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'scripts/alpha3-workspace-artifact-host.mjs'
@@ -83,7 +88,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
+          test "$REVIEWED_SHA" = 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -92,7 +97,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
+          ref: e018ed8b99eca2bef24dcd5299146e4e9ab002c4
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -150,6 +155,31 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-alpha
         run: pnpm run build:native-system
+      - name: Verify exact alpha inbox and Session publication order
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+          DSH_EXPECTED_COMMIT: ${{ steps.pin.outputs.sha }}
+          DSH_EXPECTED_VERSION: ${{ steps.pin.outputs.version }}
+        run: |
+          pnpm exec tsx ../dvr/scripts/dsh-rc3-agent-order-contract.mjs
+          pnpm exec tsx ../dvr/scripts/dsh-rc3-session-batch-integration.mjs
+      - name: Verify exact alpha progressive authority and native isolation
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+          DSH_SOURCE_PIN_KIND: alpha
+        run: pnpm exec tsx ../dvr/scripts/dsh-current-host-progressive-authority.mjs
+      - name: Verify actual alpha VTracer and image/text route restoration
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+        run: pnpm exec tsx ../dvr/scripts/dsh-real-host-vtracer-smoke.mjs
       - name: Verify durable Vision initialization and cold resume
         if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
         working-directory: dsh-alpha
@@ -218,7 +248,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
+          test "$REVIEWED_SHA" = 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -227,7 +257,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
+          ref: e018ed8b99eca2bef24dcd5299146e4e9ab002c4
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -351,7 +381,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$REVIEWED_SHA" = '741a7ae1a55f760398cf93ae3fd9dbd97cb07e90' || {
+          test "$REVIEWED_SHA" = 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4' || {
             echo "::error::Alpha pin differs from locked workflow source. A human must review and update the three immutable checkout refs alongside the pin PR."
             exit 1
           }
@@ -360,7 +390,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: 741a7ae1a55f760398cf93ae3fd9dbd97cb07e90
+          ref: e018ed8b99eca2bef24dcd5299146e4e9ab002c4
           persist-credentials: false
           path: dsh-alpha
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

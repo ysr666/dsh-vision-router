@@ -373,13 +373,32 @@ try {
   assert.equal(onResult?.result?.kind, 'success')
   assert.doesNotMatch(onResult.result.text, /may reset after restart/, 'must use the actual durable sidecar')
   const lifeOn = await lifeTurn(life.agent, 'Lifecycle ON', true, lifeOff)
-  const seed = life.agent.session.snapshotEvents()
-  const fork = await ctx.agents.create({
-    sessionId: 'dvr-865-ptc-lifecycle-fork', seed,
-    inheritedEventCount: life.agent.session.seq, meta: { isSeeded: true },
-    agentOptions: { provider: 'native-proof', model: 'test-mm' },
-  })
+  const forkId = 'dvr-865-ptc-lifecycle-fork'
+  const forkAgentOptions = { provider: 'native-proof', model: 'test-mm' }
+  // Split SessionData Hosts expose a canonical, storage-backed fork API.
+  // In 0.4, agents.create() explicitly refuses imported history. Keep the
+  // existing old-Host seed path, and let the new Host own the acquired writer.
+  let fork
+  let expectedInheritedEventCount
+  if (SessionDataProvider) {
+    const parent = life.agent.session
+    await ctx.sessions.flush(parent)
+    expectedInheritedEventCount = parent.seq
+    const forkData = await parent.readonlyView().fork(forkId, { at: expectedInheritedEventCount - 1 })
+    fork = await ctx.agents.createFromData(forkData, { mode: 'create', agentOptions: forkAgentOptions })
+  } else {
+    const seed = life.agent.session.snapshotEvents()
+    fork = await ctx.agents.create({
+      sessionId: forkId, seed,
+      inheritedEventCount: life.agent.session.seq, meta: { isSeeded: true },
+      agentOptions: forkAgentOptions,
+    })
+  }
   handles.push(fork)
+  if (expectedInheritedEventCount !== undefined) {
+    assert.equal(fork.agent.session.inheritedEventCount, expectedInheritedEventCount,
+      'fork must inherit the original full canonical history')
+  }
   // Forking the message log is not authorization to copy the parent sidecar.
   // Historical ON SDK text can be present; the new Session's actual SDK must
   // still be OFF until it has its own explicit authorization.
