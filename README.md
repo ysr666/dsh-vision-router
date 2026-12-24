@@ -216,6 +216,8 @@ When you need image input, explicitly click **“👁 Vision”** beside the com
 
 To enable DVR Vision by default for **new top-level sessions whose initial model is verified to accept native image input**, enable **Vision on by default for new native-image sessions** in Settings → Vision Router → General (off by default). The setting is applied once at creation, using the durable session policy. Existing or resumed sessions, forks, subagent inheritance, text-only model routes and manual choices are unchanged. If the initial route or policy storage cannot be verified, the default does not grant permission.
 
+Automatic parent-to-child DVR Vision inheritance is supported only when the Host publicly exposes the exact runtime ownership contract (for example, DSH 0.2.1-rc.5 and 0.2.2-rc.1). The current 0.3.0-rc.5 and 0.4.0-alpha.1 Hosts do not expose that contract. Turning Vision on in a parent does not automatically grant DVR Vision to a newly delegated child on these Hosts; the child needs its own authorized Vision selection when the Host offers that control. Existing child-owned choices and explicitly selected Vision routes are independent. This limitation concerns DVR visual tools, not native model image input or Host permissions.
+
 > [!IMPORTANT]
 > **Pasting or uploading an image does not enable Vision automatically. Before sending an image, make sure the control shows `👁 Vision ✓`.**
 >

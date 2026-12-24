@@ -178,6 +178,40 @@ try {
   gates[3].resolve()
   await wait(() => !ctx.agents.get(child.id), 'resumed child settlement')
   console.log(JSON.stringify({ scenario: 'actual local child, Gateway permission and request isolation', requests: requests.length, childModel: 'selected', parentModel: 'initial', childVisionSequence: [false, true, false], parentOnlyGrantDenied: true, retiredAgentEndpointDenied: true, coldPolicyStoredWithoutActivation: true, resumedWithColdPolicy: true }))
+  // This is a distinct case: the parent is ON, and the child receives no
+  // child-local selection before its first model request. Do not mistake the
+  // prior explicit OFF/ON/OFF controls for automatic inheritance.
+  const canProveOwnership = typeof ctx.agents.currentInitiator === 'function'
+    && typeof ctx.agents.isOwnedBy === 'function'
+  assert.equal((await set(owner, parent.id, true)).kind, 'success')
+  const parentOn = await observe(parent.id)
+  try { assert.equal((await parentOn.next()).value.enabled, true) }
+  finally { await parentOn.return?.() }
+  const first = requests.length
+  const delegated = await ctx.subagents.startActivation({
+    provider: 'spawn', label: 'parent ON, no child choice', parent, signal, delivery: 'parent',
+    prompt: [{ type: 'text', text: 'fresh managed child without an override' }],
+  })
+  const fresh = await wait(() => ctx.agents.get(delegated.childId), 'fresh child residency')
+  await wait(() => requests.length === first + 1, 'fresh child initial request')
+  assert.equal(ctx.subagents.rootOf(fresh), parent)
+  assert.equal(fresh.session.header.parentSession, parent.id)
+  assert.equal(fresh.session.header.origin, 'subagent')
+  const freshView = await observe(fresh.id)
+  let childEnabled
+  try { childEnabled = (await freshView.next()).value.enabled }
+  finally { await freshView.return?.() }
+  const firstRequestHasVision = (requests[first].tools ?? []).some(tool => tool.name === 'vision_describe')
+  assert.equal(childEnabled, canProveOwnership, 'fresh child must not acquire unproven inherited Vision')
+  assert.equal(firstRequestHasVision, canProveOwnership, 'first request matches proven inheritance capability')
+  gates[first].resolve()
+  await wait(() => !ctx.agents.get(fresh.id), 'fresh child settlement')
+  console.log(JSON.stringify({
+    scenario: 'parent ON, fresh managed child, no child override',
+    ownershipContract: canProveOwnership ? 'available' : 'unavailable',
+    automaticInheritance: canProveOwnership ? 'verified' : 'not-supported',
+    parentEnabled: true, childEnabled, firstRequestHasVision,
+  }))
 } finally {
   for (const gate of gates) gate.resolve()
   await observer?.return?.()
