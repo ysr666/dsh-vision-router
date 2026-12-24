@@ -5,7 +5,7 @@ import {WRAPPER_SCOPE_CLIENT_PRELUDE,injectWrapperScopeClientPrelude} from '../l
 test('F: diagnostics retains operational status fields',()=>{
  const view=harness({page:'diagnostics',catalog:{status:'ready',failures:[],groups:[{id:'openrouter',name:'OpenRouter',models:[{id:'qwen-vl'}]}]}})
  const copy=textOf(view.tree())
- for(const label of ['设置协议','模型目录','可选 Provider','可选模型','已配置识图模型','Ollama','LM Studio','桌面截图','重新检测模型','复制诊断信息','dsh-vision-router doctor'])assert.ok(copy.includes(label),label)
+ for(const label of ['设置协议','模型目录','可选 Provider','可选模型','已配置识图模型','Ollama','LM Studio','桌面截图','重新检测模型','复制诊断信息','并非完整运行时诊断'])assert.ok(copy.includes(label),label)
 })
 test('H1: advanced network keeps DSH/Host as default',()=>{
  const copy=textOf(harness({page:'advanced'}).tree())

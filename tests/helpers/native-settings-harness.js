@@ -78,7 +78,7 @@ export function harness({
   page='general',cards, drafts={},value=baseSettings(),user={},base={},status='ready',writable=true,
   mode='host',remoteDisabled=false,remoteReason,remoteErrorCode,local=true,location,storage,fetchImpl,mutateScope,confirmImpl=()=>true,
   catalog={status:'ready',groups:[],failures:[]},caps={status:'ready',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2},
-  extraStates={},helpers={},lang='zh-CN',
+  extraStates={},helpers={},lang='zh-CN',clipboardWrite=async()=>{},
 }={}){
   const stateWrites=[],effects=[],fetchCalls=[],calls=[]
   let cursor=0,captured
@@ -92,7 +92,7 @@ export function harness({
   }
   const sandbox={
     window:{__ModuleLoader__:{load(spec){captured=spec}},location:location??{hostname:local?'127.0.0.1':'10.0.0.20'},localStorage:storage,confirm:confirmImpl,addEventListener(){},removeEventListener(){}},
-    document:{documentElement:{lang}},navigator:{clipboard:{async writeText(){}}},
+    document:{documentElement:{lang}},navigator:{clipboard:{writeText:clipboardWrite}},
     Object,Promise,Array,String,Number,Map,Set,WeakMap,Reflect,Proxy,Symbol,Math,JSON,Error,TypeError,URL,AbortController,console,
     setTimeout(){return 1},clearTimeout(){},
     fetch:async(url,init={})=>{fetchCalls.push([url,init]);return fetchImpl?fetchImpl(url,init):{ok:true,status:200,json:async()=>({ok:true,capabilities:{},builtinFallback:[],candidates:[],jobs:[]})}}

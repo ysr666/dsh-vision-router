@@ -36,6 +36,91 @@ async function withBrowserPage(run) {
   }
 }
 
+test('Chromium Settings Ollama warmup switch uses the existing connection save and readback', async () => {
+  const source = await readFile(new URL('../lib/client.settings.js', import.meta.url), 'utf8')
+  await withBrowserPage(async page => {
+    await page.evaluate(() => { window.__ModuleLoader__ = { load(spec) { window.__warmupSpec = spec } } })
+    await page.addScriptTag({ content: source })
+    await page.evaluate(() => {
+      window.warmupSaved = { providers: [], localOllama: { enabled: true, model: 'before', baseURL: 'http://127.0.0.1:11434/v1' }, localLmStudio: { enabled: true, model: 'lm', baseURL: 'http://localhost:1234/v1' } }
+      window.warmupWrites = []
+      // A bounded browser hook/DOM fixture. The shipped Settings component
+      // owns the real edit, draft normalization, save and readback callbacks.
+      window.mountWarmup = key => {
+        const states = [{ general: true, localModels: true, localKey: key }, {}, undefined, undefined, undefined,
+          { status: 'idle' }, { status: 'ready', groups: [], failures: [] }, { ollama: true, lmstudio: true, developer: false },
+          { status: 'ready', capabilities: {}, builtinFallback: [], anonymousRpmPerModel: 2 }]
+        const refs = []
+        let cursor = 0, refCursor = 0, queued = false
+        const schedule = () => { if (!queued) { queued = true; queueMicrotask(() => { queued = false; render() }) } }
+        const React = {
+          Fragment: Symbol('Fragment'),
+          createElement(type, props, ...children) { return { type, props: props || {}, children } },
+          useState(initial) { const i = cursor++; if (!(i in states)) states[i] = initial; return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next; schedule() }] },
+          useRef(initial) { const i = refCursor++; return refs[i] ??= { current: initial } },
+          useMemo(fn) { return fn() }, useEffect() {}, useSyncExternalStore(_sub, read) { return read() },
+        }
+        const scope = { subscribe() { return () => {} }, getSnapshot() { return { status: 'ready', writable: true, user: {}, value: window.warmupSaved } }, async load() {} }
+        const helpers = { async commitSettingsPlan(_scope, items) {
+          for (const { key, run } of items) {
+            window.warmupWrites.push(key)
+            window.warmupSaved[key] = JSON.parse(JSON.stringify(run.value))
+          }
+          return { landed: true, failed: false, landedFields: items.map(item => item.key), failures: [] }
+        } }
+        const component = window.__warmupSpec.factory().createSettingsComponent(React, helpers)
+        function find(node, predicate) {
+          if (Array.isArray(node)) { for (const child of node) { const hit = find(child, predicate); if (hit) return hit } }
+          else if (node && typeof node === 'object') { if (predicate(node)) return node; return find(node.children, predicate) }
+        }
+        function append(parent, node) {
+          if (node === undefined || node === null || node === false || node === true) return
+          if (Array.isArray(node)) { node.forEach(child => append(parent, child)); return }
+          if (typeof node === 'string' || typeof node === 'number') { parent.append(document.createTextNode(String(node))); return }
+          if (node.type === React.Fragment) { append(parent, node.children); return }
+          if (typeof node.type === 'function') return
+          const element = document.createElement(node.type)
+          for (const [prop, value] of Object.entries(node.props || {})) {
+            if (prop === 'key' || prop === 'ref' || value === undefined || value === null) continue
+            if (prop.startsWith('on') && typeof value === 'function') { element.addEventListener(prop.slice(2).toLowerCase(), value); continue }
+            if (['checked','disabled','value'].includes(prop)) { element[prop] = value; continue }
+            if (prop === 'className') element.setAttribute('class', value)
+            else if (prop === 'style') Object.assign(element.style, value)
+            else element.setAttribute(prop, String(value))
+          }
+          append(element, node.children)
+          parent.append(element)
+        }
+        function render() {
+          cursor = 0; refCursor = 0
+          const tree = component({ scope })
+          const editor = find(tree, node => node.props?.['data-vr-local-model-editor'] === '1')
+          const root = document.createElement('main')
+          if (editor) {
+            // Render the actual editor controls (except unrelated picker children).
+            append(root, find(editor, node => node.props?.id === 'vr-ollama-auto-warmup'))
+            append(root, find(editor, node => node.props?.['data-vr-local-editor-save'] === '1'))
+          }
+          document.body.replaceChildren(root)
+        }
+        render()
+      }
+      window.mountWarmup('localOllama')
+    })
+    assert.equal(await page.$eval('#vr-ollama-auto-warmup', input => input.checked), true)
+    await page.click('#vr-ollama-auto-warmup')
+    await page.waitForFunction(() => document.querySelector('#vr-ollama-auto-warmup')?.checked === false)
+    assert.equal(await page.evaluate(() => window.warmupWrites.length), 0)
+    await page.click('[data-vr-local-editor-save]')
+    await page.waitForFunction(() => window.warmupSaved.localOllama.autoWarmup === false)
+    assert.deepEqual(await page.evaluate(() => window.warmupWrites), ['localOllama'])
+    await page.evaluate(() => window.mountWarmup('localOllama'))
+    assert.equal(await page.$eval('#vr-ollama-auto-warmup', input => input.checked), false)
+    await page.evaluate(() => window.mountWarmup('localLmStudio'))
+    assert.equal(await page.$('#vr-ollama-auto-warmup'), null)
+  })
+})
+
 test('Chromium native benchmark projection: Host remount retires the old polling owner and restores one row', async () => {
   const source=await readFile(new URL('../lib/client.settings.js',import.meta.url),'utf8')
   await withBrowserPage(async page=>{
