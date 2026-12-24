@@ -5,6 +5,11 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+### Features and compatibility / 功能与兼容
+
+- #1015: Add exact raster pixel sampling for Host-retained images. / 新增 Host 已保留图像的精确像素采样。
+- #1016 / #1017: Preserve Session-scoped Vision authorization and admit the exact DSH 0.4.0-alpha.1 preview without changing the existing lower Host floor. Automatic parent-to-child Vision inheritance requires the public runtime ownership contract; on Hosts without that contract (including 0.3.0-rc.5 and 0.4.0-alpha.1), parent ON grants nothing automatically. Authorized child-local selections remain available where supported by the Host. / 保留会话级识图授权，准入确切的 DSH 0.4.0-alpha.1 预览版，最低 Host 要求不变。自动子智能体继承必须由 Host 公开的运行时归属契约证明；不提供该契约的 Host（包括 0.3.0-rc.5 和 0.4.0-alpha.1）不会因父会话开启识图而自动授予子会话权限；在 Host 提供控制的情况下仍可单独授权。
+
 ## v3.7.0
 
 - Licensing policy: existing MIT grants and earlier external contributions keep their terms. Shirui Ye additionally offers his own rights-held existing originals under MITNC-1.0, without replacing MIT. Future new originals follow the documented scope. / 既有 MIT 授权及旧外部贡献原条款不变；叶石瑞对本人持权的旧原创另行提供 MITNC-1.0，不替代 MIT；后续新增原创适用新贡献规则。
