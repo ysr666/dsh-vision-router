@@ -439,7 +439,7 @@ ollama pull qwen2.5vl
 
 - 开启后 `local-ollama` 排在 HTTP 视觉链前部。若要在不删除已保存云端配置的情况下硬阻止远程视觉出网，请开启 **常规 → 仅本地视觉**；策略开启期间只有回环地址上的视觉端点可执行。
 - 选中的本机 loopback Ollama 模型会通过原生 API 预热并保持 30 分钟驻留。如果模型在 Ollama 作为首个图片后端时已经冷却，加载会在正常视觉任务预算开始之前完成；短 `/api/ps` 探测保证服务未运行/挂死时仍快速进入 fallback。远程 Ollama URL 不会自动预热。
-- 如需按需加载，可在配置中设 `localOllama.autoWarmup: false`。DVR 不再因启动、设置就绪或变更、含图步骤而探测或预加载模型。首次实际识图的冷启动耗时会计入正常任务超时；识图路由和「测试识图」不变。本地适配器成功返回后，DVR 仍可能续租 30 分钟；此设置不会卸载已加载的模型。
+- 如需按需加载，可在 Ollama 连接的「高级连接设置」中关闭「自动预热」，或在配置中设 `localOllama.autoWarmup: false`。DVR 不再因启动、设置就绪或变更、含图步骤而探测或预加载模型。首次实际识图的冷启动耗时会计入正常任务超时；识图路由和「测试识图」不变。本地适配器成功返回后，DVR 仍可能续租 30 分钟；此设置不会卸载已加载的模型。
 - **LM Studio 同理**——开启 `localLmStudio`，填 OpenAI 兼容端点（默认 `http://localhost:1234/v1`），并使用 Developer 页或 `/v1/models` 返回的真实模型标识。它排在 `local-ollama` 之后、自定义/云 HTTP 后端之前。
 - 本地后端继续以 **OpenAI** 为兼容默认，也可选 **Anthropic**。LM Studio 额外提供 **LM Studio 原生**模式（`format: 'lmstudio'`，需 LM Studio 0.4+），走 `/api/v1/chat`；需要稳定关闭推理时推荐该模式，因为官方 API 明确支持 `reasoning: off`。`maxTokens` 可配置，默认 4096。通过 Host 直连时，LM Studio 原生模式只接受开头的系统提示与用户输入，不接受显式助手/工具历史或非空的停止序列。遇到不兼容请求会拒绝，不会自行换协议。[兼容协议验收记录](docs/architecture/host-native-lmstudio-compatible.md)。
 - 任一本地后端未运行或调用超时时自动跳过。正常模式下可继续降级到云链；开启 **仅本地视觉** 后，所有远程兜底继续保持阻断，视觉调用会 fail closed。

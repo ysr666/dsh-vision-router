@@ -491,6 +491,41 @@ test('editing the local Ollama model in Settings preserves its profile warmup op
   assert.equal(second.commits[0][0].run.value.model, 'after')
 })
 
+test('Ollama advanced warmup switch defaults on, stages and saves false, reads back and remains Ollama-only', async () => {
+  const cardsOpen = { general: true, localModels: true, localKey: 'localOllama' }
+  const value = baseSettings({ localOllama: { enabled: true, model: 'before' } })
+  const openState = (input = {}) => {
+    const states = stateValues({ cardsOpen, ...input })
+    states[7] = { ollama: true, lmstudio: true, developer: false }
+    return states
+  }
+  const firstReact = reactStub(openState())
+  const first = createHarness(firstReact, { value })
+  const firstTree = first.registeredComponent({ scope: first.scope })
+  const control = findOne(firstTree, node => node.props?.id === 'vr-ollama-auto-warmup')
+  assert.equal(control.props.checked, true)
+  control.props.onChange({ target: { checked: false } })
+  assert.equal(first.commits.length, 0, 'the switch stages the existing connection draft, not an immediate write')
+  const drafts = firstReact.updates.find(([index]) => index === 1)[1]({})
+  assert.equal(drafts.localOllama.autoWarmup, false)
+  const second = createHarness(reactStub(openState({ drafts })), { value })
+  const secondTree = second.registeredComponent({ scope: second.scope })
+  assert.equal(findOne(secondTree, node => node.props?.id === 'vr-ollama-auto-warmup').props.checked, false)
+  findOne(secondTree, node => node.props?.['data-vr-local-editor-save'] === '1').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([...second.commits[0].map(item => item.key)], ['localOllama'])
+  assert.equal(second.commits[0][0].run.value.autoWarmup, false)
+  assert.equal(second.commits[0][0].run.value.model, 'before')
+  const savedValue = { ...value, localOllama: JSON.parse(JSON.stringify(second.commits[0][0].run.value)) }
+  const readback = createHarness(reactStub(openState()), { value: savedValue })
+  assert.equal(findOne(readback.registeredComponent({ scope: readback.scope }), node => node.props?.id === 'vr-ollama-auto-warmup').props.checked, false)
+  const lm = createHarness(reactStub(openState({ cardsOpen: { general: true, localModels: true, localKey: 'localLmStudio' } })))
+  const lmTree = lm.registeredComponent({ scope: lm.scope })
+  const warmupControls = []
+  walk(lmTree, node => { if (node.props?.id === 'vr-ollama-auto-warmup') warmupControls.push(node) })
+  assert.equal(warmupControls.length, 0)
+})
+
 test('first-page add model opens explicit DSH or local source without writing configuration', () => {
   const React=reactStub(stateValues({cardsOpen:{}}));const harness=createHarness(React);const tree=harness.registeredComponent({scope:harness.scope});
   findOne(tree,node=>node.props?.['data-vr-home-add-model']==='1');

@@ -131,7 +131,7 @@ test('acceptance: structural non-generative capability rejects stay out of the v
 test('acceptance: diagnostics retains operational controls from the previous settings surface', () => {
   const view = harness({ page: 'diagnostics' })
   const text = textOf(view.tree())
-  for (const expected of ['测试连接', '重新检测模型', '打开日志文件夹', '复制诊断信息', '版本更新', '检查更新', 'dsh-vision-router doctor']) {
+  for (const expected of ['测试连接', '重新检测模型', '打开日志文件夹', '复制诊断信息', '版本更新', '检查更新', '并非完整运行时诊断']) {
     assert.match(text, new RegExp(expected))
   }
 })
@@ -166,4 +166,25 @@ test('property: draft clearing follows exact readback for every partial write ou
  assert.equal(Object.hasOwn(remaining,'downscale'),!downscale)
  assert.equal(view.stateWrites.some(w=>w.slot===5&&w.next?.status==='error'),!(cache&&downscale))
  }),{numRuns:20})
+})
+
+test('acceptance: diagnostic report and clipboard share honest, localized, sanitized support guidance', async () => {
+  for (const local of [true, false]) for (const lang of ['zh-CN', 'en']) {
+    const zh = lang === 'zh-CN', copied = []
+    const view = harness({page:'diagnostics',lang,local,mode:local?'host':'remote', clipboardWrite:async value=>copied.push(value),
+      value:baseSettings({proxy:'https://secret-user:secret-key@example.invalid/private-path',
+        localOllama:{enabled:true,baseURL:'http://private-host:11434/v1',model:'private-model',apiKey:'private-key'},
+        providers:[{provider:'secret-provider',model:'secret-model',apiKey:'secret-api-key'}]})})
+    const tree = view.tree()
+    const report = one(tree,n=>n.type==='textarea'&&n.props?.['aria-label']===(zh?'诊断报告':'Diagnostic report')).props.value
+    const guidance = zh?'并非完整运行时诊断':'not a full runtime diagnosis'
+    assert.ok(report.includes(guidance))
+    assert.ok(textOf(tree).includes(guidance))
+    assert.match(report,/DVR \/ DSH/)
+    assert.doesNotMatch(report,/dsh-vision-router doctor|secret-|private-host|private-model|private-key/)
+    assert.doesNotMatch(textOf(tree),/dsh-vision-router doctor/)
+    button(tree,zh?'复制诊断信息':'Copy diagnostics').props.onClick(); await settle()
+    assert.deepEqual(copied,[report])
+    assert.equal(view.fetchCalls.length,0)
+  }
 })
