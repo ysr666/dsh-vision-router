@@ -26,9 +26,11 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'scripts/alpha3-workspace-artifact-host.mjs'
+      - 'scripts/issue-1015-pixel-read-admission-host.mjs'
       - 'scripts/alpha3-provider-authority-host.mjs'
       - 'scripts/alpha3-default-vision-host.mjs'
       - 'scripts/alpha3-continuable-subagent-vision-host.mjs'
+      - 'scripts/issue-1004-session-ollama-warmup-host.mjs'
       - 'scripts/issue-865-ptc-prefix-host.mjs'
       - 'scripts/issue-865-final-wire-diff.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
@@ -198,6 +200,19 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
         run: pnpm exec tsx ../dvr/scripts/alpha3-continuable-subagent-vision-host.mjs
+      - name: Verify #1004 Session-owned Ollama warmup on real Host
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/issue-1004-session-ollama-warmup-host.mjs
+      - name: Verify native pixel read admission, cancellation and independent crop
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.alpha-native-lock.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/issue-1015-pixel-read-admission-host.mjs
       - name: Verify real Host workspace byte publication and sandbox authority
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-alpha

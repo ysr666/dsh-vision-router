@@ -147,6 +147,13 @@ jobs:
         env:
           DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
         run: pnpm exec tsx ../dvr/scripts/alpha3-continuable-subagent-vision-host.mjs
+      - name: Verify #1004 Session-owned Ollama warmup on real Host
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 5
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1004-session-ollama-warmup-host.mjs
       - name: 'Characterize #1000 explicit twin withdrawal and return across cold source Sessions'
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 5

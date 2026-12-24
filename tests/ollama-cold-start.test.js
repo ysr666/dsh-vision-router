@@ -714,3 +714,80 @@ test('Ollama guard routes background warmup failures to the provided logger', as
   )
   assert.match(String(warnings[0][0]), /Ollama warmup skipped\/failed/)
 })
+
+// Production composition owns the step-authority handoff, not an ambient
+// pre-step guess. Exercise exact native identity, unknown/mismatched route,
+// explicit owner route, global opt-out, and a cancelled step.
+test('composed image warmup uses the same frozen Session authority and exact native route once', async () => {
+  const settings = { localOllama: { enabled: true, autoWarmup: true }, providers: [], routing: false, tool: true }
+  const harness = makeGuardHarness(settings)
+  const admissions = []
+  const manager = {
+    ensure(_provider, { reason }) { admissions.push(reason); return Promise.resolve({ok:true}) },
+    background(_provider,{reason}) { admissions.push(reason) },
+    dispose() {},
+  }
+  const native={provider:'independent-native',model:'native'}
+  const local={provider:'vision-http',model:'local-ollama/qwen2.5vl'}
+  let registration={provider:{id:native.provider},adapter:{async *stream(){}}}
+  harness.ctx.llm.registration=()=>registration
+  let prepare
+  const guarded=installOllamaColdStartGuard(harness.ctx,settings,harness.core,{
+    manager,bindSessionImageWarmup(value){prepare=value},
+  })
+  assert.equal(typeof prepare,'function')
+  assert.deepEqual(admissions,['plugin-start'])
+  guarded.inject(['settings'], ({settings:service}) => service.register('vision-router',{}))
+  assert.deepEqual(admissions,['plugin-start','settings-ready'])
+  admissions.length=0
+  const payload={agent:{model:{current(){assert.fail('must use frozen selection')}}},modelSelection:native,
+    messages:[{role:'user',content:[{type:'image',attachment:{attachmentId:'fixture'}}]}]}
+  guarded.on('agent/pre-step',async()=> 'ordinary handler')
+  assert.equal(await harness.handlers.get('agent/pre-step')(payload),'ordinary handler')
+  assert.deepEqual(admissions,[],'no earlier duplicate pre-step wrapper')
+  const on={enabled:true,route:native}
+  const policy={ownership:'native-image',route:native}
+  for(const authority of [undefined,{enabled:false,route:native},{enabled:false,reason:'unverified-session-policy',route:native}]){
+    await prepare(payload,authority,policy)
+    assert.deepEqual(admissions,[])
+  }
+  await prepare(payload,on,policy)
+  assert.deepEqual(admissions,['image-pre-step-fallback'])
+  admissions.length=0
+  // Native metadata for a different route is not authority over this step.
+  await prepare(payload,on,{...policy,route:{...native,model:'next-model'}})
+  assert.deepEqual(admissions,['image-pre-step-primary'])
+  admissions.length=0
+  await prepare(payload,{enabled:true,route:{...native,model:'next-model'}},policy)
+  assert.deepEqual(admissions,['image-pre-step-primary'])
+  admissions.length=0
+  registration={provider:{id:'different'},adapter:{async *stream(){}}}
+  await prepare(payload,on,policy)
+  assert.deepEqual(admissions,['image-pre-step-primary'])
+  admissions.length=0
+  registration={provider:{id:native.provider},adapter:{async *stream(){},[VISION_ROUTER_ADAPTER_OWNER]:{}}}
+  await prepare(payload,on,policy)
+  assert.deepEqual(admissions,['image-pre-step-primary'])
+  admissions.length=0
+  registration={provider:{id:local.provider},adapter:{async *stream(){},[VISION_ROUTER_ADAPTER_OWNER]:{}}}
+  await prepare({...payload,modelSelection:local},{enabled:true,route:local},{ownership:'vision-router-owned',route:local})
+  assert.deepEqual(admissions,['image-pre-step-primary'])
+  admissions.length=0
+  await prepare({...payload,modelSelection:local},{enabled:false,route:local},{ownership:'vision-router-owned',route:local})
+  assert.deepEqual(admissions,['image-pre-step-primary'])
+  admissions.length=0
+  const cancelled=new AbortController()
+  cancelled.abort()
+  await assert.rejects(prepare({...payload,modelSelection:local,signal:cancelled.signal},{enabled:true,route:local},{ownership:'vision-router-owned',route:local}),{name:'AbortError'})
+  assert.deepEqual(admissions,[])
+  settings.providers=[{provider:'other',model:'another'}]
+  await prepare({...payload,modelSelection:local},{enabled:true,route:local},{ownership:'vision-router-owned',route:local})
+  assert.deepEqual(admissions,['image-pre-step-fallback'])
+  admissions.length=0
+  settings.localOllama.autoWarmup=false
+  await prepare({...payload,modelSelection:local},{enabled:true,route:local},{ownership:'vision-router-owned',route:local})
+  assert.deepEqual(admissions,[])
+  settings.localOllama.autoWarmup=true
+  await prepare({...payload,messages:[{role:'user',content:[{type:'text',text:'plain'}]}]},on,policy)
+  assert.deepEqual(admissions,[])
+})

@@ -91,10 +91,15 @@ original cancellation reason, and already-cancelled turns.
 On both Hosts, an independent registered native model selected for a turn
 with whole-turn routing and vision tools both off now completes while the
 same synthetic Ollama preload body is held open. The native adapter gets
-the retained image and is the only inference call. The existing background
-warmup still runs; a selected DVR route, unknown registration, or older
-Host without the frozen selection proof keeps the existing wait policy.
-The focused suite also exercises those boundaries:
+the retained image and is the only inference call. The earlier background
+prewarm remained active even with both global routing and tools off. In the
+subsequent #1004 Session-scoped refinement, the frozen Session authority
+suppresses image-step prewarm for OFF without an explicitly selected owned
+Ollama chat route, while an exact independent native-image step with Vision
+ON keeps background-only prewarm. Global startup and Settings prewarming,
+actual local inference and success renewal keep their existing contract.
+This is not a promise of GPU/model residency isolation. The focused suite
+and real Host fixture exercise these boundaries:
 
 ```sh
 pnpm build

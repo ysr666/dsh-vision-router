@@ -332,8 +332,7 @@ export function localOllamaIsPrimary(config) {
   return !configuredRows(config).some((row) => row.provider !== 'vision-http')
 }
 
-function hasIndependentNativeSelection(config, payload, llm) {
-  if (config.routing !== false || config.tool !== false) return false
+function hasIndependentHostSelection(payload, llm) {
   try {
     // The modern Host freezes this selection for the step. Do not read a
     // mutable next-turn selection, probe model metadata, or infer ownership
@@ -348,6 +347,38 @@ function hasIndependentNativeSelection(config, payload, llm) {
   } catch {
     return false
   }
+}
+
+function hasIndependentNativeSelection(config, payload, llm) {
+  return config.routing === false && config.tool === false && hasIndependentHostSelection(payload, llm)
+}
+
+function exactSelection(left, right) {
+  return typeof left?.provider === 'string' && left.provider !== '' &&
+    typeof left?.model === 'string' && left.model !== '' &&
+    left.provider === right?.provider && left.model === right?.model
+}
+
+function hasExplicitOllamaRoute(payload, authority, provider, llm) {
+  const route = payload?.modelSelection
+  const expected = { provider: 'vision-http', model: `${provider.name}/${provider.model}` }
+  if (!exactSelection(route, authority?.route) || !exactSelection(route, expected)) return false
+  try {
+    const registration = llm?.registration?.(route.provider)
+    return registration?.provider?.id === route.provider && isVisionRouterOwnedAdapter(registration.adapter)
+  } catch {
+    return false
+  }
+}
+
+function hasExactIndependentNativeImageStep(payload, authority, policy, llm) {
+  // Do not probe or infer native image capability here. The existing Host
+  // image-ownership boundary already resolved it for this step. A mismatched
+  // (e.g. next-turn) selection may not veto a legitimately owned warmup.
+  return policy?.ownership === 'native-image' &&
+    exactSelection(payload?.modelSelection, authority?.route) &&
+    exactSelection(payload?.modelSelection, policy?.route) &&
+    hasIndependentHostSelection(payload, llm)
 }
 
 /**
@@ -465,34 +496,46 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
         })
     : undefined
 
-  const on = rawOn
-    ? (event, handler) => {
-        if (event !== 'agent/pre-step') return rawOn(event, handler)
+  const composedSessionWarmup = typeof options.bindSessionImageWarmup === 'function'
+  const prepareImageStep = async (payload, authority, visionPolicy) => {
+    const current = actualConfig()
+    const provider = automaticProvider(current)
+    if (!provider || !messagesContainImage(payload?.messages, core)) return
+    // Runtime composition calls this only from the authoritative Session
+    // boundary, after it promotes the exact assembled step. OFF must not
+    // preload an unused visual model. An explicitly selected owned Ollama
+    // chat route remains a real inference path even with optional tools OFF.
+    if (composedSessionWarmup && authority?.enabled !== true &&
+      !hasExplicitOllamaRoute(payload, authority, provider, rawLlm)) return
+    const primary = localOllamaIsPrimary(current)
+    const signal = payload.signal
+    if (composedSessionWarmup && hasExactIndependentNativeImageStep(payload, authority, visionPolicy, rawLlm)) {
+      // ON still gives the user DVR tools, so preserve the elected eager
+      // background warmup without putting a native chat request behind it.
+      signal?.throwIfAborted?.()
+      manager.background(provider, { reason: 'image-pre-step-fallback' })
+      return
+    }
+    if (primary) signal?.throwIfAborted?.()
+    if (primary && !hasIndependentNativeSelection(current, payload, rawLlm)) {
+      // Stop waiting with this Agent's turn, not with the shared preload.
+      await awaitAbortable(manager.ensure(provider, { reason: 'image-pre-step-primary' }), signal)
+      signal?.throwIfAborted?.()
+    } else {
+      manager.background(provider, { reason: 'image-pre-step-fallback' })
+    }
+  }
+
+  // Standalone compatibility harnesses use this helper without the Session
+  // owner. The composed DVR runtime must not install a second, earlier
+  // pre-step wrapper which would run before Session authority is captured.
+  const on = !composedSessionWarmup && rawOn
+    ? (event, handler, ...rest) => {
+        if (event !== 'agent/pre-step') return rawOn(event, handler, ...rest)
         return rawOn(event, async (...args) => {
-          const current = actualConfig()
-          const provider = automaticProvider(current)
-          const payload = args[0]
-          if (provider && messagesContainImage(payload?.messages, core)) {
-            const primary = localOllamaIsPrimary(current)
-            const signal = payload.signal
-            if (primary) signal?.throwIfAborted?.()
-            if (primary && !hasIndependentNativeSelection(current, payload, rawLlm)) {
-              // This wait happens before the core pre-step handler starts the
-              // visual task budget. A large cold model can therefore load once
-              // instead of being misclassified as a 45s inference timeout.
-              // Stop waiting with this Agent's turn, not with the shared
-              // preload. Other turns and background preparation may need it.
-              await awaitAbortable(manager.ensure(provider, { reason: 'image-pre-step-primary' }), signal)
-              signal?.throwIfAborted?.()
-            } else {
-              // An independent Host selection must not wait for Ollama.
-              // Preserve background preparation even when there is no
-              // enabled router/tool path on this turn.
-              manager.background(provider, { reason: 'image-pre-step-fallback' })
-            }
-          }
+          await prepareImageStep(args[0])
           return handler(...args)
-        })
+        }, ...rest)
       }
     : undefined
 
@@ -574,6 +617,7 @@ export function installOllamaColdStartGuard(ctx, config = {}, core, options = {}
   // mounts. Preload in the background; settings-ready coalesces with the same
   // route/model if it arrives while this is still running.
   options.offerOwnedOllamaObserver?.(observeOllamaDispatch)
+  options.bindSessionImageWarmup?.(prepareImageStep)
   backgroundWarm('plugin-start')
 
   return new Proxy(ctx, {
