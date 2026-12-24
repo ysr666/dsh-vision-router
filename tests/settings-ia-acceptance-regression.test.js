@@ -171,17 +171,19 @@ test('property: draft clearing follows exact readback for every partial write ou
 test('acceptance: diagnostic report and clipboard share honest, localized, sanitized support guidance', async () => {
   for (const local of [true, false]) for (const lang of ['zh-CN', 'en']) {
     const zh = lang === 'zh-CN', copied = []
+    const marker = `redaction-fixture-${lang}-${local ? 'local' : 'remote'}`
     const view = harness({page:'diagnostics',lang,local,mode:local?'host':'remote', clipboardWrite:async value=>copied.push(value),
-      value:baseSettings({proxy:'https://secret-user:secret-key@example.invalid/private-path',
-        localOllama:{enabled:true,baseURL:'http://private-host:11434/v1',model:'private-model',apiKey:'private-key'},
-        providers:[{provider:'secret-provider',model:'secret-model',apiKey:'secret-api-key'}]})})
+      value:baseSettings({proxy:`https://${marker}-user:${marker}-password@example.invalid/private-path`,
+        localOllama:{enabled:true,baseURL:`http://${marker}.invalid:11434/v1`,model:`${marker}-model`,apiKey:`${marker}-key`},
+        providers:[{provider:`${marker}-provider`,model:`${marker}-model`,apiKey:`${marker}-api-key`}]})})
     const tree = view.tree()
     const report = one(tree,n=>n.type==='textarea'&&n.props?.['aria-label']===(zh?'诊断报告':'Diagnostic report')).props.value
     const guidance = zh?'并非完整运行时诊断':'not a full runtime diagnosis'
     assert.ok(report.includes(guidance))
     assert.ok(textOf(tree).includes(guidance))
     assert.match(report,/DVR \/ DSH/)
-    assert.doesNotMatch(report,/dsh-vision-router doctor|secret-|private-host|private-model|private-key/)
+    assert.doesNotMatch(report,/dsh-vision-router doctor/)
+    assert.ok(!report.includes(marker))
     assert.doesNotMatch(textOf(tree),/dsh-vision-router doctor/)
     button(tree,zh?'复制诊断信息':'Copy diagnostics').props.onClick(); await settle()
     assert.deepEqual(copied,[report])
