@@ -110,15 +110,13 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport, 
   // webServer view privately so unrelated plugins never observe DVR's registrar.
   const localMutationCtx = installLocalMutationRouteBoundary(ctx)
 
-  // Capture the final Host-visible prepareCall only after the DVR wrappers,
-  // so the native method cannot bypass local runtime or replay behavior.
+  // Capture Host-visible prepareCall after wrappers, preserving runtime and replay.
   const adapterContractCtx = contextWithCoalescedAdapterUpdates(localMutationCtx)
   const logging = installVisionRouterFileLogging(adapterContractCtx)
   const capabilityStore = createCapabilityProfileStore({ logger: logging.logger })
 
-  // Runtime speed is deliberately process-local and short-lived. It is not
-  // persisted beside capability evidence because network/provider performance
-  // is a dynamic runtime fact, not a model capability fact.
+  // Runtime speed is short-lived process-local evidence, not a persisted
+  // model capability fact.
   const runtimePerformanceStore = createVisionRuntimePerformanceStore()
   const delegatedReplayCtx = contextWithDelegatedReplay(logging.ctx, {
     wrapperRoute:
@@ -134,9 +132,10 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport, 
     config,
     core,
   )
-  let observeOwnedOllama
+  let observeOwnedOllama, prepareOllamaImageStep
   const ollamaColdStartCtx = installOllamaColdStartGuard(hardenedCtx, hardenedConfig, core, {
     logger: logging.logger,
+    bindSessionImageWarmup(prepare) { prepareOllamaImageStep = prepare },
     ...(trials.internalPhaseCDescribe ? {
       offerOwnedOllamaObserver(observer) { observeOwnedOllama = observer },
     } : {}),
@@ -192,6 +191,7 @@ function installHostAndSecurityBoundaries(ctx, config, core, providerTransport, 
     runtimeI18nCore,
     runtimeI18nCoreScope,
     runtimePerformanceStore,
+    prepareOllamaImageStep,
     selectPrivateLocalDescribe: trials.internalPhaseCDescribe && observeOwnedOllama ? local.selectPrivateLocalDescribe : undefined,
     selectPrivateLocalGround: trials.internalPhaseCGround ? local.selectPrivateLocalGround : undefined,
     selectPrivateLocalDetect: trials.internalPhaseCDetect ? local.selectPrivateLocalDetect : undefined,
@@ -248,7 +248,7 @@ function createRuntimeOwners(host) {
   const sessionVisionModeCompat = installSessionVisionModeBoundary(
     sessionIndexCtx,
     nativeImageCompat.config,
-    { sessionVisionPolicyStore },
+    { sessionVisionPolicyStore, prepareOllamaImageStep: host.prepareOllamaImageStep },
   )
 
   return {

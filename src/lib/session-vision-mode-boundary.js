@@ -730,7 +730,12 @@ export function installSessionVisionModeBoundary(ctx, config = {}, runtime = {})
             return runWithSessionVisionModeAuthority(
               authority,
               agent,
-              () => handler.call(this, payload, next),
+              async () => {
+                if (generationActive && runtime?.prepareOllamaImageStep) {
+                  await runtime.prepareOllamaImageStep(payload, authority, currentSessionVisionPolicy())
+                }
+                return handler.call(this, payload, next)
+              },
             )
           }, ...rest)
         }

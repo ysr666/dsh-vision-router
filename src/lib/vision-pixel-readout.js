@@ -1,9 +1,12 @@
 // VISTA-inspired discrete readout of a currently authorized visual attachment.
 // Independent implementation: no historical discovery, path fallback, new storage,
 // network/model call or model-visible tool image. Host archive authority is unresolved.
+import { ImageResourceGovernor } from './image-resource-governor.js'
+
 const CANONICAL = /^sha256:[0-9a-f]{64}$/
 const HANDLE = /^sha256:[0-9a-f]{8,64}$/
 const MAX_SOURCE_PIXELS = 40_000_000
+const MAX_SOURCE_BYTES = 20 * 1024 * 1024
 const MAX_REGION_PIXELS = 4_000_000
 const COORDINATE_FRAME = 'decoded-unrotated-stored-raster-pixels'
 const COLOR_SPACE = 'sRGB RGBA 8-bit (decoded; not compressed-file samples)'
@@ -20,7 +23,7 @@ function idOf(ref) {
 function shapeOf(ref) {
   const {width,height,bytes,mediaType}=ref??{}
   if (!int(width,1,MAX_SOURCE_PIXELS)||!int(height,1,MAX_SOURCE_PIXELS)||
-      width*height>MAX_SOURCE_PIXELS||!int(bytes,1,20*1024*1024)||
+      width*height>MAX_SOURCE_PIXELS||!int(bytes,1,MAX_SOURCE_BYTES)||
       !['image/png','image/jpeg','image/webp','image/gif'].includes(mediaType)) return undefined
   return {width,height,bytes,mediaType}
 }
@@ -102,8 +105,29 @@ export function isVisualPixelEvidence(value,args) {
 }
 const output={schema:{type:'string'},render:(_args,value)=>[{type:'text',text:value}]}
 
+// A Host storage read can ignore cancellation and keep its promise alive.
+// Bound that actual work separately from raster decoding. There is no waiting
+// queue on this admission lane: synchronously checking and acquiring on the
+// same governor means a third outstanding read fails before reaching storage.
+// Its encoded-byte allowance is separate from the existing decode estimate;
+// it is not a claim about total process RSS.
+export function createPixelAttachmentReadAdmission() {
+  const governor = new ImageResourceGovernor({maxBytes:2*MAX_SOURCE_BYTES,maxConcurrent:2})
+  return {
+    acquire(bytes, {signal} = {}) {
+      signal?.throwIfAborted()
+      if(!int(bytes,1,MAX_SOURCE_BYTES)) throw RangeError('vision_read_pixels: invalid encoded byte reservation')
+      const state=governor.stats()
+      if(state.queued!==0||state.activeCount>=state.maxConcurrent||state.activeBytes+bytes>state.maxBytes) return undefined
+      return governor.acquire(bytes,{signal})
+    },
+    stats:()=>governor.stats(),
+  }
+}
+const defaultPixelAttachmentReadAdmission=createPixelAttachmentReadAdmission()
+
 /** Reuse DVR's reader with *explicit current reference*, never its history resolver. */
-export function createVisionPixelTools({readImageBytes,loadSharp,acquire,estimate,signalFor}) {
+export function createVisionPixelTools({readImageBytes,loadSharp,acquire,estimate,signalFor,readAdmission=defaultPixelAttachmentReadAdmission}) {
   return [{
     name:'vision_read_pixels',
     description:'Read exact sampled decoded RGBA pixels from an image still present in current Session user messages. Use a valid current attachment handle. Region [x1,y1,x2,y2] uses half-open stored-raster coordinates; rows/columns 1..8. No resize/model call. Not a history discovery tool. Use vision_crop/vision_describe for semantic inspection.',
@@ -116,7 +140,14 @@ export function createVisionPixelTools({readImageBytes,loadSharp,acquire,estimat
       signal?.throwIfAborted()
       const first=currentVisualRef(session,id)
       validateGrid(args.region,args.rows,args.columns,first.shape)
-      const release=await acquire(estimate('raw',first.shape.width,first.shape.height)+first.shape.bytes,{signal})
+      let releaseRead=await readAdmission.acquire(first.shape.bytes,{signal})
+      if(releaseRead===undefined) {
+        signal?.throwIfAborted()
+        return JSON.stringify({
+          ok:false,code:'VISION_IMAGE_READ_BUSY',retryable:false,
+          reason:'vision_read_pixels: pending attachment reads occupy the read budget; wait for them to settle before requesting more pixel reads',
+        })
+      }
       try{
         signal?.throwIfAborted()
         const selected=currentVisualRef(session,id)
@@ -130,13 +161,24 @@ export function createVisionPixelTools({readImageBytes,loadSharp,acquire,estimat
           throw Error('vision_read_pixels: attachment cannot be read or verified')
         }
         signal?.throwIfAborted()
-        let result
-        try { const sharp=await loadSharp(); result=await readVisualPixels({bytes,sharp,signal,region:args.region,rows:args.rows,columns:args.columns,shape:selected.shape}) }
-        catch(error) { signal?.throwIfAborted(); throw Error('vision_read_pixels: raster cannot be safely decoded') }
-        signal?.throwIfAborted()
         if(JSON.stringify(currentVisualRef(session,id).shape)!==JSON.stringify(selected.shape)) throw Error('vision_read_pixels: current attachment changed')
-        return JSON.stringify({attachmentId:id,...result})
-      } finally {release()}
+        if(bytes?.length!==selected.shape.bytes) throw Error('vision_read_pixels: raster cannot be safely decoded')
+        // Only actual ready-to-decode pixels take a shared raster permit.
+        // Keep encoded admission until raster ownership takes over, then keep
+        // the latter until native decoding actually settles, including abort.
+        const release=await acquire(estimate('raw',selected.shape.width,selected.shape.height)+selected.shape.bytes,{signal})
+        try{
+          releaseRead();releaseRead=undefined
+          signal?.throwIfAborted()
+          if(JSON.stringify(currentVisualRef(session,id).shape)!==JSON.stringify(selected.shape)) throw Error('vision_read_pixels: current attachment changed')
+          let result
+          try { const sharp=await loadSharp(); result=await readVisualPixels({bytes,sharp,signal,region:args.region,rows:args.rows,columns:args.columns,shape:selected.shape}) }
+          catch(error) { signal?.throwIfAborted(); throw Error('vision_read_pixels: raster cannot be safely decoded') }
+          signal?.throwIfAborted()
+          if(JSON.stringify(currentVisualRef(session,id).shape)!==JSON.stringify(selected.shape)) throw Error('vision_read_pixels: current attachment changed')
+          return JSON.stringify({attachmentId:id,...result})
+        } finally {release()}
+      } finally {releaseRead?.()}
     }
   }]
 }

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {deflateSync} from 'node:zlib'
-import {currentVisualRef,readVisualPixels,createVisionPixelTools,isVisualPixelEvidence} from '../lib/vision-pixel-readout.js'
+import {currentVisualRef,readVisualPixels,createVisionPixelTools,isVisualPixelEvidence,createPixelAttachmentReadAdmission} from '../lib/vision-pixel-readout.js'
 import {wrapVisionAttachmentHandleDefinition} from '../lib/vision-attachment-handle-runtime.js'
 import {normalizeStructuredBootstrapResult,structuredBootstrapQuestion} from '../lib/structured-bootstrap.js'
 import {loadSharp} from '../lib/sharp-runtime.js'
+import {ImageResourceGovernor} from '../lib/image-resource-governor.js'
 const sharp=await loadSharp()
 const idOf=bytes=>'sha256:'+createHash('sha256').update(bytes).digest('hex')
 const rgba=[255,0,0,255,0,255,0,255,0,0,255,255,128,64,32,128]
@@ -16,18 +17,19 @@ async function fixture(bytes=undefined,mediaType='image/png'){
   const m=await sharp(bytes).metadata()
   const ref={attachmentId:idOf(bytes),width:m.width,height:m.height,bytes:bytes.length,mediaType}
   const userMessage={role:'user',content:[{type:'image',attachment:ref}]}
-  let current=[userMessage],reads=0,leases=0,releases=0
+  let current=[userMessage],reads=0,leases=0,releases=0,readLeases=0,readReleases=0
   const session={id:'a',deriveMessages:()=>current,events:[{type:'user/message',data:userMessage}]}
   const stateStore={lookupAttachment:()=>ref} // intentionally warm old ref still exists; forbidden as authority.
   const args={attachmentId:ref.attachmentId,region:[0,0,2,2],rows:2,columns:2}
   const platform={
-    readImageBytes:async(exec,id,refs,explicit)=>{assert.ok(leases>0);assert.equal(explicit,true);assert.equal(id,ref.attachmentId);assert.equal(refs.get(id),ref);reads++;return{bytes}},
-    loadSharp:async()=>sharp,estimate:(op,w,h)=>{assert.equal(op,'raw');assert.equal(w,ref.width);assert.equal(h,ref.height);return w*h*12},
-    acquire:async(amount)=>{assert.ok(amount>=bytes.length);leases++;return()=>{leases--;releases++}},signalFor:()=>undefined
+    readAdmission:{acquire:async(amount)=>{assert.equal(amount,bytes.length);readLeases++;return()=>{readLeases--;readReleases++}}},
+    readImageBytes:async(exec,id,refs,explicit)=>{assert.ok(readLeases>0);assert.equal(leases,0);assert.equal(explicit,true);assert.equal(id,ref.attachmentId);assert.equal(refs.get(id),ref);reads++;return{bytes}},
+    loadSharp:async()=>{assert.equal(readLeases,0);assert.ok(leases>0);return sharp},estimate:(op,w,h)=>{assert.equal(op,'raw');assert.equal(w,ref.width);assert.equal(h,ref.height);return w*h*12},
+    acquire:async(amount)=>{assert.ok(amount>=bytes.length);assert.ok(readLeases>0);leases++;return()=>{leases--;releases++}},signalFor:()=>undefined
   }
-  return{bytes,ref,session,userMessage,args,platform,stateStore,setCurrent:x=>current=x,get counts(){return {reads,leases,releases}},def:()=>createVisionPixelTools(platform)[0]}
+  return{bytes,ref,session,userMessage,args,platform,stateStore,setCurrent:x=>current=x,get counts(){return {reads,leases,releases,readLeases,readReleases}},def:()=>createVisionPixelTools(platform)[0]}
 }
-test('actual decoded stored pixels and alpha; one tool only; no transport call; lease held through read',async()=>{
+test('actual decoded stored pixels and alpha; one tool only; no transport call; encoded read lease handed to raster lease',async()=>{
   const f=await fixture()
   const defs=createVisionPixelTools(f.platform)
   assert.deepEqual(defs.map(x=>x.name),['vision_read_pixels'])
@@ -36,7 +38,7 @@ test('actual decoded stored pixels and alpha; one tool only; no transport call; 
   assert.equal(value.coordinateFrame,'decoded-unrotated-stored-raster-pixels')
   assert.equal(isVisualPixelEvidence(value,f.args),true)
   assert.deepEqual(defs[0].output.render({},'x'),[{type:'text',text:'x'}])
-  assert.deepEqual(f.counts,{reads:1,leases:0,releases:1})
+  assert.deepEqual(f.counts,{reads:1,leases:0,releases:1,readLeases:0,readReleases:1})
 })
 test('cold Session resume: direct projected ref accepted; unrelated log not inspected',async()=>{
   const f=await fixture()
@@ -62,23 +64,26 @@ test('cold removal, invalid/throwing deriveMessages, and cross-session fork fail
   await f.def().execute(f.args,{agent:{session:allowedFork}})
   assert.equal(f.counts.reads,1)
 })
-test('revoke during lease acquisition or image read prevents publication and releases lease',async()=>{
+test('revoke during either lease acquisition or image read prevents publication and releases all actual leases',async()=>{
   const f=await fixture()
-  const acquire=f.platform.acquire
-  f.platform.acquire=async(...args)=>{const release=await acquire(...args);f.setCurrent([]);return release}
+  const acquireRead=f.platform.readAdmission.acquire, acquire=f.platform.acquire, read=f.platform.readImageBytes
+  f.platform.readAdmission.acquire=async(...args)=>{const release=await acquireRead(...args);f.setCurrent([]);return release}
   await assert.rejects(f.def().execute(f.args,{agent:{session:f.session}}),/not present/)
-  assert.deepEqual(f.counts,{reads:0,leases:0,releases:1})
-  f.setCurrent([f.userMessage]); f.platform.acquire=acquire
-  const read=f.platform.readImageBytes
+  assert.deepEqual(f.counts,{reads:0,leases:0,releases:0,readLeases:0,readReleases:1})
+  f.setCurrent([f.userMessage]);f.platform.readAdmission.acquire=acquireRead
   f.platform.readImageBytes=async(...args)=>{const result=await read(...args);f.setCurrent([]);return result}
   await assert.rejects(f.def().execute(f.args,{agent:{session:f.session}}),/not present/)
-  assert.deepEqual(f.counts,{reads:1,leases:0,releases:2})
+  assert.deepEqual(f.counts,{reads:1,leases:0,releases:0,readLeases:0,readReleases:2})
+  f.setCurrent([f.userMessage]);f.platform.readImageBytes=read
+  f.platform.acquire=async(...args)=>{const release=await acquire(...args);f.setCurrent([]);return release}
+  await assert.rejects(f.def().execute(f.args,{agent:{session:f.session}}),/not present/)
+  assert.deepEqual(f.counts,{reads:2,leases:0,releases:1,readLeases:0,readReleases:3})
 })
 test('storage missing/corrupt error sanitized; no path/credential leakage',async()=>{
   const f=await fixture()
   f.platform.readImageBytes=async()=>{throw Error('/secret/token?apikey=abc')}
   await assert.rejects(f.def().execute(f.args,{agent:{session:f.session}}),e=>e.message==='vision_read_pixels: attachment cannot be read or verified')
-  assert.equal(f.counts.releases,1)
+  assert.equal(f.counts.releases,0);assert.equal(f.counts.readReleases,1)
 })
 test('nested tool output and assistant images, local path, malformed ref, metadata conflict denied',async()=>{
   const f=await fixture()
@@ -95,7 +100,7 @@ test('scope and bounds rejected before lease/read',async()=>{
   const f=await fixture()
   for(const bad of [{region:[0,0,3,2]},{region:[-1,0,1,2]},{region:[0,0,0,2]},{region:[0,0,1,1],rows:2},{rows:9},{columns:0},{region:[0,0,NaN,2]}])
     await assert.rejects(f.def().execute({...f.args,...bad},{agent:{session:f.session}}))
-  assert.equal(f.counts.reads,0);assert.equal(f.counts.releases,0)
+  assert.equal(f.counts.reads,0);assert.equal(f.counts.releases,0);assert.equal(f.counts.readReleases,0)
 })
 test('actual Host short-handle wrapper canonicalizes only authorized visible current refs',async()=>{
   const f=await fixture(), short=f.ref.attachmentId.slice(0,21)
@@ -116,7 +121,7 @@ test('abort before read, during read; lease releases and private reasons do not 
   const bc=new AbortController();f.platform.signalFor=()=>bc.signal
   f.platform.readImageBytes=async()=>{bc.abort();throw Error('late storage error')}
   await assert.rejects(f.def().execute(f.args,{agent:{session:f.session}}),{name:'AbortError'})
-  assert.deepEqual(f.counts,{reads:0,leases:0,releases:1})
+  assert.deepEqual(f.counts,{reads:0,leases:0,releases:0,readLeases:0,readReleases:1})
 })
 test('decode error after Host read sanitized and lease released',async()=>{
   const f=await fixture()
@@ -203,15 +208,15 @@ test('actual turn-budget signal cancels pending authorized read and eventually r
     const signal=currentVisionTurnBudgetSignal()
     return new Promise((resolve,reject)=>{ signal.addEventListener('abort',()=>reject(signal.reason),{once:true}) })
   }
-  const ctx=installStructuredFlowHardening({tools:{register(x){def=x;return()=>{}}}},{visionTurnBudgetMs:20})
+  const ctx=installStructuredFlowHardening({tools:{register(x){def=x;return()=>{}}}},{visionTurnBudgetMs:10000})
   ctx.tools.register(f.def())
   // Keep real timers alive while structured flow's own timer is unref'ed.
-  const keepAlive=setTimeout(()=>{},100)
+  const keepAlive=setTimeout(()=>{},11000)
   try{
     const denied=JSON.parse(await def.execute(f.args,{agent:{session:f.session}}))
     assert.equal(denied.code,'VISION_TURN_BUDGET_EXCEEDED')
     await new Promise(r=>setImmediate(r))
-    assert.equal(f.counts.releases,1)
+    assert.equal(f.counts.releases,0);assert.equal(f.counts.readReleases,1)
   }finally{clearTimeout(keepAlive)}
 })
 test('pixel evidence rejects sparse arrays in direct object validation',async()=>{
@@ -243,4 +248,101 @@ test('pixel-only wrapper reserves concurrent depth slots, rejects after success,
   assert.equal(v.samples.length,4)
   assert.equal(JSON.parse(await tool.execute(f.args,exec)).code,'VISION_DEPTH_LIMIT')
   assert.equal(f.counts.leases,0)
+})
+
+
+test('encoded admission atomically admits at most two reads and never queues or exceeds its byte budget',async()=>{
+  const admission=createPixelAttachmentReadAdmission(), limit=20*1024*1024
+  const one=admission.acquire(limit),two=admission.acquire(limit)
+  assert.equal(admission.acquire(1),undefined)
+  assert.deepEqual(admission.stats(),{maxBytes:2*limit,maxConcurrent:2,activeBytes:2*limit,activeCount:2,queued:0,exclusive:false})
+  assert.throws(()=>admission.acquire(limit+1),/encoded byte reservation/)
+  const ac=new AbortController();ac.abort()
+  assert.throws(()=>admission.acquire(1,{signal:ac.signal}),{name:'AbortError'})
+  const first=await one, second=await two
+  first();first()
+  const third=await admission.acquire(1)
+  assert.equal(admission.stats().activeBytes,limit+1)
+  second();third()
+  assert.equal(admission.stats().activeCount,0)
+  assert.equal(admission.stats().activeBytes,0)
+})
+
+test('two unsettled cancelled reads do not acquire a raster permit; busy rejects before reading and settles recover',async()=>{
+  const source=await fixture(), admission=createPixelAttachmentReadAdmission()
+  const raster=new ImageResourceGovernor({maxConcurrent:2,maxBytes:256*1024*1024})
+  const held=[],normal={reads:0,decodes:0}
+  const make=slow=>createVisionPixelTools({
+    readAdmission:admission, signalFor:exec=>exec.signal,
+    readImageBytes:async()=>slow?new Promise(resolve=>held.push(()=>resolve({bytes:source.bytes}))):(normal.reads++,{bytes:source.bytes}),
+    loadSharp:async()=>{normal.decodes++;return sharp},
+    estimate:()=>2*2*12,acquire:(...args)=>raster.acquire(...args),
+  })[0]
+  const slow=[new AbortController(),new AbortController()]
+  const work=slow.map((c,i)=>make(true).execute(source.args,{agent:{session:{...source.session,id:'slow'+i}},signal:c.signal}))
+  const observed=work.map(p=>p.catch(e=>e))
+  await new Promise(r=>setImmediate(r)); assert.equal(held.length,2)
+  slow.forEach(c=>c.abort())
+  assert.equal(admission.stats().activeCount,2)
+  assert.equal(raster.stats().activeCount,0)
+  const exec={agent:{session:source.session}}
+  const tool=make(false)
+  assert.equal(JSON.parse(await tool.execute(source.args,exec)).code,'VISION_IMAGE_READ_BUSY')
+  assert.equal(normal.reads,0);assert.equal(admission.stats().queued,0)
+  held.forEach(resolve=>resolve())
+  assert.deepEqual((await Promise.all(observed)).map(e=>e.name),['AbortError','AbortError'])
+  assert.equal(admission.stats().activeCount,0);assert.equal(normal.decodes,0)
+  const result=JSON.parse(await tool.execute(source.args,exec))
+  assert.equal(isVisualPixelEvidence(result,source.args),true)
+  assert.deepEqual(normal,{reads:1,decodes:1})
+  assert.equal(admission.stats().activeCount,0);assert.equal(raster.stats().activeCount,0)
+})
+
+test('read reservation remains through raster wait; abort releases waiting read without decoding',async()=>{
+  const source=await fixture(), admission=createPixelAttachmentReadAdmission()
+  const raster=new ImageResourceGovernor({maxConcurrent:1,maxBytes:1024*1024})
+  const stop=await raster.acquire(64), ac=new AbortController()
+  let decodes=0
+  const tool=createVisionPixelTools({
+    readAdmission:admission,signalFor:e=>e.signal,readImageBytes:async()=>({bytes:source.bytes}),
+    loadSharp:async()=>{decodes++;return sharp},estimate:()=>48,acquire:(...args)=>raster.acquire(...args),
+  })[0]
+  const pending=tool.execute(source.args,{agent:{session:source.session},signal:ac.signal})
+  const check=assert.rejects(pending,{name:'AbortError'})
+  await new Promise(r=>setImmediate(r))
+  assert.equal(admission.stats().activeCount,1);assert.equal(admission.stats().activeBytes,source.bytes.length)
+  assert.equal(raster.stats().queued,1)
+  ac.abort();await check
+  assert.equal(admission.stats().activeCount,0);assert.equal(raster.stats().queued,0)
+  assert.equal(raster.stats().activeCount,1);assert.equal(decodes,0)
+  stop();assert.equal(raster.stats().activeCount,0)
+})
+
+test('late native decode completion after abort keeps raster permit until the result settles',async()=>{
+  const source=await fixture(),admission=createPixelAttachmentReadAdmission()
+  const raster=new ImageResourceGovernor({maxConcurrent:2,maxBytes:256*1024*1024})
+  const ac=new AbortController()
+  let releaseDecode,notify;const entered=new Promise(r=>notify=r)
+  // Use actual Sharp output, but park native result completion deterministically.
+  const delayedSharp=(...args)=>{
+    const pipeline=sharp(...args),original=pipeline.toBuffer.bind(pipeline)
+    pipeline.toBuffer=async(...opts)=>{
+      const result=await original(...opts)
+      await new Promise(r=>{releaseDecode=r;notify()})
+      return result
+    }
+    return pipeline
+  }
+  const tool=createVisionPixelTools({
+    readAdmission:admission,signalFor:e=>e.signal,readImageBytes:async()=>({bytes:source.bytes}),
+    loadSharp:async()=>delayedSharp,estimate:()=>48,acquire:(...args)=>raster.acquire(...args),
+  })[0]
+  const pending=tool.execute(source.args,{agent:{session:source.session},signal:ac.signal})
+  const rejected=assert.rejects(pending,{name:'AbortError'})
+  await entered
+  assert.equal(admission.stats().activeCount,0);assert.equal(raster.stats().activeCount,1)
+  ac.abort();await new Promise(r=>setImmediate(r))
+  assert.equal(raster.stats().activeCount,1)
+  releaseDecode();await rejected
+  assert.equal(raster.stats().activeCount,0)
 })
