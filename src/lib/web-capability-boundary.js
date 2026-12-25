@@ -224,10 +224,26 @@ function hostRequestRejection(req, getConnection) {
 function redactRemoteBody(path, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body
   if (path === '/_dsh/vision-router/update-check') {
+    // Remote metadata is a public projection, never a partial redaction of
+    // the local diagnostic record. Registry URLs, failure details, profiles
+    // and mutation tokens can contain private network or credential data.
+    const safe = {}
+    for (const key of ['packageName', 'currentVersion', 'latestVersion', 'latestSource',
+      'releasesUrl', 'packageSpec']) {
+      if (Object.hasOwn(body, key) && typeof body[key] === 'string') safe[key] = body[key]
+    }
+    for (const key of ['ok', 'updateAvailable', 'aheadOfRegistry', 'releaseFallback', 'installMethodAgnostic']) {
+      if (Object.hasOwn(body, key) && typeof body[key] === 'boolean') safe[key] = body[key]
+    }
+    if (Object.hasOwn(body, 'checkedAt') && Number.isFinite(body.checkedAt)) safe.checkedAt = body.checkedAt
+    if (body.ok === false) safe.error = 'Update status unavailable.'
     const auto = body.autoUpdate
-    if (!auto || typeof auto !== 'object' || Array.isArray(auto) || auto.token === undefined) return body
-    const { token: _secret, ...safeAuto } = auto
-    return { ...body, autoUpdate: safeAuto }
+    if (auto && typeof auto === 'object' && !Array.isArray(auto)) {
+      safe.autoUpdate = {}
+      if (typeof auto.supported === 'boolean') safe.autoUpdate.supported = auto.supported
+      if (typeof auto.method === 'string') safe.autoUpdate.method = auto.method
+    }
+    return safe
   }
   if (path === '/_dsh/vision-router/logs') {
     const { directory: _directory, file: _file, ...safe } = body
