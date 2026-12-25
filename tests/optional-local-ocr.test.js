@@ -393,3 +393,38 @@ test('stalled native OCR download aborts one source and starts the mirror', asyn
   assert.deepEqual(await downloadVerifiedNativeArchive(entry, { fetchImpl, idleTimeoutMs: 20 }), bytes)
   assert.equal(attempts, 2)
 })
+
+test('real streamed bytes, network retry reset and validation/installation stages stay distinct', async () => {
+  const bytes=Buffer.alloc(256,7)
+  const {payload,report:{entry}}=createNpmAssetPackage({target:'darwin-arm64',version:'0.0.0-staging',archive:bytes,projectLicense:'MIT fixture'})
+  let attempts=0, events=[], releaseFirst, firstRead
+  const firstSeen=new Promise(resolve=>firstRead=resolve)
+  const pending=downloadAndInstallNative({entry, onProgress:p=>{events.push(p);if(p.source==='registry'&&p.receivedBytes===11)firstRead()},
+    fetchImpl:async()=>{if(++attempts===1)return new Response(new ReadableStream({start(c){c.enqueue(payload.subarray(0,11));releaseFirst=()=>c.error(Error('network interruption'))}}));return new Response(new ReadableStream({start(c){c.enqueue(payload.subarray(0,23));c.enqueue(payload.subarray(23));c.close()}}))},
+    install:async archive=>{assert.deepEqual(archive,bytes);assert.equal(events.at(-1).phase,'installing');return {ok:true}}})
+  await firstSeen
+  assert.deepEqual(events.at(-1),{phase:'downloading',source:'registry',receivedBytes:11,totalBytes:entry.npmBytes})
+  releaseFirst();assert.deepEqual(await pending,{ok:true})
+  assert.deepEqual(events.map(p=>[p.phase,p.source,p.receivedBytes]),[
+    ['downloading','registry',0],['downloading','registry',11],['downloading','mirror',0],['downloading','mirror',23],['downloading','mirror',entry.npmBytes],['verifying',undefined,undefined],['installing',undefined,undefined]])
+  events=[];let installed=false
+  await assert.rejects(downloadAndInstallNative({entry:{...entry,npmSha256:'0'.repeat(64)},fetchImpl:async()=>new Response(payload),onProgress:p=>events.push(p),install:async()=>{installed=true}}),/integrity mismatch/)
+  assert.equal(installed,false);assert.equal(events.at(-1).phase,'verifying')
+})
+
+test('local progress observation is read-only, bounded, private and cleared on finish/failure', async () => {
+  let observer,finish,invocations=0
+  const route=setupRoute(async ({onProgress})=>{invocations++;observer=onProgress;return new Promise((resolve,reject)=>finish={resolve,reject})})
+  const get=async (remoteAddress)=>{const r=response();await route.handler(request('GET',OPTIONAL_OCR_ROUTE+'?progress=1',undefined,{remoteAddress}),r);return r}
+  const start=token=>{const r=response();return {r,done:route.handler(request('POST',OPTIONAL_OCR_ROUTE+'?engine=ppocrv6&action=download',token),r)}}
+  const a=start('ocr-token-1');observer({phase:'downloading',source:'registry',receivedBytes:10,totalBytes:20,url:'secret',token:'secret'})
+  assert.deepEqual((await get()).value,{ok:true,busy:true,progress:{phase:'downloading',source:'registry',receivedBytes:10,totalBytes:20}})
+  assert.equal((await get('203.0.113.40')).status,403)
+  observer({phase:'downloading',source:'registry',receivedBytes:99,totalBytes:20});assert.equal((await get()).value.progress.receivedBytes,10)
+  const full=response();await route.handler(request('GET'),full);assert.deepEqual(full.value.progress,(await get()).value.progress);assert.equal(full.value.busy,true)
+  observer({phase:'verifying',url:'secret'});assert.deepEqual((await get()).value.progress,{phase:'verifying'})
+  observer({phase:'installing'});assert.equal((await get()).value.progress.phase,'installing')
+  const stale=observer;finish.resolve({ok:true});await a.done;assert.deepEqual((await get()).value,{ok:true,busy:false,progress:null})
+  const b=start('ocr-token-2');observer({phase:'downloading',source:'mirror',receivedBytes:0,totalBytes:20});stale({phase:'installing'});assert.equal((await get()).value.progress.source,'mirror')
+  finish.reject(Error('integrity mismatch'));await b.done;assert.equal(b.r.status,409);assert.deepEqual((await get()).value,{ok:true,busy:false,progress:null});assert.equal(invocations,2)
+})

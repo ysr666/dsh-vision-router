@@ -149,3 +149,35 @@ test('all Settings dialogs refuse silent non-modal fallback',()=>{
   assert.equal(open({open:false,showModal(){this.open=true},matches(selector){return selector===':modal'}}),true)
   assert.equal(open({open:true,showModal(){},matches(){return true}}),true)
 })
+
+test('OCR progress displays actual bytes and distinct phases in both languages; initiating and reopened Settings poll read-only', async()=>{
+  for(const lang of ['zh-CN','en-US'])for(const status of ['running','ready']){
+    const timers=[],value={token:'fixture',busy:status==='ready',ppocrv6:{supported:true},progress:{phase:'downloading',source:'mirror',receivedBytes:1048576,totalBytes:2097152}}
+    const view=harness({page:'local',lang,extraStates:{13:{status,value}},timerImpl:(fn,ms)=>{timers.push({fn,ms});return timers.length},fetchImpl:async(url)=>({ok:true,status:200,json:async()=>String(url).endsWith('?progress=1')?{ok:true,busy:true,progress:{phase:'verifying'}}:{ok:true,...value}})})
+    const tree=view.tree();const meter=one(tree,n=>n.type==='progress'&&n.props?.max===2097152)
+    assert.equal(meter.props.value,1048576);assert.match(textOf(tree),/1\.0 \/ 2\.0 MiB/);assert.match(textOf(tree),lang==='zh-CN'?/镜像重试/:/mirror retry/)
+    const cleanup=await view.runEffects(); const poll=timers.find(x=>x.ms===1000);assert.ok(poll);poll.fn();await settle()
+    assert.ok(view.fetchCalls.some(([url,init])=>String(url).endsWith('local-ocr?progress=1')&&init.method!=='POST'))
+    assert.equal(view.fetchCalls.some(([,init])=>init.method==='POST'),false)
+    const write=view.stateWrites.filter(w=>w.slot===13&&typeof w.next==='function').at(-1);assert.ok(write)
+    const next=write.next({status,value});assert.equal(next.status,status);assert.equal(next.value.progress.phase,'verifying')
+    const terminal={status:'ready',value:{busy:false}};assert.equal(write.next(terminal),terminal)
+    cleanup()
+    const stage=harness({page:'local',lang,extraStates:{13:next}}).tree();assert.match(textOf(stage),lang==='zh-CN'?/正在校验 PP-OCRv6/:/Verifying PP-OCRv6/)
+    const installing=harness({page:'local',lang,extraStates:{13:{status,value:{...value,progress:{phase:'installing'}}}}}).tree();assert.match(textOf(installing),lang==='zh-CN'?/正在安装 PP-OCRv6 并校验/:/Installing PP-OCRv6 and verifying/)
+  }
+})
+
+test('OCR progress GET times out, resumes read-only polling, and aborts on removal of Settings', async()=>{
+  const timers=[], signals=[],value={busy:true,progress:{phase:'downloading',source:'registry',receivedBytes:10,totalBytes:20}}
+  const view=harness({page:'local',extraStates:{13:{status:'ready',value}},timerImpl:(fn,ms)=>{const timer={fn,ms,cleared:false};timers.push(timer);return timer},clearTimerImpl:t=>{if(t)t.cleared=true},fetchImpl:async(url,init)=>{
+    if(String(url).endsWith('?progress=1'))return new Promise((_,reject)=>{signals.push(init.signal);init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true})})
+    return {ok:true,status:200,json:async()=>({ok:true,...value})}
+  }})
+  view.tree();const cleanup=await view.runEffects();timers.find(t=>t.ms===1000).fn();await settle();assert.equal(signals.length,1)
+  timers.find(t=>t.ms===5000).fn();await settle();assert.equal(signals[0].aborted,true)
+  const clear=view.stateWrites.filter(w=>w.slot===13&&typeof w.next==='function').at(-1);assert.equal(clear.next({status:'ready',value}).value.progress,null)
+  const retry=timers.filter(t=>t.ms===1000).at(-1);retry.fn();await settle();assert.equal(signals.length,2);assert.equal(signals[1].aborted,false)
+  const writes=view.stateWrites.length;cleanup();await settle();assert.equal(signals[1].aborted,true);assert.equal(view.stateWrites.length,writes)
+  assert.equal(view.fetchCalls.some(([,init])=>init.method==='POST'),false)
+})

@@ -970,6 +970,7 @@ function createSettingsComponent(React, helpers) {
       var selfUpdatePair=React.useState({status:'idle'}),selfUpdateState=selfUpdatePair[0],setSelfUpdateState=selfUpdatePair[1];
       var actionPair=React.useState({status:'idle'}),actionState=actionPair[0],setActionState=actionPair[1];
       var ocrPair=React.useState({status:'idle'}),ocrState=ocrPair[0],setOcrState=ocrPair[1];
+      var ocrEpoch=React.useRef(0);
       var ocrFilePair=React.useState(undefined),ocrFile=ocrFilePair[0],setOcrFile=ocrFilePair[1];
       var modelSearchPair=React.useState(''),modelSearch=modelSearchPair[0],setModelSearch=modelSearchPair[1];
       var pickPair=React.useState(),picked=pickPair[0],setPicked=pickPair[1],modelSaveRef=React.useRef(false);
@@ -1060,16 +1061,41 @@ function createSettingsComponent(React, helpers) {
 
       function refreshOptionalOcr(silent,actionError){
         if(!localPage()||typeof fetch!=='function')return Promise.resolve();
+        var epoch=++ocrEpoch.current;
         if(!silent)setOcrState(function(previous){return {status:'loading',value:previous.value,error:actionError};});
         return fetch('/_dsh/vision-router/local-ocr',{cache:'no-store'}).then(function(response){
           return response.json().then(function(body){if(!response.ok||!body||body.ok!==true)throw Error(body&&body.error?body.error:'HTTP '+response.status);return body;});
-        }).then(function(value){setOcrState({status:'ready',value:value,error:actionError});},function(error){setOcrState({status:'error',error:actionError||String(error&&error.message||error)});});
+        }).then(function(value){if(epoch===ocrEpoch.current)setOcrState({status:'ready',value:value,error:actionError});},function(error){if(epoch===ocrEpoch.current)setOcrState({status:'error',error:actionError||String(error&&error.message||error)});});
       }
       React.useEffect(function(){if(localPage())void refreshOptionalOcr();},[]);
-      // An operation may have been started in another Settings mount. Poll only
-      // the status of existing work; never repeat an install/uninstall request.
-      var ocrHostBusy=ocrState.status==='ready'&&ocrState.value&&ocrState.value.busy===true;
-      React.useEffect(function(){if(!localPage()||!ocrHostBusy)return;var timer=setTimeout(function(){void refreshOptionalOcr(true,ocrState.error);},2000);return function(){clearTimeout(timer);};},[ocrHostBusy,ocrState.value]);
+      // Poll only the read-only progress view; never repeat mutation or rehash
+      // installed assets per tick. A running initiating mount owns its POST.
+      var ocrHostBusy=ocrState.status==='running'||ocrState.status==='ready'&&ocrState.value&&ocrState.value.busy===true;
+      React.useEffect(function(){
+        if(!localPage()||!ocrHostBusy||typeof fetch!=='function')return;
+        var disposed=false,timer,controller,deadline,epoch=ocrEpoch.current;
+        function schedule(){if(!disposed&&epoch===ocrEpoch.current)timer=setTimeout(poll,1000);}
+        function poll(){
+          controller=new AbortController();
+          deadline=setTimeout(function(){controller.abort();},5000);
+          fetch('/_dsh/vision-router/local-ocr?progress=1',{cache:'no-store',signal:controller.signal}).then(function(response){return response.json().then(function(body){if(!response.ok||body&&body.ok!==true||!body)throw Error('progress unavailable');return body;});}).then(function(body){
+            clearTimeout(deadline);
+            if(disposed||epoch!==ocrEpoch.current)return;
+            if(!body.busy&&ocrState.status!=='running'){void refreshOptionalOcr(true,ocrState.error);return;}
+            setOcrState(function(previous){
+              if(epoch!==ocrEpoch.current||previous.status!=='running'&&!(previous.status==='ready'&&previous.value&&previous.value.busy))return previous;
+              return Object.assign({},previous,{value:Object.assign({},previous.value,{progress:body.progress||null})});
+            });
+            schedule();
+          },function(){
+            clearTimeout(deadline);
+            if(disposed||epoch!==ocrEpoch.current)return;
+            setOcrState(function(previous){return epoch===ocrEpoch.current&&previous.value&&previous.value.progress?Object.assign({},previous,{value:Object.assign({},previous.value,{progress:null})}):previous;});
+            schedule();
+          });
+        }
+        schedule();return function(){disposed=true;clearTimeout(timer);clearTimeout(deadline);if(controller)controller.abort();};
+      },[ocrHostBusy,ocrState.status]);
       function runOptionalOcr(engine,action){
         var value=ocrState.value;
         if(!localPage()||!value||!value.token||value.busy===true||ocrState.status!=='ready'||typeof fetch!=='function')return Promise.resolve();
@@ -1078,7 +1104,8 @@ function createSettingsComponent(React, helpers) {
         if(action==='uninstall'){
           try{if(typeof window.confirm!=='function')throw Error('confirmation unavailable');if(window.confirm(tx('卸载此插件管理的 '+(engine==='ppocrv6'?'PP-OCRv6':'Tesseract')+' 文件？不会卸载系统其他软件。','Remove plugin-managed '+(engine==='ppocrv6'?'PP-OCRv6':'Tesseract')+' files? System-wide packages will be untouched.'))!==true)return Promise.resolve();}catch(_){setOcrState({status:'ready',value:value,error:tx('无法显示卸载确认，未发起卸载。请重试或在本机 DSH 打开设置。','Could not display removal confirmation; no removal was requested. Retry or open Settings in local DSH.')});return Promise.resolve();}
         }
-        setOcrState({status:'running',value:value});
+        ocrEpoch.current++;
+        setOcrState({status:'running',value:Object.assign({},value,{progress:null})});
         var headers={'x-dsh-vision-router-ocr-token':value.token};
         var file=engine==='ppocrv6'&&action==='install'?ocrFile:undefined;
         if(file)headers['content-type']='application/octet-stream';
@@ -1107,8 +1134,8 @@ function createSettingsComponent(React, helpers) {
               return postWithToken(body.token);
             });
           });
-        }).then(function(){if(action==='install')setOcrFile(undefined);return refreshOptionalOcr();},function(error){
-          return refreshOptionalOcr(false,String(error&&error.message||error));
+        }).then(function(){ocrEpoch.current++;if(action==='install')setOcrFile(undefined);return refreshOptionalOcr();},function(error){
+          ocrEpoch.current++;return refreshOptionalOcr(false,String(error&&error.message||error));
         });
       }
       function optionalOcrPanel(){
@@ -1134,7 +1161,10 @@ function createSettingsComponent(React, helpers) {
           row('tesseract','Tesseract',tessStatus,tess.damaged?(tess.systemInstalled?tx('系统版仍可识别中英文；可卸载损坏的插件版。','System OCR still supports Chinese and English; remove the damaged plugin copy.'):tx('卸载插件版后可重新安装；系统版不受影响。','Remove the plugin copy before reinstalling; system packages are unaffected.')):null,tessActions,null),
           row('ppocrv6','PP-OCRv6',ppStatus,pp.damaged?tx('先卸载损坏的文件，再下载或导入可信安装包。','Remove damaged files, then download or import a trusted archive.'):ready&&pp.supported&&!pp.onlineAvailable&&!pp.installed?tx('此平台仅可导入可信离线包。','This platform supports trusted offline archives only.'):null,ppPrimary,ppMore),
           h('p',{className:'vr-hint vr-ia-ocr-fallback'},tx('本地引擎均为可选；未安装时按隐私设置回退到视觉模型，云端回退可能上传图片。','Both local engines are optional. OCR follows privacy settings when falling back to a vision model; cloud fallback may upload images.')),
-          busy?h('p',{className:'vr-hint',role:'status'},tx('本地 OCR 安装或卸载正在进行。','Local OCR installation or removal is in progress.')):null,
+          busy?(function(){var p=value.progress||{},total=p.totalBytes,done=p.receivedBytes;
+             if(p.phase==='downloading'&&Number.isSafeInteger(total)&&Number.isSafeInteger(done)&&total>0&&total<=64*1024*1024&&done>=0&&done<=total&&['registry','mirror'].includes(p.source))return h('div',{role:'status',className:'vr-hint'},h('p',null,tx('正在下载 PP-OCRv6','Downloading PP-OCRv6')+(p.source==='mirror'?tx('（镜像重试）',' (mirror retry)'):'')+' · '+(done/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MiB'),h('progress',{value:done,max:total,'aria-label':tx('PP-OCRv6 下载进度','PP-OCRv6 download progress')}));
+             return h('p',{className:'vr-hint',role:'status'},p.phase==='verifying'?tx('正在校验 PP-OCRv6 安装包…','Verifying PP-OCRv6 archive…'):p.phase==='installing'?tx('正在安装 PP-OCRv6 并校验安装结果…','Installing PP-OCRv6 and verifying the installation…'):tx('本地 OCR 安装或卸载正在进行。','Local OCR installation or removal is in progress.'));
+           })():null,
           (ocrState.status==='error'||ocrState.error)?h('p',{className:'vr-failed',role:'alert'},String(ocrState.error||tx('本地 OCR 操作失败','Local OCR operation failed'))):null
         );
       }

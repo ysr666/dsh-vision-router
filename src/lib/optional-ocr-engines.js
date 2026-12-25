@@ -276,13 +276,14 @@ export async function uninstallNative({
   return { ok: true, installed: false, engine: 'ppocrv6' }
 }
 export async function downloadAndInstallNative({
-  entry = approvedNativeArchive(), fetchImpl, install = installNativeBundle,
+  entry = approvedNativeArchive(), fetchImpl, install = installNativeBundle, onProgress = () => {},
 } = {}) {
   if (!entry) throw Error('native OCR download unavailable: no approved public archive')
-  const archive = await downloadVerifiedNativeArchive(entry, { fetchImpl })
+  const archive = await downloadVerifiedNativeArchive(entry, { fetchImpl, onProgress })
+  onProgress({ phase: 'installing' })
   return install(archive)
 }
-export async function mutateOptionalOcr({ engine, action, archive, adapters = {} }) {
+export async function mutateOptionalOcr({ engine, action, archive, adapters = {}, onProgress }) {
   if (mutating) throw Error('another OCR installation operation is already running')
   if (!['tesseract', 'ppocrv6'].includes(engine) || !['install', 'uninstall', 'download'].includes(action) || (action === 'download' && engine !== 'ppocrv6')) throw Error('invalid OCR operation')
   if (engine === 'ppocrv6' && action === 'install' && !Buffer.isBuffer(archive)) throw Error('a local PP-OCRv6 bundle is required')
@@ -292,7 +293,7 @@ export async function mutateOptionalOcr({ engine, action, archive, adapters = {}
       return action === 'install' ? await (adapters.installTesseract ?? installTesseract)()
         : await (adapters.uninstallTesseract ?? uninstallTesseract)()
     }
-    if (action === 'download') return await (adapters.downloadAndInstallNative ?? downloadAndInstallNative)()
+    if (action === 'download') return await (adapters.downloadAndInstallNative ?? downloadAndInstallNative)({ onProgress })
     return action === 'install'
       ? await (adapters.installNativeBundle ?? installNativeBundle)(archive)
       : await (adapters.uninstallNative ?? uninstallNative)()
