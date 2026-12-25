@@ -1083,7 +1083,7 @@ test('remote maintenance status exposes only public version metadata on registry
   const secret = ['synthetic', 'private', 'credential'].join('-')
   const registry = `https://fixture:${secret}@example.invalid/registry`
   const result = await checkPackageUpdate({ currentVersion: '3.7.0', registry,
-    fetchImpl: async url => String(url).startsWith('https://registry.npmjs.org')
+    fetchImpl: async url => new URL(String(url)).origin === 'https://registry.npmjs.org'
       ? new Response('{"version":"3.8.0"}') : new Response('{}', { status: 500 }) })
   assert.ok(result.registryFallbackFrom.includes(secret), 'fixture must exercise actual registry fallback shape')
   let current = result
