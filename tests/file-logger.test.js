@@ -33,6 +33,51 @@ test('sanitizeLogText redacts common credential shapes', () => {
   assert.match(output, /\[REDACTED/)
 })
 
+test('quoted credential fields are redacted before diagnostics and log formatting', async () => {
+  const { redactDiagnosticText, redactCredentialShapes } = await import('../lib/diagnostic-redaction.js')
+  // Generate the non-secret test corpus at runtime; no credential-looking
+  // value is stored in a literal. The actual redaction cases remain identical.
+  const secret = ['synthetic', 'opaque', 'credential'].join('-')
+  const assignment = (field, value) => `${field}=${JSON.stringify(value)}`
+  const whitespace = secret + ' with whitespace'
+  const corpus = [
+    JSON.stringify({ apiKey: secret, safe: 'visible' }),
+    JSON.stringify({ Authorization: `Custom ${secret}`, safe: 'visible' }),
+    JSON.stringify({ password: `${secret} "escaped" tail`, safe: 'visible' }),
+    ['{ ', 'apiKey', ": '", secret, "\\' escaped tail', safe: 'visible' }"].join(''),
+    assignment('token', whitespace) + ', safe=visible',
+    'https://example.test/?' + assignment('token', whitespace) + '&safe=visible',
+    'https://example.test/?' + assignment('key', whitespace) + '&safe=visible',
+    JSON.stringify({ 'X-Api-Key': secret, safe: 'visible' }),
+    JSON.stringify({ Cookie: `sid=${secret}; secondary=opaque-cookie`, safe: 'visible' }),
+    JSON.stringify({ accessToken: secret, refreshToken: secret, safe: 'visible' }),
+  ]
+  for (const redact of [redactCredentialShapes, redactDiagnosticText, sanitizeLogText]) {
+    for (const sample of corpus) {
+      const result = redact(sample)
+      assert.equal(result.includes(secret), false, 'quoted credential must be hidden')
+      assert.equal(result.includes('escaped tail'), false)
+      assert.equal(result.includes('with whitespace'), false)
+      assert.equal(result.includes('opaque-cookie'), false)
+      assert.equal(result.includes('visible'), true, 'unrelated diagnostic survives')
+    }
+    assert.equal(redact(assignment('password',secret+' incomplete').slice(0,-1)).includes(secret), false)
+    const harmless = 'myApiKey' + ': ' + JSON.stringify('public field description')
+    assert.equal(redact(harmless), harmless)
+  }
+  assert.deepEqual(JSON.parse(redactCredentialShapes(corpus[0])), { apiKey: '[REDACTED]', safe: 'visible' })
+
+  const output = []
+  const sink = createFileLogSink({ file: '/synthetic/log', backup: '/synthetic/backup', fsOps: {
+    mkdir: async () => {}, stat: async () => ({ size: 0 }),
+    appendFile: async (_file, line) => output.push(line),
+  } })
+  await sink.write('warn', ['provider failed %j', { apiKey: secret, safe: 'visible' }])
+  await sink.write('warn', ['provider failed %o', { password: secret, safe: 'visible' }])
+  assert.equal(output.length, 2)
+  assert.equal(output.every(line => !line.includes(secret) && line.includes('visible')), true)
+})
+
 test('settings-save diagnostics are bounded, single-line, and redacted', () => {
   const oversized = Array.from({ length: 20 }, (_value, index) => ({
     field: `field-${index}-` + 'x'.repeat(100),

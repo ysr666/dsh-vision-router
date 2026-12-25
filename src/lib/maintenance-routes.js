@@ -74,8 +74,9 @@ export function installVisionMaintenanceRoutes(ctx, options = {}) {
           // with ?force=1. Reuse the existing local-UI provenance boundary;
           // do not trust the query string or caller-supplied proxy headers.
           const requestedForce = /(?:[?&])force=1(?:&|$)/.test(String(req.url ?? ''))
-          const force = requestedForce && isLocalUiRequest(req)
-          const result = await updateChecker.check(force)
+          const local = isLocalUiRequest(req)
+          const result = local ? await updateChecker.check(requestedForce)
+            : updateChecker.peek?.() ?? { ok: false, error: 'Update status not yet available.' }
           json(res, 200, updateResultForClient(result), { 'cache-control': 'no-store' })
         },
       }),
@@ -108,26 +109,31 @@ export function installVisionMaintenanceRoutes(ctx, options = {}) {
             return
           }
           try {
-            const fresh = await updateChecker.check(true)
-            if (!fresh || fresh.ok !== true) {
-              json(res, 502, { ok: false, error: fresh?.error || 'could not refresh update metadata' })
-              return
-            }
-            if (fresh.updateAvailable !== true) {
-              json(res, 409, { ok: false, error: 'no newer version is currently available' })
-              return
-            }
+            // Own the entire refresh + install transaction before the first
+            // await. All admitted requests for this token share the same
+            // result, even if metadata or the installer settles between them.
             if (!selfUpdateInFlight) {
-              const pending = updateRunner(selfUpdatePlan, { targetVersion: fresh.latestVersion })
+              const pending = (async () => {
+                const fresh = await updateChecker.check(true)
+                if (!fresh || fresh.ok !== true) {
+                  return { status: 502, body: { ok: false, error: 'could not refresh update metadata' } }
+                }
+                if (fresh.updateAvailable !== true) {
+                  return { status: 409, body: { ok: false, error: 'no newer version is currently available' } }
+                }
+                const result = await updateRunner(selfUpdatePlan, { targetVersion: fresh.latestVersion })
+                // Invalidate the old token before clearing the transaction.
+                // The single transaction owner rotates it exactly once.
+                selfUpdateToken = undefined
+                selfUpdateToken = tokenFactory()
+                return { status: 200, body: result }
+              })()
               selfUpdateInFlight = pending
-              void pending.then(
-                () => { if (selfUpdateInFlight === pending) selfUpdateInFlight = undefined },
-                () => { if (selfUpdateInFlight === pending) selfUpdateInFlight = undefined },
-              )
+              const clear = () => { if (selfUpdateInFlight === pending) selfUpdateInFlight = undefined }
+              void pending.then(clear, clear)
             }
             const result = await selfUpdateInFlight
-            selfUpdateToken = tokenFactory()
-            json(res, 200, result, { 'cache-control': 'no-store' })
+            json(res, result.status, result.body, { 'cache-control': 'no-store' })
           } catch (error) {
             json(res, 500, {
               ok: false,

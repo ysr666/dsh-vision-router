@@ -625,6 +625,88 @@ test('batch3: bounded HTTP body reader counts streamed bytes and declared length
   )
 })
 
+test('bounded HTTP reader rejects oversize independently of a real Response clone cancellation', async () => {
+  const { readResponseBytesBounded } = await import('../lib/http-body-limit.js')
+  for (const declared of [true, false]) {
+    let cancellations = 0
+    const response = new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(32)) },
+      cancel() { cancellations++ },
+    }), declared ? { headers: { 'content-length': '32' } } : {})
+    const clone = response.clone()
+    const read = readResponseBytesBounded(response, 16).then(
+      () => 'unexpected-success', error => error.code)
+    // A tee branch's cancel promise waits for the independent clone branch.
+    // The original over-limit reader must reject before that owner releases it.
+    let timer
+    const verdict = await Promise.race([read, new Promise(resolve => {
+      timer = setTimeout(() => resolve('blocked-on-clone'), 250)
+    })])
+    clearTimeout(timer)
+    await clone.body.cancel()
+    assert.equal(await read, 'HTTP_RESPONSE_TOO_LARGE')
+    assert.equal(verdict, 'HTTP_RESPONSE_TOO_LARGE')
+    assert.equal(cancellations, 1)
+    assert.equal(response.body.locked, false)
+  }
+})
+
+test('bounded HTTP reader does not consume further chunks or leak cancellation failures', async () => {
+  const { readResponseBytesBounded } = await import('../lib/http-body-limit.js')
+  for (const declared of [true, false]) {
+    let reads = 0, cancellations = 0, releases = 0, rejectCancellation
+    const pendingCancellation = new Promise((_resolve, reject) => { rejectCancellation = reject })
+    const cancel = () => { cancellations++; return pendingCancellation }
+    const response = {
+      headers: { get: () => declared ? '32' : null },
+      body: {
+        cancel,
+        getReader() {
+          return {
+            async read() { reads++; return { done: false, value: new Uint8Array(32) } },
+            cancel,
+            releaseLock() { releases++ },
+          }
+        },
+      },
+    }
+    const read = readResponseBytesBounded(response, 16).then(
+      () => 'unexpected-success', error => error.code)
+    let timer
+    const verdict = await Promise.race([read, new Promise(resolve => {
+      timer = setTimeout(() => resolve('blocked-on-cancel'), 250)
+    })])
+    clearTimeout(timer)
+    rejectCancellation(new Error('remote cancellation rejected after the limit'))
+    assert.equal(await read, 'HTTP_RESPONSE_TOO_LARGE')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(verdict, 'HTTP_RESPONSE_TOO_LARGE')
+    assert.equal(cancellations, 1)
+    assert.equal(reads, declared ? 0 : 1)
+    assert.equal(releases, declared ? 0 : 1)
+  }
+})
+
+test('compatibility detail limit returns without waiting for its own unconsumed Response clone', async () => {
+  let controller
+  const original = new Response(new ReadableStream({ start(value) {
+    controller = value
+    value.enqueue(new Uint8Array(32).fill(65))
+  } }))
+  const detail = readResponseTextLimited(original, 16)
+  let timer
+  const verdict = await Promise.race([detail, new Promise(resolve => {
+    timer = setTimeout(() => resolve('blocked-on-original'), 250)
+  })])
+  clearTimeout(timer)
+  // The original response is returned to the caller after the compatibility
+  // detail probe. Only that caller may consume or cancel the original branch.
+  controller.close()
+  assert.equal(await original.text(), 'A'.repeat(32))
+  assert.equal(await detail, 'A'.repeat(16))
+  assert.equal(verdict, 'A'.repeat(16))
+})
+
 test('OVH VLM total JSON byte budget blocks oversized image bodies before provider egress (#716)', async () => {
   const ovh = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions'
   const calls = []

@@ -70,6 +70,20 @@ function chunkBytes(value: unknown): Uint8Array {
 }
 
 /**
+ * Initiate cancellation without waiting for the remote stream or other tee
+ * branches. A Response clone can wait for its sibling indefinitely, even
+ * after this branch is closed. A byte-limit decision must not wait on that
+ * unrelated owner. Observe rejection and never let cleanup replace the
+ * bounded-read result; callers still release their reader locks in finally.
+ */
+export function cancelResponseBodyBestEffort(
+  body: { cancel?(reason?: unknown): unknown } | null | undefined,
+  reason: string,
+): void {
+  try { void Promise.resolve(body?.cancel?.(reason)).catch(() => {}) } catch { /* best effort */ }
+}
+
+/**
  * Consume one HTTP response body with a hard byte ceiling enforced while the
  * stream is read. Content-Length is only a preflight: fetch may transparently
  * decompress a response, so the decoded body stream is independently counted.
@@ -84,7 +98,7 @@ export async function readResponseBytesBounded(
   const declared = declaredLength(response)
   const readable = responseLike(response)
   if (declared !== undefined && declared > limit) {
-    try { await readable.body?.cancel?.('response body limit exceeded') } catch { /* best effort */ }
+    cancelResponseBodyBestEffort(readable.body, 'response body limit exceeded')
     throw responseTooLarge(label, limit, declared)
   }
 
@@ -99,7 +113,7 @@ export async function readResponseBytesBounded(
         if (done) break
         const bytes = chunkBytes(value)
         if (total + bytes.byteLength > limit) {
-          try { await reader.cancel?.('response body limit exceeded') } catch { /* best effort */ }
+          cancelResponseBodyBestEffort(reader, 'response body limit exceeded')
           throw responseTooLarge(label, limit, total + bytes.byteLength)
         }
         total += bytes.byteLength

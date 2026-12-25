@@ -8,6 +8,9 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 - Preserve exact opaque Host Session identity without trimming, including delegated policy provenance. A legacy normalized alias is not proof of a padded Session's permission or absence; only explicit authority can write its own independent policy. / 会话身份和委托来源保留宿主提供的原样字符串，不再执行 trim。旧归一化键不能证明带空白会话的权限或记录不存在，需由明确权限写入独立策略。
 
 - [#1023](https://github.com/ysr666/dsh-vision-router/issues/1023): Preserve image-history projection and durable Session Vision policy for Host Session IDs that contain characters not allowed in JSON per-record storage keys (for example IM bridge sessions). Keep existing raw rows readable, isolate newly encoded keys in their own table, and refuse conflicting records instead of guessing permission or history. / 修复宿主会话 ID 含 JSON per-record 存储键不允许的字符（例如 IM 桥接会话）时，图像历史投影和 Session Vision 策略持久化失败的问题；保留既有原始键记录，独立存储新编码键，拒绝冲突记录，不猜测权限或历史格式。
+- Keep quoted credentials out of shareable diagnostics and log output, reject invalid `/models` replies rather than reporting a healthy backend, and probe configured local backends without waiting on unrelated Host model metadata. / 修复日志及诊断中带引号的凭据脱敏、无效模型目录被误报连接正常，以及本地连接测试等待无关宿主模型元数据的问题。
+
+- Keep nested model capability diagnostics limited to public metadata, invalidate stale connection verdicts after configuration/catalog changes, and bound Settings discovery through response-body consumption. / 限制模型能力诊断公开字段、配置或目录变化后使旧连接诊断失效，并贯穿响应体读取限制设置页目录请求时长。
 
 ## v3.8.0
 
