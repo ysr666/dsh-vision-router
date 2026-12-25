@@ -1,3 +1,4 @@
+import { cancelResponseBodyBestEffort } from './http-body-limit.js'
 
 const GLM_4V_FLASH = /^glm-4v-flash(?:$|[-_.])/i
 export const DEFAULT_HTTP_ERROR_DETAIL_MAX_BYTES = 64 * 1024
@@ -210,7 +211,7 @@ export async function readResponseTextLimited(
       total += accepted.byteLength
       text += decoder.decode(accepted, { stream: total < limit })
       if (bytes.byteLength > remaining || total >= limit) {
-        try { await reader.cancel('compatibility error detail byte limit reached') } catch { /* best effort */ }
+        cancelResponseBodyBestEffort(reader, 'compatibility error detail byte limit reached')
         break
       }
     }
