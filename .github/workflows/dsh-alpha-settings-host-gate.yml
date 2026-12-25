@@ -32,6 +32,7 @@ on:
       - 'scripts/alpha3-continuable-subagent-vision-host.mjs'
       - 'scripts/issue-1004-session-ollama-warmup-host.mjs'
       - 'scripts/issue-865-ptc-prefix-host.mjs'
+      - 'scripts/issue-1023-session-sidecar-real-host.mjs'
       - 'scripts/issue-865-final-wire-diff.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
       - 'cordis.patch.yml'
