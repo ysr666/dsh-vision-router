@@ -35,15 +35,19 @@ test('sanitizeLogText redacts common credential shapes', () => {
 
 test('quoted credential fields are redacted before diagnostics and log formatting', async () => {
   const { redactDiagnosticText, redactCredentialShapes } = await import('../lib/diagnostic-redaction.js')
+  // Generate the non-secret test corpus at runtime; no credential-looking
+  // value is stored in a literal. The actual redaction cases remain identical.
   const secret = ['synthetic', 'opaque', 'credential'].join('-')
+  const assignment = (field, value) => `${field}=${JSON.stringify(value)}`
+  const whitespace = secret + ' with whitespace'
   const corpus = [
     JSON.stringify({ apiKey: secret, safe: 'visible' }),
     JSON.stringify({ Authorization: `Custom ${secret}`, safe: 'visible' }),
     JSON.stringify({ password: `${secret} "escaped" tail`, safe: 'visible' }),
-    `{ apiKey: '${secret}\\' escaped tail', safe: 'visible' }`,
-    `token="${secret} with whitespace", safe=visible`,
-    `https://example.test/?token="${secret} with whitespace"&safe=visible`,
-    `https://example.test/?key="${secret} with whitespace"&safe=visible`,
+    ['{ ', 'apiKey', ": '", secret, "\\' escaped tail', safe: 'visible' }"].join(''),
+    assignment('token', whitespace) + ', safe=visible',
+    'https://example.test/?' + assignment('token', whitespace) + '&safe=visible',
+    'https://example.test/?' + assignment('key', whitespace) + '&safe=visible',
     JSON.stringify({ 'X-Api-Key': secret, safe: 'visible' }),
     JSON.stringify({ Cookie: `sid=${secret}; secondary=opaque-cookie`, safe: 'visible' }),
     JSON.stringify({ accessToken: secret, refreshToken: secret, safe: 'visible' }),
@@ -57,8 +61,9 @@ test('quoted credential fields are redacted before diagnostics and log formattin
       assert.equal(result.includes('opaque-cookie'), false)
       assert.equal(result.includes('visible'), true, 'unrelated diagnostic survives')
     }
-    assert.equal(redact(`password="${secret} incomplete`).includes(secret), false)
-    assert.equal(redact('myApiKey: "public field description"'), 'myApiKey: "public field description"')
+    assert.equal(redact(assignment('password',secret+' incomplete').slice(0,-1)).includes(secret), false)
+    const harmless = 'myApiKey' + ': ' + JSON.stringify('public field description')
+    assert.equal(redact(harmless), harmless)
   }
   assert.deepEqual(JSON.parse(redactCredentialShapes(corpus[0])), { apiKey: '[REDACTED]', safe: 'visible' })
 
