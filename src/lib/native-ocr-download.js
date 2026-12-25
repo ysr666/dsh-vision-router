@@ -34,6 +34,7 @@ export async function downloadVerifiedNativeArchive(entry, {
   fetchImpl = moduleFetch,
   signal = AbortSignal.timeout(DOWNLOAD_TOTAL_MS),
   idleTimeoutMs = DOWNLOAD_IDLE_MS,
+  onProgress = () => {},
 } = {}) {
   if (!entry || !Number.isSafeInteger(entry.bytes) || entry.bytes < 128 ||
       entry.bytes > MAX_BYTES || !/^[a-f0-9]{64}$/.test(entry.sha256 ?? '') ||
@@ -47,15 +48,17 @@ export async function downloadVerifiedNativeArchive(entry, {
   // mutable tags, credentials or cross-origin redirects are accepted.
   const mirror = new URL(`https://cdn.npmmirror.com/packages/${identity.name}/${identity.version}/${identity.name}-${identity.version}.tgz`)
   try {
-    return await downloadFromSource(entry, identity, identity.url, fetchImpl, signal, idleTimeoutMs)
+    return await downloadFromSource(entry, identity, identity.url, fetchImpl, signal, idleTimeoutMs, onProgress, 'registry')
   } catch (error) {
     signal.throwIfAborted()
     if (error?.code !== DOWNLOAD_NETWORK_CODE) throw error
   }
-  return downloadFromSource(entry, identity, mirror, fetchImpl, signal, idleTimeoutMs)
+  return downloadFromSource(entry, identity, mirror, fetchImpl, signal, idleTimeoutMs, onProgress, 'mirror')
 }
 
-async function downloadFromSource(entry, identity, source, fetchImpl, overallSignal, idleTimeoutMs) {
+async function downloadFromSource(entry, identity, source, fetchImpl, overallSignal, idleTimeoutMs, onProgress, sourceName) {
+  const report = (receivedBytes) => onProgress({ phase: 'downloading', source: sourceName, receivedBytes, totalBytes: entry.npmBytes })
+  report(0)
   const idle = new AbortController()
   const signal = AbortSignal.any([overallSignal, idle.signal])
   let timer
@@ -113,7 +116,9 @@ async function downloadFromSource(entry, identity, source, fetchImpl, overallSig
           if (length > entry.npmBytes) throw Error('native OCR archive exceeds reviewed size')
           hash.update(value)
           parts.push(Buffer.from(value))
+          report(length)
         }
+        onProgress({ phase: 'verifying' })
         if (length !== entry.npmBytes || hash.digest('hex') !== entry.npmSha256)
           throw Error('native OCR npm tarball integrity mismatch')
         const archive = readNativeOcrNpmTarball(Buffer.concat(parts, length), identity)

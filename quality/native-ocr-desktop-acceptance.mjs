@@ -92,21 +92,34 @@ export function prepareExactDesktopOcr({ source, root, home, stage, bmp, expecte
     const { homedir } = await import('node:os')
     if (await fs.realpath(homedir()) !== await fs.realpath(${JSON.stringify(home)}))
       throw Error('native OCR Desktop fixture refused non-isolated home')
-    if (String(url) !== ${JSON.stringify(entry.url)} || options.credentials !== 'omit' || options.redirect !== 'manual')
+    const registry = ${JSON.stringify(entry.url)}
+    const mirror = registry.replace('https://registry.npmjs.org/', 'https://cdn.npmmirror.com/packages/').replace('/-/', '/0.0.0-staging/')
+    const source = String(url) === registry ? 'registry' : String(url) === mirror ? 'mirror' : ''
+    if (!source || options.credentials !== 'omit' || options.redirect !== 'manual')
       throw Error('native OCR Desktop fixture rejected external request')
     const mode = await fs.readFile(${JSON.stringify(mode)}, 'utf8')
-    if (!['corrupt', 'good'].includes(mode)) throw Error('invalid OCR fixture mode')
-    await fs.appendFile(${JSON.stringify(requests)}, mode + '\\n')
+    if (!['corrupt', 'good'].includes(mode) || mode === 'corrupt' && source !== 'registry') throw Error('invalid OCR fixture mode')
+    const key = mode + '-' + source
+    await fs.appendFile(${JSON.stringify(requests)}, key + '\\n')
     const bytes = await fs.readFile(${JSON.stringify(npmPath)})
     if (mode === 'corrupt') bytes[Math.floor(bytes.length / 2)] ^= 255
-    // The Renderer must observe busy and release this actual pending request.
-    const deadline = Date.now() + 45000
-    while (await fs.readFile(${JSON.stringify(release)}, 'utf8') !== mode) {
-      if (Date.now() >= deadline) throw Error('Desktop OCR busy-state observation timed out')
-      options.signal?.throwIfAborted()
-      await new Promise(resolve => setTimeout(resolve, 50))
-    }
-    return new Response(bytes, { headers: { 'content-length': String(bytes.length) } })
+    // Emit a real first chunk; pause the body until the Renderer observes the
+    // exact meter. Good-registry then fails midstream to exercise mirror reset.
+    const first = source === 'mirror' ? 524288 : 1048576
+    if (bytes.length <= first) throw Error('OCR fixture archive is too small for staged progress')
+    return new Response(new ReadableStream({ async start(controller) {
+      controller.enqueue(bytes.subarray(0, first))
+      const deadline = Date.now() + 45000
+      try {
+        while (await fs.readFile(${JSON.stringify(release)}, 'utf8') !== key) {
+          if (Date.now() >= deadline) throw Error('Desktop OCR progress observation timed out')
+          options.signal?.throwIfAborted()
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+        if (mode === 'good' && source === 'registry') throw Error('injected network interruption after partial download')
+        controller.enqueue(bytes.subarray(first)); controller.close()
+      } catch (error) { controller.error(error) }
+    }}), { headers: { 'content-length': String(bytes.length) } })
   }`
   altered = replaceOnce(altered,
     "const moduleFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined", fixture)
@@ -149,7 +162,17 @@ export async function exerciseExactDesktopOcr(page, context) {
   const download = panel.getByRole('button', { name: /下载并安装 PP-OCRv6|Download and install PP-OCRv6/ })
   const refresh = panel.getByRole('button', { name: /刷新安装状态|Refresh installation status/ })
   const remove = panel.getByRole('button', { name: /卸载 PP-OCRv6|Remove PP-OCRv6/ })
-  const busy = panel.getByRole('status').filter({ hasText: /安装或卸载正在进行|installation or removal (?:is )?in progress/i })
+  const meter = panel.getByRole('progressbar', {name: /PP-OCRv6 下载进度|PP-OCRv6 download progress/})
+  const downloadStatus = panel.getByRole('status').filter({hasText:/正在下载 PP-OCRv6|Downloading PP-OCRv6/i})
+  async function expectBytes(received, mirror=false){
+    await meter.waitFor({state:'visible',timeout:20000})
+    await page.waitForFunction(({received,total})=>Array.from(document.querySelectorAll('progress')).some(p=>p.value===received&&p.max===total),{received,total:info.npm.entry.npmBytes},{timeout:20000})
+    assert.equal(Number(await meter.getAttribute('value')),received)
+    assert.equal(Number(await meter.getAttribute('max')),info.npm.entry.npmBytes)
+    if(mirror)assert.match(await downloadStatus.innerText(),/镜像重试|mirror retry/i)
+    else assert.doesNotMatch(await downloadStatus.innerText(),/镜像重试|mirror retry/i)
+    assert.equal(await download.isDisabled(),true)
+  }
   const errorAlert = panel.getByRole('alert')
   const ready = panel.getByText(/已经安装且完整性校验通过|Installed and integrity-verified|已安装 · 完整性已校验|Installed · Integrity verified/)
   await waitEnabled(download)
@@ -158,21 +181,21 @@ export async function exerciseExactDesktopOcr(page, context) {
     await download.click()
   } else {
     await download.click()
-    await busy.waitFor({ state: 'visible', timeout: 15000 })
-    assert.equal(await download.isDisabled(), true)
-    writeFileSync(release, 'corrupt')
+    await expectBytes(1048576)
+    writeFileSync(release, 'corrupt-registry')
     await errorAlert.waitFor({ state: 'visible', timeout: 60000 })
     assert.match(await errorAlert.innerText(), /native OCR npm tarball integrity mismatch/i,
       'unexpected Host rejection; report the actual error rather than timing out')
     assert.equal(existsSync(installation), false)
-    assert.equal(readFileSync(requests, 'utf8'), 'corrupt\n')
+    assert.equal(readFileSync(requests, 'utf8'), 'corrupt-registry\n')
     writeFileSync(mode, 'good')
     await refresh.click()
     await waitEnabled(download)
     await download.click()
-    await busy.waitFor({ state: 'visible', timeout: 15000 })
-    assert.equal(await download.isDisabled(), true)
-    writeFileSync(release, 'good')
+    await expectBytes(1048576)
+    writeFileSync(release, 'good-registry')
+    await expectBytes(524288,true)
+    writeFileSync(release, 'good-mirror')
   }
   await Promise.race([
     ready.waitFor({ state: 'visible', timeout: 210000 }),
@@ -188,7 +211,7 @@ export async function exerciseExactDesktopOcr(page, context) {
     await waitEnabled(remove)
     assert.equal(await download.isDisabled(), true)
   }
-  if (!publicRegistry) assert.equal(readFileSync(requests, 'utf8'), 'corrupt\ngood\n')
+  if (!publicRegistry) assert.equal(readFileSync(requests, 'utf8'), 'corrupt-registry\ngood-registry\ngood-mirror\n')
   assert.equal(hash(readFileSync(worker)), info.workerSha256)
   for (const [name, fact] of Object.entries(info.manifest.files)) {
     assert.match(name, /^(?:models\/)?[A-Za-z0-9._-]+$/)
@@ -249,7 +272,7 @@ export async function finishExactDesktopOcr(page, context, recognized, agentEvid
     installedWorkerSupervisorOcr: true, hostAgentOcrToolVerified: true,
     agentEvidence,
     actualRecognition: recognized.text, confidence: recognized.confidence,
-    phases: ['fresh-home', ...(publicRegistry ? ['public-registry-gui-download'] : ['download-busy', 'corrupt-download-error', 'refresh-retry']),
+    phases: ['fresh-home', ...(publicRegistry ? ['public-registry-gui-download'] : ['download-busy', 'corrupt-download-error', 'refresh-retry', 'exact-stream-byte-progress', 'mirror-retry-progress']),
       'verified-install-status', 'installed-payload-readback', 'installed-worker-ocr', 'agent-vision-ocr-returned-ncnn', 'gui-uninstall'],
     distributionReady: false, ownerPublicationAuthorized: false
   }

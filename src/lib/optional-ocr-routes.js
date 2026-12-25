@@ -36,6 +36,10 @@ export function installOptionalOcrRoutes(ctx, {
   if (!ctx || typeof ctx.inject !== 'function') return
   let token = tokenFactory()
   let inFlight = false
+  let activeDownload
+  // Only this operation owns the observer; late callbacks from an old operation
+  // cannot replace current state. Never expose URLs, tokens or exception text.
+  function snapshotProgress() { return activeDownload?.progress ?? null }
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
@@ -44,8 +48,10 @@ export function installOptionalOcrRoutes(ctx, {
         if (!isLocalUiRequest(req)) return respond(res, 403, { ok: false, error: 'local DSH UI required' })
         if (req.method === 'GET') {
           try {
+            if (new URL(req.url, 'http://localhost').searchParams.get('progress') === '1')
+              return respond(res, 200, { ok: true, busy: inFlight, progress: snapshotProgress() })
             const state = await statusReader()
-            return respond(res, 200, { ...state, token })
+            return respond(res, 200, { ...state, busy: inFlight || state.busy === true, progress: snapshotProgress(), token })
           } catch {
             return respond(res, 500, { ok: false, error: 'local OCR status unavailable' })
           }
@@ -68,10 +74,23 @@ export function installOptionalOcrRoutes(ctx, {
           return respond(res, 400, { ok: false, error: 'unsupported OCR operation' })
         if (inFlight) return respond(res, 409, { ok: false, error: 'OCR installation already running' })
         inFlight = true
+        const download = action === 'download' ? { progress: null } : undefined
+        activeDownload = download
+        const onProgress = value => {
+          if (!download || activeDownload !== download) return
+          if (value?.phase === 'downloading' && ['registry', 'mirror'].includes(value.source) &&
+              Number.isSafeInteger(value.receivedBytes) && Number.isSafeInteger(value.totalBytes) &&
+              value.totalBytes > 0 && value.totalBytes <= 64 * 1024 * 1024 &&
+              value.receivedBytes >= 0 && value.receivedBytes <= value.totalBytes) {
+            download.progress = { phase: 'downloading', source: value.source, receivedBytes: value.receivedBytes, totalBytes: value.totalBytes }
+          } else if (['verifying', 'installing'].includes(value?.phase)) {
+            download.progress = { phase: value.phase }
+          }
+        }
         try {
           const archive = engine === 'ppocrv6' && action === 'install'
             ? await archiveFromRequest(req) : undefined
-          const result = await mutate({ engine, action, archive })
+          const result = await mutate({ engine, action, archive, ...(download ? { onProgress } : {}) })
           token = tokenFactory()
           return respond(res, 200, result)
         } catch (error) {
@@ -94,7 +113,7 @@ export function installOptionalOcrRoutes(ctx, {
           return respond(res, expected ? 409 : 500, {
             ok: false, error: expected ? message.slice(0, 240) : 'local OCR management failed',
           })
-        } finally { inFlight = false }
+        } finally { activeDownload = undefined; inFlight = false }
       },
     }), 'vision-router: optional local OCR manager')
   })
