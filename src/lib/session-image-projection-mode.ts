@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import type { Domain, DomainSpec, KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { AmbiguousSessionSidecarRecordError, ENCODED_SESSION_TABLE, selectSessionSidecarRecord } from './session-sidecar-address.js'
 
 export type ProjectionMode = 'legacy' | 'stable' | 'stable-v2'
 
@@ -104,6 +105,7 @@ export const imageProjectionModeDomainSpec = {
   invalidRecords: 'backup-and-skip',
   tables: {
     modes: { valueSchema: recordSchema as unknown as DomainSpec['tables'][string]['valueSchema'] },
+    [ENCODED_SESSION_TABLE]: { valueSchema: recordSchema as unknown as DomainSpec['tables'][string]['valueSchema'] },
   },
 } as const satisfies DomainSpec
 
@@ -305,7 +307,7 @@ export function createSessionImageProjectionModeStore(ctx: Context) {
     // caps retention without weakening the authoritative Session witness.
   }
 
-  const table = async (): Promise<KvTable<string, RecordValue> | undefined> => {
+  const table = async (id: string): Promise<{ modes: KvTable<string, RecordValue>; key: string } | undefined> => {
     if (!owned || closed) return undefined
     if (open === undefined) {
       const facility = usableFacility(ctx)
@@ -323,7 +325,10 @@ export function createSessionImageProjectionModeStore(ctx: Context) {
         })
     }
     const domain = await open
-    return domain?.table('modes') as KvTable<string, RecordValue> | undefined
+    if (!domain) return undefined
+    const { handle: recordTable, rowKey } = selectSessionSidecarRecord(id, 'modes',
+      name => domain.table(name) as KvTable<string, RecordValue>)
+    return { modes: recordTable, key: rowKey }
   }
 
 
@@ -398,8 +403,8 @@ export function createSessionImageProjectionModeStore(ctx: Context) {
     if (pending.has(id)) return pending.get(id) as Promise<ProjectionResolution>
     const task = (async (): Promise<ProjectionResolution> => {
       try {
-        const modes = await table()
-        if (!modes || closed) {
+        const record = await table(id)
+        if (!record || closed) {
           if (closed) return 'unknown'
           if (firstStableRequest) {
             rememberMode(id, newMode)
@@ -408,22 +413,24 @@ export function createSessionImageProjectionModeStore(ctx: Context) {
           if (allowNewStable) warn(new Error('storageDomain missing or unavailable for historical Session'))
           return unknownOrLegacy()
         }
-        const stored = recordSchema.safeParse(modes.get(id))
+        const { modes, key } = record
+        const stored = recordSchema.safeParse(modes.get(key))
         if (stored.success) {
           rememberMode(id, stored.data.mode)
           return stored.data.mode
         }
         // A corrupt/unknown persisted row must not be silently replaced.
-        if (modes.get(id) !== undefined) return 'unknown'
+        if (modes.get(key) !== undefined) return 'unknown'
         const mode = firstStableRequest ? newMode : 'legacy'
         // The ordinary DSH Session witness, not an externally versioned
         // sidecar schema, owns v2. Never write v2 into v1 sidecar records.
-        if (mode !== 'stable-v2') await modes.put(id, { revision: 1, mode })
+        if (mode !== 'stable-v2') await modes.put(key, { revision: 1, mode })
         if (closed) return 'unknown'
         rememberMode(id, mode)
         return mode
       } catch (error) {
         warn(error)
+        if (error instanceof AmbiguousSessionSidecarRecordError) return 'unknown'
         if (firstStableRequest && !closed) {
           // The Session witness will be admitted and persisted together with
           // the first model request. A failed optional sidecar cannot prevent
