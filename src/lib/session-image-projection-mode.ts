@@ -379,7 +379,7 @@ export function createSessionImageProjectionModeStore(ctx: Context) {
     const newMode: 'legacy' | 'stable' | 'stable-v2' = requested === 'stable-v2'
       ? 'stable-v2' : requested === true ? 'stable' : 'legacy'
     const allowNewStable = newMode !== 'legacy'
-    const id = typeof session?.id === 'string' && session.id.trim() !== ''
+    const id = typeof session?.id === 'string' && session.id.length > 0
       ? session.id : undefined
     const unknownOrLegacy = (): ProjectionResolution => hasPriorModelHistory(session) ? 'unknown' : 'legacy'
     if (!id) return unknownOrLegacy()
