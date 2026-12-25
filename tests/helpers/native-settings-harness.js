@@ -78,17 +78,18 @@ export function harness({
   page='general',cards, drafts={},value=baseSettings(),user={},base={},status='ready',writable=true,
   mode='host',remoteDisabled=false,remoteReason,remoteErrorCode,local=true,location,storage,fetchImpl,mutateScope,confirmImpl=()=>true,
   catalog={status:'ready',groups:[],failures:[]},caps={status:'ready',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2},
-  extraStates={},helpers={},lang='zh-CN',clipboardWrite=async()=>{},timerImpl=()=>1,clearTimerImpl=()=>{},
+  extraStates={},helpers={},lang='zh-CN',clipboardWrite=async()=>{},timerImpl=()=>1,clearTimerImpl=()=>{}, persistentRefs=false,componentProps={},
 }={}){
   const stateWrites=[],effects=[],fetchCalls=[],calls=[]
-  let cursor=0,captured
+  let cursor=0,captured,refCursor=0
+  const refs=[]
   const states=[cards??{[page]:true},drafts,undefined,undefined,undefined,{status:'idle'},catalog,{ollama:false,lmstudio:false,developer:true},caps]
   for(const [index,v] of Object.entries(extraStates))states[Number(index)]=v
   const React={
     Fragment:Symbol('Fragment'),createElement(type,props,...children){return {type,props:props??{},children}},
     useMemo(fn){return fn()},useSyncExternalStore(_sub,get){return get()},
     useState(initial){const slot=cursor++;return [slot in states?states[slot]:initial,next=>stateWrites.push({slot,next})]},
-    useEffect(fn){effects.push(fn)},useRef(current){return {current}}
+    useEffect(fn){effects.push(fn)},useRef(current){if(!persistentRefs)return {current};const slot=refCursor++;return refs[slot]??(refs[slot]={current})}
   }
   const sandbox={
     window:{__ModuleLoader__:{load(spec){captured=spec}},location:location??{hostname:local?'127.0.0.1':'10.0.0.20'},localStorage:storage,confirm:confirmImpl,addEventListener(){},removeEventListener(){}},
@@ -107,7 +108,7 @@ export function harness({
     async unset(key){calls.push(['unset',key]);if(mutateScope)return mutateScope({operation:'unset',key,snapshot,setSnapshot:s=>{snapshot=s}});const u={...snapshot.user};delete u[key];snapshot={...snapshot,user:u}}
   }
   return {owner,scope,stateWrites,fetchCalls,calls,states,getSnapshot:()=>snapshot,
-    tree(){cursor=0;effects.length=0;return Component({scope})},
+    tree(){cursor=0;refCursor=0;effects.length=0;return Component({scope,...componentProps})},
     async runEffects(){const cleanups=effects.splice(0).map(fn=>fn()).filter(fn=>typeof fn==='function');await settle();return()=>cleanups.forEach(fn=>fn())}
   }
 }
