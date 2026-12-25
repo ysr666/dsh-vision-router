@@ -118,3 +118,16 @@ test('issue #818: reject padded/out-of-frame boxes instead of clamping them into
   assert.equal(edge.ok, true)
   assert.equal(edge.box.y1, f.top)
 })
+
+test('strict grounding rejects all duplicate coordinate keys, regardless of earlier value or escaped key spelling', () => {
+  const cases = [
+    '{"x1":1.5,"x1":30,"y1":10,"x2":90,"y2":60}',
+    '{"x1":-10,"x1":30,"y1":10,"x2":90,"y2":60}',
+    '{"x1":12e0,"x1":30,"y1":10,"x2":90,"y2":60}',
+    '{"x1":99,"\\u00781":30,"y1":10,"x2":90,"y2":60}',
+    '{"x1":30,"x1":1.5,"y1":10,"x2":90,"y2":60}',
+  ]
+  for (const input of cases) assert.equal(parseGroundingBoxResponse(input), undefined, input)
+  assert.deepEqual(parseGroundingBoxResponse('{"\\u00781":30,"y1":10,"x2":90,"y2":60}'), {x1:30,y1:10,x2:90,y2:60})
+  assert.deepEqual(parseGroundingBoxResponse('{"x1":30,"y1":10,"x2":90,"y2":60,"note":"x1: 55"}'), {x1:30,y1:10,x2:90,y2:60})
+})

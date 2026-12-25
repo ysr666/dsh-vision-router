@@ -561,3 +561,26 @@ test('128 projected arguments share exactly one Session observation; a later cal
   assert.deepEqual(h.run({ attachmentIds: [refs[0].attachmentId], paths: ['local.png'] }).attachmentIds, [refs[0].attachmentId])
   assert.equal(h.reads, 2, 'canonical IDs and paths keep the existing downstream authorization contract')
 })
+
+test('vision_detect rejects an all-padding inventory instead of claiming an explicit zero detection', async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'vr-detect-padding-only-'))
+  const sourcePath = path.join(workspace,'tall.png')
+  const sourceBytes = await sharp({create:{width:400,height:1600,channels:3,background:'white'}}).png().toBuffer()
+  await writeFile(sourcePath,sourceBytes)
+  const h=harness(workspace)
+  const wrapped=contextWithGroundingCoordinateFrame(h.ctx,{core:fakeCore(),config:{}})
+  let empty=false
+  wrapped.tools.register({
+    name:'vision_detect',
+    async execute(){
+      return JSON.stringify({width:1000,height:1000,elements:empty?[]:[
+        {number:1,label:'padding hallucination',box:{x1:0,y1:100,x2:100,y2:200}}
+      ]})
+    }
+  })
+  const execute=()=>h.registered.get('vision_detect').execute(
+    {image:sourcePath,target:'buttons',annotate:false},execFor(workspace))
+  await assert.rejects(execute(),/no usable source-raster boxes/)
+  empty=true
+  assert.deepEqual(JSON.parse(await execute()),{width:400,height:1600,elements:[]})
+})

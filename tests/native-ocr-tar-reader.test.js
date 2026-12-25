@@ -75,3 +75,25 @@ test('native OCR archive reader rejects unsafe paths and enforces descriptor-bou
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('native OCR archive reader promptly rejects a POSIX FIFO without a writer', { skip: process.platform === 'win32' }, async () => {
+  const { execFileSync, spawnSync } = await import('node:child_process')
+  const root = await mkdtemp(join(tmpdir(), 'native-ocr-fifo-'))
+  try {
+    const fifo = join(root, 'candidate.tar.gz')
+    execFileSync('mkfifo', [fifo])
+    // Use a separate process: a failing blocking open would otherwise live
+    // in libuv's thread pool and prevent this test process from exiting.
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict'
+      const { readBoundedNativeOcrArchive } = await import(process.argv[1])
+      await assert.rejects(readBoundedNativeOcrArchive(process.argv[2]), /unsafe native OCR archive/)
+    `, new URL('../src/lib/native-ocr-bounded-file.js', import.meta.url).href, fifo], {
+      timeout: 5000, encoding: 'utf8',
+    })
+    assert.equal(child.error, undefined, 'regular-file validation must not wait for a FIFO writer')
+    assert.equal(child.status, 0, child.stderr)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

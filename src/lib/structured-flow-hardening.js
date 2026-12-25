@@ -1,3 +1,4 @@
+import { hasStructuredDescribeEvidence } from './core-primitives.js'
 import { isVisualPixelEvidence } from './vision-pixel-readout.js'
 import {
   currentVisionTurnBudget,
@@ -102,17 +103,6 @@ function canonicalBox(value, width, height) {
   return true
 }
 
-function structuredDescribeEvidence(value) {
-  if (!isObject(value) || Array.isArray(value)) return false
-  if (nonEmptyText(value.summary) || nonEmptyText(value.text)) return true
-  if (Array.isArray(value.layout) && value.layout.some((row) => (
-    isObject(row) && nonEmptyText(row.region) && nonEmptyText(row.content)
-  ))) return true
-  return Array.isArray(value.entities) && value.entities.some((entity) => (
-    isObject(entity) && nonEmptyText(entity.type) && nonEmptyText(entity.label)
-  ))
-}
-
 function groundEvidence(value) {
   if (!isObject(value) || Array.isArray(value)) return false
   const { width, height } = value
@@ -133,7 +123,7 @@ function detectEvidence(value) {
 
 function ocrEvidence(value) {
   if (!isObject(value) || Array.isArray(value)) return false
-  if (value.engine !== 'tesseract' && value.engine !== 'vision') return false
+  if (value.engine !== 'tesseract' && value.engine !== 'vision' && value.engine !== 'ncnn') return false
   return typeof value.text === 'string'
 }
 
@@ -160,7 +150,8 @@ function pixelDiffEvidence(value) {
     canonicalBox(region, width, height) &&
     Number.isInteger(region.differing) && region.differing > 0 &&
     positiveInteger(region.total) && region.differing <= region.total &&
-    finiteNumber(region.ratio) && region.ratio > 0 && region.ratio <= 1
+    finiteNumber(region.ratio) && region.ratio >= 0 && region.ratio <= 1 &&
+    Math.abs(region.ratio - region.differing / region.total) <= 0.000051
   ))
 }
 
@@ -198,7 +189,7 @@ export function producedUsableToolEvidence(toolName, value, args = {}) {
       if (text === '' || text === '(the vision model returned empty content)') return false
       if (args?.json === true) {
         if (text.startsWith('vision_describe: the model did not produce valid JSON.')) return false
-        return structuredDescribeEvidence(parsed)
+        return hasStructuredDescribeEvidence(parsed)
       }
       return true
     }

@@ -62,3 +62,28 @@ test('cancellation during the first native call aborts even if it returns a succ
     nativeRun:async()=>{ctrl.abort();return{text:'late result',confidence:.99,regions:[]}},
   }),{code:'OCR_CANCELLED'})
 })
+
+test('portrait refinement preserves full-page large footer not covered by refinement',async()=>{
+  const width=600,height=1000,rgb=Buffer.alloc(width*height*3,255)
+  const initialRegions=Array.from({length:10},(_,i)=>({
+    text:'Line '+i,box:[100,100+i*50,300,115+i*50],confidence:.99,uncertain:false
+  }))
+  initialRegions.push({text:'IMPORTANT LARGE FOOTER',box:[30,800,570,960],confidence:.99,uncertain:false})
+  const initial={text:initialRegions.map(x=>x.text).join('\n'),regions:initialRegions,confidence:.99,uncertain:false}
+  const tiles=planExperimentalDocumentTiles(rgb,width,height,initial)
+  assert.ok(tiles.length>1)
+  let calls=0
+  const result=await runExperimentalNativeDocumentOcr(rgb,width,height,{
+    timeoutMs:2000,
+    nativeRun:async()=>{
+      if(calls++===0)return initial
+      const tile=tiles[calls-2]
+      if(!tile)return {text:'',regions:[],confidence:.99}
+      return {text:'line fragment',confidence:.99,regions:initialRegions.filter(x=>
+        x.box[1]>=tile.y && x.box[3]<=tile.y+tile.h
+      ).map(x=>({...x,box:[x.box[0]-tile.x,x.box[1]-tile.y,x.box[2]-tile.x,x.box[3]-tile.y]}))}
+    }
+  })
+  assert.ok(result.text.includes('IMPORTANT LARGE FOOTER'))
+  assert.equal(result.uncertain,true)
+})

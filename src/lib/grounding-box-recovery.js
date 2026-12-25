@@ -17,22 +17,35 @@ export function looseGroundingBoxFromText(text) {
   return parseBox(fields)
 }
 
-export function parseGroundingBoxResponse(text) {
-  const parsed = extractJson(text)
-  const strict = parsed !== undefined ? parseBox(parsed) : undefined
-  if (strict) {
-    // JSON.parse silently selects the last duplicated object key; a conflicting
-    // x1/y1/x2/y2 is not an unambiguous grounding result.
-    if (typeof text === 'string' && text.length <= MAX_LOOSE_BOX_CHARS) {
-      const seen = new Set()
-      for (const match of text.matchAll(KEYED_PIXEL)) {
-        if (seen.has(match[1])) return undefined
-        seen.add(match[1])
-      }
-    }
-    return strict
+// Strict JSON has already been parsed by extractJson. Scan its single balanced
+// candidate, treating escaped strings as one token and counting decoded root
+// field names regardless of the value's form. A normalizer cannot distinguish
+// duplicates after JSON.parse has selected the last value.
+function hasDuplicateCoordinateKeys(raw) {
+  const tokens = /("(?:\\.|[^"\\])*")\s*(:)?|[{}\[\]]/gs
+  let depth = 0
+  const seen = new Set()
+  for (const match of raw.matchAll(tokens)) {
+    if (match[1] !== undefined) {
+      if (depth !== 1 || match[2] !== ':') continue
+      const key = JSON.parse(match[1])
+      if (!['x1', 'y1', 'x2', 'y2'].includes(key)) continue
+      if (seen.has(key)) return true
+      seen.add(key)
+    } else if (match[0] === '{' || match[0] === '[') depth++
+    else depth--
   }
-  return looseGroundingBoxFromText(text)
+  return false
+}
+
+export function parseGroundingBoxResponse(text) {
+  let raw
+  const parsed = extractJson(text, candidate => { raw = candidate })
+  // Never treat invalid/ambiguous strict JSON as recoverable merely because
+  // an earlier duplicate value was not a positively encoded integer.
+  if (raw && hasDuplicateCoordinateKeys(raw)) return undefined
+  const strict = parsed !== undefined ? parseBox(parsed) : undefined
+  return strict ?? looseGroundingBoxFromText(text)
 }
 
 function usableContentRect(rect, width, height) {

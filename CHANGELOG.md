@@ -5,6 +5,9 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+- Harden grounding and visual evidence: reject ambiguous duplicate model coordinates, missing crop coordinates and detections consisting only of letterbox padding; use one structured-description evidence contract and accept valid native OCR and sparse rounded pixel differences. Align small-image pixel-diff grid boundaries with the streaming path. / 加固视觉定位与证据：拒绝重复坐标、缺失裁剪坐标及仅落在填充区的检测；统一结构化描述有效证据规则，识别有效原生 OCR 和少量像素差异，统一小图与流式像素比较网格边界。
+- Preserve full-page OCR evidence when refinement misses observed regions, flag and retain potentially duplicate long-screenshot overlap, reject repeatedly oversized hallucinated chunks, and reject non-regular native OCR archive inputs without blocking on POSIX FIFOs. / 原生 OCR 局部复读无法覆盖整页已观察区域时保留整页证据；长截图重叠的潜在重复文字予以保留并提示，拒绝重复超长的疑似幻觉分片，避免 POSIX FIFO 非普通文件阻塞 OCR 安装。
+
 - [#1023](https://github.com/ysr666/dsh-vision-router/issues/1023): Preserve image-history projection and durable Session Vision policy for Host Session IDs that contain characters not allowed in JSON per-record storage keys (for example IM bridge sessions). Keep existing raw rows readable, isolate newly encoded keys in their own table, and refuse conflicting records instead of guessing permission or history. / 修复宿主会话 ID 含 JSON per-record 存储键不允许的字符（例如 IM 桥接会话）时，图像历史投影和 Session Vision 策略持久化失败的问题；保留既有原始键记录，独立存储新编码键，拒绝冲突记录，不猜测权限或历史格式。
 
 ## v3.8.0

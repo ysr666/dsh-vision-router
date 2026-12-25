@@ -10,9 +10,12 @@ export async function readBoundedNativeOcrArchive(path, { minBytes = 128, maxByt
       minBytes < 0 || maxBytes > MAX_BYTES || minBytes > maxBytes) {
     throw Error('invalid native OCR archive size bounds')
   }
-  // POSIX rejects symlinks at open; on Windows, cross-check the opened file's
-  // identity against lstat and always read from the opened descriptor.
-  const flags = constants.O_RDONLY | (process.platform === 'win32' ? 0 : (constants.O_NOFOLLOW ?? 0))
+  // POSIX rejects symlinks at open and does not wait for FIFO writers; on
+  // Windows cross-check the opened file's identity against lstat. Always
+  // read from the verified descriptor. Nonblocking open does not change
+  // ordinary regular-file read semantics.
+  const flags = constants.O_RDONLY | (process.platform === 'win32' ? 0 :
+    (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
   const file = await open(path, flags)
   try {
     const [opened, named] = await Promise.all([file.stat(), lstat(path)])

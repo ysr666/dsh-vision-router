@@ -191,6 +191,12 @@ async function executeInGroundingFrame({
         box: mapped,
       })
     }
+    // A backend reporting only padding boxes has not made an explicit
+    // zero-detection observation about the source raster. Do not silently
+    // turn its unusable positive inventory into reliable negative evidence.
+    if (Array.isArray(delegated.elements) && delegated.elements.length > 0 && elements.length === 0) {
+      throw new Error('vision_detect: no usable source-raster boxes in the model inventory')
+    }
     const result = { width, height, elements }
     if (args?.annotate !== false && elements.length > 0) {
       if (typeof core?.annotateBoxesBuffer !== 'function') {
