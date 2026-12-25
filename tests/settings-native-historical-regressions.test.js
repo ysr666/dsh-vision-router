@@ -117,3 +117,68 @@ test('property #195: native manual update commands never guess an unverified pro
   const ui=harness({page:'diagnostics',lang:'en-US',extraStates:{10:{status:'done',result:{ok:true,updateAvailable:true,latestVersion:'3.2.0'}}}})
   assert.match(textOf(card(ui.tree(),'diagnostics')),/--profile <profile>/)
 })
+
+function applyDiagnosticWrites(ui, slot) {
+  const writes=ui.stateWrites.filter(w=>w.slot===slot)
+  for(const w of writes) ui.states[slot]=typeof w.next==='function'?w.next(ui.states[slot]):w.next
+  ui.stateWrites.length=0
+}
+const firstDiagnosticBackend={enabled:true,baseURL:'http://127.0.0.1:11434/v1',model:'first-model',format:'openai'}
+const secondDiagnosticBackend={...firstDiagnosticBackend,baseURL:'http://127.0.0.1:9999/v1',model:'different-model'}
+function browserJson(body,status=200){return{ok:status>=200&&status<300,status,json:async()=>body}}
+
+test('connection diagnostic result cannot be resurrected after active A-B-A settings',async()=>{
+  const ui=harness({page:'diagnostics',lang:'en-US',persistentRefs:true,value:baseSettings({localOllama:firstDiagnosticBackend}),
+    fetchImpl:async()=>browserJson({ok:true,endpoint:firstDiagnosticBackend.baseURL,models:1})})
+  button(ui.tree(),'Test connection').props.onClick();await settle();applyDiagnosticWrites(ui,9)
+  assert.match(textOf(ui.tree()),/Connected/)
+  await ui.scope.set('localOllama',secondDiagnosticBackend)
+  assert.doesNotMatch(textOf(ui.tree()),/Connected/);assert.match(textOf(ui.tree()),/Backend connection Not checked/)
+  await ui.scope.set('localOllama',firstDiagnosticBackend)
+  assert.doesNotMatch(textOf(ui.tree()),/Connected/);assert.match(textOf(ui.tree()),/Backend connection Not checked/)
+  assert.equal(ui.fetchCalls.filter(([u])=>u.endsWith('/test-connection')).length,1,'no automatic network retest')
+})
+
+test('connection diagnostic ignores a late old response and coalesces same-render clicks',async()=>{
+  let requests=0, resolveA
+  const oldResult=new Promise(r=>{resolveA=r})
+  const ui=harness({page:'diagnostics',lang:'en-US',persistentRefs:true,value:baseSettings({localOllama:firstDiagnosticBackend}),
+    fetchImpl:async url=>url.endsWith('/test-connection')?(++requests===1?oldResult:browserJson({ok:false,error:'new unavailable'},502)):browserJson({capabilities:{},builtinFallback:[],anonymousRpmPerModel:2})})
+  const click=button(ui.tree(),'Test connection').props.onClick
+  click();click();await settle();applyDiagnosticWrites(ui,9)
+  assert.equal(requests,1)
+  const oldRequest=ui.fetchCalls.find(([u])=>u.endsWith('/test-connection'))
+  ui.tree();const cleanup=await ui.runEffects()
+  await ui.scope.set('localOllama',secondDiagnosticBackend)
+  assert.match(textOf(ui.tree()),/Backend connection Not checked/)
+  cleanup();assert.equal(oldRequest[1].signal?.aborted,true)
+  button(ui.tree(),'Test connection').props.onClick();await settle();applyDiagnosticWrites(ui,9)
+  assert.match(textOf(ui.tree()),/Backend connection Failed/)
+  resolveA(browserJson({ok:true,endpoint:firstDiagnosticBackend.baseURL,models:1}));await settle();applyDiagnosticWrites(ui,9)
+  assert.match(textOf(ui.tree()),/Backend connection Failed/);assert.doesNotMatch(textOf(ui.tree()),/Connected/)
+})
+
+test('connection diagnostic invalidates on Host/credential catalog changes without re-probing',async()=>{
+  let invalidated
+  const catalogOwner={subscribe(){return()=>{}},subscribeInvalidations(fn){invalidated=fn;return()=>{}},read(){return{groups:[],failures:[]}}}
+  const ui=harness({page:'diagnostics',lang:'en-US',persistentRefs:true,componentProps:{catalogOwner},
+    value:baseSettings({localOllama:firstDiagnosticBackend}),fetchImpl:async url=>url.endsWith('/test-connection')?browserJson({ok:true}):browserJson({capabilities:{},builtinFallback:[],anonymousRpmPerModel:2})})
+  button(ui.tree(),'Test connection').props.onClick();await settle();applyDiagnosticWrites(ui,9)
+  assert.match(textOf(ui.tree()),/Connected/);await ui.runEffects()
+  invalidated();await settle();applyDiagnosticWrites(ui,9)
+  assert.match(textOf(ui.tree()),/Backend connection Not checked/);assert.equal(ui.fetchCalls.filter(([u])=>u.endsWith('/test-connection')).length,1)
+})
+
+test('capability diagnostics never report Ready for a successful HTTP status with malformed metadata',async()=>{
+  const responses=[
+    {ok:true,status:200,json:async()=>{throw Error('non-JSON login response')}},
+    browserJson({ok:true}),browserJson({capabilities:null,builtinFallback:[],anonymousRpmPerModel:2}),
+    browserJson({capabilities:[],builtinFallback:[],anonymousRpmPerModel:2}),
+    browserJson({capabilities:{},builtinFallback:[],anonymousRpmPerModel:2}),
+  ]
+  for(const [index,response] of responses.entries()){
+    const ui=harness({page:'diagnostics',lang:'en-US',persistentRefs:true,fetchImpl:async()=>response})
+    ui.tree();await ui.runEffects();applyDiagnosticWrites(ui,8)
+    assert.equal(ui.states[8].status,index===responses.length-1?'ready':'error')
+  }
+})

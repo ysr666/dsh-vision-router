@@ -193,6 +193,7 @@ function createLiveCatalogOwner(ctx) {
     var inFlightFull = false;
     var pendingFull = false;
     var activeController;
+    var activeDeadline;
     var pollTimer;
     var pollFull = false;
     var disposed = false;
@@ -260,27 +261,31 @@ function createLiveCatalogOwner(ctx) {
       // Publish the flight before invoking fetch: even a synchronous throw
       // must not strand an already-settled promise in the single-flight slot.
       inFlight = Promise.resolve().then(async function() {
+        var deadline;
         try {
           if (!current()) return snapshot;
           var controller = typeof AbortController === 'function' ? new AbortController() : undefined;
           activeController = controller;
-          var timer = controller ? setTimeout(function(){ controller.abort(); }, 1200) : undefined;
-          var response;
-          try {
-            response = await fetch(ENDPOINT + '?refresh=' + (full ? '1' : '0'), {
-              method: 'GET',
-              headers: { accept: 'application/json' },
-              signal: controller && controller.signal
-            });
-          } finally {
-            if (timer !== undefined) clearTimeout(timer);
-          }
+          // One deadline spans headers and JSON consumption. Retiring the
+          // owner also settles this race even if an injected transport fails
+          // to cooperate with AbortSignal; late results remain fenced.
+          var deadlinePromise = new Promise(function(_resolve,reject){
+            deadline={reject:reject,timer:setTimeout(function(){if(controller)controller.abort();reject(new Error('model catalog request timed out'));},1200)};
+          });
+          activeDeadline=deadline;
+          // Observe retirement even if a synchronous injected fetch throws.
+          void deadlinePromise.catch(function(){});
+          var response = await Promise.race([fetch(ENDPOINT + '?refresh=' + (full ? '1' : '0'), {
+            method: 'GET',
+            headers: { accept: 'application/json' },
+            signal: controller && controller.signal
+          }),deadlinePromise]);
           if (!current()) return snapshot;
           if (!response || !response.ok) {
             if (fullCatalogDemanded) schedulePoll(true);
             return snapshot;
           }
-          var next = await response.json();
+          var next = await Promise.race([response.json(),deadlinePromise]);
           if (!current()) return snapshot;
           if (!next || next.ok !== true) {
             if (fullCatalogDemanded) schedulePoll(true);
@@ -308,6 +313,7 @@ function createLiveCatalogOwner(ctx) {
           if (current() && fullCatalogDemanded) schedulePoll(true);
           return snapshot;
         } finally {
+          if(deadline){clearTimeout(deadline.timer);if(activeDeadline===deadline)activeDeadline=undefined;}
           // A retired response (including its cleanup) has no authority over
           // the next mounted consumer's flight, polling or cached snapshot.
           if (epoch === demandEpoch) {
@@ -326,8 +332,10 @@ function createLiveCatalogOwner(ctx) {
 
     function retireDemand(){
       demandEpoch++;
-      var controller = activeController;
+      var controller = activeController, deadline=activeDeadline;
       activeController = undefined;
+      activeDeadline = undefined;
+      if(deadline){clearTimeout(deadline.timer);deadline.reject(new Error('model catalog demand retired'));}
       inFlight = undefined;
       inFlightFull = false;
       fullCatalogDemanded = false;
@@ -982,6 +990,15 @@ function createSettingsComponent(React, helpers) {
       var operationPair=React.useState({}),benchmarkOperation=operationPair[0],setBenchmarkOperation=operationPair[1];
       var modalRef=React.useRef(null),operationRef=React.useRef(null);
       var snapshotValue=snapshot&&snapshot.value||{};
+      // A connection result describes one committed route and one UI lifetime.
+      // Keep an owner object (not just a string key) so A→B→A cannot revive
+      // an earlier result or admit a late completion from the first A.
+      var testConnectionIdentity=JSON.stringify([snapshot&&snapshot.status,localPage(),!!cardsOpen.diagnostics,snapshotValue.providers,snapshotValue.provider,snapshotValue.model,snapshotValue.fallbacks,snapshotValue.httpProviders,snapshotValue.localOllama,snapshotValue.localLmStudio,snapshotValue.freeFallback,snapshotValue.freeCloudFirst,snapshotValue.localOnlyVision,snapshotValue.proxy,snapshotValue.proxyHosts,snapshotValue.extraVisionModels,snapshotValue.stealth]);
+      var testOwnerRef=React.useRef(null);
+      if(!testOwnerRef.current||testOwnerRef.current.identity!==testConnectionIdentity)testOwnerRef.current={identity:testConnectionIdentity,serial:0,controller:null};
+      var testOwner=testOwnerRef.current;
+      if(testState.owner!==undefined&&(testState.owner!==testOwner||testState.generation!==testOwner.serial))testState={status:'idle'};
+      React.useEffect(function(){return function(){testOwner.serial++;if(testOwner.controller)testOwner.controller.abort();testOwner.controller=null;};},[testOwner]);
       var benchmarkIdentity=JSON.stringify([snapshotValue.providers,snapshotValue.localOllama,snapshotValue.localLmStudio,snapshotValue.routingMode,snapshotValue.backgroundBenchmarking,snapshotValue.localOnlyVision]);
       var hasBenchmarkModels=splitChain(snapshotValue.providers).users.some(function(row){return row.provider&&row.model;})||snapshotValue.localOllama&&snapshotValue.localOllama.enabled===true||snapshotValue.localLmStudio&&snapshotValue.localLmStudio.enabled===true;
       var benchmarkStore=useBenchmarkStore(React,!!(snapshot&&snapshot.status==='ready'&&(hasBenchmarkModels||cardsOpen.general||benchmarkModal)),benchmarkIdentity,props&&props.subscribeConnectionReset,props&&props.remote,helpers);
@@ -989,7 +1006,7 @@ function createSettingsComponent(React, helpers) {
       React.useEffect(function(){
         var subscribeReset=props&&props.subscribeConnectionReset;
         if(typeof subscribeReset!=='function')return;
-        var stop;try{stop=subscribeReset(function(){cancelBenchmarkOperation();setBenchmarkOperation({});});}catch(_){}
+        var stop;try{stop=subscribeReset(function(){resetConnectionTest();cancelBenchmarkOperation();setBenchmarkOperation({});});}catch(_){}
         return function(){if(typeof stop==='function')stop();};
       },[props&&props.subscribeConnectionReset]);
       React.useEffect(function(){
@@ -1030,13 +1047,13 @@ function createSettingsComponent(React, helpers) {
       }
       function loadCapabilities(silent){
         if(typeof fetch!=='function')return Promise.resolve();var generation=++capsGen.current;if(!silent)setCaps(function(previous){return {status:'loading',capabilities:previous&&previous.capabilities?previous.capabilities:{},builtinFallback:previous&&previous.builtinFallback?previous.builtinFallback:[],anonymousRpmPerModel:previous&&previous.anonymousRpmPerModel||2};});
-        return fetch('/_dsh/vision-router/model-capabilities',{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);return body;});}).then(function(body){if(generation!==capsGen.current)return;publishCaps({status:'ready',capabilities:body&&body.capabilities&&typeof body.capabilities==='object'?body.capabilities:{},builtinFallback:body&&Array.isArray(body.builtinFallback)?body.builtinFallback:[],anonymousRpmPerModel:body&&Number.isFinite(body.anonymousRpmPerModel)?body.anonymousRpmPerModel:2});},function(error){if(generation===capsGen.current)publishCaps({status:'error',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2,error:error&&error.message?error.message:String(error)});});
+        return fetch('/_dsh/vision-router/model-capabilities',{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);if(!body||typeof body!=='object'||Array.isArray(body)||!body.capabilities||typeof body.capabilities!=='object'||Array.isArray(body.capabilities)||!Array.isArray(body.builtinFallback)||!Number.isFinite(body.anonymousRpmPerModel)||body.anonymousRpmPerModel<0)throw new Error('Invalid capability metadata response');return body;});}).then(function(body){if(generation!==capsGen.current)return;publishCaps({status:'ready',capabilities:body.capabilities,builtinFallback:body.builtinFallback,anonymousRpmPerModel:body.anonymousRpmPerModel});},function(error){if(generation===capsGen.current)publishCaps({status:'error',capabilities:{},builtinFallback:[],anonymousRpmPerModel:2,error:error&&error.message?error.message:String(error)});});
       }
       function invalidateCatalog(){void loadCatalog();void loadCapabilities(false);}
       React.useEffect(function(){
         if(!dataCardsOpen)return function(){};
         var disposed=false,stops=[];
-        function refresh(){if(!disposed)invalidateCatalog();}
+        function refresh(){if(!disposed){resetConnectionTest();invalidateCatalog();}}
         function refreshLive(){if(!disposed){void loadCatalog(true);void loadCapabilities(true);}}
         void loadCatalog();
         void loadCapabilities(false);
@@ -1178,7 +1195,15 @@ function createSettingsComponent(React, helpers) {
       }
       function manualUpdateVersion(result){var version=result&&typeof result.latestVersion==='string'?result.latestVersion.trim():'';return /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/i.test(version)?version:'<version>';}
       function canSelfUpdate(auto){return !!auto&&auto.supported===true&&validUpdateProfile(auto.profile)&&typeof auto.token==='string'&&!!auto.token.trim();}
-      function runTestConnection(){if(!localPage()||typeof fetch!=='function'||testState.status==='running')return Promise.resolve();setTestState({status:'running'});return fetch('/_dsh/vision-router/test-connection',{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);return body;});}).then(function(body){setTestState({status:'done',result:body||{ok:false,error:'empty response'}});},function(error){setTestState({status:'done',result:{ok:false,error:error&&error.message?error.message:String(error)}});});}
+      function resetConnectionTest(){var owner=testOwnerRef.current;if(!owner)return;owner.serial++;if(owner.controller)owner.controller.abort();owner.controller=null;setTestState({status:'idle',owner:owner,generation:owner.serial});}
+      function runTestConnection(){
+        if(!localPage()||typeof fetch!=='function'||testState.status==='running')return Promise.resolve();
+        var owner=testOwnerRef.current;if(!owner||owner.controller)return Promise.resolve();
+        var generation=++owner.serial,controller=new AbortController();owner.controller=controller;
+        setTestState({status:'running',owner:owner,generation:generation});
+        function publish(result){if(testOwnerRef.current!==owner||owner.serial!==generation)return;owner.controller=null;setTestState({status:'done',result:result,owner:owner,generation:generation});}
+        return fetch('/_dsh/vision-router/test-connection',{cache:'no-store',signal:controller.signal}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(body&&body.error?body.error:'HTTP '+response.status);return body;});}).then(function(body){publish(body||{ok:false,error:'empty response'});},function(error){publish({ok:false,error:error&&error.message?error.message:String(error)});});
+      }
       function runUpdateCheck(force){if(!localPage()||typeof fetch!=='function'||updateState.status==='running')return Promise.resolve();setUpdateState({status:'running',result:updateState.result});return fetch('/_dsh/vision-router/update-check'+(force?'?force=1':''),{cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok)throw new Error(maintenanceError(body&&body.error,'HTTP '+response.status));return body;});}).then(function(body){if(!body||typeof body!=='object'||typeof body.ok!=='boolean')throw Error(tx('更新检查接口返回了无效响应','Update check returned an invalid response'));setUpdateState({status:'done',result:body});}).catch(function(error){setUpdateState({status:'done',result:{ok:false,error:error&&error.message?error.message:String(error)}});});}
       function runSelfUpdate(){var checked=updateState.result,auto=checked&&checked.autoUpdate;if(!localPage()||typeof fetch!=='function'||selfUpdateState.status==='running'||!checked||checked.ok!==true||checked.updateAvailable!==true||!canSelfUpdate(auto))return Promise.resolve();try{if(typeof window.confirm!=='function')throw Error(tx('更新确认不可用','Update confirmation unavailable'));if(window.confirm(tx('确认更新 Vision Router？更新完成后需要重启 DSH。','Update Vision Router? Restart DSH after the update.'))!==true)return Promise.resolve();}catch(error){setSelfUpdateState({status:'done',error:maintenanceError(error,tx('无法确认更新','Could not confirm update'))});return Promise.resolve();}setSelfUpdateState({status:'running'});return fetch('/_dsh/vision-router/self-update',{method:'POST',cache:'no-store',headers:{'x-dsh-vision-router-update-token':auto.token}}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok||!body||body.ok!==true)throw new Error(maintenanceError(body&&body.error,'HTTP '+response.status));return body;});}).then(function(body){setSelfUpdateState({status:'done',result:body});void runUpdateCheck(true);},function(error){setSelfUpdateState({status:'done',error:error&&error.message?error.message:String(error)});});}
       function openLogs(){if(!localPage()||typeof fetch!=='function')return Promise.resolve();setActionState({status:'running'});return fetch('/_dsh/vision-router/logs',{method:'POST',cache:'no-store'}).then(function(response){return response.json().catch(function(){return undefined;}).then(function(body){if(!response.ok||!body||body.ok!==true)throw new Error(maintenanceError(body&&body.error,'HTTP '+response.status));return body;});}).then(function(){setActionState({status:'logs-opened'});},function(error){setActionState({status:'error',error:error&&error.message?error.message:String(error)});});}

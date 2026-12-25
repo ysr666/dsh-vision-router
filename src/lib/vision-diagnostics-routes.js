@@ -4,6 +4,7 @@ import {
   runWithLegacyGlobalProxyScope,
 } from './legacy-global-proxy-boundary.js'
 import { probeLocalBackends } from './local-connection-probe.js'
+import { redactDiagnosticText } from './diagnostic-redaction.js'
 import {
   METADATA_RESPONSE_MAX_BYTES,
   readResponseJsonBounded,
@@ -42,28 +43,33 @@ async function probeModels(fetchImpl, baseURL, expectedModel, startedAt) {
       { label: 'vision backend /models response' },
     ).catch(() => undefined)
     const models = data && Array.isArray(data.data) ? data.data : undefined
-    const count = models ? models.length : undefined
+    if (!models || !models.every(entry => entry !== null && typeof entry === 'object' &&
+      typeof entry.id === 'string' && entry.id.trim() !== '')) {
+      return { ok: false, latencyMs, status: response.status, code: 'MODEL_CATALOG_INVALID',
+        error: 'Backend /models did not return a valid model catalog.' }
+    }
+    const count = models.length
+    const endpoint = redactDiagnosticText(baseURL, 4000)
     if (
       typeof expectedModel === 'string' &&
       expectedModel !== '' &&
-      models &&
-      !models.some((entry) => entry && String(entry.id) === expectedModel)
+      !models.some(entry => entry.id === expectedModel)
     ) {
       return {
         ok: false,
         latencyMs,
         status: response.status,
         models: count,
-        endpoint: baseURL,
-        error: `configured model "${expectedModel}" was not returned by /models`,
+        endpoint,
+        error: redactDiagnosticText(`configured model "${expectedModel}" was not returned by /models`),
       }
     }
-    return { ok: true, latencyMs, status: response.status, models: count, endpoint: baseURL }
+    return { ok: true, latencyMs, status: response.status, models: count, endpoint }
   } catch (error) {
     return {
       ok: false,
       latencyMs: Date.now() - startedAt,
-      error: error && error.message ? error.message : String(error),
+      error: redactDiagnosticText(error?.message ?? error),
     }
   }
 }
@@ -71,6 +77,32 @@ async function probeModels(fetchImpl, baseURL, expectedModel, startedAt) {
 function getArray(factory) {
   const value = typeof factory === 'function' ? factory() : factory
   return Array.isArray(value) ? value : []
+}
+
+// The Core capability result is an internal object, not the publication
+// schema. Preserve routing metadata while keeping untrusted adapter error
+// text and any future private resolver fields out of the public response.
+function publicCapabilitySnapshot(snapshot) {
+  const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+  const publicRow = row => {
+    const result = {}
+    for (const key of ['image', 'attemptable']) {
+      if (typeof row[key] === 'boolean') result[key] = row[key]
+    }
+    for (const key of ['inputModalities', 'hostInputModalities']) {
+      if (Array.isArray(row[key])) result[key] = row[key].filter(item => typeof item === 'string')
+    }
+    if (row.inferred === false || row.inferred === 'override' || row.inferred === 'name') {
+      result.inferred = row.inferred
+    }
+    if (typeof row.reason === 'string') result.reason = redactDiagnosticText(row.reason)
+    return result
+  }
+  return Object.fromEntries((isRecord(snapshot) ? Object.entries(snapshot) : [])
+    .filter(([, models]) => isRecord(models))
+    .map(([provider, models]) => [provider, Object.fromEntries(Object.entries(models)
+      .filter(([, row]) => isRecord(row))
+      .map(([model, row]) => [model, publicRow(row)]))]))
 }
 
 /**
@@ -134,6 +166,15 @@ export function installVisionDiagnosticsRoutes(ctx, options = {}) {
 
   const probeConnection = async () => {
     const started = Date.now()
+    // A configured local connection can be tested without awaiting unrelated
+    // Host capability metadata (which can itself require a remote request).
+    const localProbe = await probeLocalBackends(
+      getArray(connection.localBackends),
+      (provider) => scopedProbe(provider.name ?? provider.id, provider.baseURL, provider.model, started),
+      started,
+    )
+    if (localProbe !== undefined) return localProbe
+
     let first
     for (const pair of getArray(connection.candidatePairs)) {
       if (!pair) continue
@@ -144,13 +185,6 @@ export function installVisionDiagnosticsRoutes(ctx, options = {}) {
         break
       }
     }
-
-    const localProbe = await probeLocalBackends(
-      getArray(connection.localBackends),
-      (provider) => scopedProbe(provider.name ?? provider.id, provider.baseURL, provider.model, started),
-      started,
-    )
-    if (localProbe !== undefined) return localProbe
 
     const httpBackends = getArray(connection.httpBackends)
     if (first !== undefined && first.provider === httpRoute) {
@@ -164,13 +198,13 @@ export function installVisionDiagnosticsRoutes(ctx, options = {}) {
         return {
           ok: true,
           latencyMs: Date.now() - started,
-          detail: `${first.provider}/${first.model} metadata resolved (no network call)`,
+          detail: redactDiagnosticText(`${first.provider}/${first.model} metadata resolved (no network call)`),
         }
       } catch (error) {
         return {
           ok: false,
           latencyMs: Date.now() - started,
-          error: error && error.message ? error.message : String(error),
+          error: redactDiagnosticText(error?.message ?? error),
         }
       }
     }
@@ -209,7 +243,7 @@ export function installVisionDiagnosticsRoutes(ctx, options = {}) {
             res.writeHead(500, { 'content-type': 'application/json' })
             res.end(JSON.stringify({
               ok: false,
-              error: error && error.message ? error.message : String(error),
+              error: redactDiagnosticText(error?.message ?? error),
             }))
           }
         },
@@ -233,7 +267,7 @@ export function installVisionDiagnosticsRoutes(ctx, options = {}) {
             const snapshot = await collectCapabilities()
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({
-              capabilities: snapshot,
+              capabilities: publicCapabilitySnapshot(snapshot),
               builtinFallback: getArray(capabilities.builtinFallback),
               anonymousRpmPerModel: 2,
             }))
@@ -241,7 +275,7 @@ export function installVisionDiagnosticsRoutes(ctx, options = {}) {
             res.writeHead(500, { 'content-type': 'application/json' })
             res.end(JSON.stringify({
               capabilities: {},
-              error: error && error.message ? error.message : String(error),
+              error: redactDiagnosticText(error?.message ?? error),
             }))
           }
         },
