@@ -5,6 +5,8 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+- [#1023](https://github.com/ysr666/dsh-vision-router/issues/1023): Preserve image-history projection and durable Session Vision policy for Host Session IDs that contain characters not allowed in JSON per-record storage keys (for example IM bridge sessions). Keep existing raw rows readable, isolate newly encoded keys in their own table, and refuse conflicting records instead of guessing permission or history. / 修复宿主会话 ID 含 JSON per-record 存储键不允许的字符（例如 IM 桥接会话）时，图像历史投影和 Session Vision 策略持久化失败的问题；保留既有原始键记录，独立存储新编码键，拒绝冲突记录，不猜测权限或历史格式。
+
 ## v3.8.0
 
 ### New features / 新功能

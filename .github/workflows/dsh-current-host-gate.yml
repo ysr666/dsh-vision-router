@@ -77,6 +77,17 @@ jobs:
           DSH_EXPECTED_COMMIT: ${{ steps.pin.outputs.sha }}
           DSH_EXPECTED_PNPM: '11.28.5'
         run: pnpm exec tsx ../dvr/scripts/dsh-alpha-source-contract.mjs
+      - name: Verify #1023 custom Session sidecars through official JSON backend
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+        run: pnpm exec tsx ../dvr/scripts/issue-1023-session-sidecar-real-host.mjs
+      - name: Verify #1023 legacy opaque sidecars through official SQLite backend
+        working-directory: dsh-current-host
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-current-host
+          DSH_STORAGE_BACKEND: sqlite
+        run: pnpm exec tsx ../dvr/scripts/issue-1023-session-sidecar-real-host.mjs
       - name: Verify #865 native VisionPolicy command via exact Host Commands registry
         if: matrix.os == 'ubuntu-latest'
         working-directory: dsh-current-host

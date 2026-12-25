@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ENCODED_SESSION_TABLE, selectSessionSidecarRecord, sessionSidecarAddress } from './session-sidecar-address.js'
 import type {
   Domain,
   DomainSpec,
@@ -49,6 +50,7 @@ export const sessionVisionPolicyDomainSpec = {
     policies: {
       valueSchema: policySchema as unknown as HostDomainValueSchema,
     },
+    [ENCODED_SESSION_TABLE]: { valueSchema: policySchema as unknown as HostDomainValueSchema },
   },
 } as const satisfies DomainSpec
 
@@ -270,10 +272,11 @@ export function createSessionVisionPolicyRuntimeStore(
     return await domainPromise
   }
 
-  const table = async (allowClosed = false): Promise<KvTable<string, SessionVisionPolicy> | undefined> => {
+  const table = async (id: string, allowClosed = false): Promise<{ handle: KvTable<string, SessionVisionPolicy>; rowKey: string } | undefined> => {
     const domain = await openDomain(allowClosed)
     if (domain === undefined) return undefined
-    return domain.table('policies') as unknown as KvTable<string, SessionVisionPolicy>
+    return selectSessionSidecarRecord(id, 'policies',
+      name => domain.table(name) as unknown as KvTable<string, SessionVisionPolicy>)
   }
 
   const failDurabilityAndRetire = async (error: unknown): Promise<void> => {
@@ -285,8 +288,8 @@ export function createSessionVisionPolicyRuntimeStore(
   // not proof that the new policy has been persisted. Do not advertise a
   // recovered service as durable after accepting an unpersisted intent.
   // As with a rejected backend write, this generation stays volatile.
-  const mutationTable = async (): Promise<KvTable<string, SessionVisionPolicy> | undefined> => {
-    const handle = await table(true)
+  const mutationTable = async (id: string) => {
+    const handle = await table(id, true)
     if (handle === undefined && lifecycleBound && !durableDisabled) {
       await failDurabilityAndRetire(new Error('Session Vision policy storage unavailable during mutation'))
     }
@@ -374,10 +377,10 @@ export function createSessionVisionPolicyRuntimeStore(
       hydrationTokens.set(key, token)
       token.promise = (async () => {
         try {
-          const handle = await table()
+          const record = await table(key)
           if (hydrationTokens.get(key) !== token) return cache.get(key)
-          if (handle === undefined) return undefined
-          const raw = handle.get(key)
+          if (record === undefined) return undefined
+          const raw = record.handle.get(record.rowKey)
           const policy = parseSessionVisionPolicy(raw)
           if (hydrationTokens.get(key) !== token) return cache.get(key)
           if (policy !== undefined) {
@@ -447,9 +450,10 @@ export function createSessionVisionPolicyRuntimeStore(
         verifiedAbsent.has(key) && guard()
       pending = enqueueMutation(key, async () => {
         try {
-          const handle = await mutationTable()
-          if (handle === undefined || !allowed()) return
-          const existing = handle.get(key)
+          const record = await mutationTable(key)
+          if (record === undefined || !allowed()) return
+          const { handle, rowKey } = record
+          const existing = handle.get(rowKey)
           if (existing !== undefined) {
             // A newly observed durable row is not confirmed absence.
             verifiedAbsent.delete(key)
@@ -460,10 +464,10 @@ export function createSessionVisionPolicyRuntimeStore(
           }
           // No live grant before the durable write. User intent can still
           // publish immediately and queue behind this conditional operation.
-          await handle.put(key, normalized)
+          await handle.put(rowKey, normalized)
           if (!allowed()) {
             // Cancel our own provisional row before later queued user writes.
-            await handle.delete(key)
+            await handle.delete(rowKey)
             return
           }
           verifiedAbsent.delete(key)
@@ -507,8 +511,8 @@ export function createSessionVisionPolicyRuntimeStore(
         try {
           // This mutation was admitted before lifecycle close; the disposer
           // waits it before retiring the domain, so it may finish durable I/O.
-          const handle = await mutationTable()
-          if (handle !== undefined) await handle.put(key, normalized)
+          const record = await mutationTable(key)
+          if (record !== undefined) await record.handle.put(record.rowKey, normalized)
         } catch (error) {
           await failDurabilityAndRetire(error)
         }
@@ -527,17 +531,28 @@ export function createSessionVisionPolicyRuntimeStore(
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
       const changed = cache.delete(key) || !verifiedAbsent.has(key)
-      verifiedAbsent.add(key)
+      // Custom IDs can have a legacy opaque row or a new encoded row.
+      // Until the actual delete succeeds, neither ambiguity nor a storage
+      // failure is proof of absence and neither may grant route fallback.
+      const customId = sessionSidecarAddress(key, 'policies').table === ENCODED_SESSION_TABLE
+      if (customId) verifiedAbsent.delete(key)
+      else verifiedAbsent.add(key)
       const pending = enqueueMutation(key, async () => {
         try {
           // Same admission rule as set(): pre-close deletes must not be lost.
-          const handle = await mutationTable()
-          if (handle !== undefined) await handle.delete(key)
+          const record = await mutationTable(key)
+          if (record !== undefined) {
+            await record.handle.delete(record.rowKey)
+            if (customId && !cache.has(key)) {
+              verifiedAbsent.add(key)
+              notify(key)
+            }
+          }
         } catch (error) {
           await failDurabilityAndRetire(error)
         }
       })
-      if (changed) notify(key)
+      if (changed || customId) notify(key)
       await pending
     },
   }

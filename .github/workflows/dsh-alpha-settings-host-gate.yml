@@ -32,6 +32,7 @@ on:
       - 'scripts/alpha3-continuable-subagent-vision-host.mjs'
       - 'scripts/issue-1004-session-ollama-warmup-host.mjs'
       - 'scripts/issue-865-ptc-prefix-host.mjs'
+      - 'scripts/issue-1023-session-sidecar-real-host.mjs'
       - 'scripts/issue-865-final-wire-diff.mjs'
       - 'scripts/dsh-web-connection-overlay-contract.mjs'
       - 'cordis.patch.yml'
@@ -128,6 +129,17 @@ jobs:
           DSH_EXPECTED_COMMIT: ${{ steps.pin.outputs.sha }}
           DSH_EXPECTED_PNPM: '11.28.5'
         run: pnpm exec tsx ../dvr/scripts/dsh-alpha-source-contract.mjs
+      - name: Verify #1023 custom Session sidecars through official JSON backend
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+        run: pnpm exec tsx ../dvr/scripts/issue-1023-session-sidecar-real-host.mjs
+      - name: Verify #1023 legacy opaque sidecars through official SQLite backend
+        working-directory: dsh-alpha
+        env:
+          DSH_SOURCE_ROOT: ${{ github.workspace }}/dsh-alpha
+          DSH_STORAGE_BACKEND: sqlite
+        run: pnpm exec tsx ../dvr/scripts/issue-1023-session-sidecar-real-host.mjs
       - name: Verify Host-owned trustedHosts and minimal webServer ordering without DVR ready bridge
         working-directory: dsh-alpha
         env:
