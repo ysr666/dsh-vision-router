@@ -561,7 +561,7 @@ export const MAX_EXTRACT_JSON_CHARS = 1024 * 1024
  * and allocation work. This scanner tracks nesting/strings once and parses at
  * most one balanced candidate.
  */
-export function extractJson(text) {
+export function extractJson(text, onCandidate) {
   const source = String(text ?? '')
   const bounded = source.length > MAX_EXTRACT_JSON_CHARS
     ? source.slice(0, MAX_EXTRACT_JSON_CHARS)
@@ -596,7 +596,9 @@ export function extractJson(text) {
       if (stack.length === 0 || stack.pop() !== char) return undefined
       if (stack.length === 0) {
         try {
-          const value = JSON.parse(candidate.slice(start, index + 1))
+          const raw = candidate.slice(start, index + 1)
+          const value = JSON.parse(raw)
+          onCandidate?.(raw)
           return typeof value === 'object' && value !== null ? value : undefined
         } catch {
           return undefined
@@ -883,11 +885,42 @@ export function longOcrWindows(height, chunkHeight, overlap) {
   return windows
 }
 
+/** Preserve unlocated OCR text and report potential duplicated boundaries. */
+export function summarizeLongOcrChunks(results) {
+  const joined = results.map(r => r.text).filter(text => text !== '').join('\n\n')
+  const engines = {}
+  for (const r of results) engines[r.engine] = (engines[r.engine] ?? 0) + 1
+  // Text lacking word locations cannot establish whether matching boundary
+  // lines describe the same source pixels. Retain all evidence and annotate.
+  const overlapWarnings = []
+  const linesOf = text => text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  for (let i = 1; i < results.length; i++) {
+    const previous = results[i - 1], next = results[i]
+    if (previous.left !== next.left || previous.right !== next.right ||
+        next.top <= previous.top || next.top >= previous.bottom ||
+        !previous.text || !next.text) continue
+    const before = linesOf(previous.text), after = linesOf(next.text)
+    for (let n = Math.min(32, before.length, after.length); n >= 2; n--) {
+      if (before.slice(-n).every((line, j) => line === after[j])) {
+        overlapWarnings.push({
+          previousChunk: previous.chunk, nextChunk: next.chunk,
+          overlapPixels: previous.bottom - next.top, matchingLines: n,
+          reason: 'matching_boundary_text_in_overlapping_chunks; retained, verify against chunk images',
+        })
+        break
+      }
+    }
+  }
+  return { joined, engines, stitching: overlapWarnings.length ? { overlapWarnings, stitchingUncertain: true } : {} }
+}
+
 export function parseBox(value) {
   let box
   if (typeof value === 'string') {
-    const parts = value.split(',').map((part) => Number(part.trim()))
-    if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return undefined
+    const fields = value.split(',').map((part) => part.trim())
+    if (fields.length !== 4 || fields.some((part) => part === '')) return undefined
+    const parts = fields.map(Number)
+    if (parts.some((n) => !Number.isFinite(n))) return undefined
     box = { x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3] }
   } else if (value && typeof value === 'object') {
     box = { x1: value.x1, y1: value.y1, x2: value.x2, y2: value.y2 }
@@ -926,26 +959,25 @@ export function computePixelDiff(bufferA, bufferB, threshold = 16, width = 0, he
   const ratio = pixels === 0 ? 0 : differing / pixels
   const cells = []
   if (width > 0 && height > 0) {
-    const cols = 8
-    const rows = 8
-    const cw = Math.ceil(width / cols)
-    const ch = Math.ceil(height / rows)
+    const cols = Math.min(width, 8)
+    const rows = Math.min(height, 8)
     for (let cy = 0; cy < rows; cy++) {
       for (let cx = 0; cx < cols; cx++) {
         let hit = 0
         let total = 0
-        for (let y = cy * ch; y < Math.min((cy + 1) * ch, height); y++) {
-          for (let x = cx * cw; x < Math.min((cx + 1) * cw, width); x++) {
+        const x1 = Math.ceil(cx * width / cols)
+        const y1 = Math.ceil(cy * height / rows)
+        const x2 = Math.ceil((cx + 1) * width / cols)
+        const y2 = Math.ceil((cy + 1) * height / rows)
+        for (let y = y1; y < y2; y++) {
+          for (let x = x1; x < x2; x++) {
             total += 1
             if (mask[y * width + x]) hit += 1
           }
         }
         if (total > 0 && hit > 0) {
           cells.push({
-            x1: cx * cw,
-            y1: cy * ch,
-            x2: Math.min((cx + 1) * cw, width),
-            y2: Math.min((cy + 1) * ch, height),
+            x1, y1, x2, y2,
             ratio: hit / total,
             differing: hit,
             total,
@@ -1184,6 +1216,17 @@ export function normalizeDetectResult(parsed, width, height) {
   return { width, height, elements }
 }
 
+/** One evidence contract for structured description producers and consumers. */
+export function hasStructuredDescribeEvidence(value) {
+  const text = value => typeof value === 'string' && value.trim() !== ''
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  if (text(value.summary) || text(value.text)) return true
+  if (Array.isArray(value.layout) && value.layout.some(row =>
+    row && typeof row === 'object' && text(row.region) && text(row.content))) return true
+  return Array.isArray(value.entities) && value.entities.some(entity =>
+    entity && typeof entity === 'object' && text(entity.type) && text(entity.label))
+}
+
 /**
  * Normalize a structured vision_describe answer: fill missing fields with
  * sensible defaults so callers always see the documented keys.
@@ -1202,6 +1245,12 @@ export function normalizeDescribeResult(parsed) {
     entities,
     text: typeof parsed.text === 'string' ? parsed.text : '',
   }
+}
+
+/** Parse one valid structured describe answer and reject empty evidence. */
+export function parseStructuredDescribeEvidence(text) {
+  const normalized = normalizeDescribeResult(extractJson(text))
+  return hasStructuredDescribeEvidence(normalized) ? normalized : undefined
 }
 
 /**

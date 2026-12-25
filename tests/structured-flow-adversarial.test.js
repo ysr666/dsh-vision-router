@@ -378,3 +378,25 @@ test('mixed classification is advisory and one usable task-directed observation 
   assert.equal(Boolean(evidenceGuard(complete)), false)
   assert.equal(Boolean(mixedGuard(complete)), false)
 })
+
+test('successful native PP-OCRv6 completes the post-bootstrap evidence requirement', async () => {
+  const h = harness({ visionDepth: 'standard', visionDepthMaxCalls: 0, visionTurnBudgetMs: 0 })
+  const raw=JSON.stringify({engine:'ncnn',text:'已正确识别的原文',uncertain:false})
+  h.wrapped.tools.register({
+    name:'vision_bootstrap',
+    async execute(){return bootstrapSuccess({visual_kind:'document',mixed_of:[]})}
+  })
+  h.wrapped.tools.register({
+    name:'vision_ocr',
+    async execute(){return raw}
+  })
+  const session={}
+  const exec={agent:{session}}
+  await preStep(h,session)
+  await h.defs.get('vision_bootstrap').execute({},exec)
+  assert.ok(evidenceGuard(await preStep(h,session)))
+  assert.equal(await h.defs.get('vision_ocr').execute({engine:'auto'},exec),raw)
+  assert.equal(evidenceGuard(await preStep(h,session)),undefined)
+  assert.equal(producedUsableToolEvidence('vision_ocr',raw),true)
+  assert.equal(producedUsableToolEvidence('vision_ocr',JSON.stringify({engine:'ncnn',ok:false,text:''})),false)
+})

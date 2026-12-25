@@ -179,6 +179,16 @@ export async function runExperimentalNativeDocumentOcr(rgb,width,height,{
   }
   if(partial || !items.length)return {...initial,uncertain:true,review:'document_refinement_incomplete',tilesUsed:0}
   const regions=mergeTileRegions(items)
+  // Refinement is bounded to the coarse text column and may not include
+  // large headings/footers or all lines that the full-page pass saw. Preserve
+  // the complete first-pass evidence when a region has no corresponding
+  // refined observation instead of silently emitting a partial transcription.
+  const initialRegions=Array.isArray(initial.regions)?initial.regions:[]
+  const uncovered=initialRegions.some(r=>
+    Array.isArray(r.box) && r.box.length===4 && r.box.every(Number.isFinite) &&
+    typeof r.text==='string' && r.text.trim()!=='' && area(r.box)>0 &&
+    !regions.some(other=>intersection(r.box,other.box)/Math.max(1,area(r.box))>=.5))
+  if(uncovered)return {...initial,uncertain:true,review:'document_refinement_incomplete',tilesUsed:0}
   // In a photographed textbook the printed question numbers can sit left of
   // the detected main text column. Recover them from one bounded left strip.
   // Never replace the full sentence with a truncated strip reading.

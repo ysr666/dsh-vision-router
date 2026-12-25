@@ -947,6 +947,45 @@ test('Test 6b: tesseract gets a capped slice and the vision fallback the remaind
   assert.ok(tesseractSlice <= shared.remaining())
 })
 
+
+test('long OCR reports potential repeated overlap but preserves real repeats and all source text',async()=>{
+  const {default:sharp}=await import('sharp')
+  const {mkdtemp,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const img=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="650"><rect width="600" height="650" fill="white"/><g font-size="22" font-family="sans-serif"><text x="30" y="100">Line 1</text><text x="30" y="300">SHARED 2</text><text x="30" y="350">SHARED 3</text><text x="30" y="530">Line 4</text></g></svg>')).png().toBuffer()
+  for(const overlap of [120,0]) {
+    const workspace=await mkdtemp(join(tmpdir(),'dvr-audit-longocr-'))
+    try {
+      const config=visionConfig({providers:[{provider:'qwen-a',model:'qwen3.6-flash'}],freeFallback:false})
+      const mock=mockVisionCtx({behaviors:{'qwen-a/qwen3.6-flash':'text:ok'}})
+      const get=mock.ctx.get
+      mock.ctx.get=(name)=>name==='fs'?{resolve:async value=>value,readBytes:async()=>img}:get(name)
+      mock.setSeamConfig(config)
+      apply(mock.ctx,config)
+      await firePreStep(mock)
+      const outputs=['Line 1\nSHARED 2\nSHARED 3','SHARED 2\nSHARED 3\nLine 4']
+      let i=0
+      mock.ctx.llm.stream=async function*(){
+        const text=outputs[i++]
+        yield {type:'block-start',index:0,blockType:'text'}
+        yield {type:'text-delta',index:0,text}
+        yield {type:'block-end',index:0,block:{type:'text',text}}
+        yield {type:'finish',reason:{kind:'stop'}}
+      }
+      const ocr=findTool(mock,'vision_long_screenshot_ocr')
+      const res=JSON.parse(await ocr.execute({image:workspace+'/fixture.png',engine:'vision',chunkHeight:400,overlap},{agent:{session:{...fakeSession(),header:{cwd:workspace}}}}))
+      assert.equal(res.chunks,2)
+      assert.equal(i,2)
+      assert.equal(res.text.match(/SHARED 2/g)?.length,2,'never delete repeated evidence without word locations')
+      if(overlap){
+        assert.equal(res.stitchingUncertain,true)
+        assert.deepEqual(res.overlapWarnings?.map(x=>[x.previousChunk,x.nextChunk,x.matchingLines,x.overlapPixels]),[[1,2,2,120]])
+      }else assert.equal(res.overlapWarnings,undefined,'do not suggest duplication in non-overlapping chunks')
+    }finally{await rm(workspace,{recursive:true,force:true})}
+  }
+})
+
 // ── Test 7: OCR tool description + injected prompts ────────────────────────
 
 test('Test 7: injected descriptions forbid OCR-as-retry and demand stop-on-backend-failure', async () => {
@@ -1518,6 +1557,32 @@ test('whole-turn text-only remote route retains its existing long first-provider
   assert.equal(parts.at(-1)?.reason?.kind, 'stop')
 })
 
+
+test('vision_crop rejects missing coordinates rather than silently cropping from zero',async()=>{
+  const {default:sharp}=await import('sharp')
+  const {mkdtemp,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const img=await sharp({create:{width:50,height:50,channels:3,background:'white'}}).png().toBuffer()
+  const workspace=await mkdtemp(join(tmpdir(),'dvr-audit-crop-'))
+  try {
+    const config=visionConfig()
+    const mock=mockVisionCtx()
+    const get=mock.ctx.get
+    mock.ctx.get=(name)=>name==='fs'?{resolve:async value=>value,readBytes:async()=>img}:get(name)
+    mock.setSeamConfig(config)
+    apply(mock.ctx,config)
+    await firePreStep(mock)
+    const crop=findTool(mock,'vision_crop')
+    const exec={agent:{session:{...fakeSession(),header:{cwd:workspace}}}}
+    const input={image:workspace+'/fixture.png'}
+    const valid=JSON.parse(await crop.execute({...input,region:' 0 , 0 , 20 , 20 '},exec))
+    assert.equal(valid.width,20)
+    assert.equal(valid.height,20)
+    for(const region of [',0,20,20','0,,20,20',' , 2,20,20']) await assert.rejects(crop.execute({...input,region},exec),/invalid region/)
+  }finally{await rm(workspace,{recursive:true,force:true})}
+})
+
 test('RC4 content refusal is nonretryable, not an outage or circuit trip', () => {
   const failure = Object.assign(new Error('HTTP 503 service unavailable'), { code: 'CONTENT_REFUSED' })
   const classified = classifyVisionFailure(failure)
@@ -1577,3 +1642,49 @@ for (const behavior of ['refusal-finish', 'refusal-throw']) {
     assert.equal(chunks.filter(chunk => chunk.type === 'text-delta').length, 0)
   })
 }
+
+test('structured describe rejects parseable wrong schemas and empty evidence, then uses healthy backend', async () => {
+  for (const invalid of ['[]', '["wrong"]', '{}', '{"irrelevant":123}',
+    '{"summary":" ","text":"","layout":[],"entities":[]}']) {
+    const mock=await applyAndMount(visionConfig(),{behaviors:{
+      'qwen-a/qwen3.6-flash':'text:'+invalid,
+      'qwen-b/qwen3.6-plus':'text:{"summary":"actual visible evidence"}'
+    }})
+    const result=JSON.parse(await runDescribe(mock,{json:true,question:'inspect '+invalid}))
+    assert.equal(result.summary,'actual visible evidence',invalid)
+    assert.equal(mock.calls.get('qwen-a/qwen3.6-flash'),2,invalid)
+    assert.equal(mock.calls.get('qwen-b/qwen3.6-plus'),1,invalid)
+  }
+})
+
+test('long OCR does not publish a second oversized, rejected vision transcription as verified text',async()=>{
+  const {default:sharp}=await import('sharp')
+  const {mkdtemp,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const img=await sharp({create:{width:100,height:100,channels:3,background:'white'}}).png().toBuffer()
+  const workspace=await mkdtemp(join(tmpdir(),'dvr-audit-longocr-retry-'))
+  try {
+    const config=visionConfig({providers:[{provider:'qwen-a',model:'qwen3.6-flash'}],freeFallback:false})
+    const mock=mockVisionCtx({behaviors:{'qwen-a/qwen3.6-flash':'text:ok'}})
+    const get=mock.ctx.get
+    mock.ctx.get=(name)=>name==='fs'?{resolve:async value=>value,readBytes:async()=>img}:get(name)
+    mock.setSeamConfig(config)
+    apply(mock.ctx,config)
+    await firePreStep(mock)
+    const outputs=['FABRICATED '.repeat(1200),'HALLUCINATED '.repeat(1200)]
+    let i=0
+    mock.ctx.llm.stream=async function*(){
+      const text=outputs[i++]
+      yield {type:'block-start',index:0,blockType:'text'}
+      yield {type:'text-delta',index:0,text}
+      yield {type:'block-end',index:0,block:{type:'text',text}}
+      yield {type:'finish',reason:{kind:'stop'}}
+    }
+    const ocr=findTool(mock,'vision_long_screenshot_ocr')
+    const res=JSON.parse(await ocr.execute({image:workspace+'/fixture.png',engine:'vision'},{agent:{session:{...fakeSession(),header:{cwd:workspace}}}}))
+    assert.equal(i,2)
+    assert.equal(res.text,'')
+    assert.equal(res.engines.failed,1)
+  }finally{await rm(workspace,{recursive:true,force:true})}
+})

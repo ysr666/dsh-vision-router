@@ -419,6 +419,7 @@ import {
   replaceImageBlocksWithMemory,
   rewriteHistoryImages,
   longOcrWindows,
+  summarizeLongOcrChunks,
   parseBox,
   computePixelDiff,
   renderDiffHeatmap,
@@ -432,6 +433,7 @@ import {
   visionDescribePrompt,
   normalizeDetectResult,
   normalizeDescribeResult,
+  parseStructuredDescribeEvidence,
   floodFillBackground,
   bitmapOfGray,
   posterizeSvg,
@@ -3234,9 +3236,9 @@ ctx.logger?.info(
 
             if (wantJson) {
               for (let attempt = 0; attempt < 2; attempt++) {
-                const parsed = extractJson(text)
-                if (parsed !== undefined) {
-                  const compact = JSON.stringify(normalizeDescribeResult(parsed) ?? parsed)
+                const normalized = parseStructuredDescribeEvidence(text)
+                if (normalized !== undefined) {
+                  const compact = JSON.stringify(normalized)
                   rememberAnswer(compact)
                   return compact
                 }
@@ -3396,9 +3398,9 @@ ctx.logger?.info(
 
             if (wantJson) {
               for (let attempt = 0; attempt < 2; attempt++) {
-                const parsed = extractJson(text)
-                if (parsed !== undefined) {
-                  const compact = JSON.stringify(normalizeDescribeResult(parsed) ?? parsed)
+                const normalized = parseStructuredDescribeEvidence(text)
+                if (normalized !== undefined) {
+                  const compact = JSON.stringify(normalized)
                   rememberAnswer(compact)
                   return compact
                 }
@@ -4728,7 +4730,7 @@ ctx.logger?.info(
         'Transcribe a LONG screenshot (chat logs, long documents) into ordered Markdown. ' +
         'Splits the image into overlapping horizontal chunks, OCRs each chunk with the local ' +
         'tesseract engine (chi_sim+eng) when available or the vision model otherwise, and ' +
-        'stitches the text in reading order. Writes chunk PNGs, the Markdown, and a manifest ' +
+        'stitches the text in reading order, retaining matching boundary lines and flagging potential overlap duplication. Writes chunk PNGs, the Markdown, and a manifest ' +
         'into the workspace artifacts directory.',
       parameters: {
         type: 'object',
@@ -4892,12 +4894,10 @@ ctx.logger?.info(
                     used = 'failed'
                     text = ''
                   } else {
-                    // An ok retry that came back blank means the stricter prompt
-                    // found no visible text. The first answer was already judged
-                    // a hallucination (12k+ chars) — keeping it here would
-                    // publish it as engine-verified. Same contract as EMPTY below.
                     text = retry.text.trim()
-                    used = 'vision'
+                    // Apply the same plausibility check to the retry.
+                    used = text.length > 12000 ? 'failed' : 'vision'
+                    if (used === 'failed') text = ''
                   }
                 } else {
                   used = 'vision'
@@ -4917,9 +4917,7 @@ ctx.logger?.info(
           throwIfVisionTaskAborted(taskSignal)
           results.push({ chunk: i + 1, left, right, top, bottom, engine: used, chars: text.length, text })
         }
-        const joined = results.map((r) => r.text).filter((t) => t !== '').join('\n\n')
-        const engines = {}
-        for (const r of results) engines[r.engine] = (engines[r.engine] ?? 0) + 1
+        const { joined, engines, stitching } = summarizeLongOcrChunks(results)
         const manifest = {
           source: args.image,
           width,
@@ -4929,6 +4927,7 @@ ctx.logger?.info(
           chunks: results.length,
           engines,
           perChunk: results.map(({ text, ...rest }) => rest),
+          ...stitching,
         }
         throwIfVisionTaskAborted(taskSignal)
         const manifestPath = await publishWorkspaceArtifact(
@@ -4947,6 +4946,7 @@ ctx.logger?.info(
           engines,
           markdownPath: mdPath,
           manifestPath,
+          ...stitching,
           artifactsDir: dir,
         })
       },
