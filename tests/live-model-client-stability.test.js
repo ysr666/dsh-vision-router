@@ -20,7 +20,7 @@ function harness(){
     window:{__ModuleLoader__:{load(spec){captured=spec}}},AbortController,
     setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id},
     clearTimeout(id){timers.delete(id)},
-    fetch(url,options){let resolve;const pending=new Promise(r=>resolve=r);flights.push({url,signal:options.signal,finish(body,status=200){resolve({ok:status===200,json:async()=>body})}});return pending}
+    fetch(url,options){let resolve;const pending=new Promise(r=>resolve=r);flights.push({url,signal:options.signal,finish(body,status=200){resolve({ok:status===200,json:async()=>body})},headers(json,status=200){resolve({ok:status===200,json})}});return pending}
   })
   const ctx={remote:{$on(event){liveSubscriptions.add(event);return()=>liveSubscriptions.delete(event)}},on(event){liveSubscriptions.add(event);return()=>liveSubscriptions.delete(event)}}
   const api=captured.factory()
@@ -119,4 +119,41 @@ test('property: last consumer alone retires native discovery demand and late pub
       assert.equal(h.flights.length,1,'a detached Settings read cannot trigger provider I/O')
     }finally{for(const stop of stops)stop();h.owner.dispose()}
   }),{numRuns:80,seed:9544})
+})
+
+test('live catalog timeout covers response body after headers and permits retry when body ignores abort',async()=>{
+  const h=harness(),stop=h.subscribe()
+  try{
+    await h.read()
+    const flight=h.flights[0]
+    // A transport that returns headers but whose body never settles must not
+    // own this browser's single-flight slot forever.
+    flight.headers(()=>new Promise(()=>{}));await settle()
+    const timer=[...h.timers].find(([,entry])=>entry.delay===1200)
+    assert.ok(timer,'deadline remains owned throughout JSON body consumption')
+    h.timers.delete(timer[0]);timer[1].fn();await settle()
+    assert.equal(flight.signal.aborted,true)
+    await h.poll();assert.equal(h.flights.length,2)
+    await h.finish(body(4,false));assert.equal(h.notifications(),1)
+  }finally{stop();h.owner.dispose()}
+  assert.equal(h.timers.size,0)
+})
+
+test('retiring a catalog body flight cancels its deadline without clearing a newer owner',async()=>{
+  const h=harness(),stop=h.subscribe(),old=[]
+  try{
+    await h.read()
+    h.flights[0].headers(()=>new Promise(resolve=>old.push(resolve)));await settle()
+    assert.equal(h.timers.size,1)
+    stop();assert.equal(h.timers.size,0);assert.equal(h.flights[0].signal.aborted,true)
+    const stopNext=h.subscribe()
+    await h.read();assert.equal(h.flights.length,2)
+    assert.equal(h.timers.size,1)
+    old[0](body(99,false));await settle()
+    assert.equal(h.notifications(),0)
+    assert.equal(h.timers.size,1)
+    await h.finish(body(2,false));assert.equal(h.notifications(),1)
+    stopNext()
+  }finally{stop();h.owner.dispose()}
+  assert.equal(h.timers.size,0)
 })

@@ -41,11 +41,11 @@ export function resolveVisionRouterLogPaths(dshHome = resolveDshHome()) {
 export function sanitizeLogText(value) {
   // Query strings here keep the historical `key=`/`auth=` spelling; everything
   // else (schemes, cookies, vendor keys, JWTs) comes from the shared pass.
-  const text = String(value ?? '').replace(
+  const text = redactCredentialShapes(String(value ?? '')).replace(
     /([?&](?:api[_-]?key|access[_-]?token|token|key|auth)=)[^&\s]+/gi,
     '$1[REDACTED]',
   )
-  return redactCredentialShapes(text)
+  return text
 }
 
 function positiveInteger(value, fallback) {
