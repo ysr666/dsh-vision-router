@@ -13,6 +13,31 @@ const SENSITIVE_QUERY = /^(?:api[_-]?key|key|token|secret|password|authorization
 // marker (`/\[REDACTED/`), the diagnostic path's test is case-insensitive, so
 // uppercase is the only spelling that keeps both existing contracts intact.
 const REDACTED = '[REDACTED]'
+
+// JSON error bodies, util.format(%j/%o), and copied config fragments can quote
+// both the credential field and its value. A bare-value regex misses these.
+// Scan each quoted scalar once, honoring escaped quotes; a truncated scalar
+// remains sensitive through EOF. This also avoids a large backtracking regex.
+function redactQuotedCredentialFields(text) {
+  const fields = /(?<![\w-])(["']?)(?:proxy[-_]authorization|authorization|(?:set[-_])?cookie|(?:x[-_])?api[-_]?key|(?:access|refresh|client)[-_]?token|client[-_]?secret|token|secret|password|passwd|signature|sig|auth|(?<=[?&#])key)\1\s*[:=]\s*(["'])/gi
+  const chunks = []
+  let from = 0
+  for (let match; (match = fields.exec(text)) !== null;) {
+    const quote = match[2]
+    let end = fields.lastIndex
+    while (end < text.length) {
+      const char = text[end++]
+      if (char === '\\') { if (end < text.length) end++; continue }
+      if (char === quote) break
+    }
+    chunks.push(text.slice(from, fields.lastIndex), REDACTED, quote)
+    from = end
+    fields.lastIndex = end
+  }
+  if (from === 0) return text
+  chunks.push(text.slice(from))
+  return chunks.join('')
+}
 const CREDENTIAL_SHAPE_PATTERNS = [
   // Any Authorization scheme, not only Bearer/Basic (`token`, `ApiKey`, `AWS4-…`),
   // but only the credential itself: a single line may carry safe diagnostics
@@ -51,7 +76,7 @@ const CREDENTIAL_SHAPE_PATTERNS = [
 
 /** Apply only the shared credential-shape passes (no URL parsing, no truncation). */
 export function redactCredentialShapes(text) {
-  let out = String(text ?? '')
+  let out = redactQuotedCredentialFields(String(text ?? ''))
   for (const [pattern, replacement] of CREDENTIAL_SHAPE_PATTERNS) {
     out = out.replace(pattern, replacement)
   }
@@ -74,7 +99,7 @@ function redactUrl(match) {
 
 export function redactDiagnosticText(value, max = 400) {
   const limit = Math.max(32, Math.min(4000, Math.floor(Number(max) || 400)))
-  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
+  const text = redactQuotedCredentialFields(String(value ?? '')).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
   return redactCredentialShapes(
     text.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, redactUrl),
   ).slice(0, limit)

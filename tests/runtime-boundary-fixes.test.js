@@ -525,6 +525,7 @@ test('issue #678 remote update status remains cache-only even with force=1', asy
         checks.push(force)
         return { ok: true, currentVersion: '2.4.0', latestVersion: '2.4.0', updateAvailable: false }
       },
+      peek() { return { ok: true, currentVersion: '2.4.0', latestVersion: '2.4.0', updateAvailable: false } },
     },
     selfUpdatePlan: { available: false },
   })
@@ -551,12 +552,12 @@ test('issue #678 remote update status remains cache-only even with force=1', asy
   }
   await get({ socket: { remoteAddress: '192.0.2.42' }, headers: { host: '127.0.0.1:3080' } })
   await get({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'public.example' } })
-  assert.deepEqual(checks, [false, false, false, false, false, false])
+  assert.deepEqual(checks, [false])
 
   // Local DSH UI keeps the explicit manual refresh ability.
   await get({ socket: { remoteAddress: '::1' }, headers: { host: '[::1]:3080' } })
   await get({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'localhost:3080' } })
-  assert.deepEqual(checks, [false, false, false, false, false, false, true, true])
+  assert.deepEqual(checks, [false, true, true])
   // Internal Host invocations with no network transport preserve their
   // existing test/composition behavior.
   await get({ headers: {} })
@@ -1054,4 +1055,148 @@ test('#877: active routing still reconciles settings and does not hide unexpecte
   const activeFailure = Object.assign(new Error('unexpected active context error'), { code: 'INACTIVE_EFFECT' })
   const bad = await reactiveMountHarness({ fail: activeFailure })
   assert.throws(bad.sync, error => error === activeFailure)
+})
+
+function maintenanceFixture(options) {
+  const routes = new Map()
+  const child = {
+    webServer: { register(spec) { routes.set(spec.path, spec); return () => {} } },
+    effect(factory) { return factory() },
+  }
+  const root = { inject(_deps, cb) { return cb(child) }, effect(factory) { return factory() }, logger: { info() {} } }
+  installVisionMaintenanceRoutes(installLocalMutationRouteBoundary(root), options)
+  const request = async (path, { method = 'GET', local = false, token, force = false } = {}) => {
+    const res = responseRecorder()
+    await routes.get('/_dsh/vision-router/' + path).handler({
+      method, url: '/_dsh/vision-router/' + path + (force ? '?force=1' : ''),
+      socket: { remoteAddress: local ? '127.0.0.1' : '192.0.2.42' },
+      headers: { host: local ? 'localhost:3080' : 'remote.example',
+        ...(token ? { 'sec-fetch-site': 'same-origin', 'x-dsh-vision-router-update-token': token } : {}) },
+    }, res)
+    return res
+  }
+  return { request }
+}
+
+test('remote maintenance status exposes only public version metadata on registry fallback and failure', async () => {
+  const { checkPackageUpdate } = await import('../lib/update-check.js')
+  const secret = ['synthetic', 'private', 'credential'].join('-')
+  const registry = `https://fixture:${secret}@example.invalid/registry`
+  const result = await checkPackageUpdate({ currentVersion: '3.7.0', registry,
+    fetchImpl: async url => new URL(String(url)).origin === 'https://registry.npmjs.org'
+      ? new Response('{"version":"3.8.0"}') : new Response('{}', { status: 500 }) })
+  assert.ok(result.registryFallbackFrom.includes(secret), 'fixture must exercise actual registry fallback shape')
+  let current = result
+  const { request } = maintenanceFixture({
+    updateChecker: { async check() { return current }, peek() { return current } },
+    selfUpdatePlan: { available: true, method: 'fixture', profile: secret }, tokenFactory: () => 'synthetic-token',
+  })
+  for (const record of [result,
+    { ok:false, currentVersion:'3.7.0', registry, registryFailures:[{registry,error:secret}], error:secret }]) {
+    current = record
+    const remote = await request('update-check', { force: true })
+    assert.equal(remote.status, 200)
+    assert.equal(remote.body.includes(secret), false)
+    assert.equal(remote.body.includes('synthetic-token'), false)
+    const body = JSON.parse(remote.body)
+    assert.equal(body.currentVersion, '3.7.0')
+    assert.equal(body.ok, record.ok)
+    assert.equal(body.registry, undefined)
+    assert.equal(body.registryFallbackFrom, undefined)
+    assert.equal(body.registryFailures, undefined)
+    if (record.ok) assert.equal(body.latestVersion, '3.8.0')
+  }
+  current = result
+  const local = await request('update-check', { local: true, force: true })
+  assert.equal(JSON.parse(local.body).autoUpdate.token, 'synthetic-token')
+})
+
+test('remote maintenance reads expired cache without generating registry traffic', async () => {
+  const { createCachedUpdateChecker } = await import('../lib/update-check.js')
+  let fetches = 0, now = 1000
+  const oldNow = Date.now
+  Date.now = () => now
+  try {
+    const checker = createCachedUpdateChecker({ currentVersion: '3.7.0', successTtlMs:50,
+      fetchImpl: async () => { fetches++; return new Response('{"version":"3.8.0"}') } })
+    const { request } = maintenanceFixture({ updateChecker:checker, selfUpdatePlan:{available:false} })
+    await checker.check(false)
+    now += 51
+    const remote = await request('update-check', { force: true })
+    assert.equal(JSON.parse(remote.body).latestVersion, '3.8.0')
+    assert.equal(fetches, 1)
+    await request('update-check', { force:true, local:true })
+    assert.equal(fetches, 2)
+  } finally { Date.now = oldNow }
+})
+
+test('remote maintenance cold cache does not wait for startup network refresh', async () => {
+  let release
+  const blocked = new Promise(r => { release = r })
+  let checks = 0
+  const { request } = maintenanceFixture({ selfUpdatePlan:{available:false},
+    updateChecker:{check(){checks++;return blocked},peek(){return undefined}} })
+  const remote = request('update-check', {force:true})
+  let timer
+  const verdict = await Promise.race([remote, new Promise(r => {timer=setTimeout(()=>r('blocked'),250)})])
+  clearTimeout(timer)
+  release({ok:true,updateAvailable:false})
+  await remote
+  assert.notEqual(verdict,'blocked')
+  assert.equal(JSON.parse(verdict.body).ok,false)
+  assert.equal(checks,1)
+})
+
+test('a self-update token owns one transaction including refresh and runner', async () => {
+  const meta = { ok:true, currentVersion:'3.7.0', latestVersion:'3.8.0', updateAvailable:true }
+  let checks = 0, updates = 0, tokens = 0, firstStarted, releaseFirst, releaseSecondCheck
+  const started = new Promise(r => {firstStarted=r})
+  const firstGate = new Promise(r => {releaseFirst=r})
+  const secondCheck = new Promise(r => {releaseSecondCheck=r})
+  const {request} = maintenanceFixture({ selfUpdatePlan:{available:true,method:'fixture'},
+    tokenFactory:()=>`token-${++tokens}`,
+    updateChecker:{ async check(force){ if(force && ++checks===2) await secondCheck; return meta },peek(){return meta} },
+    async runUpdate(_plan,options){ if(++updates===1){firstStarted();await firstGate} return {ok:true,targetVersion:options.targetVersion} },
+  })
+  const update = token => request('self-update',{method:'POST',local:true,token})
+  const first = update('token-1')
+  await started
+  const late = update('token-1')
+  releaseFirst()
+  assert.equal((await first).status,200)
+  // Before the fix this is the second request's separately awaited metadata;
+  // resolving it after the first finishes used to start a second installation.
+  releaseSecondCheck()
+  assert.equal((await late).status,200)
+  assert.equal(checks,1)
+  assert.equal(updates,1)
+  assert.equal(tokens,2)
+  assert.equal((await update('token-1')).status,403)
+  assert.equal((await update('token-2')).status,200)
+  assert.equal(updates,2)
+  assert.equal(tokens,3)
+})
+
+test('self-update transaction releases without rotating its token after metadata or runner failure', async () => {
+  let fresh = { ok:false, error:'private diagnostic' }
+  let runnerCalls = 0, tokens = 0
+  const {request} = maintenanceFixture({ selfUpdatePlan:{available:true,method:'fixture'},
+    tokenFactory:()=>`token-${++tokens}`,
+    updateChecker:{ async check(){return fresh},peek(){return fresh} },
+    async runUpdate(){ if(++runnerCalls===1) throw Error('synthetic runner failure'); return {ok:true} },
+  })
+  const update = (local=true) => request('self-update',{method:'POST',local,token:'token-1'})
+  assert.equal((await update(false)).status,403)
+  assert.equal((await update()).status,502)
+  fresh = {ok:true,updateAvailable:false}
+  assert.equal((await update()).status,409)
+  assert.equal(tokens,1)
+  assert.equal(runnerCalls,0)
+  fresh = {ok:true,updateAvailable:true,latestVersion:'3.8.0'}
+  assert.equal((await update()).status,500)
+  assert.equal(tokens,1)
+  assert.equal((await update()).status,200)
+  assert.equal(tokens,2)
+  assert.equal(runnerCalls,2)
+  assert.equal((await update()).status,403)
 })

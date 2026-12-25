@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ENCODED_SESSION_TABLE, selectSessionSidecarRecord, sessionSidecarAddress } from './session-sidecar-address.js'
+import { AmbiguousSessionSidecarRecordError, ENCODED_SESSION_TABLE, selectSessionSidecarRecord, sessionSidecarAddress } from './session-sidecar-address.js'
 import type {
   Domain,
   DomainSpec,
@@ -32,7 +32,7 @@ const policySchema = z.discriminatedUnion('source', [
     revision: z.literal(SESSION_VISION_POLICY_REVISION),
     enabled: z.boolean(),
     source: z.literal('delegation'),
-    inheritedFrom: z.string().trim().min(1),
+    inheritedFrom: z.string().min(1),
   }).strict(),
 ])
 
@@ -78,11 +78,11 @@ export interface SessionVisionPolicyRuntimeStore extends SessionVisionPolicyStor
   subscribe(sessionId: string, invalidate: () => void): () => void
 }
 
-function normalizedSessionId(value: unknown): string {
-  if (typeof value !== 'string' || value.trim() === '') {
+function exactSessionId(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) {
     throw new TypeError('session vision policy requires a non-empty session id')
   }
-  return value.trim()
+  return value
 }
 
 function storageDomainOf(ctx: SessionVisionPolicyDomainContext): StorageDomainFacilityLike | undefined {
@@ -272,11 +272,27 @@ export function createSessionVisionPolicyRuntimeStore(
     return await domainPromise
   }
 
-  const table = async (id: string, allowClosed = false): Promise<{ handle: KvTable<string, SessionVisionPolicy>; rowKey: string } | undefined> => {
+  const table = async (id: string, allowClosed = false): Promise<{
+    handle: KvTable<string, SessionVisionPolicy>; rowKey: string; hasLegacyTrimAlias(): boolean
+  } | undefined> => {
     const domain = await openDomain(allowClosed)
     if (domain === undefined) return undefined
-    return selectSessionSidecarRecord(id, 'policies',
-      name => domain.table(name) as unknown as KvTable<string, SessionVisionPolicy>)
+    const openTable = (name: string) => domain.table(name) as unknown as KvTable<string, SessionVisionPolicy>
+    const address = selectSessionSidecarRecord(id, 'policies', openTable)
+    return { ...address, hasLegacyTrimAlias() {
+      // Older policy stores collapsed these two Host identities with trim().
+      // An old normalized row cannot prove authority for the padded identity,
+      // but it is also not evidence of absence. Never migrate or overwrite it.
+      const alias = id.trim()
+      if (alias === '' || alias === id) return false
+      try {
+        const legacy = selectSessionSidecarRecord(alias, 'policies', openTable)
+        return legacy.handle.get(legacy.rowKey) !== undefined
+      } catch (error) {
+        if (error instanceof AmbiguousSessionSidecarRecordError) return true
+        throw error
+      }
+    } }
   }
 
   const failDurabilityAndRetire = async (error: unknown): Promise<void> => {
@@ -333,17 +349,17 @@ export function createSessionVisionPolicyRuntimeStore(
     },
 
     get(sessionId) {
-      return cache.get(normalizedSessionId(sessionId))
+      return cache.get(exactSessionId(sessionId))
     },
 
     isUnverified(sessionId) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       if (storageDomainOf(ctx) !== undefined) storageSeen = true
       return storageSeen && !cache.has(key) && !verifiedAbsent.has(key)
     },
 
     subscribe(sessionId, invalidate) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       if (typeof invalidate !== 'function') throw new TypeError('policy invalidation callback required')
       if (lifecycleClosed) return () => {}
       let listeners = subscribers.get(key)
@@ -363,7 +379,7 @@ export function createSessionVisionPolicyRuntimeStore(
     },
 
     async hydrate(sessionId) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       // A new Agent lifetime cancels a deferred eviction from the old one.
       pendingReleases.delete(key)
       const existing = cache.get(key)
@@ -387,9 +403,13 @@ export function createSessionVisionPolicyRuntimeStore(
             verifiedAbsent.delete(key)
             cache.set(key, policy)
             notify(key)
-          } else if (raw === undefined && !verifiedAbsent.has(key)) {
-            verifiedAbsent.add(key)
-            notify(key)
+          } else if (raw === undefined) {
+            if (record.hasLegacyTrimAlias()) {
+              if (verifiedAbsent.delete(key)) notify(key)
+            } else if (!verifiedAbsent.has(key)) {
+              verifiedAbsent.add(key)
+              notify(key)
+            }
           }
           return cache.get(key)
         } catch (error) {
@@ -403,7 +423,7 @@ export function createSessionVisionPolicyRuntimeStore(
     },
 
     release(sessionId) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       // A later hydrate cancels deferred cache eviction, not the authority
       // of an automatic write admitted by the previous Agent lifetime.
       pendingInitializations.delete(key)
@@ -435,7 +455,7 @@ export function createSessionVisionPolicyRuntimeStore(
     },
 
     async initializeDurablyIfAbsent(sessionId, policy, guard) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       const normalized = parseSessionVisionPolicy(policy)
       if (normalized === undefined) throw new TypeError('invalid session vision policy')
       if (!this.durable || lifecycleClosed || mutationTails.has(key) ||
@@ -459,6 +479,13 @@ export function createSessionVisionPolicyRuntimeStore(
             verifiedAbsent.delete(key)
             const parsed = parseSessionVisionPolicy(existing)
             if (parsed !== undefined) cache.set(key, parsed)
+            notify(key)
+            return
+          }
+          // The old normalized identity may have gained a row since hydrate.
+          // Only an exact explicit user decision can resolve that ambiguity.
+          if (record.hasLegacyTrimAlias()) {
+            verifiedAbsent.delete(key)
             notify(key)
             return
           }
@@ -494,7 +521,7 @@ export function createSessionVisionPolicyRuntimeStore(
 
     async set(sessionId, policy) {
       if (lifecycleClosed) throw new Error('Session Vision policy generation disposed')
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       pendingInitializations.delete(key)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
@@ -526,7 +553,7 @@ export function createSessionVisionPolicyRuntimeStore(
 
     async delete(sessionId) {
       if (lifecycleClosed) throw new Error('Session Vision policy generation disposed')
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       pendingInitializations.delete(key)
       hydrationTokens.delete(key)
       pendingReleases.delete(key)
@@ -543,7 +570,7 @@ export function createSessionVisionPolicyRuntimeStore(
           const record = await mutationTable(key)
           if (record !== undefined) {
             await record.handle.delete(record.rowKey)
-            if (customId && !cache.has(key)) {
+            if (customId && !cache.has(key) && !record.hasLegacyTrimAlias()) {
               verifiedAbsent.add(key)
               notify(key)
             }

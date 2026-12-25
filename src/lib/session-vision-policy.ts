@@ -39,10 +39,11 @@ export interface SessionVisionPolicyStore {
 }
 
 function nonEmptyString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+  // Session IDs are Host-owned opaque strings; validation must not alter identity.
+  return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
-function normalizedSessionId(value: unknown): string {
+function exactSessionId(value: unknown): string {
   const id = nonEmptyString(value)
   if (id === undefined) throw new TypeError('session vision policy requires a non-empty session id')
   return id
@@ -96,7 +97,7 @@ export function delegatedSessionVisionPolicy(
     revision: SESSION_VISION_POLICY_REVISION,
     enabled,
     source: 'delegation',
-    inheritedFrom: normalizedSessionId(parentSessionId),
+    inheritedFrom: exactSessionId(parentSessionId),
   })
 }
 
@@ -114,12 +115,12 @@ export function createSessionVisionPolicyStore(
 ): SessionVisionPolicyStore {
   return {
     get(sessionId) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       return parseSessionVisionPolicy(table.get(key))
     },
 
     async set(sessionId, policy) {
-      const key = normalizedSessionId(sessionId)
+      const key = exactSessionId(sessionId)
       const normalized = parseSessionVisionPolicy(policy)
       if (normalized === undefined) {
         throw new TypeError('invalid session vision policy')
@@ -129,7 +130,7 @@ export function createSessionVisionPolicyStore(
     },
 
     async delete(sessionId) {
-      await table.delete(normalizedSessionId(sessionId))
+      await table.delete(exactSessionId(sessionId))
     },
   }
 }

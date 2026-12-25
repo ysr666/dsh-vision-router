@@ -83,7 +83,8 @@ test('Session Vision policy store rejects invalid ids and invalid writes', async
   const table = memoryTable()
   const store = createSessionVisionPolicyStore(table)
 
-  assert.throws(() => store.get('   '), /non-empty session id/)
+  assert.throws(() => store.get(''), /non-empty session id/)
+  assert.equal(store.get('   '), undefined, 'nonempty Host ID is opaque even when all whitespace')
   await assert.rejects(
     () => store.set('child', { revision: 1, enabled: true, source: 'delegation' }),
     /invalid session vision policy/,

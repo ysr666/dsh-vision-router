@@ -117,6 +117,71 @@ try {
     assert.equal(rows.length,1)
     assert.ok(rows.every(name=>/^[a-f0-9]{64}\.json$/.test(name)))
   }
+  // The source-gate lanes also instantiate genuine Host Sessions, rather
+  // than treating a synthetic string as proof of the Host's identity grammar.
+  // A separate stock npm fixture can supply these exact Session packages.
+  let nativeIdentityIsolation = false
+  const sessionRoot = process.env.DSH_SESSION_FIXTURE_ROOT
+  if (sourceRoot || sessionRoot) {
+    const requireSession = sessionRoot ? createRequire(join(resolve(sessionRoot), 'package.json')) : requireHost
+    const native = (name, path) => import(pathToFileURL(sessionRoot ? requireSession.resolve(name)
+      : join(resolve(sourceRoot), path)).href)
+    const [{Context: NativeContext}, {SessionId, buildSessionHeader}, {default: SessionStore}, {default: SessionData}] = await Promise.all([
+      import(pathToFileURL(requireSession.resolve('@deepseek-ai/cordis')).href),
+      native('@deepseek-ai/dsh-session', 'packages/core/session/src/index.ts'),
+      native('@deepseek-ai/dsh-session-store', 'packages/core/session-store/src/index.ts'),
+      native('@deepseek-ai/dsh-session-data-persisted', 'packages/session/session-data-persisted/src/index.ts'),
+    ])
+    const nativeCtx = new NativeContext()
+    const data = []
+    try {
+      await nativeCtx.plugin(SessionData)
+      await nativeCtx.plugin(SessionStore)
+      const identities = ['session-native-canonical', ' session-native-canonical ', ' ']
+      const sessions = []
+      for (const identity of identities) {
+        const entry = await nativeCtx.sessionData.create(buildSessionHeader(SessionId(identity)))
+        data.push(entry)
+        sessions.push(nativeCtx.sessions.prepare(entry, { mode: 'create' }))
+      }
+      assert.deepEqual(sessions.map(value => value.id), identities)
+      assert.equal(new Set(sessions.map(value => value.id)).size, 3)
+      const [canonical, padded, whitespace] = sessions.map(value => value.id)
+      await withHost(async facility => {
+        const oldPolicy = await facility.open(legacyPolicySpec)
+        await oldPolicy.table('policies').put(canonical, userSessionVisionPolicy(true))
+        await oldPolicy.close()
+      })
+      await withHost(async (_facility, consumer) => {
+        const policies = createSessionVisionPolicyRuntimeStore(consumer)
+        assert.equal(await policies.hydrate(padded), undefined)
+        assert.equal(policies.isUnverified(padded), true)
+        assert.equal(await policies.initializeDurablyIfAbsent(padded, userSessionVisionPolicy(true), () => true), undefined)
+        assert.equal((await policies.hydrate(canonical))?.enabled, true)
+        await policies.set(padded, userSessionVisionPolicy(false))
+        await policies.set(whitespace, delegatedSessionVisionPolicy(true, padded))
+        assert.equal(policies.get(canonical)?.enabled, true)
+        assert.equal(policies.get(padded)?.enabled, false)
+        const mode = createSessionImageProjectionModeStore(consumer)
+        assert.equal(await mode.resolve(sessions[2], false), 'legacy')
+      })
+      await withHost(async (_facility, consumer) => {
+        const policies = createSessionVisionPolicyRuntimeStore(consumer)
+        assert.equal((await policies.hydrate(canonical))?.enabled, true)
+        assert.equal((await policies.hydrate(padded))?.enabled, false)
+        assert.deepEqual(await policies.hydrate(whitespace), delegatedSessionVisionPolicy(true, padded))
+        assert.equal((await policies.hydrate(whitespace))?.inheritedFrom, padded)
+        await policies.delete(padded)
+        assert.equal(policies.isUnverified(padded), true)
+        assert.equal(await policies.hydrate(padded), undefined)
+        assert.equal((await policies.hydrate(canonical))?.enabled, true)
+      })
+      nativeIdentityIsolation = true
+    } finally {
+      for (const entry of data) await entry.close()
+      await nativeCtx.fiber.dispose()
+    }
+  }
   console.log(JSON.stringify({officialStorageHost:true,backend:sqlite?'sqlite':'json',legacyDescriptorReopened:true,rawDigestAliasIsolated:true,
-    historicalImageNextTextAdmitted:true,coldRestart:true,policyDeleteAndUpdate:true,physicalEncodedPath:!sqlite,legacyOpaqueRecordPreserved:sqlite,modelCalls:0}))
+    historicalImageNextTextAdmitted:true,coldRestart:true,policyDeleteAndUpdate:true,physicalEncodedPath:!sqlite,legacyOpaqueRecordPreserved:sqlite,nativeIdentityIsolation,modelCalls:0}))
 } finally { await rm(disk,{recursive:true,force:true}) }
