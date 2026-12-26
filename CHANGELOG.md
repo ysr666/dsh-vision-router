@@ -5,6 +5,17 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+## v3.8.1
+
+### Host compatibility and reliability / Host 兼容与可靠性
+
+- [#1033](https://github.com/ysr666/dsh-vision-router/pull/1033): Admit the bounded DSH 0.4.0 version family, with exact 0.4.0-alpha.2 qualification. The existing minimum and recommended Host, DVR Node and optional OCR resource versions are unchanged. Admission of a future build does not constitute its qualification. / 支持有明确上界的 DSH 0.4.0 版本系列，验收确切的 0.4.0-alpha.2；保留最低及推荐 Host、DVR Node 与可选 OCR 资源版本，准入不等于未来构建均已验收。
+- [#1030](https://github.com/ysr666/dsh-vision-router/pull/1030), [#1031](https://github.com/ysr666/dsh-vision-router/pull/1031): Improve artifact replacement, description-stream completion and compatible visual result handling, and require actual benchmark completion before publishing a result. / 改进产物替换、描述流终态与兼容视觉结果处理，并在测评实际完成后才发布结果。
+- [#1032](https://github.com/ysr666/dsh-vision-router/pull/1032): Make manual and background benchmark progress and bilingual status text consistent. / 统一手动与后台测评进度、双语状态提示。
+- [#1026](https://github.com/ysr666/dsh-vision-router/pull/1026), [#1027](https://github.com/ysr666/dsh-vision-router/pull/1027): Improve transport completion and maintenance lifecycle reliability. / 改进传输结束与维护生命周期的可靠性。
+
+### Previously merged reliability fixes / 已合入的可靠性修复
+
 - Harden grounding and visual evidence: reject ambiguous duplicate model coordinates, missing crop coordinates and detections consisting only of letterbox padding; use one structured-description evidence contract and accept valid native OCR and sparse rounded pixel differences. Align small-image pixel-diff grid boundaries with the streaming path. / 加固视觉定位与证据：拒绝重复坐标、缺失裁剪坐标及仅落在填充区的检测；统一结构化描述有效证据规则，识别有效原生 OCR 和少量像素差异，统一小图与流式像素比较网格边界。
 - Preserve full-page OCR evidence when refinement misses observed regions, flag and retain potentially duplicate long-screenshot overlap, reject repeatedly oversized hallucinated chunks, and reject non-regular native OCR archive inputs without blocking on POSIX FIFOs. / 原生 OCR 局部复读无法覆盖整页已观察区域时保留整页证据；长截图重叠的潜在重复文字予以保留并提示，拒绝重复超长的疑似幻觉分片，避免 POSIX FIFO 非普通文件阻塞 OCR 安装。
 
