@@ -5,6 +5,8 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
+  rename,
   rm,
   symlink,
   utimes,
@@ -65,6 +67,40 @@ test('VisionArtifactStore publish preserves the hardened writer path, bytes and 
       () => lstat(path.join(facadeWorkspace, '.dsh-vision-router/artifacts', ARTIFACT_RUNS_DIR)),
       { code: 'ENOENT' },
     )
+  })
+})
+
+test('ordinary artifact replacement failure retains the complete old file and cleans the temporary file', async () => {
+  await withTempDir('dvr-artifact-replace-', async (root) => {
+    const previous = Buffer.from('complete previous result')
+    const target = await primitiveWriteArtifactFile(root, 'artifacts', 'result.txt', previous)
+    const error = Object.assign(new Error('synthetic disk error'), { code: 'EIO' })
+    await assert.rejects(
+      primitiveWriteArtifactFile(root, 'artifacts', 'result.txt', Buffer.from('new result'), {
+        rename: async () => { throw error },
+      }),
+      (actual) => actual === error,
+    )
+    assert.deepEqual(await readFile(target), previous)
+    assert.deepEqual(await readdir(path.dirname(target)), ['result.txt'])
+  })
+})
+
+test('ordinary artifact replacement keeps the previous file until the final rename commits', async () => {
+  await withTempDir('dvr-artifact-replace-', async (root) => {
+    const previous = Buffer.from('old result')
+    const replacement = Buffer.from('complete new result')
+    const target = await primitiveWriteArtifactFile(root, 'artifacts', 'result.txt', previous)
+    const next = await primitiveWriteArtifactFile(root, 'artifacts', 'result.txt', replacement, {
+      rename: async (temp, destination) => {
+        assert.deepEqual(await readFile(destination), previous)
+        assert.deepEqual(await readFile(temp), replacement)
+        await rename(temp, destination)
+      },
+    })
+    assert.equal(next, target)
+    assert.deepEqual(await readFile(target), replacement)
+    assert.deepEqual(await readdir(path.dirname(target)), ['result.txt'])
   })
 })
 

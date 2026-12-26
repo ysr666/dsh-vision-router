@@ -224,14 +224,8 @@ async function writeArtifactFileForRun(workspace, artifactsDir, relativePath, da
     throwIfVisionAborted()
     await writeFileImpl(temp, data, { mode: 0o600 })
     throwIfVisionAborted()
-    if (resolved.existing !== undefined) {
-      try {
-        await unlinkImpl(resolved.target)
-      } catch (error) {
-        if (!isMissing(error)) throw error
-      }
-      throwIfVisionAborted()
-    }
+    // Replace the existing regular file in the same rename operation. If
+    // publication fails, the complete previous artifact remains available.
     await renameImpl(temp, resolved.target)
     published = true
     if (resolved.runId === ARTIFACT_HANDOFF_RUN_ID && resolved.runBaseReal) {
