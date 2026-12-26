@@ -44,6 +44,7 @@ export function createChunkAssembler(): VisionChunkAssembler {
   const parts = new Map<unknown, TextAssemblyPart>()
   const order: unknown[] = []
   let finishKind: string | undefined
+  let terminalFailureKind: string | undefined
   let failure: unknown
 
   const pushUnknown = (value: unknown): void => {
@@ -60,7 +61,12 @@ export function createChunkAssembler(): VisionChunkAssembler {
       }
       case 'text-delta': {
         const part = parts.get(chunk.index)
-        if (part !== undefined) part.text += (chunk.text ?? '') as string
+        if (part !== undefined) {
+          if (typeof part.type === 'string' && part.type !== 'text') {
+            throw new Error('vision stream block type mismatch')
+          }
+          part.text += (chunk.text ?? '') as string
+        }
         break
       }
       case 'reasoning-delta':
@@ -70,6 +76,10 @@ export function createChunkAssembler(): VisionChunkAssembler {
       case 'block-end': {
         const part = parts.get(chunk.index)
         const block = propertyBag(chunk.block)
+        if (part !== undefined && typeof part.type === 'string' && typeof block?.type === 'string'
+            && part.type !== block.type) {
+          throw new Error('vision stream block type mismatch')
+        }
         if (part !== undefined && typeof block?.text === 'string') {
           part.text = block.text
         }
@@ -81,6 +91,7 @@ export function createChunkAssembler(): VisionChunkAssembler {
           reason !== undefined
           && (reason.kind === 'error' || reason.kind === 'aborted')
         ) {
+          terminalFailureKind = reason.kind
           failure = reason.failure
         }
         finishKind =
@@ -91,6 +102,7 @@ export function createChunkAssembler(): VisionChunkAssembler {
       }
       case 'error':
       case 'aborted':
+        terminalFailureKind = chunk.type
         failure = chunk.failure
         break
       default:
@@ -111,11 +123,13 @@ export function createChunkAssembler(): VisionChunkAssembler {
         // The field is optional for historical or malformed adapters.
         throw typeof code === 'string' ? Object.assign(error, { code }) : error
       }
-      if (
-        finishKind !== undefined
-        && finishKind !== 'stop'
-        && finishKind !== 'max-tokens'
-      ) {
+      if (terminalFailureKind !== undefined) {
+        throw new Error(`vision call finished with "${terminalFailureKind}"`)
+      }
+      if (finishKind === undefined) {
+        throw new Error('vision stream ended without terminal finish')
+      }
+      if (finishKind !== 'stop' && finishKind !== 'max-tokens') {
         throw new Error(`vision call finished with "${finishKind}"`)
       }
       return order

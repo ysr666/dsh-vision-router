@@ -163,12 +163,63 @@ test('chunk assembler builds text from the raw chunk protocol', () => {
   assert.equal(a.finish(), 'hello')
 })
 
+test('chunk assembler preserves interleaved blocks and historical completion metadata', () => {
+  const a = createChunkAssembler()
+  a.push({ type: 'block-start', index: 0, blockType: 'text' })
+  a.push({ type: 'text-delta', index: 0, text: 'hel' })
+  a.push({ type: 'block-start', index: 1, blockType: 'reasoning' })
+  a.push({ type: 'reasoning-delta', index: 1, text: 'ordinary reasoning' })
+  a.push({ type: 'text-delta', index: 0, text: 'lo' })
+  a.push({ type: 'block-end', index: 0, block: { text: 'hello' } })
+  a.push({ type: 'finish', reason: { kind: 'stop' } })
+  assert.equal(a.finish(), 'hello')
+})
+
+test('chunk assembler keeps the completed text block for a consistent block type', () => {
+  const a = createChunkAssembler()
+  a.push({ type: 'block-start', index: 0, blockType: 'text' })
+  a.push({ type: 'text-delta', index: 0, text: 'hel' })
+  a.push({ type: 'block-end', index: 0, block: { type: 'text', text: 'hello' } })
+  a.push({ type: 'finish', reason: { kind: 'stop' } })
+  assert.equal(a.finish(), 'hello')
+})
+
+test('chunk assembler rejects an inconsistent terminal block type from an adapter', () => {
+  const a = createChunkAssembler()
+  a.push({ type: 'block-start', index: 0, blockType: 'text' })
+  a.push({ type: 'text-delta', index: 0, text: 'partial' })
+  assert.throws(() => a.push({ type: 'block-end', index: 0, block: { type: 'image' } }), /block type mismatch/)
+})
+
+test('chunk assembler rejects a text delta assigned to a non-text block', () => {
+  const a = createChunkAssembler()
+  a.push({ type: 'block-start', index: 0, blockType: 'image' })
+  assert.throws(() => a.push({ type: 'text-delta', index: 0, text: 'placeholder' }), /block type mismatch/)
+})
+
 test('chunk assembler keeps partial text on max-tokens', () => {
   const a = createChunkAssembler()
   a.push({ type: 'block-start', index: 0, blockType: 'text' })
   a.push({ type: 'text-delta', index: 0, text: 'partial' })
   a.push({ type: 'finish', reason: { kind: 'max-tokens' } })
   assert.equal(a.finish(), 'partial')
+})
+
+test('chunk assembler rejects an incomplete stream at EOF', () => {
+  const a = createChunkAssembler()
+  a.push({ type: 'block-start', index: 0, blockType: 'text' })
+  a.push({ type: 'text-delta', index: 0, text: 'partial' })
+  assert.throws(() => a.finish(), /ended without terminal finish/)
+})
+
+test('chunk assembler rejects legacy error or aborted terminals without details', () => {
+  for (const type of ['error', 'aborted']) {
+    const a = createChunkAssembler()
+    a.push({ type: 'block-start', index: 0, blockType: 'text' })
+    a.push({ type: 'text-delta', index: 0, text: 'partial' })
+    a.push({ type })
+    assert.throws(() => a.finish(), new RegExp(type))
+  }
 })
 
 test('chunk assembler throws the failure message carried by the finish chunk', () => {
