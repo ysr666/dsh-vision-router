@@ -61,7 +61,7 @@ test('canonical repository source never tracks generated runtime artifacts', () 
 
 test('3.2 Host engine and sole legacy peer gate retire conflicting transitive peers', async () => {
   const pkg = await manifest()
-  const hostRange = '>=0.2.1-rc.5 <0.3.1-0 || =0.4.0-alpha.1'
+  const hostRange = '>=0.2.1-rc.5 <0.3.1-0 || >=0.4.0-alpha.1 <0.4.1-0'
   assert.equal(pkg.engines?.dsh, hostRange)
   for (const name of [
     '@deepseek-ai/dsh-anonymous-user-id',
@@ -90,11 +90,11 @@ test('a legacy peer-only Host still rejects the retired DSH generations', async 
   // Immutable official 0.2.0-rc.2 Host comparator only checks DSH peers,
   // using semver.satisfies(version, range, { includePrerelease: true }).
   const guard = peers[0][1]
-  for (const old of ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.0', '0.2.1-rc.4', '0.3.1-0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-alpha.0', '0.4.0-alpha.2', '0.4.0-beta.1', '0.4.0-rc.1', '0.4.0', '0.4.1']) {
+  for (const old of ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.0', '0.2.1-rc.4', '0.3.1-0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-alpha.0', '0.4.1-0', '0.4.1-alpha.1', '0.4.1-rc.1', '0.4.1', '0.5.0-alpha.1']) {
     assert.equal(semver.satisfies(old, guard, { includePrerelease: true }), false,
       old + ' must be rejected even by the old peer-only Host')
   }
-  for (const supported of ['0.2.1-rc.5', '0.2.2-alpha.3', '0.2.2-rc.1', '0.3.0-alpha.999', '0.3.0-rc.999', '0.3.0', '0.4.0-alpha.1']) {
+  for (const supported of ['0.2.1-rc.5', '0.2.2-alpha.3', '0.2.2-rc.1', '0.3.0-alpha.999', '0.3.0-rc.999', '0.3.0', '0.4.0-alpha.1', '0.4.0-alpha.1.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-beta.1', '0.4.0-rc.1', '0.4.0']) {
     assert.equal(semver.satisfies(supported, guard, { includePrerelease: true }), true,
       supported + ' must be admitted when the legacy peer remains')
   }
@@ -346,7 +346,7 @@ test('floating Alpha Host CI cannot restore or seed a shared build cache', async
   const gate = await readFile(new URL('../.github/workflows/dsh-alpha-settings-host-gate.yml', import.meta.url), 'utf8')
   assert.match(gate, /schedule:/)
   assert.match(gate, /workflow_dispatch:/)
-  assert.match(gate, /ref: e018ed8b99eca2bef24dcd5299146e4e9ab002c4/)
+  assert.match(gate, /ref: 22f5e5ba5fe4990824a6d5101e75d752763d9ac0/)
   assert.doesNotMatch(gate, /ref: \$\{\{ steps\.pin\.outputs\.sha \}\}/)
   assert.equal(gate.split('Reject an Alpha pin change without a reviewed immutable checkout update').length - 1, 3)
   assert.doesNotMatch(gate, /actions\/cache\/(?:restore|save)@|dsh-build-cache|dsh-cache-key/)

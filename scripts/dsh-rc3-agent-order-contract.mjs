@@ -56,15 +56,26 @@ assert.match(model, /select\(selection: Readonly<ModelSelection>\): void/)
 assert.match(model, /this\.session\.append\('model\/selection'/)
 assert.match(projection, /stateOf\(session: Session/)
 assert.match(session, /session append cannot reenter while another append is being published/)
-// RC3 rejects switching even with an empty history when 32k windows cannot
-// fit the Host's default 65,536-token headroom. Pin that documented premise;
-// the ordinary dynamic E2E uses an appropriately sized synthetic adapter.
-const headroom = /config\.headroomTokens\s*\?\?\s*([0-9_]+)/.exec(compactionConfig)
-assert.ok(headroom, 'RC3 compaction default headroom contract missing')
-const tokens = Number(headroom[1].replaceAll('_', ''))
-assert.equal(tokens, 65_536)
-assert.ok(32_768 - 2048 - tokens <= 0, 'default 32k destination must be rejected')
-assert.ok(32_768 - 2048 - 4096 > 0, 'small model can be supported by an explicit Host per-model headroom policy')
+if (expected === '22f5e5ba5fe4990824a6d5101e75d752763d9ac0') {
+  // Exact alpha.2 uses an independent summary cap and its own pressure budget.
+  assert.match(compactionConfig, /^\s*const DEFAULT_HEADROOM_TOKENS\s*=\s*32_768\s*$/m, 'alpha.2 headroom default changed')
+  assert.match(compactionConfig, /^\s*const DEFAULT_SUMMARY_TOKENS\s*=\s*65_536\s*$/m, 'alpha.2 independent summary cap default changed')
+  assert.match(compactionConfig, /^\s*const DEFAULT_THRESHOLD_RATIO\s*=\s*0\.9\s*$/m, 'alpha.2 threshold default changed')
+  assert.match(compactionConfig, /^\s*const headroomTokens\s*=\s*config\.headroomTokens\s*\?\?\s*DEFAULT_HEADROOM_TOKENS\s*$/m, 'alpha.2 headroom fallback changed')
+  assert.match(compactionConfig, /^\s*const maxTokens\s*=\s*config\.maxTokens\s*\?\?\s*config\.headroomTokens\s*\?\?\s*DEFAULT_SUMMARY_TOKENS\s*$/m, 'alpha.2 summary cap fallback changed')
+  assert.match(compactionConfig, /^\s*const thresholdRatio\s*=\s*config\.thresholdRatio\s*\?\?\s*DEFAULT_THRESHOLD_RATIO\s*$/m, 'alpha.2 threshold fallback changed')
+  assert.match(compactionConfig, /^\s*const pressureBudgetTokens\s*=\s*contextWindow\s*-\s*policy\.headroomTokens\s*$/m, 'alpha.2 context pressure budget changed')
+} else {
+  // RC3 rejects switching even with an empty history when 32k windows cannot
+  // fit the Host's default 65,536-token headroom. Pin that documented premise;
+  // the ordinary dynamic E2E uses an appropriately sized synthetic adapter.
+  const headroom = /config\.headroomTokens\s*\?\?\s*([0-9_]+)/.exec(compactionConfig)
+  assert.ok(headroom, 'RC3 compaction default headroom contract missing')
+  const tokens = Number(headroom[1].replaceAll('_', ''))
+  assert.equal(tokens, 65_536)
+  assert.ok(32_768 - 2048 - tokens <= 0, 'default 32k destination must be rejected')
+  assert.ok(32_768 - 2048 - 4096 > 0, 'small model can be supported by an explicit Host per-model headroom policy')
+}
 
 assert.match(session, /invokeContainedSessionObservers\(entry\.emitCtx, 'session\/event'/)
 
