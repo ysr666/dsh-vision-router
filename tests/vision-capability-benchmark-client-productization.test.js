@@ -21,6 +21,26 @@ test('retryable deferred and stopped Host states retain distinct status and cade
   assert.equal(ui.pollDelay(snapshot(c)),state==='deferred'?3000:0)
  }
 })
+test('queued manual benchmark does not display another run’s background progress',()=>{
+ const c=candidate({state:'running',running:{completed:2,total:6}})
+ const manual={id:'job',key:c.key,fingerprint:c.fingerprint,state:'queued',position:1,completed:0,total:6}
+ const view=ui.benchmarkView(snapshot(c,[manual]),selection)
+ assert.match(view.status,/Queued/)
+ assert.equal(view.completed,0)
+ assert.equal(view.total,0)
+})
+
+test('running benchmark text and progress use the same normalized counters',()=>{
+ const c=candidate({state:'running',running:{completed:8,total:6}})
+ const manual={id:'job',key:c.key,fingerprint:c.fingerprint,state:'running',completed:8,total:6}
+ for(const body of [snapshot(c),snapshot(c,[manual])]){
+  const view=ui.benchmarkView(body,selection)
+  assert.equal(view.completed,6)
+  assert.equal(view.total,6)
+  assert.match(view.status,/Benchmarking 6\/6/)
+ }
+})
+
 test('benchmark snapshot publication coalesces identical bodies and teardown aborts polling',()=>{
  assert.match(SETTINGS_CHUNK,/same\(previous\.body,body\)\?previous/)
  assert.match(SETTINGS_CHUNK,/controller\.abort\(\);clearTimeout\(timer\)/)

@@ -656,14 +656,14 @@ function createSettingsComponent(React, helpers) {
     setData(control,'candidateKey',candidate.key||'');
     setData(control,'cloudCostWarning',candidate.cloudCostWarning===true?'1':'0');
     var job=latestJob(body,candidate.key,candidate.fingerprint);
-    var activeBackground=presentationBackground(candidate);
-    var liveProgress=job&&job.state==='running'?job:activeBackground&&activeBackground.state==='running'?activeBackground.running:undefined;
-    setProgress(control,liveProgress&&liveProgress.completed,liveProgress&&liveProgress.total);
+    // Progress belongs to the same visible branch as status text and action.
+    setProgress(control,0,0);
     if(job&&job.state==='running'){
+      setProgress(control,job.completed,job.total);
       var current=job.currentIntent?axisLabel(job.currentIntent):'';
-      var msg=text('正在测评 ','Benchmarking ')+Number(job.completed||0)+'/'+Number(job.total||0);
+      var msg=text('正在测评 ','Benchmarking ')+control.completed+'/'+control.total;
       if(current)msg+=' · '+current;if(Number(job.elapsedMs)>0)msg+=' · '+seconds(job.elapsedMs);
-      setStatus(control,msg);setProgress(control,job.completed,job.total);setData(control,'jobId',job.id||'');setPrimary(control,text('停止','Stop'),'cancel',true);return;
+      setStatus(control,msg);setData(control,'jobId',job.id||'');setPrimary(control,text('停止','Stop'),'cancel',true);return;
     }
     if(job&&job.state==='queued'){
       setStatus(control,text('排队中 · 第','Queued · #')+Number(job.position||1)+text('位 · ',' · ')+modeText(job.mode));
@@ -677,15 +677,14 @@ function createSettingsComponent(React, helpers) {
     if(background.state==='running'){
       var run=background.running||{};
       var backgroundAxis=run.axis?axisLabel(run.axis):'';
-      var backgroundCompleted=Math.max(0,Number(run.completed||0));
-      var backgroundTotal=Math.max(0,Number(run.total||0));
-      var backgroundMsg=backgroundTotal>0
-        ? text('正在测评 ','Benchmarking ')+backgroundCompleted+'/'+backgroundTotal
+      setProgress(control,run.completed,run.total);
+      var backgroundMsg=control.total>0
+        ? text('正在测评 ','Benchmarking ')+control.completed+'/'+control.total
         : text('正在测评','Benchmarking');
       if(backgroundAxis)backgroundMsg+=' · '+backgroundAxis;
       if(Number(run.elapsedMs)>=0&&Number.isFinite(Number(run.elapsedMs)))backgroundMsg+=' · '+seconds(run.elapsedMs);
       backgroundMsg+=text(' · 后台自动',' · background');
-      setStatus(control,backgroundMsg);setProgress(control,run.completed,run.total);
+      setStatus(control,backgroundMsg);
       setPrimary(control,text('测评中','Benchmarking'),'menu',candidate.benchmarkable===true,true);return;
     }
     if(background.state==='measured-text-only'){
