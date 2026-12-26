@@ -524,7 +524,16 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
     await page.evaluate(() => {
       const p = window.__dvrRefreshProbe
       if (p.evidence.downs !== 1 || p.evidence.readyDowns !== 1 || p.evidence.clicks !== 0) {
-        throw new Error('initial trusted pointer-down did not land on the ready original button')
+        throw new Error('initial trusted pointer-down did not land on the ready original button; ui=' + JSON.stringify({
+          downs: p.evidence.downs,
+          readyDowns: p.evidence.readyDowns,
+          clicks: p.evidence.clicks,
+          directoryStatus: p.evidence.statuses.at(-1),
+          busy: p.button.getAttribute('aria-busy') === 'true',
+          ariaDisabled: p.button.getAttribute('aria-disabled') === 'true',
+          connected: p.button.isConnected,
+          sameButton: document.querySelector('[data-vision-router-mode-toggle="true"]') === p.button
+        }))
       }
       p.start()
     })
