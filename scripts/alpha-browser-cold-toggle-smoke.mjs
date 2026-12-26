@@ -444,6 +444,8 @@ async function beginControlledCatalogReset(page) {
     if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
     if (!readyToPress()) return false
     const evidence = { statuses: ['ready'], downs: 0, readyDowns: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
+    const observeRefresh = () => ({ loadCalls: evidence.loadCalls, observedStatus: evidence.statuses.at(-1) })
+    evidence.refreshTiming = { prepare: observeRefresh(), firstDown: null, beforeControlledStart: null, afterControlledStart: null }
     const originalLoad = catalog.load
     const ownLoad = Object.getOwnPropertyDescriptor(catalog, 'load')
     let release
@@ -474,6 +476,7 @@ async function beginControlledCatalogReset(page) {
       if (event.type === 'pointerdown') {
         evidence.downs++
         if (readyToPress()) evidence.readyDowns++
+        if (evidence.downs === 1) evidence.refreshTiming.firstDown = observeRefresh()
       }
       else if (event.type === 'pointerup') evidence.ups++
       else if (event.type === 'click') evidence.clicks++
@@ -488,7 +491,11 @@ async function beginControlledCatalogReset(page) {
     for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, onPointer, true)
     window.__dvrRefreshProbe = {
       evidence, button, pressed, unblock,
-      start() { catalog.resetGeneration(); inspect() },
+      start() {
+        evidence.refreshTiming.beforeControlledStart = observeRefresh()
+        catalog.resetGeneration(); inspect()
+        evidence.refreshTiming.afterControlledStart = observeRefresh()
+      },
       finish() {
         inspect()
         observer.disconnect()
@@ -529,6 +536,8 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
           readyDowns: p.evidence.readyDowns,
           clicks: p.evidence.clicks,
           directoryStatus: p.evidence.statuses.at(-1),
+          loadCalls: p.evidence.loadCalls,
+          refreshTiming: p.evidence.refreshTiming,
           busy: p.button.getAttribute('aria-busy') === 'true',
           ariaDisabled: p.button.getAttribute('aria-disabled') === 'true',
           connected: p.button.isConnected,
