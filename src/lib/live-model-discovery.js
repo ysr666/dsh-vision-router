@@ -55,6 +55,13 @@ function boundedLabel(value, max = 512) {
   return text === undefined ? undefined : text.slice(0, max)
 }
 
+// An identifier is not a label. Accept it unchanged within the existing
+// budget, or skip the unsupported record instead of inventing another id.
+function boundedModelId(value, max = 512) {
+  if (typeof value !== 'string' || value.length > max || nonEmpty(value) !== value) return undefined
+  return value
+}
+
 export function normalizeOpenAIModelListing(body, { maxModels = DEFAULT_MAX_MODELS_PER_PROVIDER } = {}) {
   const data = body && typeof body === 'object' ? body.data : undefined
   if (!Array.isArray(data)) {
@@ -68,7 +75,7 @@ export function normalizeOpenAIModelListing(body, { maxModels = DEFAULT_MAX_MODE
   for (const raw of data) {
     if (models.length >= limit) break
     if (!raw || typeof raw !== 'object') continue
-    const id = boundedLabel(raw.id)
+    const id = boundedModelId(raw.id)
     if (id === undefined || seen.has(id)) continue
     seen.add(id)
     const name = boundedLabel(raw.name ?? raw.display_name)
@@ -113,7 +120,7 @@ function cleanCachedProvider(entry) {
   }
   const models = Array.isArray(entry.models)
     ? entry.models.flatMap((model) => {
-        const id = boundedLabel(model?.id)
+        const id = boundedModelId(model?.id)
         if (id === undefined) return []
         const name = boundedLabel(model?.name)
         return [name === undefined ? { id } : { id, name }]

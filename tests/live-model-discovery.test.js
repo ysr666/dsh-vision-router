@@ -142,6 +142,46 @@ test('OpenAI-compatible listing normalization proves existence only and de-dupli
   )
 })
 
+test('OpenAI-compatible listing preserves accepted model identifiers and never rewrites unsupported ones', () => {
+  const accepted = 'vendor/model-2026'
+  const overBudget = 'm'.repeat(513)
+  const name = 'N'.repeat(520)
+  assert.deepEqual(normalizeOpenAIModelListing({ data: [
+    { id: accepted, name: `  ${name}  ` },
+    { id: ' model-with-outside-spaces ' },
+    { id: overBudget },
+    { id: ' ' },
+  ] }), [{ id: accepted, name: name.slice(0, 512) }])
+})
+
+test('cached model listing preserves accepted identifiers without rewriting unsupported ones', async () => {
+  const cacheFile = '/virtual/live-models-id-fidelity.json'
+  const accepted = 'vendor/model-2026'
+  const mem = memoryCacheFs({
+    [cacheFile]: JSON.stringify({ version: LIVE_MODEL_CACHE_VERSION, providers: [{
+      provider: 'cached', fingerprint: 'cached-route', discoveredAt: 9_000,
+      models: [
+        { id: accepted, name: '  Example model  ' },
+        { id: ' model-with-outside-spaces ' },
+        { id: 'm'.repeat(513) },
+      ],
+    }] }),
+  })
+  const { ctx, state } = mutableDiscoveryContext({})
+  state.settingsAvailable = false
+  const manager = createLiveModelDiscoveryManager(ctx, {
+    cacheFile, fsOps: mem.ops, now: () => 10_000,
+    fetchImpl: async () => { throw new Error('not needed') },
+  })
+  try {
+    await manager.ready()
+    const snapshot = await manager.snapshot({ schedule: false })
+    assert.deepEqual(snapshot.providers[0].models, [{ id: accepted, name: 'Example model' }])
+  } finally {
+    await manager.dispose()
+  }
+})
+
 test('route fingerprint is credential-independent and covers only provider transport identity', () => {
   const base = {
     provider: 'zai',
