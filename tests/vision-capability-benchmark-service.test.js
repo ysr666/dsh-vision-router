@@ -5,6 +5,7 @@ import {
   CAPABILITY_BENCHMARK_MODE_REQUESTS,
   attachPersistedGroundingDiagnostics,
   classifyCapabilityBenchmarkFailure,
+  collectStreamText,
   createCapabilityBenchmarkManager as createCapabilityBenchmarkManagerRaw,
   createExactCapabilityInvoker,
   exactHostImageDeliveryPlan,
@@ -128,6 +129,40 @@ function successfulResult(backend, fixtureCount = CAPABILITY_BENCHMARK_MODE_REQU
     results: [],
   }
 }
+
+test('benchmark text collection rejects ordinary incomplete adapter streams at EOF', async () => {
+  for (const pieces of [[], ['partial description']]) {
+    const diagnostic = { reasoningSeen: false, textSeen: false, finish: 'missing' }
+    async function* stream() {
+      for (const text of pieces) yield { type: 'text-delta', text }
+    }
+    await assert.rejects(collectStreamText(stream(), diagnostic), /ended without terminal finish/)
+    assert.equal(diagnostic.finish, 'missing')
+  }
+})
+
+test('benchmark text collection keeps compatible stop and max-tokens results', async () => {
+  for (const kind of ['stop', 'max-tokens']) {
+    const diagnostic = { reasoningSeen: false, textSeen: false, finish: 'missing' }
+    async function* stream() {
+      yield { text: 'ordinary ' }
+      yield { type: 'text-delta', text: 'description' }
+      yield { type: 'finish', reason: { kind } }
+    }
+    assert.equal(await collectStreamText(stream(), diagnostic), 'ordinary description')
+    assert.equal(diagnostic.finish, kind)
+  }
+})
+
+test('benchmark text collection preserves an ordinary decoder error after partial output', async () => {
+  const diagnostic = { reasoningSeen: false, textSeen: false, finish: 'missing' }
+  async function* stream() {
+    yield { type: 'text-delta', text: 'partial description' }
+    yield { type: 'finish', reason: { kind: 'error', failure: { message: 'local decode failed' } } }
+  }
+  await assert.rejects(collectStreamText(stream(), diagnostic), /local decode failed/)
+  assert.equal(diagnostic.finish, 'error')
+})
 
 test('Quick and Full request counts stay bounded', () => {
   assert.deepEqual(CAPABILITY_BENCHMARK_MODE_REQUESTS, { quick: 3, full: 6 })

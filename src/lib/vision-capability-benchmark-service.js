@@ -205,10 +205,11 @@ function failureError(failure, fallback) {
   return error
 }
 
-async function collectStreamText(streamLike, diagnostic) {
+export async function collectStreamText(streamLike, diagnostic) {
   const stream = await streamLike
   let text = ''
   let observedOutput = false
+  let terminalSeen = false
   try {
     for await (const chunk of stream) {
       // Any non-terminal output proves that the adapter began responding.
@@ -225,12 +226,14 @@ async function collectStreamText(streamLike, diagnostic) {
         text += chunk.text
       }
       if (chunk?.type === 'finish') {
+        terminalSeen = true
         const kind = chunk.reason?.kind
         diagnostic.finish = ['stop', 'max-tokens', 'tool-use', 'error', 'aborted'].includes(kind) ? kind : 'other'
         if (kind === 'error' || kind === 'aborted') throw failureError(chunk.reason?.failure, kind)
       }
       if (chunk?.type === 'error' || chunk?.type === 'aborted') throw failureError(chunk.failure, chunk.type)
     }
+    if (!terminalSeen) throw new Error('benchmark adapter stream ended without terminal finish')
   } catch (error) {
     if (observedOutput) {
       const failure = failureError(error)
