@@ -16,6 +16,42 @@ test('property #200: active Settings shows partial failures without dropping suc
   }),{numRuns:100,seed:9703})
 })
 
+test('diagnostics counts enumerated models, not manual-entry placeholders',async()=>{
+  const manual={id:'__vision_router_manual_model__',name:'Enter model ID',visionRouterManualEntry:true}
+  const model={id:'shared',name:'Shared'}
+  const mk=(id,models)=>({id,name:id,models})
+  const mixed=[mk('p1',[model]),mk('p2',[manual]),mk('p3',[manual])]
+  const empty=[mk('p1',[manual]),mk('p2',[manual]),mk('p3',[manual])]
+  const recovered=[mk('p1',[model]),mk('p2',[{id:'shared',name:'Shared again'},{name:'Missing ID'}]),mk('p3',[{id:'third',name:'Third'}]),mk('empty',[])]
+  const failures=[{id:'p2',message:'catalog temporarily unavailable'}]
+  const copied=[]
+  const ui=harness({page:'diagnostics',lang:'en-US',catalog:{status:'ready',groups:mixed,failures},clipboardWrite:async text=>{copied.push(text)}})
+  const check=async(groups,providers,models,errors=[])=>{
+    ui.states[6]={status:'ready',groups,failures:errors}
+    const tree=ui.tree(),diag=card(tree,'diagnostics')
+    const pairs=[['Selectable providers',providers],['Selectable models',models]]
+    for(const [label,count] of pairs){
+      const row=findAll(diag,node=>node.props?.className==='vr-ia-diag-row'&&textOf(node).startsWith(label+' '))
+      assert.equal(row.length,1)
+      assert.equal(textOf(row[0]),label+' '+count)
+    }
+    const report=findAll(diag,node=>node.type==='textarea'&&node.props?.['aria-label']==='Diagnostic report')
+    assert.equal(report.length,1)
+    const lines=report[0].props.value.split('\n')
+    for(const [label,count] of pairs)assert.ok(lines.includes(label+': '+count))
+    const previous=copied.length
+    button(tree,'Copy diagnostics').props.onClick()
+    await settle()
+    assert.equal(copied.length,previous+1)
+    assert.equal(copied.at(-1),report[0].props.value)
+    if(errors.length)assert.equal(findAll(diag,node=>node.props?.['data-vr-catalog-partial']==='1').length,1)
+  }
+  await check(mixed,3,1,failures)
+  await check(empty,3,0)
+  await check([],0,0)
+  await check(recovered,3,3)
+})
+
 test('property: active Settings never treats malformed update-check responses as successful',async()=>{
   await fc.assert(fc.asyncProperty(fc.oneof(fc.constant(null),fc.constant(undefined),fc.string(),fc.integer(),fc.record({ok:fc.oneof(fc.integer(),fc.string(),fc.constant(null))})),async body=>{
     const ui=harness({page:'diagnostics',lang:'en-US',fetchImpl:async()=>({ok:true,status:200,json:async()=>body})})
