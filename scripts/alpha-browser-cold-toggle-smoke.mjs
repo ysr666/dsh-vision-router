@@ -443,12 +443,15 @@ async function beginControlledCatalogReset(page) {
     const pressed = button.getAttribute('aria-pressed')
     if (!['true', 'false'].includes(pressed)) throw new Error('invalid initial aria-pressed')
     if (!readyToPress()) return false
-    const evidence = { statuses: ['ready'], downs: 0, readyDowns: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0 }
+    const evidence = { statuses: ['ready'], downs: 0, readyDowns: 0, ups: 0, clicks: 0, nativeDisabled: false, changedTarget: false, loadCalls: 0, controlledLoadCalls: 0, controlledStatuses: [] }
+    const observeRefresh = () => ({ loadCalls: evidence.loadCalls, controlledLoadCalls: evidence.controlledLoadCalls, observedStatus: evidence.statuses.at(-1), currentStatus: directory.store.getSnapshot().status, controlledStatus: evidence.controlledStatuses.at(-1) ?? null })
+    evidence.refreshTiming = { prepare: observeRefresh(), firstDown: null, beforeControlledStart: null, afterControlledStart: null }
     const originalLoad = catalog.load
     const ownLoad = Object.getOwnPropertyDescriptor(catalog, 'load')
     let release
     const gate = new Promise(resolve => { release = resolve })
     let released = false
+    let controlled = false
     const unblock = () => {
       if (released) return
       released = true
@@ -458,6 +461,8 @@ async function beginControlledCatalogReset(page) {
     }
     catalog.load = function(...args) {
       evidence.loadCalls++
+      if (!controlled) return originalLoad.apply(this, args)
+      evidence.controlledLoadCalls++
       return gate.then(() => originalLoad.apply(this, args))
     }
     const sample = () => {
@@ -467,6 +472,7 @@ async function beginControlledCatalogReset(page) {
     const inspect = () => {
       const status = directory.store.getSnapshot().status
       if (evidence.statuses.at(-1) !== status) evidence.statuses.push(status)
+      if (controlled && evidence.controlledStatuses.at(-1) !== status) evidence.controlledStatuses.push(status)
       sample()
     }
     const onPointer = event => {
@@ -474,6 +480,7 @@ async function beginControlledCatalogReset(page) {
       if (event.type === 'pointerdown') {
         evidence.downs++
         if (readyToPress()) evidence.readyDowns++
+        if (evidence.downs === 1) evidence.refreshTiming.firstDown = observeRefresh()
       }
       else if (event.type === 'pointerup') evidence.ups++
       else if (event.type === 'click') evidence.clicks++
@@ -488,7 +495,15 @@ async function beginControlledCatalogReset(page) {
     for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, onPointer, true)
     window.__dvrRefreshProbe = {
       evidence, button, pressed, unblock,
-      start() { catalog.resetGeneration(); inspect() },
+      start() {
+        if (controlled || released) throw new Error('invalid controlled catalog gate lifecycle')
+        evidence.refreshTiming.beforeControlledStart = observeRefresh()
+        if (!readyToPress()) throw new Error('catalog no longer ready before controlled reset')
+        controlled = true
+        evidence.controlledStatuses.push('ready')
+        catalog.resetGeneration(); inspect()
+        evidence.refreshTiming.afterControlledStart = observeRefresh()
+      },
       finish() {
         inspect()
         observer.disconnect()
@@ -529,6 +544,8 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
           readyDowns: p.evidence.readyDowns,
           clicks: p.evidence.clicks,
           directoryStatus: p.evidence.statuses.at(-1),
+          loadCalls: p.evidence.loadCalls,
+          refreshTiming: p.evidence.refreshTiming,
           busy: p.button.getAttribute('aria-busy') === 'true',
           ariaDisabled: p.button.getAttribute('aria-disabled') === 'true',
           connected: p.button.isConnected,
@@ -540,6 +557,7 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
     await page.waitForFunction(() => {
       const p = window.__dvrRefreshProbe
       return p.evidence.statuses.includes('loading') &&
+        p.evidence.controlledStatuses.includes('loading') && p.evidence.controlledLoadCalls >= 1 &&
         p.button.getAttribute('aria-disabled') === 'true' && !p.button.disabled
     }, null, { timeout: 10_000 })
     if (releaseWhileBlocked) {
@@ -629,7 +647,8 @@ async function assertPressSpansDirectoryRefresh(page, toggle, releaseWhileBlocke
     const expectedPressed = releaseWhileBlocked ? before : (before === 'true' ? 'false' : 'true')
     if (final.after !== expectedPressed) throw new Error('final refresh observation changed selection: ' + JSON.stringify(final))
     if (evidence.nativeDisabled || evidence.changedTarget || evidence.downs !== 1 || evidence.ups !== 1 || evidence.clicks !== 1 ||
-        evidence.loadCalls < 1 || !evidence.statuses.includes('loading') ||
+        evidence.loadCalls < 1 || evidence.controlledLoadCalls < 1 || !evidence.statuses.includes('loading') ||
+        !evidence.controlledStatuses.includes('loading') || evidence.controlledStatuses.at(-1) !== 'ready' ||
         evidence.statuses.at(-1) !== 'ready') {
       throw new Error('incomplete refresh gesture evidence: ' + JSON.stringify(evidence))
     }
