@@ -218,3 +218,19 @@ test('capability diagnostics never report Ready for a successful HTTP status wit
     assert.equal(ui.states[8].status,index===responses.length-1?'ready':'error')
   }
 })
+
+test('advanced ordinary numeric controls expose their localized visible field labels',()=>{
+  const cases=[
+    ['en-US','Image pixel limit','Cache TTL (seconds)','Maximum cached answers'],
+    ['zh-CN','图片像素上限','缓存有效期（秒）','最大缓存数量'],
+  ]
+  for(const [lang,pixels,ttl,entries] of cases){
+    const tree=harness({page:'advanced',lang}).tree()
+    for(const [label,min,max] of [[pixels,1000,100000000],[ttl,0,31536000],[entries,1,100000]]){
+      const inputs=findAll(tree,node=>node.type==='input'&&node.props?.type==='number'&&node.props?.['aria-label']===label)
+      assert.equal(inputs.length,1,label)
+      assert.equal(inputs[0].props.min,min)
+      assert.equal(inputs[0].props.max,max)
+    }
+  }
+})
