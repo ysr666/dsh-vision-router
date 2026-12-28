@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { imageDescriptionPrefix } from './string-normalization.js'
 
 // Image bytes and attachment IDs are not changed here. This helper only
 // creates NEW model-visible user messages; the Host pre-step owns logging.
@@ -70,20 +71,32 @@ function projectOccurrences(
     ? Math.min(maxMessages, MAX_EVIDENCE_PER_STEP) : MAX_EVIDENCE_PER_STEP
   const charCap = Number.isSafeInteger(maxChars) && maxChars > 0
     ? Math.min(maxChars, MAX_EVIDENCE_CHARS) : MAX_EVIDENCE_CHARS
-  for (const { originMessageId, attachmentId } of occurrences) {
-    const description = descriptions.get(attachmentId)
-    if (typeof description !== 'string' || description.trim() === '') continue
-    const bounded = description.trim().slice(0, charCap)
-    // A previous committed OCR result with only newline/whitespace differences
-    // is not new evidence. The v1 ID and serialized body remain unchanged.
+  // Both newly bounded text and the legacy cut use the same comparison-only
+  // normalization. Their v1 IDs and committed event bodies are not rewritten.
+  const uncommittedId = (originMessageId, attachmentId, bounded) => {
     const canonical = sameEvidenceVersion(bounded)
     if (excludeVersions instanceof Map &&
-        excludeVersions.get(JSON.stringify([originMessageId, attachmentId])) === canonical) continue
+        excludeVersions.get(JSON.stringify([originMessageId, attachmentId])) === canonical) return
     const id = evidenceMessageId(originMessageId, attachmentId, bounded)
     const canonicalId = canonical === bounded
       ? id : evidenceMessageId(originMessageId, attachmentId, canonical)
-    if (excludeCanonicalIds instanceof Set && excludeCanonicalIds.has(canonicalId)) continue
-    if (existing.has(id) || (excludeIds instanceof Set && (excludeIds.has(id) || excludeIds.has(canonicalId)))) continue
+    if (excludeCanonicalIds instanceof Set && excludeCanonicalIds.has(canonicalId)) return
+    if (existing.has(id) || (excludeIds instanceof Set && (excludeIds.has(id) || excludeIds.has(canonicalId)))) return
+    return id
+  }
+  for (const { originMessageId, attachmentId } of occurrences) {
+    const description = descriptions.get(attachmentId)
+    if (typeof description !== 'string') continue
+    const text = description.trim()
+    const bounded = imageDescriptionPrefix(text, charCap)
+    if (!bounded) continue
+    // Older builds could commit a v1 ID for a prefix ending in half a glyph.
+    // Treat its already committed projection, including newline variants, as
+    // sent rather than rewriting the event or publishing the same text again.
+    if (text.length > charCap && bounded.length < charCap &&
+        !uncommittedId(originMessageId, attachmentId, text.slice(0, charCap))) continue
+    const id = uncommittedId(originMessageId, attachmentId, bounded)
+    if (!id) continue
     existing.add(id)
     output.push({
       role: 'user',

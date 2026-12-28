@@ -17,3 +17,11 @@ export function isAttachmentIdInput(input) {
     typeof input === 'string' && /^[a-z0-9]+:[0-9a-f]{32,}$/i.test(input.trim())
   )
 }
+
+/** Cap an image description in UTF-16 units without splitting a Unicode scalar. */
+export function imageDescriptionPrefix(text, maxUnits) {
+  if (text.length <= maxUnits) return text
+  // codePointAt sees both halves only when the boundary cuts a surrogate pair.
+  const end = text.codePointAt(maxUnits - 1) > 0xffff ? maxUnits - 1 : maxUnits
+  return text.slice(0, end)
+}
