@@ -63,6 +63,32 @@ test('round-trip uses exact integer render geometry for odd aspect ratios', () =
   assert.deepEqual(groundingFrameBoxToSource(protocol, frame), source)
 })
 
+test('integer frame boundaries map to exact source edges without a one-pixel halo', () => {
+  const landscape = createGroundingFrame(1920, 1080)
+  assert.deepEqual(
+    groundingFrameBoxToSource({ x1: 125, y1: landscape.top, x2: 250, y2: landscape.top + landscape.renderedHeight }, landscape),
+    { x1: 240, y1: 0, x2: 480, y2: 1080 },
+  )
+  const portrait = createGroundingFrame(1080, 1920)
+  assert.deepEqual(
+    groundingFrameBoxToSource({ x1: portrait.left, y1: 125, x2: portrait.left + portrait.renderedWidth, y2: 250 }, portrait),
+    { x1: 0, y1: 240, x2: 1080, y2: 480 },
+  )
+  const square = createGroundingFrame(580, 580)
+  assert.deepEqual(
+    groundingFrameBoxToSource({ x1: 0, y1: 0, x2: 50, y2: 50 }, square),
+    { x1: 0, y1: 0, x2: 29, y2: 29 },
+  )
+})
+
+test('a genuinely fractional source edge still rounds outward', () => {
+  const frame = createGroundingFrame(1920, 1080)
+  assert.deepEqual(
+    groundingFrameBoxToSource({ x1: 124, y1: frame.top, x2: 126, y2: frame.top + frame.renderedHeight }, frame),
+    { x1: 238, y1: 0, x2: 242, y2: 1080 },
+  )
+})
+
 test('boxes entirely inside letterbox padding are rejected after inverse mapping', () => {
   const frame = createGroundingFrame(2000, 1000)
   assert.equal(
