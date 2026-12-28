@@ -5,6 +5,20 @@ Bilingual (Chinese + English) release notes for every version — the GitHub Rel
 
 ## Unreleased
 
+## v3.8.2
+
+### Model catalog and Settings / 模型目录与设置
+
+- [#1035](https://github.com/ysr666/dsh-vision-router/pull/1035): Preserve accepted model identifiers exactly in live discovery and cache; reject unsupported identifiers rather than truncating or trimming them into different model IDs. / 实时发现与缓存原样保留合法模型标识，跳过超出限制的标识，不通过截断或去除空白伪造新 ID。
+- [#1037](https://github.com/ysr666/dsh-vision-router/pull/1037), [#1038](https://github.com/ysr666/dsh-vision-router/pull/1038): Count enumerated models separately from manual-entry placeholders in diagnostics and expose localized labels on advanced numeric controls. / 诊断统计真实枚举模型，不把手工输入占位项计作可选模型；为高级设置数字控件提供本地化无障碍标签。
+- [#1036](https://github.com/ysr666/dsh-vision-router/pull/1036), [#1042](https://github.com/ysr666/dsh-vision-router/pull/1042): Refine catalog refresh test isolation and add real Host/Chromium checks of the visible five-stage directory: initial, partial provider failure, changed, successful empty, and recovery. Both changes are test-only; no claim of a new production fix. / 优化目录刷新测试隔离，并新增真实 Host/Chromium 五态目录界面验收：初始、部分供应源失败、目录变化、成功空目录、恢复；两项仅修改测试，不宣称另有产品根修。
+
+### Visual evidence and benchmark reliability / 视觉证据与测评可靠性
+
+- [#1039](https://github.com/ysr666/dsh-vision-router/pull/1039): Map integer grounding-frame boundaries to exact source-pixel edges, avoiding a one-pixel rounding halo. / 将整数定位框边界映射到原图像素精确边界，避免浮点误差造成的单像素外溢。
+- [#1040](https://github.com/ysr666/dsh-vision-router/pull/1040): Keep bounded OCR/image-description text valid at Unicode scalar boundaries; compare cached CR/LF variants without rewriting committed evidence or v1 identities. / 图像描述和 OCR 证据截断时保留完整 Unicode 字符，并比较缓存换行变体而不重写已提交证据或 v1 身份。
+- [#1041](https://github.com/ysr666/dsh-vision-router/pull/1041): Assemble complete visible benchmark text from ordered blocks, including final snapshots and older anonymous fragments, without counting reasoning or weakening stream-completion checks. / 按文本块顺序汇总测评完整可见答案，包括终态快照与旧适配器匿名分片，不计入推理内容，不放宽流终态验收。
+
 ## v3.8.1
 
 ### Host compatibility and reliability / Host 兼容与可靠性
