@@ -514,6 +514,14 @@ jobs:
           SMOKE_DIAGNOSTIC_PATH: ${{ runner.temp }}/dsh-current-host-settings.json
           SMOKE_SCREENSHOT_PATH: ${{ runner.temp }}/dsh-current-host-settings.png
         run: node ../dvr/scripts/dsh-preview-settings-browser-lifecycle-smoke.mjs
+      - name: Verify five live model catalogue states in Settings
+        working-directory: dsh-current-host
+        env:
+          DVR_SOURCE_ROOT: ${{ github.workspace }}/dvr
+          DSH_SNAPSHOT: replay
+        run: |
+          cp ../dvr/scripts/model-directory-visible-five-state.e2e.ts apps/web/tests/
+          pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/model-directory-visible-five-state.e2e.ts
       - name: Run Desktop Host injection contract
         working-directory: dsh-current-host
         env:
