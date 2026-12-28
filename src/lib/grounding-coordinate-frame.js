@@ -51,6 +51,14 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(value, max))
 }
 
+function sourceCoordinate(value, offset, sourceExtent, renderedExtent, scale) {
+  const delta = value - offset
+  // Integer protocol edges can land exactly on source pixels. Divide last so
+  // a rounded reciprocal cannot move an edge before floor/ceil. Keep the
+  // continuous inverse for fractional coordinates supplied by geometry callers.
+  return Number.isInteger(delta) ? (delta * sourceExtent) / renderedExtent : delta / scale
+}
+
 /** Map a box reported in the explicit square grounding frame back to source pixels. */
 export function groundingFrameBoxToSource(box, frame) {
   if (!box || !frame) return undefined
@@ -61,10 +69,10 @@ export function groundingFrameBoxToSource(box, frame) {
   if ([x1, y1, x2, y2].some((value) => value === undefined)) return undefined
 
   const raw = {
-    x1: (x1 - frame.left) / frame.scaleX,
-    y1: (y1 - frame.top) / frame.scaleY,
-    x2: (x2 - frame.left) / frame.scaleX,
-    y2: (y2 - frame.top) / frame.scaleY,
+    x1: sourceCoordinate(x1, frame.left, frame.sourceWidth, frame.renderedWidth, frame.scaleX),
+    y1: sourceCoordinate(y1, frame.top, frame.sourceHeight, frame.renderedHeight, frame.scaleY),
+    x2: sourceCoordinate(x2, frame.left, frame.sourceWidth, frame.renderedWidth, frame.scaleX),
+    y2: sourceCoordinate(y2, frame.top, frame.sourceHeight, frame.renderedHeight, frame.scaleY),
   }
   const mapped = {
     x1: Math.floor(clamp(raw.x1, 0, frame.sourceWidth)),
