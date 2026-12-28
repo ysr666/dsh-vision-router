@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { createChunkAssembler } from './vision-chunk-assembler.js'
 import {
   capabilityProfileAxisMeasuredAt,
   createCapabilityProfileStore,
@@ -207,7 +208,8 @@ function failureError(failure, fallback) {
 
 export async function collectStreamText(streamLike, diagnostic) {
   const stream = await streamLike
-  let text = ''
+  const assembly = createChunkAssembler()
+  let unindexedPart
   let observedOutput = false
   let terminalSeen = false
   try {
@@ -221,9 +223,18 @@ export async function collectStreamText(streamLike, diagnostic) {
       // belongs to the visual-proof and scoring contract. Untyped text is
       // retained for legacy injected stream implementations.
       if (chunk?.type === 'reasoning-delta') diagnostic.reasoningSeen = true
-      if ((chunk?.type === 'text-delta' || chunk?.type === undefined) && typeof chunk?.text === 'string') {
+      if (chunk?.type === 'block-start' || chunk?.type === 'block-end') {
+        if (chunk.type === 'block-start') unindexedPart = undefined
+        assembly.push(chunk)
+      } else if ((chunk?.type === 'text-delta' || chunk?.type === undefined) && typeof chunk?.text === 'string') {
         if (chunk.text) diagnostic.textSeen = true
-        text += chunk.text
+        // Old adapters may omit the block-start or index. Give consecutive
+        // anonymous fragments their own block, preserving their position.
+        if (chunk.index != null) unindexedPart = undefined
+        const index = chunk.index ?? (unindexedPart ??= Symbol())
+        // Starts are idempotent for existing, fully framed DSH blocks.
+        assembly.push({ type: 'block-start', index, blockType: 'text' })
+        assembly.push({ type: 'text-delta', index, text: chunk.text })
       }
       if (chunk?.type === 'finish') {
         terminalSeen = true
@@ -242,6 +253,8 @@ export async function collectStreamText(streamLike, diagnostic) {
     }
     throw error
   }
+  const text = assembly.visibleText()
+  if (text) diagnostic.textSeen = true
   return text
 }
 

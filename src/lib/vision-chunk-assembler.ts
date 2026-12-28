@@ -11,6 +11,8 @@ export type VisionStreamChunk = StreamChunk | LegacyTerminalStreamChunk
 
 export interface VisionChunkAssembler {
   push(chunk: VisionStreamChunk): void
+  /** Text as delivered; does not assert that the stream completed. */
+  visibleText(): string
   finish(): string
 }
 
@@ -110,7 +112,15 @@ export function createChunkAssembler(): VisionChunkAssembler {
     }
   }
 
+  const visibleText = (): string => order
+    .map((index) => parts.get(index))
+    .filter((part): part is TextAssemblyPart =>
+      part !== undefined && part.type === 'text')
+    .map((part) => part.text)
+    .join('')
+
   return {
+    visibleText,
     push(chunk: VisionStreamChunk): void {
       pushUnknown(chunk)
     },
@@ -132,13 +142,7 @@ export function createChunkAssembler(): VisionChunkAssembler {
       if (finishKind !== 'stop' && finishKind !== 'max-tokens') {
         throw new Error(`vision call finished with "${finishKind}"`)
       }
-      return order
-        .map((index) => parts.get(index))
-        .filter((part): part is TextAssemblyPart =>
-          part !== undefined && part.type === 'text')
-        .map((part) => part.text)
-        .join('')
-        .trim()
+      return visibleText().trim()
     },
   }
 }

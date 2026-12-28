@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fc from 'fast-check'
+import { createChunkAssembler } from '../lib/vision-chunk-assembler.js'
 import {
   CAPABILITY_BENCHMARK_MODE_REQUESTS,
   attachPersistedGroundingDiagnostics,
@@ -163,6 +164,50 @@ test('benchmark text collection preserves an ordinary decoder error after partia
   await assert.rejects(collectStreamText(stream(), diagnostic), /local decode failed/)
   assert.equal(diagnostic.finish, 'error')
 })
+
+// BEGIN normal visible answer stream regressions
+{
+  const start = (index, blockType = 'text') => ({ type: 'block-start', index, blockType })
+  const delta = (index, text) => ({ type: 'text-delta', index, text })
+  const end = (index, text, type = 'text') => ({ type: 'block-end', index, block: { type, text } })
+  const finish = (kind = 'stop') => ({ type: 'finish', reason: { kind } })
+  async function* from(chunks) { yield* chunks }
+  function diagnostics() { return { reasoningSeen: false, textSeen: false, finish: 'missing' } }
+
+  for (const [name, events, expected] of [
+    ['final snapshot completes the visible prefix', [start(0), delta(0, 'hel'), end(0, 'hello'), finish()], 'hello'],
+    ['final snapshot is the only visible text', [start(0), end(0, 'hello'), finish()], 'hello'],
+    ['final snapshot does not duplicate complete deltas', [start(0), delta(0, 'hello'), end(0, 'hello'), finish()], 'hello'],
+    ['parallel visible blocks follow their opening order', [start(0), start(1), delta(1, 'B'), delta(0, 'A'), end(1, 'Beta'), end(0, 'Alpha'), finish()], 'AlphaBeta'],
+    ['non-visible block does not enter the answer', [start(0, 'reasoning'), end(0, 'intermediate note', 'reasoning'), start(1), end(1, 'Answer'), finish('max-tokens')], 'Answer'],
+  ]) {
+    test('benchmark and normal answer agree: ' + name, async () => {
+      const a = createChunkAssembler()
+      for (const event of events) a.push(event)
+      assert.equal(a.finish(), expected)
+      const diagnostic = diagnostics()
+      assert.equal(await collectStreamText(from(events), diagnostic), expected)
+      assert.equal(diagnostic.textSeen, true)
+      assert.equal(diagnostic.finish, events.at(-1).reason.kind)
+    })
+  }
+
+  test('legacy unindexed text before and after a canonical block retains its position and whitespace', async () => {
+    const events = [{ text: ' before ' }, start(0), delta(0, 'mi'), end(0, 'middle'), { type: 'text-delta', text: ' after ' }, finish()]
+    assert.equal(await collectStreamText(from(events), diagnostics()), ' before middle after ')
+  })
+
+  test('legacy delta-only form remains readable', async () => {
+    assert.equal(await collectStreamText(from([{ text: 'one ' }, delta(1, 'two'), finish('max-tokens')]), diagnostics()), 'one two')
+  })
+
+  test('visible snapshot alone does not establish successful completion', async () => {
+    for (const tail of [[], [finish('aborted')], [finish('error')]]) {
+      await assert.rejects(collectStreamText(from([start(0), end(0, 'partial'), ...tail]), diagnostics()))
+    }
+  })
+}
+// END normal visible answer stream regressions
 
 test('Quick and Full request counts stay bounded', () => {
   assert.deepEqual(CAPABILITY_BENCHMARK_MODE_REQUESTS, { quick: 3, full: 6 })
